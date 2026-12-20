@@ -1,0 +1,3 @@
+/* REXX - EPROP example. Return the logged-on user IDs. */
+address CP 'MSG OPERATOR QUERY NAMES'
+exit rc

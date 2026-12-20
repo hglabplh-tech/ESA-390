@@ -1,0 +1,65 @@
+;; lab.clj — Aufbau der Beispielinstallation.
+;; MAINTENANCE.md
+(ns esa390.lab
+  (:require [esa390.host-io :as hio] [esa390.panel-stream :as ps] [esa390.cp :as cp] [esa390.classic :as disk] [esa390.cmsfs :as fs]
+            [esa390.assets :as assets] [esa390.cms.module :as module] [clojure.java.io :as io])
+  (:import [java.nio.file Files]))
+
+
+(defn ^{:static true :edit "2026-12-20"} demo-files
+  "Stellt die mitgelieferten Beispieldateien zusammen."
+  []
+  (let [source (assets/text "CMS/CLIENT.PANEL")]
+    {"CLIENT PANEL" source "CLIENT STREAM" (ps/encode (ps/parse-source source))
+     "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
+     "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}))
+
+
+(defn ^{:static true :edit "2026-12-20"} install-demo!
+  "Installiert die Demonstrationsdateien im Labor."
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok "FILELIST A"))]
+      (doseq [[id data] (demo-files) :when (not (existing (str id " A")))]
+        (cp/command! host tok (str "WRITE " id " A " data)))
+      "CLIENT demo installed. Existing files preserved.")))
+
+
+(defn ^{:static true :edit "2026-12-20"} create!
+  "Legt das CP-Labor mit seinen Platten an."
+  [dir]
+  (let [root (.getAbsoluteFile (io/file dir))
+      _ (hio/call! (fn [] (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0))))
+      file (str (io/file root "main191.fba"))
+      mapping {:kind :fba :mode "RW" :path file :start 2 :length 1022}
+      write #(fs/operate mapping :write %1 %2)]
+  (disk/format! file :fba "LAB001" 1024)
+  (fs/operate mapping :init nil nil)
+  (with-open [host (cp/open! (str root))]
+    (cp/register! host "LAB001" :fba file)
+    (cp/admin! host "ASSIGN DISK MAIN 191 LAB001 2 1022 RW")
+    (doseq [member ["TOTAL" "HELLO" "RECORDS" "TEMPLATE" "RXPANEL"]]
+      (write (str member " EXEC") (assets/text (str "CMS/" member ".EXEC"))))
+    (doseq [m ["PROFILE" "STAMP"]] (write (str m " XEDIT") (assets/text (str "CMS/" m ".XEDIT"))))
+    (doseq [[id value] (demo-files)] (write id value))
+    (write "DEMO DATA" "Alpha\nBeta\nGamma\nDelta\nOmega")
+    (write "BUILD EXEC" (assets/text "CMS/BUILD.EXEC"))
+    (write "COUNT EXEC" (assets/text "CMS/COUNT.REXX"))
+    (write "PROFILE EXEC" "/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG OFF'\nexit rc")
+    (write "ANSWER TEXT" (module/text-file (hio/call! (fn [] (with-open [in (io/input-stream (or (assets/resource "examples/ANSWER.TEXT") "examples/ANSWER.TEXT"))] (.readAllBytes in))))))
+    (write "ANSWER ASSEMBLE" (assets/text "examples/answer.asm"))
+    (write "DOT ASSEMBLE" (assets/text "examples/fortran.asm"))
+    (cp/admin! host "INSTALL CMS MAIN ABC")
+    (cp/admin! host "INSTALL CMS EPROP AB"))
+    (str root)))
+
+
+(defn ^{:static true :edit "2026-12-20"} vse-demo!
+  "Stellt die VSE-Beispieljobs auf der CMS-Platte bereit."
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok "FILELIST A"))]
+      (doseq [member ["CICBUILD.JCL" "CICPAN.ASSEMBLE" "COMPILE.JCL" "HELLOV.ASSEMBLE" "RUNV.JCL" "COPYJOB.JCL" "VCOPY.ASSEMBLE" "VSJOB.JCL" "VCLIENT.ASSEMBLE" "FETCH.JCL"]
+              :let [id (clojure.string/replace member "." " ")] :when (not (existing (str id " A")))]
+        (cp/write-member! host tok (str id " A") (assets/text (str "VSE/" member))))
+      "VSE examples installed. Existing files preserved.")))

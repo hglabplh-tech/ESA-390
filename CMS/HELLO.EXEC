@@ -1,0 +1,12 @@
+/* REXX - Write a greeting from the CMS command environment. */
+say 'Your name?'
+parse pull who
+say 'Hello,' who
+queue '0A:FF'
+parse upper pull hi ':' lo
+data. = ''
+data.1 = x2d(hi)
+data.2 = x2d(lo)
+interpret "say 'Decimal:' data.1 data.2"
+address CP 'QUERY USERID'
+exit rc

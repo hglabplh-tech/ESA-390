@@ -1,0 +1,13 @@
+* Expand the floating-point example before encoding.
+ MACRO
+&LABEL FLOAT &NUMBER,&TYPE=E
+ AIF ('&TYPE' EQ 'D').LONG
+&LABEL DC E'&NUMBER'
+ MEXIT
+.LONG ANOP
+&LABEL DC D'&NUMBER'
+ MEND
+DEMO CSECT
+ONE FLOAT 1.5
+TWO FLOAT -2.5,TYPE=D
+ END

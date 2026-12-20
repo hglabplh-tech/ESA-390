@@ -1,0 +1,10 @@
+/* Batch editor example */
+address command 'XEDIT DEMO DATA A (NOPROF'
+if rc <> 0 then exit rc
+address xedit
+'bottom'
+'input Added by REXX'
+'extract /size/'
+say size.1
+'file'
+exit rc

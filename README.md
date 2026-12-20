@@ -1,0 +1,38 @@
+# ESA/390 0.32.0
+
+[HET tape drive 181](HET.md) ·
+[CMS ASSEMBLE, LOAD, GENMOD and VSE LNKEDT](ASSEMBLE.md)
+[EPROP, SMSG und MSG ALL](EPROP.md) · [Berechtigungen](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+
+
+[Operator und Fenster](WINDOWS.md) · [I/O und SYSLOG](IO-SYSLOG.md) · [CP-Rechte](PRIVILEGES.md)
+
+See [maintenance guide](MAINTENANCE.md) and [CICS commands](CICS/COMMANDS.md). Recompile existing CICS phases.
+Start with [the 0.23.0 installation and CICS walkthrough](QUICKSTART-0.23.md).
+Read [TRANSFER.md](TRANSFER.md) for UPLOAD and DOWNLOAD between your Mac and CMS.
+Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
+See [Launcher and REXX panels](REXX-3270.md) for java -jar startup and A-disk macros.
+See [XEDIT.md](XEDIT.md) for the full-screen editor, prefix commands and REXX macros.
+Start with [CMS-0.14.md](CMS-0.14.md) for a fresh lab, PROFILE EXEC, REXX, LOAD, GENMOD and START.
+Start with [START.md](START.md) for the processor console, CMS languages and assembler CICS.
+See [PANELS.md](PANELS.md) for the operator accounts, assembler terminal and HFP examples.
+
+Start with [VSAM.md](VSAM.md) for IDCAMS, assembler macros, Java and Clojure record access and native execution. [EXECUTION.md](EXECUTION.md) lists all 503 handler routes.
+
+See [SYSTEM.md](SYSTEM.md) for the 3270 terminal, password login, parallel execution, disk and spool services, and the independently tested VM/370 IPL using Hercules.
+Start the local Control Program with `clojure -M -m esa390.console cp-home` after compiling Java. See [CP.md](CP.md) for user management, virtual devices, messaging and format limits. Run `clojure -M examples/cp.clj` for an isolated example.
+ 
+Start with [DASD-JCL.md](DASD-JCL.md) for the Java disk, MVS and DOS/VSE job examples. JDK 17+ is required. Leiningen compiles Java automatically. For Clojure CLI, run `sh build-java.sh` first.
+See [ESA390-HLASM.md](ESA390-HLASM.md) for the English reference, test instructions, limitations and complete project catalog. Earlier German notes in history describe previous releases.
+
+## Historical test collection
+
+Open the corpus guide (`historical/README.md`, Complete ZIP only) for source paths, archive provenance and limitations. The historical data is outside the Clojure classpath. Run `lein test` from this directory. To verify the bundle before editing, run `shasum -a 256 -c SHA256SUMS`.
+
+## Supervisor calls
+
+See [SVC.md](SVC.md) for all 256 codes and [examples/svc.clj](examples/svc.clj) for a local handler. The selected profile is IBM z/OS V1R13, independent of the instruction-set profile.
+
+## VM/CMS reference
+
+Read [CMS.md](CMS.md) for the register contract and [examples/cms.clj](examples/cms.clj) for an executable decoding example. CMS is selected per CPU. The default remains the MVS-family profile.

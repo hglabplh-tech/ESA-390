@@ -1,0 +1,6 @@
+/* Local editor profile */
+address XEDIT
+'SET CASE MIXED IGNORE'
+'SET PREFIX ON'
+'SET PF 9 MACRO STAMP'
+exit rc

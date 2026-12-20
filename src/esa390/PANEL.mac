@@ -1,0 +1,39 @@
+* Marshal panel arguments for the guest terminal services.
+ MACRO
+&L PWRITE &BUF,&LEN
+&L LA 1,&BUF
+ LHI 0,&LEN
+ SVC 248
+ MEND
+ MACRO
+&L PWAIT &BUF,&LEN
+&L LA 1,&BUF
+ LHI 0,&LEN
+ SVC 245
+ MEND
+ MACRO
+&L PPOLL &BUF,&LEN
+&L LA 1,&BUF
+ LHI 0,&LEN
+ SVC 249
+ MEND
+ MACRO
+&L PBUFFER &BUF,&LEN
+&L LA 1,&BUF
+ LHI 0,&LEN
+ SVC 244
+ MEND
+ MACRO
+&L PLOAD &FID,&BUF,&LEN
+&L LA 1,&FID
+ LA 2,&BUF
+ LHI 0,&LEN
+ SVC 247
+ MEND
+ MACRO
+&L PKEY &AID,&BUF,&LEN
+&L LA 1,&AID
+ LA 2,&BUF
+ LHI 0,&LEN
+ SVC 252
+ MEND

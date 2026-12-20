@@ -1,0 +1,6 @@
+/* Directory profile */
+address XEDIT
+'SET PF 3 QUIT'
+'SET PF 5 REFRESH'
+'MSG XEDIT *    COPY * (NAME TYPE B)    ERASE *    TYPE *'
+exit rc

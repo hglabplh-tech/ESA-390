@@ -1,0 +1,123 @@
+# XEDIT for ESA/390 0.17.0
+Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
+See [Launcher and REXX panels](REXX-3270.md) for java -jar startup and A-disk macros.
+
+A CMS record editor for the local CPFS minidisk and 3278-2 display. It uses Clojure and the existing REXX interpreter. This independent implementation follows classic XEDIT conventions. It has no certified VM/ESA 1992 compatibility.
+
+![A pending CC block on the emulator](XEDIT.png)
+
+## First session
+
+From the extracted esa390 folder with JDK 17+ and Clojure CLI, create a **new** directory with the lab script. For an existing installation, skip creation and pass its directory to start.sh. Existing disks are never populated automatically.
+
+~~~sh
+sh build-java.sh
+clojure -M examples/cms_lab.clj cms-lab
+sh start.sh cms-lab
+~~~
+
+Enter these commands in the local ES/9000 console. PASSWORD is only for the initial setup.
+
+~~~text
+POWER ON
+IPL 249
+PASSWORD MAIN
+LOGIN MAIN
+XEDIT DEMO DATA A
+~~~
+
+The desktop console opens a 3270 window on editor entry. You can also use SCREEN and type XEDIT on the terminal. Closing the window keeps the buffer alive. Use SCREEN to reconnect. For text-only operation run sh start.sh --text cms-lab and enter the same commands. The text console prints the screen after each editor command. Use PFX for its prefix area. Use one front end at a time and press Enter before switching. Operator power-off or killing the process can discard edits.
+
+XEDIT fn ft fm or X fn ft fm opens a file or creates a new buffer. File type defaults to DATA and mode to A. Mode is an accessed single letter. Use ACCESS 191 A if necessary. Names and types are limited to eight CMS characters. Avoid editing binary TEXT and MODULE files. XEDIT fn ft fm (NOPROF skips PROFILE XEDIT. Only open trusted profiles and macros as they can run CMS commands with your session privileges.
+
+## Example
+
+In DEMO DATA A type CC in the leftmost editable field of Alpha and Gamma. Type A beside Omega. Press Enter. The first three lines are appended. You can submit the two CC marks first, scroll, and specify the destination later. On the text console the equivalent sequence is
+
+~~~text
+PFX 1 CC 3 CC
+PFX 5 A
+:1
+MACRO STAMP
+SAVE
+QUIT
+TYPE DEMO DATA A
+~~~
+
+STAMP changes the first record to "1: Alpha". TYPE runs in CMS after QUIT. An alternative for a new file is
+
+~~~text
+XEDIT NOTES DATA A
+I first line
+I second line
+FILE
+~~~
+
+## Keyboard and prefixes
+
+Rows 3 through 21 show 19 records with five prefix cells and 73 data cells. Tab advances between fields. Arrows move the cursor. Home returns to the command field. Insert inserts one blank, Delete shifts a field left and End clears to the field end. Backspace blanks one cell. Enter submits changed fields, prefixes and then the command. Escape abandons unsubmitted fields and resets pending prefixes. Start prefix input at the first cell to replace a displayed marker or number. A slash in the prefix makes that record current.
+
+| Prefix | Action |
+|---|---|
+| C, C3, CC…CC | Copy one, three or an inclusive range |
+| M, M3, MM…MM | Move one, three or an inclusive range |
+| A or F, B or P | Destination after or before |
+| D, D3, DD…DD | Delete one, three or an inclusive range |
+| I, I3 | Insert blank records below |
+| R, R3, RR…RR | Repeat a line or block |
+| U, L, UU…UU, LL…LL | Uppercase or lowercase |
+| >3, <3 | Shift the line right or left three cells |
+
+CCCC at each endpoint is an alias for CC at each endpoint. DDDD and MMMM work the same way. A single block marker waits for its partner. Resolve one block operation at a time. RESET clears pending marks. Invalid combinations keep the fields available for correction. PFX 2 DDDD 4 DDDD deletes records 2 through 4. Prefix counts and block endpoints are different operations.
+
+PF1 help, PF2 add, PF3 quit, PF4 top, PF5 repeat change, PF6 repeat locate, PF7/8 page, PF9 repeat last command, PF10/11 horizontal scroll and PF12 file. Shift plus F1 through F12 selects PF13 through PF24. The lab profile assigns PF9 to MACRO STAMP.
+
+## Command field
+
+| Commands | Behavior |
+|---|---|
+| TOP, BOTTOM, NEXT n, UP n, DOWN n, FORWARD, BACKWARD | Line 0 is top, BOTTOM selects the last record, size+1 is end |
+| :12, +3, -2, /word/, -/word/, LOCATE, FIND, RLOCATE | Absolute, relative and literal search targets starting beyond the current line |
+| SET POINT .here, .here | Named position |
+| INPUT text, REPLACE text, ADD n, DELETE n, DUPLICATE n | I, R, A, D and DUP are short forms. I without text inserts one empty record |
+| CHANGE /old/new/ * G | Replace all occurrences from current line to end. Omit G for first occurrence per record. Use a count instead of * to limit the range |
+| RCHANGE, UPPERCASE n, LOWERCASE n, SORT n | Repeat change, convert case, sort ascending |
+| JOIN, SPLIT 12, LEFT n, RIGHT n | Join with next line, split before column 12, horizontal scroll |
+| UNDO, REDO | Up to 64 edit snapshots per buffer |
+| SET CASE MIXED IGNORE, SET CASE UPPER RESPECT | Input conversion and search sensitivity |
+| SET PREFIX ON, SET NUMBER ON, SET WRAP ON | Toggle using ON or OFF |
+| SET PF 9 MACRO STAMP, PRESERVE, RESTORE | PF assignment and settings stack |
+| GET fn ft fm, XEDIT fn ft fm, NEXTFILE | Insert a file, open another buffer, cycle the ring |
+| SAVE, FILE, QUIT, QQUIT | Write, write and close, close if unchanged, discard |
+| SAVE fn ft fm, FILE fn ft fm | Write to a new name. Existing unrelated targets are refused |
+| CMS command, MACRO name args, MSG text, QUERY item | CMS dispatch, macro, status and inspection |
+
+The editor checks the original data before saving and refuses an unexpected disk change. This check is serialized for one CP instance. It is not a distributed file lock. Empty final records and trailing line feeds are retained on unmodified files. Modified screen fields trim trailing padding. CP037 limits the display character set. Buffers are capped at 100000 lines and 4194304 characters on edits. CPFS disk limits also apply.
+
+## Programming from REXX
+
+CMS files with type XEDIT are REXX macros searched in accessed mode order. Invoke MACRO STAMP or just STAMP. PROFILE XEDIT runs on open. The macro starts in XEDIT and sees its arguments through PARSE ARG. Ordinary EXEC files start in CMS. ADDRESS COMMAND sends a command to the CMS dispatcher. ADDRESS XEDIT uses the active buffer for this login. A single quoted command following the environment name leaves the prior environment active. A standalone ADDRESS swaps environments.
+
+~~~rexx
+/* REXX */
+address command 'XEDIT DEMO DATA A (NOPROF'
+if rc <> 0 then exit rc
+address xedit
+':1'
+'extract /fname/ftype/fmode/line/curline/size/'
+say fname.1 ftype.1 fmode.1 size.1
+'replace ' || line.1 || ': ' || curline.3
+if rc <> 0 then exit rc
+'file'
+exit rc
+~~~
+
+EXTRACT sets ITEM.0 to the value count, followed by ITEM.1 and subsequent values. Supported items are FNAME, FTYPE, FMODE, SIZE, LINE, CURLINE, COLUMN, LENGTH, TOF, EOF, ALTER, CASE, PREFIX, NUMBER, WRAP, RING and POINT. CURLINE.3 returns the complete current record. CURLINE.4 is a buffer-level change flag. RING reports the buffer count. COLUMN reports the left display column. RC values include 0 success, 1 unknown command, 2 missing target, 5 invalid operand, 8 execution error, 12 unsaved changes or write conflict, 28 missing GET file and -3 inactive environment.
+
+The lab contains PROFILE XEDIT, STAMP XEDIT, BUILD EXEC and DEMO DATA A. EXEC BUILD appends a record and prints the new count. See src/esa390/xedit for editor state, host adapter and terminal implementation. The regression suite is test/esa390/xedit_test.clj.
+
+## Scope
+
+The original IBM target grammar, all SET and EXTRACT operands, automatic recovery, split screens, EXEC 2 editor macros, arbitrary prefix macros, binary record formats and the entire IBM PF layout are outside this release. The interpreter supports a subset of classic REXX. The lab sample demonstrates the supported interface.
+
+Reference for comparison: [IBM REXX/VM User's Guide](https://www.ibm.com/support/pages/zvm/library/710pdfs/71631500.pdf) and [IBM XEDIT Command and Macro Reference](https://publibz.boulder.ibm.com/epubs/pdf/hcse0a20.pdf).

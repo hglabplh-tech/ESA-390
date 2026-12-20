@@ -1,0 +1,82 @@
+;; address_resolution.clj — Symbolauflösung und Basisregisterwahl.
+;; MAINTENANCE.md
+(ns esa390.address-resolution
+  (:require [esa390.expressions :as expr] [clojure.string :as s] [esa390.parser :as p]
+            [esa390.formats :as f] [esa390.directives :as d]
+            [esa390.object-deck :as obj]))
+
+
+(defn ^{:static true :edit "2026-12-20"} expression
+  "Löst einen Ausdruck im Symbolkontext auf."
+  [st x]
+  (let [[v m] (expr/evaluate st x)]
+    (d/check (or (empty? m) (= [1] (vec (vals m)))) "Not simply relocatable" x)
+    [v (first (keys m)) (keyword (re-find #"[A-Z@#$][A-Z0-9@#$]*" (s/upper-case x)))]))
+
+
+(defn- ^{:static true :edit "2026-12-20"} choose-base
+  "Wählt eine erreichbare Basis mit zulässiger Verschiebung."
+  [st target domain]
+  (if (nil? domain) [target 0]
+    (or (first (sort-by (fn [[disp reg]] [disp (- reg)])
+                        (for [[r base] (:bases st)
+                              :let [off (- target base)]
+                              :when (and (pos? r) (= domain (get-in st [:base-domains r]))
+                                         (<= 0 off 4095))] [off r])))
+        (throw (ex-info "Keine passende USING-Basis" {:target target :domain domain})))))
+
+
+(defn- ^{:static true :edit "2026-12-20"} operand
+  "Setzt Symbolwerte in einen Operanden ein."
+  [st kind x]
+  (let [[_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?" x)]
+    (if (or (nil? expr) (and (= kind :r) (re-matches #"(?i)R\d+" x))) x
+      (let [[target domain key] (expression st expr)]
+        (cond
+          (#{:rel16 :rel32} kind)
+          (let [diff (- target (:offset st))]
+            (d/check (and (= domain :code) (even? diff)) "Relatives Ziel ungültig" x)
+            (str (quot diff 2)))
+          (f/parts kind)
+          (let [[disp reg] (choose-base st target domain)
+                length (or inner (get-in st [:lengths key]) 1)]
+            (d/check (not (and inner (s/includes? inner ","))) "Symbol mit expliziter Basis" x)
+            (case kind
+              :db (do (d/check (nil? inner) "Überzähliges Feld" x) (str disp "(" reg ")"))
+              :dxb (str disp "(" inner "," reg ")")
+              (:dl4b :dl8b) (str disp "(" length "," reg ")")
+              :drb (do (d/check inner "Register fehlt" x) (str disp "(" inner "," reg ")"))))
+          :else (do (d/check (nil? domain) "Absoluter Operand erwartet" x) (str target)))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} instruction
+  "Löst die Adressfelder der Instruktion auf."
+  [st {:keys [op operands label]}]
+  (let [[base mask] (get p/aliases op [op])
+        kinds (cond-> (f/columns (f/formats base)) mask rest)]
+    (d/check (= (count kinds) (count operands)) "Operandenzahl" op)
+    (vary-meta (p/parse-line (str (name op) " " (s/join "," (map #(operand st %1 %2) kinds operands))))
+               assoc :label label)))
+
+
+(defn ^{:static true :edit "2026-12-20"} size
+  "Bestimmt den Platzbedarf in Bytes."
+  [op]
+  (let [base (first (get p/aliases op [op]))
+        fmt (f/formats base)]
+    (case fmt
+      (:E :I :RR :RR-single :RR-mask) 2
+      (:RIL :RIL-branch :RXE :RXF :RSE :RSL :SS :SS2 :SS3 :SS4 :SS5 :SS-src :SSE) 6
+      4)))
+
+
+(defn ^{:static true :edit "2026-12-20"} patch
+  "Ersetzt noch offene Adressfelder nach der Symbolauflösung."
+  [st]
+  (reduce (fn [state {:keys [offset index row bases base-domains]}]
+            (let [ir (instruction (assoc st :offset offset :bases bases :base-domains base-domains) row)
+                  bs (obj/encode ir)]
+              (d/check (= (size (:op row)) (count bs)) "Befehlslänge" row)
+              (-> state (assoc-in [:instructions index] ir)
+                  (update :bytes #(reduce-kv (fn [v i b] (assoc v (+ offset i) b)) % bs)))))
+          st (:fixups st)))

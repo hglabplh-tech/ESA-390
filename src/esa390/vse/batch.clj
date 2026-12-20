@@ -1,0 +1,107 @@
+;; batch.clj — JCL-Jobausführung und Rücklieferung.
+;; MAINTENANCE.md
+(ns esa390.vse.batch
+  "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
+  (:require [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+            [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
+            [clojure.string :as s]))
+
+
+(defn- ^{:static true :edit "2026-12-20"} write-cards
+  "Schreibt die Steuerkarten."
+  [{:keys [files]}]
+  (let [{:keys [volume name vsam]} (files "OUTFILE")
+        rows (:data (files "SYSIN"))]
+    (check (and volume (not vsam) (some? rows)) "VMWRITE requires sequential OUTFILE and SYSIN")
+    (jcl/output! (files "OUTFILE") (mapv #(d/encode % (:lrecl (d/info volume name))) rows))))
+
+
+(defn- ^{:static true :edit "2026-12-20"} list-cluster
+  "Erzeugt den Katalogauszug."
+  [{:keys [files]}]
+  (let [{:keys [volume name vsam]} (files "INFILE")]
+    (check vsam "VSLIST needs VSAM INFILE")
+    (with-open [h (vs/open volume name)] {:spool (mapv #(s/trimr (vs/text %)) (vs/scan h))})))
+
+
+(defn ^{:static true :edit "2026-12-20"} route
+  "Leitet die Ausgabe in den Reader oder die CMS-Zieldatei."
+  [source]
+  ;; RETURN is accepted immediately after JOB so it cannot be confused with SYSIN.
+  (let [[head & more] (s/split-lines source)
+        [_ ds fnm ft mode] (re-matches #"(?i)//\s+RETURN\s+(?:FILE\s+'([^']+)'\s+)?CMS\s+([A-Z0-9@$#]{1,8})\s+([A-Z0-9@$#]{1,8})\s+([A-Z])\s*" (or (first more) ""))]
+    (if fnm {:source (s/join "\n" (cons head (next more))) :target (s/upper-case (str fnm " " ft " " mode))
+             :dataset (some-> ds s/upper-case)}
+      {:source source})))
+
+
+(defn- ^{:static true :edit "2026-12-20"} explain
+  "Formatiert die Jobdiagnose."
+  [ex]
+  (s/join " / " (for [e (take-while some? (iterate ex-cause ex))]
+                  (str (or (some-> (ex-data e) :step (str " ")) "") (.getMessage e)))))
+
+
+(defn ^{:static true :edit "2026-12-20"} execute
+  "Verarbeitet den Job mit seinen Dateibindungen und Schritten."
+  [spec path source read-phase]
+  (let [{:keys [source target dataset]} (route source)
+        {:keys [address serial]} (:vse spec)
+        log (atom [])]
+    (try
+      (with-open [v (d/mount path)]
+        (check (= [:vse serial] ((juxt :system :serial) (d/label v))) "Wrong VSE volume")
+        (let [{:keys [job steps]} (jcl/parse :vse source)
+              _ (swap! log conj (str "JOB " job " VOLUME " serial))
+              builtin {"VMWRITE" write-cards "VSLIST" list-cluster}
+              library (atom (or (:phases spec) {}))
+              objects (atom [])
+              env {:system :vse :programs builtin :volumes {serial v} :default-volume serial
+                   :devices {address serial "DISK" serial}}
+              perform (fn [{:keys [compile phase pgm cics link] :as step}]
+                        (cond
+                          (and compile (nil? phase))
+                          (do
+                            (swap! objects conj [compile (sup/object-deck compile (read-phase compile))])
+                            {:pgm pgm :rc 0 :spool [(str "OBJECT " compile)]})
+
+                          (or compile link)
+                          (let [phase (or phase (ffirst @objects))]
+                            (check phase "LNKEDT requires object decks")
+                            (check (not (or (builtin phase) (jcl/programs phase)
+                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT"} phase))) "Reserved phase name")
+                            (when-not cics
+                              (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
+                                     "Phase is bound to a CICS transaction"))
+                            (swap! library assoc phase
+                                   (if cics
+                                     (compiler/application (check (get-in spec [:cics :owner]) "Install CICS first")
+                                                           phase (read-phase compile) read-phase)
+                                     {:kind :batch
+                                      :image (sup/link-edit
+                                               (if link (mapv second @objects)
+                                                 [(sup/object-deck compile (read-phase compile))])
+                                               (:storage spec))}))
+                            (when link (reset! objects []))
+                            {:pgm pgm :rc 0 :spool (cond-> [] (and compile (not cics)) (conj "LNKEDT RC=0")
+                                                           true (conj (str "INSTALLED " phase)))})
+
+                          :else
+                          (let [built? (or (jcl/programs pgm) (builtin pgm) (= "IDCAMS" pgm))
+                                installed (@library pgm)]
+                            (check (not-any? #(= pgm (first %)) @objects) "Run LNKEDT before EXEC")
+                            (check (not= :cics (:kind installed)) "Use CICS to start a CICS phase")
+                            (jcl/step! (if built? env
+                                         (assoc-in env [:programs pgm]
+                                                   (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec))))
+                                       step))))
+              rc (reduce (fn [highest step]
+                           (let [{:keys [rc pgm spool written]} (perform step)]
+                             (swap! log conj (str (:step step) " " pgm " RC=" rc (when written (str " RECORDS=" written))))
+                             (swap! log into (map s/trimr spool))
+                             (if (>= rc 8) (reduced rc) (max highest rc)))) 0 steps)
+              data (when (and dataset (zero? rc))
+                     (check (not-any? #(= dataset (:name %)) (vs/listcat v)) "Use VSLIST for VSAM")
+                     (d/lines v dataset))]
+          {:job job :rc rc :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))
+      (catch Exception e {:rc 16 :lines (conj @log (str "VSE ERROR " (explain e)) "EOJ RC=16")}))))

@@ -1,0 +1,145 @@
+;; runtime.clj — REXX-Steuerfluss und ADDRESS.
+;; MAINTENANCE.md
+(ns esa390.rexx.runtime
+  (:require [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
+            [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
+            [esa390.interpreter :as vm]))
+
+
+(def ^{:dynamic true :static false :edit "2026-12-20"} *io*
+  "Dynamisch gebundener Ein-/Ausgabekontext."
+  {})
+
+
+(defn ^{:static true :edit "2026-12-20"} clauses
+  "Trennt das Programm in ausführbare Klauseln."
+  [source]
+  (let [pieces (re-seq #"(?s)/\*.*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[^'\";/\n]+|." source)]
+    (loop [xs pieces line "" out []]
+      (if-let [x (first xs)]
+        (cond (s/starts-with? x "/*") (recur (next xs) (str line " ") out)
+              (and (= x "\n") (s/ends-with? (s/trimr line) ","))
+              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) " ") out)
+              (#{";" "\n"} x) (recur (next xs) "" (cond-> out (not (s/blank? line)) (conj (s/trim line))))
+              :else (recur (next xs) (str line x) out))
+        (cond-> out (not (s/blank? line)) (conj (s/trim line)))))))
+
+
+(defn- ^{:static true :edit "2026-12-20"} issue
+  "Leitet den Text an die gewählte ADDRESS-Umgebung."
+  [{:keys [command vars say] :as ctx} env line]
+  (let [result (try
+                 (cond (#{"PANEL" "3270"} env) (panel/issue ctx line)
+                       (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
+                       (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3}
+                       (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx line)}
+                       (:route-command ctx) ((:route-command ctx) env line vars)
+                       :else (command (if (= env "CP") (str "CP " line) line)))
+                 (catch Exception ex {:rc 8 :error (.getMessage ex)}))]
+    (when (and (some? result) (not= result :ok) (not (and (map? result) (:rc result))))
+      (say (str result)))
+    (when (:error result) (say (:error result)))
+    (p/assign vars "RC" (get result :rc 0))))
+
+
+(defn- ^{:static true :edit "2026-12-20"} loop-end
+  "Sucht das zugehörige Schleifenende."
+  [ls]
+  (loop [more ls depth 0 out []]
+    (let [x (p/check (first more) "DO without END") op (first (p/tokens x))]
+      (if (and (= op "END") (zero? depth)) [out (next more)]
+        (recur (next more) (+ depth (case op "DO" 1 "END" -1 0)) (conj out x))))))
+
+
+(defn- ^{:static true :edit "2026-12-20"} perform
+  "Verarbeitet die aktuelle Klausel."
+  [{:keys [vars queue say env prior pending stop labels] :as ctx} line]
+  (let [[op a & more :as ts] (p/tokens line) tail (next ts) evalx #(e/evaluate ctx %)
+        insert #(swap! pending (fn [xs] (concat % xs)))]
+    (cond
+      (= a ":") (when (seq more) (insert [(s/join " " more)]))
+      (and (= a "=") (p/variable? op)) (p/assign vars op (evalx more))
+      :else
+      (case op
+        "SAY" (say (evalx tail))
+        "PARSE" (p/parse! ctx evalx tail)
+        ("PULL" "ARG") (p/parse! ctx evalx (concat ["UPPER" op] tail))
+        "PUSH" (let [x (evalx tail)] (swap! queue #(into [x] %)))
+        "QUEUE" (swap! queue conj (evalx tail))
+        "DROP" (doseq [id tail] (p/assign vars id nil))
+        "INTERPRET" (insert (clauses (evalx tail)))
+        "CALL" (p/assign vars "RESULT" (evalx (concat [a "("] more [")"])))
+        "SIGNAL" (reset! pending (p/check (get labels a) "Unknown label"))
+        ("EXIT" "RETURN") (reset! stop (if a (evalx tail) "0"))
+        "IF" (let [[test action] (split-with #(not= "THEN" %) tail)
+                   _ (p/check (seq action) "IF requires THEN")
+                   [yes no] (split-with #(not= "ELSE" %) (next action))
+                   selected (if (= "1" (evalx test)) yes (next no))]
+               (when (seq selected) (insert [(s/join " " selected)])))
+        "DO" (let [[body after] (loop-end @pending)
+                   _ (reset! pending after)]
+               (cond
+                 (= a "WHILE") (when (= "1" (evalx more)) (insert (concat body [line] body ["END"])))
+                 (= a "FOREVER") (insert (concat body [line] body ["END"]))
+                 (= "=" (first more))
+                 (let [[start end] (split-with #(not= "TO" %) (next more))
+                       _ (p/check (seq end) "DO needs TO")
+                       [hi step] (split-with #(not= "BY" %) (next end))
+                       incv (if (seq step) (bigint (evalx (next step))) 1N)
+                       lo (bigint (evalx start)) limit (bigint (evalx hi))]
+                   (p/check (not (zero? incv)) "Zero DO step")
+                   (p/assign vars a lo)
+                   (when ((if (pos? incv) <= >=) lo limit)
+                     (insert (concat body [(str "DO " a " = " (+ lo incv) " TO " limit " BY " incv)] body ["END"]))))
+                 (nil? a) (insert body)
+                 :else (let [n (bigint (evalx tail))]
+                         (when (pos? n) (insert (concat body [(str "DO " (dec n))] body ["END"]))))))
+        "END" (throw (ex-info "END without DO" {}))
+        "ADDRESS" (cond
+                    (nil? a) (let [old @env] (reset! env @prior) (reset! prior old))
+                    (and (not= a "VALUE") (seq more)) (issue ctx (s/upper-case (if (p/quoted? a) (p/unquote-text a) a)) (evalx more))
+                    :else (let [target (s/upper-case (cond (= a "VALUE") (evalx more)
+                                                           (p/quoted? a) (p/unquote-text a) :else a))]
+                            (reset! prior @env) (reset! env target)))
+        (issue ctx @env (evalx ts))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} execute
+  "Führt die Klauseln im REXX-Laufzeitkontext aus."
+  [image source argv command]
+  (let [output (atom []) queue (or (:queue *io*) (atom []))
+        vars (atom {"RC" "0"}) program (clauses source)
+        stop (atom nil) pending (atom program)
+        io *io*
+        ctx (merge io {:panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
+                                                                 (when (= tag ":") [k (drop i program)]))) program))
+                       :env (atom (or (:initial-env io) "CMS")) :prior (atom "CMS") :positions (atom {})
+                       :arguments (or (:arguments io) (if (seq argv) [(s/join " " argv)] []))
+                       :source-id (or (:source-id io) "CMS COMMAND INLINE EXEC A")
+                       :say (fn [x] (swap! output conj x) (when-let [f (:say io)] (f x)))
+                       :pull (fn [use-queue]
+                               (if (and use-queue (seq @queue))
+                                 (let [v (first @queue)] (swap! queue #(vec (next %))) v)
+                                 (or ((get io :input read-line)) (throw (ex-info "End of input" {})))))})
+        fetch (fn [cpu _] (cc/put-r cpu 0 (if (or @stop (empty? @pending)) 0 10)))
+        step (fn [cpu _] (let [line (first @pending)]
+                           (swap! pending next)
+                           (try (perform ctx line)
+                                (catch Exception e (throw (ex-info (str "REXX " (.getMessage e)) {:clause line} e))))
+                           cpu))
+        cpu (-> (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
+                (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))
+        end (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})]
+    {:rc (try (Integer/parseInt (or @stop "0")) (catch NumberFormatException _ 0))
+     :result @stop :output @output :variables @vars :steps (:steps end) :language :rexx}))
+
+
+(defn ^{:static true :edit "2026-12-20"} print-line
+  "Gibt eine Zeile über den aktiven Ausgabekanal aus."
+  [x] (println x) (flush))
+
+
+(defn ^{:static true :edit "2026-12-20"} summary
+  "Fasst das Ausführungsergebnis zusammen."
+  [r] (if (:language r) (str "RC " (:rc r)) r))

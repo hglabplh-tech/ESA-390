@@ -1,0 +1,68 @@
+;; panel.clj — REXX-Paneldialog.
+;; MAINTENANCE.md
+(ns esa390.rexx.panel
+  "REXX host environment using the same 3270 field builder and AID decoder as guest panels."
+  (:require [esa390.panel-stream :as ps] [esa390.subsystem3270 :as t] [esa390.rexx.parse :as p] [clojure.string :as s]))
+
+
+(defn ^{:static true :edit "2026-12-20"} issue
+  "Führt das ADDRESS-PANEL-Kommando aus."
+  [{:keys [panel-fields panel-keys vars panel-io read-file write-file]} line]
+  (let [[op arg] (s/split (s/triml line) #"\s+" 2)
+        cmd (s/upper-case op)
+        load! (fn [spec]
+                (let [id (ps/file-spec spec "STREAM")
+                      panel (ps/decode (p/check (read-file id) (str "Missing " id)))]
+                  (reset! panel-fields (:fields panel)) (reset! panel-keys (:bindings panel))))]
+    (case cmd
+      ("CLEAR" "RESET") (do (reset! panel-fields []) (reset! panel-keys {}))
+      ("COMPILE" "DECODE") (ps/convert! read-file write-file cmd arg)
+      ("LOAD" "STREAM") (load! arg)
+      "SAVE" (write-file (ps/file-spec arg "STREAM") (ps/encode {:fields @panel-fields :bindings @panel-keys}))
+      "KEY" (swap! panel-keys ps/bind-key arg)
+      "SET" (let [[name value] (s/split arg #"\s" 2)
+                  id (s/upper-case name)
+                  fs (mapv #(if (= id (:id %)) (assoc % :text (ps/printable (or value ""))) %) @panel-fields)]
+              (p/check (some #(and (= id (:id %)) (not (:input %))) fs) "Unknown OUTPUT")
+              (ps/build fs) (reset! panel-fields fs))
+      ("FIELD" "TEXT" "TITLE" "OUTPUT")
+      (let [v (conj @panel-fields (ps/field cmd arg))]
+        (ps/build v)
+        (reset! panel-fields v))
+      ("SHOW" "DISPLAY")
+      (let [_ (when (seq arg) (load! arg))
+            fields @panel-fields
+            _ (p/check (and panel-io (seq fields)) "Panel unavailable or empty")
+            panel (t/build-panel fields)
+            {:keys [key cursor values]} (t/panel-result panel (panel-io panel fields))
+            keyname (s/upper-case (name key))]
+        (doseq [stem ["PANEL." "FIELD." "MODIFIED."]] (p/assign vars stem nil))
+        (doseq [[k v] {"AID" keyname "PANEL.KEY" keyname "PANEL.COMMAND" (get @panel-keys keyname "")
+                       "PANEL.ROW" (if cursor (inc (quot cursor 80)) 0)
+                       "PANEL.COL" (if cursor (inc (mod cursor 80)) 0)}]
+          (p/assign vars k v))
+        (doseq [{:keys [id text input]} fields :when input]
+          (p/assign vars (str "FIELD." id) (get values id text))
+          (p/assign vars (str "MODIFIED." id) (if (contains? values id) 1 0))))
+      (throw (ex-info "Unknown panel operation" {})))
+    {:rc 0}))
+
+
+(defn ^{:static true :edit "2026-12-20"} text-dialog
+  "Simuliert die Feldeingabe und AID-Taste im Textbetrieb."
+  [screen terminal fields]
+  (doseq [row (t/display (screen))] (println row))
+  (doseq [{:keys [input id row col width hidden]} fields :when input]
+    (print (str id "> ")) (flush)
+    (let [v (if hidden
+              (let [c (p/check (System/console) "Hidden fields require a real console")
+                    chars (.readPassword c "" (object-array 0))]
+                (when chars (try (String. chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))
+              (read-line))]
+      (p/check (and v (<= (count v) width)) "End of input or field too long")
+      (when (seq v)
+        (terminal :move (- (+ (* 80 (dec row)) (dec col)) (:cursor (screen))))
+        (terminal :text v))))
+  (print "AID [ENTER]> ") (flush)
+  (let [v (read-line)]
+    (terminal :press (if (s/blank? v) :enter (keyword (s/lower-case v))))))

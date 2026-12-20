@@ -1,0 +1,15 @@
+/* REXX interactive 3278-2 example */
+address PANEL
+'CLEAR'
+'TITLE 2 5 ESA/390    |    CMS Directory'
+'TEXT 5 5 Name'
+'FIELD NAME 5 22 24 CURSOR,BRIGHT'
+'TEXT 7 5 Extension'
+'FIELD PHONE 7 22 8 NUMERIC'
+'TEXT 22 5 ENTER Accept    PF3 Exit    CLEAR Cancel'
+'DISPLAY'
+if rc <> 0 then exit rc
+if aid <> 'ENTER' then exit 0
+say 'Name:' field.name
+say 'Extension:' field.phone
+exit 0

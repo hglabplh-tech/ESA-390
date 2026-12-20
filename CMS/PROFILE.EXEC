@@ -1,0 +1,3 @@
+/* REXX - system fallback. Put PROFILE EXEC on your own A disk to override. */
+address CMS 'SET SMSG OFF'
+exit rc

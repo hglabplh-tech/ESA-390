@@ -1,0 +1,10 @@
+/* REXX - Load CLIENT STREAM and expose modified fields through the FIELD stem. */
+address PANEL
+'LOAD CLIENT A'
+if rc <> 0 then exit rc
+'SET STATUS Enter customer details'
+'DISPLAY'
+if rc <> 0 then exit rc
+say 'Command:' panel.command
+if aid = 'ENTER' then say 'Input:' field.number field.customer
+exit 0

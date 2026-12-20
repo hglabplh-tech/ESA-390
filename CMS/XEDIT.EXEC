@@ -1,0 +1,4 @@
+/* Shared CMS editor entry point */
+parse arg spec
+address command 'XEDIT' spec
+exit rc

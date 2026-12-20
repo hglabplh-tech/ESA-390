@@ -1,0 +1,5 @@
+/* REXX - EPROP example. CP checks the target before forwarding. */
+parse upper arg target .
+if target = '' then exit 8
+address CP 'MSG OPERATOR FORCE USER' target
+exit rc

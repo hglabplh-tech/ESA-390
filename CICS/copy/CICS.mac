@@ -1,0 +1,18 @@
+* Application calls use R14 for linkage to the region kernel.
+ MACRO
+&L CICALL &OP,&RES,&AREA,&SIZE
+&L LHI 0,&OP
+ LA 1,&AREA
+ LHI 2,&SIZE
+ LA 3,&RES
+ LA 4,&AREA
+ BAS 14,SERVICE
+ MEND
+ MACRO
+&L CIRETURN
+&L B RETURN
+ MEND
+ MACRO
+&L CIABEND
+&L B ABORT
+ MEND

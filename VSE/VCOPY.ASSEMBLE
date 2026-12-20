@@ -1,0 +1,21 @@
+* Copy 80-byte records until GET reports end of input.
+         COPY VSE
+VCOPY    CSECT
+         USING VCOPY,12
+         LHI 0,0
+LOOP     VGET 1,AREA,80
+         CHI 15,4
+         JE DONE
+         LTR 15,15
+         JNZ BAD
+         VPUT 2,AREA,80
+         LTR 15,15
+         JNZ BAD
+         AHI 0,1
+         J LOOP
+BAD      VEOJ 12
+DONE     VPRINT MSG,12
+         VEOJ 0
+MSG      DC CL12'COPY DONE'
+AREA     DS CL80
+         END VCOPY

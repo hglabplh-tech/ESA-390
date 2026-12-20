@@ -1,0 +1,7 @@
+/* FILE LIST A — open a transient XEDIT directory */
+parse upper arg disk .
+if disk = '' then disk = 'A'
+address CMS 'FLVIEW' disk
+if rc <> 0 then exit rc
+address XEDIT 'MACRO FLINIT'
+exit rc

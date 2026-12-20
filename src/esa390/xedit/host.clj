@@ -1,0 +1,106 @@
+;; host.clj — CMS-Dateizugriff des Editors.
+;; MAINTENANCE.md
+(ns esa390.xedit.host
+  (:require [esa390.xedit.filelist :as fl] [esa390.xedit.core :as x] [esa390.xedit.panel :as panel] [clojure.string :as s]))
+
+
+(defn ^{:static true :edit "2026-12-20"} file-id
+  "Bestimmt Name, Typ und Platte."
+  [arg]
+  (let [[a b c d] (s/split (s/upper-case (s/trim arg)) #"[ ,]+")
+        id (str a " " (or b "DATA") " " (or c "A"))]
+    (x/check (and (nil? d) (re-matches #"[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8} [A-Z]" id))
+             "XEDIT filename filetype mode") id))
+
+
+(defn ^{:static true :edit "2026-12-20"} reply
+  "Formatiert die Rückmeldung des Editors."
+  [e rc] {:rc rc :message (or (:message e) "CMS Ready")})
+
+
+(defn ^{:static true :edit "2026-12-20"} open!
+  "Lädt oder erzeugt den Dateipuffer und initialisiert Makros."
+  [{:keys [getbuf putbuf readfile macro] :as host} arg]
+  (let [[spec options] (s/split arg #"\s+\(" 2) id (file-id spec) old (getbuf)
+        ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
+    (x/check (not-any? #(= id (:id %)) ring) "Already open. Use NEXTFILE")
+    (let [e (assoc (x/init id (readfile id)) :ring ring)]
+      ((:reload host))
+      (putbuf e)
+      (when-not (re-find #"(?i)NOPROF" (or options "")) (macro "PROFILE" nil true))
+      (reply (getbuf) 0))))
+
+
+(defn ^{:static true :edit "2026-12-20"} close!
+  "Schließt den aktiven Puffer."
+  [{:keys [putbuf]} e]
+  (let [ring (:ring e)] (putbuf (when (seq ring) (assoc (peek ring) :ring (pop ring))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} save!
+  "Schreibt den Puffer auf die CMS-Platte."
+  [{:keys [putbuf readfile writefile] :as host} e arg quit]
+  (let [id (if (empty? arg) (:id e) (file-id arg)) data (x/contents e)]
+    (when (not= (readfile id) (when (= id (:id e)) (:original e)))
+      (x/fail 12 "File changed on disk or target exists. Save under a new name."))
+    (writefile id data)
+    (when (s/ends-with? id " XEDIT A") ((:reload host)))
+    (if quit (close! host e)
+      (putbuf (assoc e :id id :original data :alter 0 :message (str id " saved"))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} split-command
+  "Trennt Befehlswort und Operanden."
+  [line]
+  (let [v (s/triml line) [cmd arg] (s/split v #"\s" 2)]
+    (cond (re-find #"^[-+/:.\d]" v) ["LOCATE" v]
+          (re-find #"(?i)^c(?:hange)?[/#!%]" v) ["CHANGE" (s/replace-first v #"(?i)^c(?:hange)?" "")]
+          :else [(s/upper-case cmd) (or arg "")])))
+
+
+(defn ^{:static true :edit "2026-12-20"} issue!
+  "Leitet das Kommando an Editor, Makro oder Dateidienst."
+  [{:keys [getbuf putbuf macro cms readfile] :as host} line vars]
+  (try
+    (let [e (assoc (or (getbuf) (x/fail -3 "XEDIT not active")) :message "")
+          [op arg] (split-command line)
+          store (fn [new]
+                  (when (and (seq (:pending e)) (not (#{"PFX" "PREFIX"} op))
+                             (not= (:lines e) (:lines new)))
+                    (x/fail 5 "Resolve pending prefixes or RESET first"))
+                  (putbuf (assoc new :last line)))
+          update-lines #(store (x/edited e %))]
+      (if (and (:directory e)
+               (not (#{"QUIT" "Q" "QQUIT" "SET" "MACRO" "MSG" "XEDIT" "X" "TOP" "BOTTOM" "FORWARD"
+                       "BACKWARD" "UP" "DOWN" "NEXT" "LOCATE" "HELP" "QUERY" ""} op)))
+        (fl/issue! host line)
+        (case op
+        "" (putbuf e)
+        "=" (do (x/check (seq (:last e)) "No previous command") (issue! host (:last e) vars))
+        ("X" "XEDIT") (open! host arg)
+        ("NEXTFILE" "F2") (let [r (:ring e)] (x/check (seq r) "Only one file")
+                           (putbuf (assoc (first r) :ring (conj (subvec r 1) (dissoc e :ring)))))
+        ("SAVE" "S") (save! host e arg false)
+        ("FILE" "FF") (save! host e arg true)
+        ("QUIT" "QQUIT") (do (when (and (= op "QUIT") (x/dirty? e))
+                               (x/fail 12 "Unsaved changes. FILE saves. QQUIT discards."))
+                             (close! host e))
+        ("Q" "QUERY") (if (= "MACROS" (s/upper-case arg))
+                        (putbuf (assoc e :message (str "191 A: " (s/join " " ((:macros host))))))
+                        (if (empty? arg) (issue! host "QUIT" vars) (store (x/command e op arg vars))))
+        "RELOAD" (do ((:reload host)) (issue! host "QUERY MACROS" vars))
+        "RESET" (putbuf (dissoc e :pending))
+        ("PREFIX" "PFX") (let [pairs (s/split (s/trim arg) #"\s+")]
+                           (x/check (even? (count pairs)) "PFX line code ...")
+                           (update-lines (panel/prefix e (map (fn [[i c]] [(x/number i) c]) (partition 2 pairs)))))
+        "GET" (update-lines (x/insert e (x/records (or (readfile (file-id arg)) (x/fail 28 "File missing")))))
+        "MACRO" (let [[name args] (s/split arg #"\s+" 2)] (macro (s/upper-case name) args false))
+        ("CMS" "COMMAND") (let [r (cms arg)] (when (getbuf) (putbuf (assoc (getbuf) :message (str r))))
+                            {:rc (get r :rc 0)})
+        (try (let [next (x/command e op arg vars)]
+               (if (#{"UNDO" "REDO"} op) (store next) (update-lines next)))
+             (catch Exception err
+               (if (= 1 (:rc (ex-data err))) (macro op (not-empty arg) false) (throw err)))))))
+    (catch Exception ex
+      (when (getbuf) (putbuf (assoc (getbuf) :message (.getMessage ex))))
+      {:rc (or (:rc (ex-data ex)) 8) :message (.getMessage ex)})))

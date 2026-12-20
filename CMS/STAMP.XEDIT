@@ -1,0 +1,7 @@
+/* Prefix the current record with its line number */
+address XEDIT
+'extract /line/curline/size/'
+if line.1 = 0 then exit 5
+if line.1 > size.1 then exit 5
+'replace ' || line.1 || ': ' || curline.3
+exit rc

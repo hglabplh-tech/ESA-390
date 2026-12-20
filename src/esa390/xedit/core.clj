@@ -1,0 +1,253 @@
+;; core.clj — XEDIT-Zeilenpuffer und Kommandos.
+;; MAINTENANCE.md
+(ns esa390.xedit.core
+  "Record editor. File positions start at 1. Zero and size+1 are sentinels."
+  (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
+
+
+(defn ^{:static true :edit "2026-12-20"} fail
+  "Beendet den aktuellen Verarbeitungspfad mit einer Diagnose."
+  [rc msg] (throw (ex-info msg {:rc rc})))
+
+
+(defn ^{:static true :edit "2026-12-20"} check
+  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  [ok msg] (when-not ok (fail 5 msg)))
+
+
+(defn ^{:static true :edit "2026-12-20"} number
+  "Liest die Zeilennummer."
+  [v]
+  (let [n (parse-long v)] (check (and n (<= -9999999 n 9999999)) "Invalid number") n))
+
+
+(defn ^{:static true :edit "2026-12-20"} amount
+  "Bestimmt die Anzahl betroffener Zeilen."
+  [x n] (let [v (if (= x "*") n (number (or x "1")))]
+                     (check (<= 1 v 100000) "Invalid count") v))
+
+
+(defn ^{:static true :edit "2026-12-20"} records
+  "Zerlegt den Inhalt in Editorzeilen."
+  [text]
+    (if (empty? text) [] (vec (s/split (s/replace text #"\n\z" "") #"\n" -1))))
+
+
+(defn ^{:static true :edit "2026-12-20"} contents
+  "Fügt die Editorzeilen zum Dateiinhalt zusammen."
+  [{:keys [lines newline]}]
+  (str (s/join "\n" lines) (when (and (seq lines) (or newline (= "" (peek lines)))) "\n")))
+
+
+(defn ^{:static true :edit "2026-12-20"} dirty?
+  "Prüft auf ungesicherte Änderungen."
+  [e] (not= (contents e) (or (:original e) "")))
+
+
+(defn ^{:static true :edit "2026-12-20"} init
+  "Initialisiert den Puffer."
+  [id text]
+  (let [v (records text)]
+    {:id id :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
+     :pos (min 1 (count v)) :undo [] :redo [] :col 1 :alter 0 :marks {}
+     :settings {:case "MIXED" :respect false :prefix true :number false :wrap false
+                :pf {1 "HELP" 2 "ADD" 3 "QUIT" 4 "TOP" 5 "RCHANGE" 6 "RLOCATE"
+                     7 "BACKWARD" 8 "FORWARD" 9 "=" 10 "LEFT 40" 11 "RIGHT 40" 12 "FILE"}}
+     :message (if text "Ready" "New file")}))
+
+
+(defn ^{:static true :edit "2026-12-20"} size
+  "Liefert die Zeilenzahl."
+  [e] (count (:lines e)))
+
+
+(defn ^{:static true :edit "2026-12-20"} current
+  "Bestimmt die aktuelle Zeile."
+  [e] (get (:lines e) (dec (:pos e)) ""))
+
+
+(defn ^{:static true :edit "2026-12-20"} real!
+  "Fordert eine echte Datenzeile."
+  [e] (check (<= 1 (:pos e) (size e)) "At file boundary"))
+
+
+(defn ^{:static true :edit "2026-12-20"} first-row
+  "Bestimmt die erste angezeigte Zeile."
+  [e] (max 1 (- (:pos e) 8)))
+
+
+(defn ^{:static true :edit "2026-12-20"} position
+  "Setzt die aktuelle Position."
+  [e n] (assoc e :pos (min (inc (size e)) (max 0 n))))
+
+
+(defn ^{:static true :edit "2026-12-20"} snapshot
+  "Sichert Zeilen, Position, Marken und Zeilenende für Undo."
+  [e] (select-keys e [:lines :pos :marks :newline]))
+
+
+(defn ^{:static true :edit "2026-12-20"} history
+  "Verwaltet die Folge der Bearbeitungsstände."
+  [e from to]
+  (let [v (from e)] (check (seq v) "History empty")
+    (-> (merge e (peek v)) (update from pop) (update to conj (snapshot e)))))
+
+
+(defn ^{:static true :edit "2026-12-20"} edited
+  "Kennzeichnet den geänderten Puffer."
+  [old new]
+  (if (= (:lines old) (:lines new)) new
+    (do (check (and (<= (size new) 100000) (<= (count (contents new)) 4194304)) "Buffer limit")
+        (-> new (update :alter inc) (assoc :redo [])
+            (update :undo #(vec (take-last 64 (conj % (snapshot old)))))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} splice
+  "Ersetzt einen zusammenhängenden Zeilenbereich."
+  [e at n rows]
+  (let [v (:lines e) end (+ at n) delta (- (count rows) n)]
+    (check (<= 0 at end (count v)) "Invalid range")
+    (-> e (assoc :lines (into (into (into [] (subvec v 0 at)) rows) (subvec v end)))
+        (update :marks #(into {} (for [[k i] % :when (or (<= i at) (> i end) (= delta 0))]
+                                   [k (if (> i end) (+ i delta) i)])))
+        (position (+ at (count rows) (if (empty? rows) 1 0))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} insert
+  "Fügt neue Zeilen ein."
+  [e rows] (splice e (min (:pos e) (size e)) 0 rows))
+
+
+(defn ^{:static true :edit "2026-12-20"} pattern
+  "Erzeugt das Suchmuster."
+  [e x]
+  (java.util.regex.Pattern/compile (java.util.regex.Pattern/quote x)
+    (if (get-in e [:settings :respect]) 0 66)))
+
+
+(defn ^{:static true :edit "2026-12-20"} locate
+  "Positioniert auf einen Treffer."
+  [e target]
+  (let [n (:pos e) end (inc (size e)) k (s/upper-case target)]
+    (cond
+      (= target "*") (position e end)
+      (= target "-*") (position e 0)
+      (s/starts-with? target ".") (position e (or (get-in e [:marks k]) (fail 2 "Point not found")))
+      (re-matches #":\d+" target) (position e (number (subs target 1)))
+      (re-matches #"[+-]?\d+" target) (position e (+ n (number target)))
+      :else
+      (let [back (s/starts-with? target "-") t (s/replace-first target #"^[+-]" "")
+            _ (check (seq t) "Missing target") d (first t)
+            x (if (Character/isLetterOrDigit ^char d) t
+                (subs t 1 (if (and (> (count t) 1) (= d (last t))) (dec (count t)) (count t))))
+            re (pattern e x)
+            idx (if back (range (dec n) 0 -1) (range (inc n) end))
+            more (when (get-in e [:settings :wrap]) (if back (range (dec end) n -1) (range 1 n)))
+            i (some #(when (re-find re (get (:lines e) (dec %))) %) (concat idx more))]
+        (if i (assoc e :pos i :search target) (fail 2 "Target not found"))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} change-text
+  "Ersetzt den gefundenen Text."
+  [e arg]
+  (check (seq arg) "CHANGE /old/new/ [count] [G]")
+  (let [[old new opts] (s/split (subs arg 1) (pattern e (subs arg 0 1)) 3)
+        _ (check (and (seq old) new) "Invalid CHANGE")
+        [a b] (s/split (s/upper-case (s/trim (or opts ""))) #"\s+")
+        i (max 0 (dec (:pos e))) end (min (size e) (+ i (amount (when-not (#{"G" ""} a) a) (size e))))
+        re (pattern e old) f (if (or (= a "G") (= b "G")) s/replace s/replace-first)
+        hits (filter #(re-find re ((:lines e) %)) (range i end))]
+    (when (empty? hits) (fail 2 "No match"))
+    (assoc (reduce #(update-in %1 [:lines %2] f re (s/re-quote-replacement new)) e hits)
+           :pos (inc (last hits)) :change arg :message (str (count hits) " records matched"))))
+
+
+(defn ^{:static true :edit "2026-12-20"} item
+  "Liest eine einzelne Editoreigenschaft."
+  [e key]
+  (let [[fnm ft fm] (s/split (:id e) #" ") cfg (:settings e) on #(if % "ON" "OFF")]
+    (case key
+      "LINE" [(:pos e)] "SIZE" [(size e)] "FNAME" [fnm] "FTYPE" [ft] "FMODE" [fm]
+      "CURLINE" ["ON" (+ 3 (- (:pos e) (first-row e))) (current e) (on (dirty? e))]
+      "COLUMN" [(:col e)] "TOF" [(if (zero? (:pos e)) 1 0)] "EOF" [(if (> (:pos e) (size e)) 1 0)]
+      "ALTER" [(:alter e) (:alter e)] "LENGTH" [(count (current e))]
+      "CASE" [(:case cfg) (if (:respect cfg) "RESPECT" "IGNORE")]
+      "PREFIX" [(on (:prefix cfg))] "NUMBER" [(on (:number cfg))] "WRAP" [(on (:wrap cfg))]
+      "RING" [(inc (count (:ring e)))] "POINT" [(s/join " " (for [[k i] (:marks e) :when (= i (:pos e))] k))]
+      (fail 5 (str "Unknown item " key)))))
+
+
+(defn ^{:static true :edit "2026-12-20"} extract
+  "Stellt die angeforderten EXTRACT-Werte bereit."
+  [e arg vars]
+  (check (and vars (seq arg)) "EXTRACT requires a REXX caller and delimiter")
+  (let [keys (remove empty? (map #(s/upper-case (s/trim %))
+                              (s/split (subs arg 1) (pattern e (subs arg 0 1)))))]
+    (doseq [k keys :let [v (item e k)]]
+      (doseq [[i x] (map-indexed vector (cons (count v) v))]
+        (p/assign vars (str k "." i) x))) e))
+
+
+(defn ^{:static true :edit "2026-12-20"} settings
+  "Verarbeitet die Editoroptionen."
+  [e arg]
+  (let [[k v w] (s/split (s/upper-case arg) #"\s+" 3)]
+    (case k
+      ("PREFIX" "NUMBER" "WRAP") (do (check (#{"ON" "OFF"} v) "Use ON or OFF")
+                                      (assoc-in e [:settings (keyword (s/lower-case k))] (= v "ON")))
+      "CASE" (do (check (#{"MIXED" "UPPER"} v) "CASE MIXED or UPPER")
+                 (update e :settings merge {:case v :respect (= w "RESPECT")}))
+      "PF" (do (check (and v (<= 1 (number v) 24)) "PF 1-24")
+               (assoc-in e [:settings :pf (number v)] (or (get (s/split arg #"\s+" 3) 2) "")))
+      "POINT" (do (real! e) (check (s/starts-with? v ".") "Use .name")
+                  (assoc-in e [:marks v] (:pos e)))
+      (fail 5 "Unknown setting"))))
+
+
+(defn ^{:static true :edit "2026-12-20"} text-case
+  "Wendet die Groß- oder Kleinschreibung an."
+  [e x] (if (= "UPPER" (get-in e [:settings :case])) (s/upper-case x) x))
+
+
+(defn ^{:static true :edit "2026-12-20"} command
+  "Verarbeitet eine XEDIT-Kommandozeile."
+  [e op arg vars]
+  (let [i (dec (:pos e)) n (size e) line (current e) x (text-case e arg)
+        qty #(amount (not-empty arg) (- n i))
+        offset #(if (empty? arg) % (amount arg n))
+        span #(do (real! e) (min (- n i) (qty)))
+        transform #(let [k (span)] (splice e i k (mapv % (subvec (:lines e) i (+ i k)))))]
+    (case op
+      "TOP" (position e 0) ("BOT" "BOTTOM") (position e n)
+      ("N" "NEXT" "DOWN" "DOW") (position e (+ (:pos e) (offset 1)))
+      ("U" "UP") (position e (- (:pos e) (offset 1)))
+      ("F" "FORWARD") (position e (+ (:pos e) (* 18 (offset 1))))
+      ("B" "BACKWARD") (position e (- (:pos e) (* 18 (offset 1))))
+      "LEFT" (update e :col #(max 1 (- % (offset 70))))
+      "RIGHT" (update e :col #(min 99999 (+ % (offset 70))))
+      ("L" "LOC" "LOCATE" "FIND") (locate e arg)
+      "RLOCATE" (locate e (or (:search e) (fail 5 "No search")))
+      ("C" "CH" "CHANGE") (change-text e arg)
+      "RCHANGE" (change-text e (or (:change e) (fail 5 "No change")))
+      ("I" "IN" "INPUT") (insert e [x])
+      ("A" "ADD") (insert e (repeat (qty) ""))
+      ("R" "REP" "REPLACE") (do (real! e) (assoc-in e [:lines i] x))
+      ("D" "DEL" "DELETE") (splice e i (span) [])
+      ("DUP" "DUPLICATE") (do (real! e) (insert e (repeat (qty) line)))
+      "UPPERCASE" (transform s/upper-case) "LOWERCASE" (transform s/lower-case)
+      "SORT" (let [k (if (empty? arg) (- n i) (span))]
+               (real! e) (splice e i k (sort (subvec (:lines e) i (+ i k)))))
+      "JOIN" (do (real! e) (check (< (:pos e) n) "No next line")
+                 (splice e i 2 [(str line arg ((:lines e) (inc i)))]))
+      "SPLIT" (let [c (dec (offset (:col e)))] (real! e) (check (<= 0 c (count line)) "Column outside line")
+                (splice e i 1 [(subs line 0 c) (subs line c)]))
+      "SET" (settings e arg)
+      "PRESERVE" (update e :saved (fnil conj []) (:settings e))
+      "RESTORE" (do (check (seq (:saved e)) "No preserved settings")
+                    (assoc e :settings (peek (:saved e)) :saved (pop (:saved e))))
+      ("EXTRACT" "EX") (extract e arg vars)
+      ("Q" "QUERY") (let [k (s/upper-case arg)] (assoc e :message (str k " " (s/join " " (item e k)))))
+      ("MSG" "MESSAGE" "EMSG") (assoc e :message arg)
+      "HELP" (assoc e :message "I text | R text | /find/ | C/a/b/ * G | D n | UNDO | SAVE | FILE | QUIT")
+      "UNDO" (history e :undo :redo) "REDO" (history e :redo :undo)
+      (fail 1 (str "Unknown subcommand " op)))))

@@ -1,0 +1,15 @@
+/* REXX */
+address graphics
+'CLEAR'
+'COLOR CYAN'
+'TEXT 60 48 Batch jobs per shift'
+'LINE 60 400 780 400'
+'COLOR GREEN'
+'FILL 100 250 120 150'
+'COLOR #FFB020'
+'FILL 300 180 120 220'
+'COLOR BLUE'
+'FILL 500 100 120 300'
+'SHOW'
+say graphkey
+exit rc

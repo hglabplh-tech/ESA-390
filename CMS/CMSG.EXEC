@@ -1,0 +1,3 @@
+/* REXX */
+say 'REXX called from C'
+exit 0

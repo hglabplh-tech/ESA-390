@@ -1,3 +1,4 @@
+;; See IO-SYSLOG.md in the project root.
 ;; syslog.clj — Protected CP service for system events and reader extracts.
 (ns esa390.syslog
   (:require [esa390.rights :as rights] [esa390.host-io :as io] [clojure.string :as s])

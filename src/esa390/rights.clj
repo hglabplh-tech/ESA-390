@@ -1,3 +1,4 @@
+;; See PRIVILEGES.md in the project root.
 ;; rights.clj — Explicit CP permissions for transport, operation and destination account.
 (ns esa390.rights
   (:require [clojure.string :as s]))
@@ -12,14 +13,38 @@
    "SMSG EPROP" 0 "EXEC EPROP" 1 "MSG ALL" 0 "MSG OPERATOR" 0 "SYSLOG ALL" 0 "CICS STATUS" 0})
 
 
-(defn ^{:static true :edit "2026-12-20"} privileged?
-  "Determines the full operator role and the explicitly configured MAIN delegation."
+(defn ^{:static true :edit "2026-12-21"} privileged?
+  "Only the operator role confers unrestricted direct privileges."
   [db uid]
-  (let [u (get-in db [:users uid])]
-    (or (= "OPERATOR" (:role u))
-        (and (= uid "MAIN") (= "OPERATOR" (:delegate u))
-             (= "OPERATOR" (get-in db [:users "OPERATOR" :role]))
-             (true? (get-in db [:users "OPERATOR" :protected]))))))
+  (= "OPERATOR" (get-in db [:users uid :role])))
+
+
+(defn ^{:static true :edit "2026-12-21"} main-delegated?
+  "Require the configured MAIN delegation and the protected operator account."
+  [db uid]
+  (and (= uid "MAIN") (= "OPERATOR" (get-in db [:users uid :delegate]))
+       (privileged? db "OPERATOR") (true? (get-in db [:users "OPERATOR" :protected]))))
+
+
+(def main-direct
+  #{"QUERY NAMES" "QUERY USERS" "QUERY USER" "QUERY TIME" "QUERY USERID" "QUERY RIGHTS"
+    "MSG ALL" "MSG OPERATOR" "SMSG EPROP" "EXEC EPROP" "SYSLOG ALL" "CICS STATUS"})
+
+
+(def via-operator
+  #{"CREATE USER" "CHANGE USER" "DROP USER" "FORCE USER" "PASSWORD"
+    "INSTALL CMS" "INSTALL MVS" "INSTALL VSE" "INSTALL CICS" "INSTALL DEFAULTS"
+    "ASSIGN DISK" "LINK DISK" "DETACH DISK" "DROP DISK" "SET PRIVILEGE"
+    "GRANT" "REVOKE" "SET LOGIN SCREEN"})
+
+
+(defn ^{:static true :edit "2026-12-21"} operation
+  "Canonical action shared by dispatch and authorization."
+  [[a b c]]
+  (cond (#{"PASSWORD" "GRANT" "REVOKE"} a) a
+        (= a "FORCE") "FORCE USER"
+        (= [a b c] ["SET" "LOGIN" "SCREEN"]) "SET LOGIN SCREEN"
+        :else (str a " " b)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} parse-rule
@@ -57,6 +82,8 @@
   [db uid op targets route]
   (boolean
    (or (privileged? db uid)
+       (and (main-delegated? db uid)
+            (or (main-direct op) (and (= route "MSG") (via-operator op))))
        (some (fn [[action scope via]]
                (and (= op action) (= (count targets) (count scope))
                     (or (and (= via "ANY") (not= route "EPROP")) (= via route))
@@ -69,7 +96,7 @@
   [db uid cmd route]
   (when (= route "SMSG") (throw (ex-info "Use MSG OPERATOR" {})))
   (let [[a b c d e :as words] (s/split cmd #"\s+")
-        op (cond (= a "PASSWORD") "PASSWORD" (= a "FORCE") "FORCE USER" :else (str a " " b))
+        op (operation words)
         targets (case op
                   "FORCE USER" [(if (= 2 (count words)) b c)]
                   "PASSWORD" [b]
@@ -79,10 +106,11 @@
         protected? (some #(or (#{"MAIN" "OPERATOR" "SYSLOG"} %)
                               (privileged? db %) (seq (get-in db [:users % :grants]))) targets)]
     (when-not (or (privileged? db uid)
+                  (and (main-delegated? db uid) (allowed? db uid op targets route))
                   (and (operations op) (every? some? targets)
                        (or (not sensitive?) (not protected?))
                        (allowed? db uid op targets route)))
-      (throw (ex-info "Operator privilege required" {:operation op :route route})))
+      (throw (ex-info "CP authorization error - Operator privilege required" {:rc 8 :operation op :route route})))
     op))
 
 
@@ -91,6 +119,8 @@
   [db uid]
   (when-not (get-in db [:users uid]) (throw (ex-info "Unknown user" {})))
   {:user uid :full (boolean (privileged? db uid))
+   :direct (when (main-delegated? db uid) (vec (sort main-direct)))
+   :via-operator (when (main-delegated? db uid) (vec (sort via-operator)))
    :grants (vec (sort (for [[op scope route] (get-in db [:users uid :grants])]
                         (s/join " " (concat [op] scope (when-not (= route "ANY") ["VIA" route]))))))})
 

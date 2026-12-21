@@ -262,3 +262,5 @@ Run PANELDEMO followed by EXEC COLORS. See [field attributes](PANEL-ATTRIBUTES.m
 | 253 | EXT-GREY-22 | #DADADA | EXT |
 | 254 | EXT-GREY-23 | #E4E4E4 | EXT |
 | 255 | EXT-GREY-24 | #EEEEEE | EXT |
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

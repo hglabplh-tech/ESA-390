@@ -6,7 +6,7 @@
             [esa390.rexx.runtime :as rx]))
 
 
-(deftest macros-and-panels
+(deftest ^{:doc "Exercise editor macros and panel interactions."} macros-and-panels
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -51,7 +51,7 @@
            (is (= -3 (:rc (cmd "AUTO.XEDIT"))))))))))
 
 
-(deftest transient-and-note
+(deftest ^{:doc "Check transient EXEC loading and NOTE delivery."} transient-and-note
   (sandbox
    (fn [root]
      (with-open [host (cp/open! root)]

@@ -5,16 +5,25 @@
   (:require [esa390.panel-stream :as ps] [esa390.subsystem3270 :as t] [esa390.rexx.parse :as p] [clojure.string :as s]))
 
 
+(defn ^{:static true :edit "2026-12-21"} filled
+  "Order nonblank visible inputs by row, reversing columns only for REXX."
+  [fields values rtl?]
+  (vec (for [{:keys [id text input hidden]} (sort-by (juxt :row #(if rtl? (- (:col %)) (:col %))) fields)
+             :let [v (get values id text)] :when (and input (not hidden) (not (s/blank? v)))] v)))
+
+
 (defn ^{:static true :edit "2026-12-20"} issue
   "Executes the ADDRESS-PANEL command."
-  [{:keys [panel-styles panel-fields panel-keys vars panel-io read-file write-file]} line]
+  [{:keys [panel-styles panel-fields panel-keys panel-return vars panel-io read-file write-file]} line]
   (let [[op arg] (s/split (s/triml line) #"\s+" 2)
-        cmd (s/upper-case op)
+        target (second (re-matches #"(?i)SET\s+RETURN\s+DATA\s+(\S+)\s*" line))
+        cmd (if target "RETURN-DATA" (s/upper-case op))
         load! (fn [spec]
                 (let [id (ps/file-spec spec "STREAM")
                       panel (ps/decode (p/check (read-file id) (str "Missing " id)))]
                   (reset! panel-fields (:fields panel)) (reset! panel-keys (:bindings panel))))]
     (case cmd
+      "RETURN-DATA" (reset! panel-return (when-not (= "OFF" (s/upper-case target)) (p/stem-name target)))
       ("CLEAR" "RESET") (do (reset! panel-styles {}) (reset! panel-fields []) (reset! panel-keys {}))
       ("COMPILE" "DECODE") (ps/convert! read-file write-file cmd arg)
       ("LOAD" "STREAM") (load! arg)
@@ -31,7 +40,8 @@
         (ps/build v)
         (reset! panel-fields v))
       ("SHOW" "DISPLAY")
-      (let [_ (when (seq arg) (load! arg))
+      (let [_ (when-let [stem (some-> panel-return deref)] (p/collect! vars stem [] false))
+            _ (when (seq arg) (load! arg))
             fields @panel-fields
             _ (p/check (and panel-io (seq fields)) "Panel unavailable or empty")
             panel (t/build-panel fields)
@@ -44,7 +54,9 @@
           (p/assign vars k v))
         (doseq [{:keys [id text input]} fields :when input]
           (p/assign vars (str "FIELD." id) (get values id text))
-          (p/assign vars (str "MODIFIED." id) (if (contains? values id) 1 0))))
+          (p/assign vars (str "MODIFIED." id) (if (contains? values id) 1 0)))
+        (when-let [stem (some-> panel-return deref)]
+          (p/collect! vars stem (filled fields values true) false)))
       (throw (ex-info "Unknown panel operation" {})))
     {:rc 0}))
 

@@ -1,21 +1,21 @@
-# ESA/390 0.50.0 · Release and integration guide
+# ESA/390 0.58.0 · Release and integration guide
 
-This release targets the source tree inside the esa390 folder of the 0.48.0 distribution. The repository root must contain project.clj. Back up the stopped state directory before upgrading. Keep source comments, examples, Markdown and new documentation in English. German text used as code-page test data is intentional.
+This release targets the source tree inside the esa390 folder of the 0.57.0 distribution. The repository root must contain project.clj. Back up the stopped state directory before upgrading. Keep source comments, examples, Markdown and new documentation in English. German text used as code-page test data is intentional.
 
 ## Apply one delivery format
 
 Use the complete ZIP as a fresh checkout, the combined patch on a clean source tree, or the Git mailbox to keep the checkpoints. Applying more than one to the same tree will duplicate changes. The patch excludes the old built JAR and generated checksum manifest. These are distribution artifacts. Rebuild the JAR after applying the patch. The ZIP already includes it.
 
-    git switch -c feature/esa390-0.50
-    git apply --check ../ESA390-0.50.0.patch
-    git apply --index ../ESA390-0.50.0.patch
-    git commit -m "Update ESA390 to 0.50.0"
+    git switch -c feature/esa390-0.58
+    git apply --check ../ESA390-0.58.0.patch
+    git apply --index ../ESA390-0.58.0.patch
+    git commit -m "Update ESA390 to 0.58.0"
     sh build.sh --offline
 
 For the alternative checkpoint history, start on the unmodified baseline and run
 
     git switch -c feature/esa390-series
-    git am ../ESA390-0.50.0.mbox
+    git am ../ESA390-0.58.0.mbox
     git log --oneline
     sh build.sh --offline
 
@@ -80,9 +80,9 @@ Start the host. At the operator console enter
 For a fresh lab initialize PASSWORD MAIN locally. In another process run either command
 
     sh terminal.sh 127.0.0.1 3270
-    java -jar ESA390-0.50.0.jar --terminal 127.0.0.1 3270
+    java -jar ESA390-0.58.0.jar --terminal 127.0.0.1 3270
 
-Only the JAR and Java 17+ are required on the terminal computer. The client opens no CP directory. The listener is off by default. NET3270 STOP closes all attached network sessions. The server caps active connections at 16. The client polls every 100 ms while idle. The server times out stalled input after 15 seconds. The client handles one guest window per process. Login, the command line, direct messages, panels and XEDIT share the server-side guest grid. Operator controls, host file selection and tape mounting belong on the trusted machine.
+Only the JAR and Java 17+ are required on the terminal computer. The client opens no CP directory. The listener is off by default. NET3270 STOP closes all attached network sessions. Each connection receives a dedicated port. See RELEASE-0.51.md for the server range and session lifecycle. The client polls every 100 ms while idle. The server times out stalled input after 15 seconds. The client handles one guest window per process. Login, the command line, direct messages, panels and XEDIT share the server-side guest grid. Operator controls, host file selection and tape mounting belong on the trusted machine.
 
 ### Private LAN
 
@@ -95,11 +95,11 @@ Configure standard JSSE settings in a private Java argument file on each compute
     -Djavax.net.ssl.trustStore=/private/peers.p12
     -Djavax.net.ssl.trustStorePassword=REPLACE_LOCALLY
 
-On the host run `java @host.args -jar ESA390-0.50.0.jar`, then POWER ON, IPL 249 and `NET3270 START 3270 192.168.1.20` using the host's actual interface address. From the client run `java @terminal.args -jar ESA390-0.50.0.jar --terminal 192.168.1.20 3270`. Set -Desa390.tls=true at both ends to require TLS on loopback too. Run `sh tools/test-tls.sh` to test that mode with a disposable test identity.
+On the host run `java @host.args -jar ESA390-0.58.0.jar`, then POWER ON, IPL 249 and `NET3270 START 3270 192.168.1.20` using the host's actual interface address. From the client run `java @terminal.args -jar ESA390-0.58.0.jar --terminal 192.168.1.20 3270`. Set -Desa390.tls=true at both ends to require TLS on loopback too. Run `sh tools/test-tls.sh` to test that mode with a disposable test identity.
 
 ### Wire and printer contracts
 
-This custom transport requires the included client. Standard TN3270 clients do not speak this protocol. Integers are signed 32-bit big endian. A poll sends -1. A key event sends a Java key code, UTF-16 code unit and two one-byte flags for Shift and Alt. Code 0 indicates typed text. The server returns zero for no change. Otherwise it sends the byte length and 3270 Erase/Write record, insert-mode byte, UTF-8 byte length and EDN vector of graphics commands or nil. Only display data crosses the output channel. Non-display cells are cleared before serialization.
+This custom transport requires the included client. Standard TN3270 clients do not speak this protocol. The broker sends a port number and a Java writeUTF ticket. The client dials that port and returns the ticket using writeUTF before polling. Integers are signed 32-bit big endian. A poll sends -1. A key event sends a Java key code, UTF-16 code unit and two one-byte flags for Shift and Alt. Code 0 indicates typed text. The server returns zero for no change. Otherwise it sends the byte length and 3270 Erase/Write record, insert-mode byte, UTF-8 byte length and EDN vector of graphics commands or nil. Only display data crosses the output channel. Non-display cells are cleared before serialization.
 
 PRINT3270 copies the text presentation space to PRT. QUERY PRT lists jobs. READ PRT retrieves a page. For assembler use the private CMS SVC 253 with R0 record length and R1 buffer address. It accepts a 3270 Write or Erase/Write, preserves the session printer buffer across writes and creates one 24 by 80 text page per call. R15 is zero on success. Graphics and colors do not appear in text output.
 
@@ -116,7 +116,7 @@ PRINT3270 copies the text presentation space to PRT. QUERY PRT lists jobs. READ 
 
 [GCCMVS](https://gccmvs.sourceforge.net/) targets mainframe operating systems and depends on facilities such as PDPCLIB. The present guest does not provide that runtime. This release uses a host-installed GNU System/390 cross-compiler. It was tested with Debian s390x-linux-gnu-gcc-14 version 14.2. The compiler and its runtime are not bundled. On a Mac the executable must run on macOS, or the whole host can run in a Linux VM with the compiler installed. The Swing terminal can connect from the Mac.
 
-    java -Desa390.cc=/usr/bin/s390x-linux-gnu-gcc-14 -jar ESA390-0.50.0.jar
+    java -Desa390.cc=/usr/bin/s390x-linux-gnu-gcc-14 -jar ESA390-0.58.0.jar
 
 The optional host cross-compiler is disabled by default. The built-in integer compiler works immediately. See [C on all three systems](C90.md). Enable it only for trusted source and accounts. It runs under the host account with a 15 second time limit. There is no shell command supplied by the guest. CC reads a CMS file of type C and replaces its generated output on the same disk. Keep separate copies of manually edited assembler. Source is limited to 65536 characters and preprocessing directives are disabled.
 
@@ -129,3 +129,5 @@ The optional host cross-compiler is disabled by default. The built-in integer co
 New labs include [CDEMO.C](CMS/CDEMO.C) on MAIN A. Existing users can transfer the sample as text. It sums 0 through 4 and calls DIAGDEMO. The expected RC is 10. For GNU output use a self-contained source such as `int main(void) { return 7; }`.
 
 Guest output handles one int main(void), signed integer assignments, simple arithmetic, bit operations, comparisons, branches, loops and returns. The adapter injects declarations for two intrinsics. `rexx("DIAGDEMO")` generates an eight-byte-token CMS parameter list and SVC 202. `svc(246,0,0)` loads R0 and R1 and issues a literal supervisor call. Existing guest authorization still applies. These intrinsics do not constitute a complete libc. Arrays, pointers, additional functions, floating point, general headers and arbitrary GNU assembly are outside the executable guest subset. GCC's internal dump format can change between versions. Review generated assembly before using a new compiler version.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

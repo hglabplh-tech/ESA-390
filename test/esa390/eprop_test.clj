@@ -1,10 +1,11 @@
+;; See EPROP.md in the project root.
 ;; eprop_test.clj — Receiving desk, broadcast, EXEC selection and separate privileges.
 (ns esa390.eprop-test
   (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.lab :as lab]
             [esa390.rights :as rights] [esa390.cp-test :refer [sandbox]]))
 
 
-(deftest eprop-flow
+(deftest ^{:doc "Exercise EPROP requests and delegated privilege checks."} eprop-flow
   (sandbox
    (fn [root]
      (let [dir (lab/create! (str root "/lab")) pw (char-array "temporary-passphrase")]
@@ -68,7 +69,7 @@
            (is (some #{"ONLINE EXEC A"} (cp/command! host ep "FILELIST A")))))))))
 
 
-(deftest migration
+(deftest ^{:doc "Verify retirement of obsolete operator SMSG grants."} migration
   (let [old {:users {"X" {:grants #{["SMSG OPERATOR" [] "ANY"] ["QUERY USERS" [] "SMSG"]
                                      ["QUERY NAMES" [] "MSG"]}}}}]
     (is (= #{["QUERY NAMES" [] "MSG"]} (get-in (rights/retire-smsg old) [:users "X" :grants])))))

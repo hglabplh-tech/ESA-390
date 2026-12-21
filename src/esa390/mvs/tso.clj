@@ -21,6 +21,7 @@
     (check (some #(and (:special %) (not (:revoked %))) (vals next)) "Last active SPECIAL user")
     (persist next)
     (swap! state update :sessions #(into {} (remove (fn [[_ uid]] (= uid id)) %)))
+    (swap! state update :command-state select-keys (keys (:sessions @state)))
     :ok))
 
 
@@ -39,9 +40,9 @@
       :login (do (check (and (not (:revoked (profiles op))) (auth/valid? (:credential (profiles op)) chars))
                         "Authentication failed")
                  (let [key (java.util.UUID/randomUUID)]
-                   (swap! state assoc-in [:sessions key] op)
+                   (swap! state #(-> % (assoc-in [:sessions key] op) (assoc-in [:command-state key] (atom {}))))
                    {:token key :id op}))
-      :logout (do (swap! state update :sessions dissoc token) :ok)
+      :logout (do (swap! state #(-> % (update :sessions dissoc token) (update :command-state dissoc token))) :ok)
       :command
       (do
         (check (and me (not (:revoked me))) "TSO session ended")

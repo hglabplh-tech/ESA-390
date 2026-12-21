@@ -67,7 +67,7 @@
 
 (defn ^{:static true :edit "2026-12-20"} execio
   "Transfers records between guest file and REXX variables."
-  [{:keys [read-file write-file vars positions queue]} line]
+  [{:keys [read-file write-file vars positions queue empty-records?]} line]
   (let [[_ amount op fnm ft fm first-row options]
         (re-matches #"(?i)EXECIO\s+(\*|\d+)\s+(DISKR|DISKW)\s+(\S+)\s+(\S+)(?:\s+([A-Z]))?(?:\s+(\d+))?\s*(?:\(\s*([^)]*)\)?)?" (s/trim line))
         _ (p/check op "Invalid EXECIO")
@@ -81,7 +81,7 @@
         requested (if (= amount "*") available (number amount 0))
         n (if (and stem (not read?)) requested (min requested available))]
     (p/check (and (<= 0 n 65536) (<= 0 i)) "EXECIO count or position")
-    (when (and read? (nil? (read-file id))) (throw (ex-info "File not found" {:file id})))
+    (when (and read? (not empty-records?) (nil? (read-file id))) (throw (ex-info "File not found" {:file id})))
     (if read?
       (let [data (take n (drop i rows))]
         (if stem (do (p/assign vars (str stem "0") n)

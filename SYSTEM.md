@@ -60,7 +60,7 @@ ASSIGN DISK HARRY 191 DATA 2 2046 RW
 LOGIN HARRY
 CMSFORMAT 191
 ACCESS 191 A
-WRITE TEST TEXT A Guten Morgen!
+WRITE TEST TEXT A Good morning!
 FILELIST A
 TYPE TEST TEXT A
 RELEASE A
@@ -78,7 +78,7 @@ QUERY RDR
 READ RDR A
 SPOOL PUNCH TO OFF
 SPOOL PRT COPIES 2
-PRINT Erste Zeile|Zweite Zeile
+PRINT First line|Second line
 QUERY PRT
 READ PRT
 ```
@@ -116,3 +116,5 @@ Each start unpacks fresh, temporary disk copies. All changes to the historical g
 - [IBM CMS User’s Guide](https://www.ibm.com/support/pages/zvm/library/720pdfs/72626604.pdf)
 - [Linux s390 ECKD device structures](https://github.com/torvalds/linux/blob/master/drivers/s390/block/dasd_eckd.h)
 - [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

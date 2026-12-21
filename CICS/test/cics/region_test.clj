@@ -6,7 +6,7 @@
             [esa390.assembly :as asm] [esa390.terminal :as term]))
 
 
-(deftest layouts
+(deftest ^{:doc "Compare assembled CICS offsets with the region layout."} layouts
   (let [a (asm/assemble (str (slurp "CICS/copy/TABLES.mac") "CHECK CSECT\n END"))]
     (doseq [[k fields] t/layout]
       (is (= (t/width k) ((:dsects a) k)))
@@ -17,7 +17,7 @@
     (is (thrown? Exception (tr/translate x)))))
 
 
-(deftest transactions
+(deftest ^{:doc "Exercise transaction execution against a temporary region."} transactions
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -56,7 +56,7 @@
            (is (empty? (:locks (r/snapshot reg))))))))))
 
 
-(deftest work-unit-boundaries
+(deftest ^{:doc "Verify commit and rollback at work-unit boundaries."} work-unit-boundaries
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -95,7 +95,7 @@ IDENT DC C'0001'"))))
          (is (empty? (:file (r/snapshot (r/disk-region h (str root "/data.img")))))))))))
 
 
-(deftest cics-terminal
+(deftest ^{:doc "Drive CICS from a terminal session."} cics-terminal
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -117,7 +117,7 @@ IDENT DC C'0001'"))))
          (is (empty? (:tasks (r/snapshot reg)))))))))
 
 
-(deftest file-and-area-lifetime
+(deftest ^{:doc "Check file state and the lifetime of shared areas."} file-and-area-lifetime
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -153,7 +153,7 @@ IDENT DC C'0001'"))))
          (is (empty? (:locks (r/snapshot reg)))))))))
 
 
-(deftest task-continuations
+(deftest ^{:doc "Resume suspended tasks after terminal input."} task-continuations
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -181,7 +181,7 @@ IDENT DC C'0001'"))))
            (is (empty? (:tasks (r/snapshot (get-in @m [:regions "MAIN"])))))))))))
 
 
-(deftest response-and-isolation
+(deftest ^{:doc "Check response codes and isolation between transactions."} response-and-isolation
   (sandbox
    (fn [root]
      (with-open [host (cp/open! root)]

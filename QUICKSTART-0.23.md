@@ -101,3 +101,5 @@ Use X *, TYPE * or ERASE * on one row at a time. FILELIST B retains the plain li
 ## Scope
 
 This lab runs trusted assembler in a synchronous VSE partition with a subset of JCL, SVC and EXEC CICS. It uses emulator-specific disk and service interfaces. It cannot IPL an original IBM DOS/VSE image. CP configuration, password verifiers, volumes, installed phases, jobs and transaction registrations survive a normal restart. Active sessions, shared working memory and uncommitted changes are outside the saved state.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

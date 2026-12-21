@@ -6,7 +6,7 @@
             [esa390.xedit.core :as x] [esa390.xedit.panel :as p]))
 
 
-(deftest records-and-prefix
+(deftest ^{:doc "Preserve record boundaries during prefix editing."} records-and-prefix
   (doseq [v ["" "\n" "abc" "abc\n" "a\n\n" "  hi  \n\nend"]]
     (is (= v (x/contents (x/init "A B A" v)))))
   (let [e (x/init "X DATA A" "a\nb\nc\nd\ne")
@@ -20,7 +20,7 @@
     (is (thrown? Exception (run [[2 "MM"] [4 "MM"] [3 "A"]])))))
 
 
-(deftest cms-xedit
+(deftest ^{:doc "Edit and save a CMS member through XEDIT."} cms-xedit
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -66,7 +66,7 @@
            (xe "QQUIT") (is (= -3 (:rc (xe "TOP"))))))))))
 
 
-(deftest panel-scrolling
+(deftest ^{:doc "Scroll the editor panel across a multi-record buffer."} panel-scrolling
   (let [e (x/init "FILE DATA A" (apply str (repeat 90 "x")))
         screen (p/render e)
         pos #(assoc screen :cursor %)

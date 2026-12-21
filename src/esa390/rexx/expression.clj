@@ -94,6 +94,12 @@
       "SUBSTR" (let [xs (drop (dec (num y)) x)] (apply str (if z (take (num z) (concat xs (repeat " "))) xs)))
       "REVERSE" (s/reverse x)
       "ADDRESS" @env "QUEUED" (str (count @queue))
+      "OUTTRAP" (let [trap (:trap ctx) prior (or @trap "OFF")]
+                  (when x
+                    (let [stem (when-not (= "OFF" (s/upper-case x)) (p/stem-name x))]
+                      (when stem (p/collect! vars stem [] false))
+                      (reset! trap stem)))
+                  prior)
       "ARG" (if x (get arguments (dec (num x)) "") (str (count arguments)))
       "VALUE" (let [id (s/upper-case x) v (p/value vars id)] (when y (p/assign vars id y)) v)
       "DATATYPE" (let [n (re-matches #"[+-]?\d+(?:\.\d+)?" x)]

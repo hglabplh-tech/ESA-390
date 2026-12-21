@@ -1,4 +1,4 @@
-;; cmsfs.clj — CMS file system and persistent disk occupation.
+;; cmsfs.clj — CMS file system and persistent disk allocation.
 ;; MAINTENANCE.md
 (ns esa390.cmsfs
   "Local small FBA file system, two alternating generations."
@@ -53,7 +53,9 @@
   "Replaces a file entry while maintaining its assignment."
   [old v]
   (cond (and (map? v) (contains? v :transfer)) (:transfer v)
-        (and (map? old) (string? v)) (encoded-member v (:cpfs-codepage old))
+        (and (map? v) (:editor-data v))
+        (merge (encoded-member (:editor-data v) (or (:cpfs-codepage old) "Cp037")) (:attrs v))
+        (and (map? old) (string? v)) (merge old (encoded-member v (:cpfs-codepage old)))
         :else v))
 
 

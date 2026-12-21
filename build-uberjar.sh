@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
 name=$(awk -F'"' '/^  :uberjar-name / {print $2; exit}' project.clj)
 test -n "$name"
-test -f target/classes/esa390/dasd/HostIO.class || sh build-java.sh
+if [ ! -f target/classes/esa390/dasd/HostIO.class ] || [ ! -f target/classes/esa390/c/GuestC.class ]; then sh build-java.sh; fi
 mode=${1:-auto}
 echo "[2/3] AOT + $name"
 if [ "$mode" = --lein ] || { [ "$mode" = auto ] && [ ! -f "runtime/clojure.jar" ] && [ ! -f "$name" ]; }; then
@@ -29,13 +29,14 @@ mkdir "$work/classes"
 cp -R target/classes/esa390/dasd "$work/"
 mkdir -p "$work/classes/esa390"
 mv "$work/dasd" "$work/classes/esa390/"
+cp -R target/classes/esa390/c "$work/classes/esa390/"
 java -Dclojure.compile.path="$work/classes" -cp "$work/classes:src:CICS/src:CMS:native:examples:CICS:VSE:MVS" clojure.main -e "(compile 'esa390.es9000)"
 for dir in src CICS/src CMS native examples CICS VSE MVS; do
   if [ -d "$dir" ]; then
     (cd "$dir"; find . -type f ! -name '*.clj' ! -name '*.py' ! -name '.DS_Store' -exec sh -c '
       dest=$1; shift
       for f do
-        case "$f" in *.md) continue ;; esac
+        case "$f" in *.md|system.3390) continue ;; esac
         if [ -e "$dest/$f" ]; then echo "Duplicate resource $f" >&2; exit 1; fi
         mkdir -p "$dest/$(dirname "$f")"; cp "$f" "$dest/$f"
       done

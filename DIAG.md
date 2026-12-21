@@ -26,3 +26,5 @@ Codes are hexadecimal, with optional leading zeros. Supply ? as a second argumen
 The virtual console uses the existing CP session. Supported verbs are in src/esa390/rexx/diag.clj. Use uppercase commands. Output formatting and authorization messages are local to the emulator. No direct CMS file commands. Unsupported codes and subfunctions, including 64, A0, BC and CC, raise an incorrect-call exception.
 
 References: [IBM REXX/VM DIAGRC](https://www.ibm.com/docs/en/zvm/7.2.0?topic=functions-diagrc), [REXX/VM Reference](https://www.ibm.com/support/pages/zvm/library/720pdfs/72631401.pdf), [CP Programming Services](https://www.ibm.com/support/pages/zvm/library/740pdfs/74627203.pdf).
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

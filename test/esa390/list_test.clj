@@ -5,7 +5,7 @@
            [esa390.cp-test :refer [sandbox]] [esa390.subsystem3270 :as t]))
 
 
-(deftest listing
+(deftest ^{:doc "Check file listing and selection behavior."} listing
  (sandbox
   (fn [root]
    (with-open [h (cp/open! (lab/create! (str root "/new")))]
@@ -31,7 +31,7 @@
       (x "QUIT") (is (not (cp/editing? h a))))))))
 
 
-(deftest non-operator-lists
+(deftest ^{:doc "Verify listing access without operator authority."} non-operator-lists
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

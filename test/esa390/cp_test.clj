@@ -14,7 +14,7 @@
          (finally (doseq [x (reverse (file-seq (io/file root)))] (io/delete-file x))))))
 
 
-(deftest images
+(deftest ^{:doc "Exercise creation and mounting of temporary disk images."} images
   (sandbox
    (fn [root]
      (let [a (str root "/ckd") b (str root "/fba")]
@@ -44,7 +44,7 @@
          (is (thrown? Exception (d/locate-record e 1 0 1 :write))))))))
 
 
-(deftest cp-users
+(deftest ^{:doc "Check CP account management and user sessions."} cp-users
   (sandbox
    (fn [root]
      (let [p (str root "/fba") oldvol (str root "/old")]

@@ -1,5 +1,7 @@
 # Build and launch on macOS and Linux
 
+Generate the [Clojure API and JavaDoc](DOCUMENTATION.md) with `lein with-profile +documentation run`. Open `target/documentation/index.html`.
+
 Use a JDK 17+ with java, javac and jar. Launch an existing JAR with Java 17+.
 
     sh build-java.sh
@@ -23,6 +25,8 @@ Run the following from the source directory on macOS or Linux with Python 3 and 
     python3 tools/source_index.py
     python3 tools/check_docs.py
     sh build.sh --offline
-    java -Djava.awt.headless=true -cp 'target/ESA390-0.50.0.jar:test:src:CICS/src:CICS/test' clojure.main -m esa390.core-test
+    java -Djava.awt.headless=true -cp 'target/ESA390-0.58.0.jar:test:src:CICS/src:CICS/test' clojure.main -m esa390.core-test
 
 To verify the original distribution before rebuilding, enter the extracted esa390 directory and run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

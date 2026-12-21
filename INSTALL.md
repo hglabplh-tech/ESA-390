@@ -27,3 +27,5 @@ Use FILE LIST A, FILE LIST B, FILE LIST C or FILE LIST P in CMS. FILELIST A rema
 COPY preserves stored EBCDIC and binary formats and refuses an existing target. ERASE removes the selected file. TYPE previews its first line. X opens the editor. Quit the editor to return to the list. Use PF5 to refresh, PF7/8 to page, PF3 to quit. The text equivalent is PFX 1 COPY * (NEWNAME NEWTYPE B). The number is the one-based list index.
 
 ADDRESS CP sends commands to CP, ADDRESS CMS dispatches CMS commands, ADDRESS XEDIT operates on the active editor. ADDRESS COMMAND accepts a CP or CMS prefix and defaults to CMS command processing. While editing, ADDRESS COMMAND 'XEDIT TOP' explicitly routes to the editor. Use ADDRESS CMS 'XEDIT name type mode' to open a second file. RC is returned to the calling script. Re-run INSTALL CMS MAIN ABC to populate missing shared macros after upgrading.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

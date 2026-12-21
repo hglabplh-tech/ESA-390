@@ -1,0 +1,8 @@
+/* REXX - trap one CP command, then one CMS command. */
+address cms 'PIPE CP QUERY USERID | STEM WHO.'
+say rc who.0 who.1
+address command 'PIPE CMS FILELIST A | STEM ROWS.'
+saved = rc
+say saved rows.0
+address cp 'QUERY USERID'
+exit saved

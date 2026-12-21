@@ -84,3 +84,5 @@ A broadcast is pure text and does not shut down the system. The graphic session 
 - [Privileges](src/esa390/rights.clj) separates direct, mediated and MSG incoming orders.
 - [ONLINE.EXEC](CMS/ONLINE.EXEC) and [OFFUSER.EXEC](CMS/OFFUSER.EXEC) are the included examples.
 - [Tests](test/esa390/eprop_test.clj) also cover denied calls, profile requirements and migration.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

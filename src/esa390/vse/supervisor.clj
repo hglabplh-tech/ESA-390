@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.vse.supervisor
   "The numeric ABI is specific to this emulator."
-  (:require [esa390.c90 :as c90] [esa390.cms.module :as module] [esa390.host-io :as hio] [esa390.vse :as base] [esa390.vsam :as vs] [esa390.dasd :as d]
+  (:require [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.c90 :as c90] [esa390.cms.module :as module] [esa390.host-io :as hio] [esa390.vse :as base] [esa390.vsam :as vs] [esa390.dasd :as d]
             [esa390.cms :as cms] [esa390.assembly :as asm] [clojure.java.io :as io]
             [clojure.string :as s]))
 
@@ -79,7 +79,9 @@
         (try
           (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
             (swap! handles assoc idx (vs/open volume name)))
-          (let [handlers {0 (fn [c _] (case (cms/reg c 3)
+          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
+                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
+                          0 (fn [c _] (case (cms/reg c 3)
                                          1 (record-io bindings :read c)
                                          2 (record-io bindings :append c)
                                          (rc c 16)))
@@ -93,7 +95,7 @@
                 cpu (base/run (if (:binary? image) image instructions) files
                        {:max-steps 100000 :services handlers
                         :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
-                              :memory (into (vec bytes) (repeat (- (min storage (max 65536 (count bytes))) (count bytes)) 0))
+                              :memory (space/load-image storage bytes)
                               :program-locations (conj locations (count bytes))}})]
             (check (= :eoj (:termination cpu)) "Phase ended without EOJ")
             {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})

@@ -11,7 +11,7 @@
   [src] (script/execute :rexx src [] identity))
 
 
-(deftest parse-features
+(deftest ^{:doc "Exercise REXX templates with queued and external input."} parse-features
   (let [lines (atom ["external" "stream"])]
     (binding [rx/*io* {:arguments ["First last" "foo"] :input #(let [v (first @lines)] (swap! lines next) v)}]
       (let [r (run-rx "parse upper arg first surname, second
@@ -48,7 +48,7 @@
                            address cp; say address(); address; say address()")))))
 
 
-(deftest files-and-profile
+(deftest ^{:doc "Check REXX file operations and PROFILE execution."} files-and-profile
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -89,7 +89,7 @@
                 (cp/command! h (accounts/login h "USER") "QUERY PROFILE"))))))))
 
 
-(deftest cms-diagnose
+(deftest ^{:doc "Exercise CMS diagnostic services from scripts."} cms-diagnose
   (sandbox
    (fn [root]
      (with-open [host (cp/open! root)]
@@ -125,7 +125,7 @@
            (is (thrown? Exception (rx "diag(8,'QUERY USERID',-1)")))))))))
 
 
-(deftest regina-expressions
+(deftest ^{:doc "Compare expression results with Regina conventions."} regina-expressions
   (is (= ["ab a b ab" "C1 15" "64 5 1" "1 0 1 1 1" "1 0 1"]
          (:output (run-rx "v='b'; say 'a'v 'a' v 'a'||v
            say c2x('11000001'b) c2x('15'x)
@@ -136,7 +136,7 @@
   (is (thrown? Exception (run-rx "say 'unfinished"))))
 
 
-(deftest nested-comments
+(deftest ^{:doc "Distinguish nested comments from quoted comment markers."} nested-comments
   (is (= ["AB" "/*fine*/"] (:output (run-rx "say 'A' || /* outer /* inner */ tail */ 'B'; say '/*fine*/'"))))
   (is (thrown? Exception (run-rx "say 1 /* open")))
   (is (thrown? Exception (run-rx "if 2 then say 1"))))

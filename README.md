@@ -1,4 +1,16 @@
-# ESA/390 0.50.0
+# ESA/390 0.58.0
+
+[EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
+
+[Panel return data, command capture and MVS C examples](RETURNS.md)
+
+[Guest C library, devices and storage services](C-DEVICES.md)
+
+Generate the [Clojure API and JavaDoc](DOCUMENTATION.md) with `lein with-profile +documentation run`. Open `target/documentation/index.html`.
+
+[CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
+
+[Editor, session ports and portable images](RELEASE-0.51.md)
 
 [C compiler for CMS, MVS and VSE](C90.md)
 
@@ -57,3 +69,5 @@ See [SVC.md](SVC.md) for all 256 codes and [examples/svc.clj](examples/svc.clj) 
 ## VM/CMS reference
 
 Read [CMS.md](CMS.md) for the register contract and [examples/cms.clj](examples/cms.clj) for an executable decoding example. CMS is selected per CPU. The default remains the MVS-family profile.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

@@ -14,3 +14,5 @@ Review against [The Regina Rexx Interpreter, chapters 2 and 3](https://ftp.fau.d
 | Remaining differences | No complete PROCEDURE/EXPOSE or internal CALL stack, SIGNAL ON traps, SELECT/WHEN, general multiline IF/THEN/ELSE, full loop controls, NUMERIC precision modes, collation, whitespace-sensitive function grammar or complete built-in library |
 
 This is a compatibility subset. The installed CMS scripts and test suite remain the regression baseline.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

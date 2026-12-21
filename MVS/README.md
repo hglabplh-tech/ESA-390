@@ -1,5 +1,7 @@
 # MVS guest 0.46.0
 
+[Guest C library, devices and storage services](../C-DEVICES.md)
+
 [ISPF, storage, devices and REXX](SESSION.md)
 
 [TSO logon and user administration](TSO.md)
@@ -68,3 +70,5 @@ Numbers are decimal. The guest uses simplified register operands instead of IBM 
 | 62 | DETACH | R1 completed task ID. Release its completion record or return RC 8. |
 
 Each single-section assembler job has separate memory capped at 16 MiB. Its tasks share memory and have private registers and PSWs. Priority dispatch defaults to 64 instructions per quantum. Limits include 16 outstanding jobs per login, 256 tasks per job, approximately one million instructions per assembler invocation and 500 output lines per report. An all-waiting group fails with WAIT deadlock. Jobs and reports are session-local.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

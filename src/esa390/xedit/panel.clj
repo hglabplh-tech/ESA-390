@@ -28,15 +28,16 @@
                                                 "=====")]]
                (concat (field r 0 (if (:prefix cfg) 0 32) 5 (if (:prefix cfg) tag ""))
                        (field r 6 (if (= i (:pos e)) 8 0) 73 (shown e i))))]
-    (t/write-stream (t/blank)
+    (assoc (t/write-stream (t/blank)
       (concat [245 194]
-              (field 0 0 40 79 (format "XEDIT  %-21s   Line %6d of %-6d   Col %-5d  %s"
-                                       (:id e) (:pos e) n (:col e) (if (x/dirty? e) "Changed" "Saved")))
-              (field 1 0 32 79 (or (:message e) "")) (apply concat rows)
+              (field 0 0 40 79 (format "%s %-21.21s Line %d/%d  %s %d  Col %-5d %s %s"
+                                       (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) n (:recfm e) (:lrecl e) (:col e) (if (:ins? e) "INS" "OVR") (if (x/dirty? e) "Changed" "Saved")))
+              (field 1 0 32 79 (or (x/overflow e) (:message e) "")) (apply concat rows)
               (field 21 0 32 79 "C/CC Copy    F After    P Before    I Insert    D/DD Delete    LOAD fn ft fm")
               (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (max 0 (- (:pos e) start))))) [19]
               (field 23 0 32 79 (str (if (seq (:pending e)) "Pending " "Ready   ")
-                                     "  PF2 Edit  3 Quit  4 Cmd  6 Save  7/8 Page  12 File  Home Cmd"))))))
+                                     "  PF2 Edit  3 Quit  4 Cmd  6 Save  7/8 Page  12 File  Home Cmd"))))
+      :ins? (:ins? e false) :buffer e :draft {})))
 
 
 (defn ^{:static true :edit "2026-12-20"} normalize
@@ -102,16 +103,16 @@
         prefixes (for [r rows :when (modified r 0)]
                    [(idx r) (s/replace (subs (lines r) 1 6) #"^[.= ]+|[.= ]+$" "")])
         extent (apply max (x/size e) (concat (map first edits) (map first prefixes)))
-        padded (update e :lines into (repeat (- extent (x/size e)) ""))
+        padded (update (assoc e :col (get-in screen [:buffer :col] (:col e)) :ins? (:ins? screen false)) :lines into (repeat (- extent (x/size e)) ""))
         changed (reduce (fn [buf [i v]]
                           (let [old ((:lines buf) (dec i)) j (dec (:col e))
                                 left (subs old 0 (min j (count old))) tail (subs old (min (+ j 73) (count old)))
                                 pad #(apply str (repeat % " "))]
                             (assoc-in buf [:lines (dec i)]
-                                      (str left (pad (- j (count left))) (x/text-case e v)
-                                           (when (seq tail) (pad (- 73 (count v)))) tail)))) padded edits)]
-    [(x/edited e (let [buf (if (and (seq edits) (zero? (:pos changed))) (x/position changed 1) changed)]
-                   (if (seq prefixes) (prefix buf prefixes) buf)))
+                                      (or (get (:draft screen) i) (str left (pad (- j (count left))) (x/text-case e v)
+                                           (when (seq tail) (pad (- 73 (count v)))) tail))))) padded edits)]
+    [(assoc (x/edited e (let [buf (if (and (seq edits) (zero? (:pos changed))) (x/position changed 1) changed)]
+                   (if (seq prefixes) (prefix buf prefixes) buf))) :ins? (:ins? screen false))
      (s/trimr (subs (lines 22) 6))]))
 
 
@@ -132,7 +133,7 @@
                   (update-in [:fields f] bit-set 0))))))
 
 
-(defn ^{:static true :edit "2026-12-21"} stroke
+(defn ^{:static true :edit "2026-12-21"} basic-stroke
   "Moves within editable rows and skips field attributes."
   [screen key text shift]
   (let [p (:cursor screen) r (quot p 80) c (mod p 80) cmd (= r 22)
@@ -146,7 +147,7 @@
                      f (* row 80) pre (and (<= 2 row 20) (< col 6))
                      v (if (and pre (even? (get-in v [:fields f])))
                          (update v :cells #(reduce (fn [cells i] (assoc cells i 0)) % (range (inc f) (+ f 6)))) v)
-                     out (t/type-text (if (and (:ins? v) (not pre)) (edit-key v :insert) v) (str ch))]
+                     out (t/type-text (if (and (:ins? v) (not pre) (not cmd)) (edit-key v :insert) v) (str ch))]
                  (if (= col 79) (assoc out :cursor (if (< row 20) (+ at 8) at)) out))) screen text)
       36 (go 22 6)
       35 (let [line ((t/display screen) r)]
@@ -162,3 +163,63 @@
       127 (edit-key screen :delete)
       155 (update screen :ins? not)
       screen)))
+
+
+(defn ^{:static true :edit "2026-12-21"} paint-text
+  "Replace cells without resetting modified-field bits."
+  [v p n text]
+  (update v :cells #(reduce-kv (fn [cells i b] (assoc cells (+ p i) b)) %
+                               (vec (take n (concat (t/ebcdic text) (repeat 64)))))))
+
+
+(defn ^{:static true :edit "2026-12-21"} scroll-data
+  "Keep the cursor on the same record when it crosses a viewport edge."
+  [screen delta]
+  (let [e (:buffer screen) start (x/first-row e)
+        col (+ (:col e) delta) j (dec col)]
+    (reduce (fn [v r]
+              (let [i (+ start (- r 2)) line (get (:draft v) i (get (:lines e) (dec i) ""))]
+                (paint-text v (+ 7 (* 80 r)) 73 (subs line (min j (count line))))))
+            (-> screen (assoc-in [:buffer :col] col) (update :cursor + (- (compare delta 0) delta)))
+            (range 2 21))))
+
+
+(defn ^{:static true :edit "2026-12-21"} stroke
+  "Edit the complete record behind the 73-column viewport."
+  [v k text shift]
+  (if (and (= k :text) (> (count text) 1))
+    (reduce #(stroke %1 k (str %2) shift) v text)
+    (let [e (:buffer v) p (:cursor v) r (quot p 80) c (mod p 80)
+          data (and e (<= 2 r 20) (>= c 7))
+          i (when data (+ (x/first-row e) (- r 2)))
+          out (if (and data (or (= k :text) (= k 127) (and (= k 8) (> c 7))))
+                (let [old (get (:draft v) i (get (:lines e) (dec i) ""))
+                      j (dec (:col e)) at (+ j (- c 7) (if (= k 8) -1 0))
+                      typed (= k :text)
+                      row (str (subs old 0 (min at (count old)))
+                               (when typed (apply str (repeat (- at (count old)) " ")))
+                               (when typed (x/text-case e text))
+                               (subs old (min (count old) (+ at (if (and typed (:ins? v)) 0 1)))))
+                      f (+ (* r 80) 6)]
+                  (-> v (assoc-in [:draft i] row)
+                      (update-in [:fields f] bit-set 0)
+                      (paint-text (inc f) 73 (subs row (min j (count row))))
+                      (assoc :cursor (cond (= k 8) (dec p) (and typed (< c 79)) (inc p) :else p))))
+                (basic-stroke v k text shift))
+          out (cond
+                (and data (= c 79) (#{:text 39} k) (< (:col e) 99960)) (scroll-data out 40)
+                (and data (= c 7) (= k 37) (> (:col e) 1))
+                (scroll-data (assoc out :cursor p) (- (min 40 (dec (:col e)))))
+                :else out)
+          e (:buffer out)
+          col (mod (:cursor out) 80)
+          err (when e (some (fn [[idx line]] (when (> (count line) (:lrecl e))
+                                                (str "Error: line " idx " length " (count line) " exceeds LRECL " (:lrecl e))))
+                            (:draft out)))]
+      (if-not e out
+        (cond-> (paint-text out 1 79
+                  (format "%s %-21.21s Line %d/%d %s %d Col %-5d %s %s"
+                          (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) (x/size e)
+                          (:recfm e) (:lrecl e) (+ (:col e) (max 0 (- col 7)))
+                          (if (:ins? out) "INS" "OVR") (if (or (seq (:draft out)) (x/dirty? e)) "Changed" "Saved")))
+          (seq (:draft out)) (paint-text 81 79 (or err "")))))))

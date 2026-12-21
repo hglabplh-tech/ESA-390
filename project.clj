@@ -1,6 +1,6 @@
-;; project.clj — Leiningen-Build with Java sources, AOT and launchable Uberjar.
+;; project.clj — Leiningen build with Java sources, AOT and launchable Uberjar.
 ;; MAINTENANCE.md
-(defproject esa390 "0.50.0"
+(defproject esa390 "0.58.0"
   :author "Harald Glab-Plhak"
   :description "ESA 9000 mainframe emulator with ESA/390 assembler, VM/CMS, REXX, XEDIT, 3270 panels, CICS, DOS/VSE and MVS."
   :url "https://github.com/hglabplh-tech/ESA-390"
@@ -19,11 +19,17 @@
   :main esa390.es9000
   :prep-tasks ["javac" "compile"]
   :target-path "target"
-  :profiles {:uberjar {:aot [esa390.es9000]}}
+  :aliases {"documentation" ["with-profile" "+documentation" "run"]}
+  :profiles {:uberjar {:aot [esa390.es9000]}
+             :documentation {:main documentation
+                             :prep-tasks ^:replace []
+                             :source-paths ^:replace ["tools"]
+                             :resource-paths ^:replace ["runtime/clojure.jar"]
+                             :dependencies ^:replace []}}
   :jar-name "esa390-thin.jar"
-  :uberjar-name "ESA390-0.50.0.jar"
+  :uberjar-name "ESA390-0.58.0.jar"
   :manifest {"Implementation-Title" "ESA 390"
-             "Implementation-Version" "0.50.0"
+             "Implementation-Version" "0.58.0"
              "Implementation-Vendor" "Harald Glab-Plhak"
              "Author" "Harald Glab-Plhak"
              "Description" "ESA/390 assembler, VM/CMS, REXX, XEDIT, 3270 panels, CICS, DOS/VSE and MVS"

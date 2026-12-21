@@ -1,0 +1,90 @@
+# ESA/390 documentation
+
+[EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
+
+[Panel return data, command capture and MVS C examples](RETURNS.md)
+
+[Guest C library, devices and storage services](C-DEVICES.md)
+
+## Build the API reference
+
+From the project directory, use Leiningen and a full JDK 17 or newer with the jdk.javadoc module.
+
+    lein with-profile +documentation run
+
+The shortcut is `lein documentation`. For an offline rebuild use `lein -o with-profile +documentation run`. The profile replaces the normal application dependencies with the bundled runtime/clojure.jar and uses [the documentation generator](tools/documentation.clj) as its main namespace. It skips application AOT compilation. The application build still uses the normal [project settings](project.clj).
+
+Without Leiningen on macOS or Linux, run the same generator directly.
+
+    java -cp 'runtime/clojure.jar:tools' clojure.main -m documentation
+
+Open `target/documentation/index.html` in a browser. Keep the directory together when copying the output. The reference contains source excerpts and private APIs. Review it before publishing. The output is generated under target and can be rebuilt after `lein clean`.
+
+## What the build checks
+
+The Clojure reader inspects namespace forms, public and private functions, macros and test definitions in src, CICS/src, test, CICS/test, tools and examples. It disables reader evaluation and never loads the guest namespaces. Each function page shows the declaration, arities, docstring, file location and expandable source. A test uses :doc metadata because deftest takes a body directly. Local bindings and anonymous functions appear inside the enclosing source. Dynamically generated functions are outside the static inventory.
+
+JavaDoc reads Java adapters and examples, including private members. The profile uses -private, -Xdoclint:all and -Werror. Missing documentation and JavaDoc warnings fail the build. Follow the API link on JavaDoc pages to return to the Clojure reference.
+
+After changing sources or guides, run these checks from the same directory.
+
+    python3 tools/source_index.py
+    python3 tools/check_docs.py
+    lein documentation
+    python3 tools/check_html.py
+
+The Python checks cover local files and fragment targets. They do not contact external sites. Review English prose, examples and technical claims separately. Keep guest test data and legacy file paths intact.
+
+## Project guides
+
+- [ESA390 0.31.0 · CMS and DOS/VSE](ASSEMBLE.md)
+- [Build and launch on macOS and Linux](BUILD.md)
+- [C development on CMS, MVS and DOS/VSE](C90.md)
+- [CICS 0.34 | Task lifecycle and storage](CICS/COMMANDS.md)
+- [CICS starter region · 0.13.0](CICS/README.md)
+- [CMS 0.14 · REXX and load modules](CMS-0.14.md)
+- [Swing 3270 terminal · Harald Glab-Plhak](CMS-GRID.md)
+- [CMS 0.35.0](CMS-TRANSIENT.md)
+- [VM/CMS · Register and memory on the supervisor call](CMS.md)
+- [ESA390 0.50.0 · Color names](COLORS.md)
+- [Command coverage in ESA/390 0.55.0](COMMAND-INDEX.md)
+- [ESA/390 0.55.0 guest command lines](COMMAND-LINES.md)
+- [ESA/390 0.55.0 command reference](COMMANDS.md)
+- [ESA/390 0.13.0 · Control Program](CP.md)
+- [DOS/VSE and MVS · Virtual disks and job control](DASD-JCL.md)
+- [REXX/VM · DIAG and DIAGRC · 0.37.0](DIAG.md)
+- [ESA390 0.30 · EPROP and operator messages](EPROP.md)
+- [ESA/390 assembler, macro processor and interpreter](ESA390-HLASM.md)
+- [Instruction routes · 0.11.0](EXECUTION.md)
+- [ESA/390 0.55.0 · Release and integration guide](EXTENSIONS.md)
+- [ESA390 0.32.0 · CMS tape drive 181](HET.md)
+- [0.20.0 — CP users and CMS disks](INSTALL.md)
+- [ESA390 0.26 · Host-I/O and SYSLOG](IO-SYSLOG.md)
+- [ESA390 0.36.0 · Machine authority](MACHINE-RIGHTS.md)
+- [ESA390 0.31.0 · Guide to further development](MAINTENANCE.md)
+- [MVS guest 0.46.0](MVS/README.md)
+- [MVS teaching system · 0.46](MVS/SESSION.md)
+- [MVS / TSO guest access · 0.46.0](MVS/TSO.md)
+- [Extended 3270 fields · 0.50.0](PANEL-ATTRIBUTES.md)
+- [ESA/390 0.18.0 — PANEL and STREAM](PANEL-STREAM.md)
+- [CP, CMS, 3270 and HFP · 0.12.0](PANELS.md)
+- [CP privileges · ESA390 0.31.0](PRIVILEGES.md)
+- [ESA390 0.23.0 | From CP to a CICS panel](QUICKSTART-0.23.md)
+- [ESA/390 0.55.0](README.md)
+- [REXX syntax review · 0.38.0](REGINA.md)
+- [ESA/390 0.51.0](RELEASE-0.51.md)
+- [ESA/390 0.18.0 • Standalone launcher, XEDIT and REXX panels](REXX-3270.md)
+- [ESA/390 source index](SOURCES.md)
+- [ES/9000 local lab · 0.55.0](START.md)
+- [Cold boot and portable VM state](STATE.md)
+- [SVC reference · z/OS V1R13](SVC.md)
+- [ESA/390 0.13.0 · Screen and system services](SYSTEM.md)
+- [ESA/390 0.18.0 • Local file transfer](TRANSFER.md)
+- [ESA/390 0.11.0 · VSAM and execution guide](VSAM.md)
+- [DOS/VSE batch station 0.19](VSE/README.md)
+- [ESA390 0.27 · Operator and guest window](WINDOWS.md)
+- [XEDIT for ESA/390 0.17.0](XEDIT.md)
+- [From source text to object deck](docs/OBJECT-DECK.md)
+- [ESA/390 – Directives and Command Directories](history/Direktiven.md)
+- [Extension of directives](history/ESA390.md)
+- [ESA/390 – Host data, addresses and object decks](history/Host-Erweiterungen.md)

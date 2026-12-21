@@ -13,7 +13,7 @@
       (if (and (:active r) (pos? n)) (do (Thread/sleep 10) (recur (dec n))) r))))
 
 
-(deftest guest
+(deftest ^{:doc "Run an installed MVS guest in a temporary CP directory."} guest
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

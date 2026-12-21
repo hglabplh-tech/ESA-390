@@ -1,3 +1,4 @@
+;; See IO-SYSLOG.md in the project root.
 ;; host_io.clj — Common host channel for physical file operations.
 (ns esa390.host-io
   (:import [esa390.dasd HostIO] [java.util.concurrent Callable]))

@@ -47,3 +47,5 @@ python3 "$tmp/check_deck.py"
 ```
 
 If the card is different, check the sequence and length first, then the symbol IDs and lastly the encoded operand. The tests under [core_test.clj](../test/esa390/core_test.clj) also cover the transitions between IR and machine bytes.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

@@ -123,3 +123,5 @@ The lab contains PROFILE XEDIT, STAMP XEDIT, BUILD EXEC and DEMO DATA A. EXEC BU
 The original IBM target grammar, all SET and EXTRACT operands, automatic recovery, split screens, EXEC 2 editor macros, arbitrary prefix macros, binary record formats and the entire IBM PF layout are outside this release. The interpreter supports a subset of classic REXX. The lab sample demonstrates the supported interface.
 
 Reference for comparison: [IBM REXX/VM User's Guide](https://www.ibm.com/support/pages/zvm/library/710pdfs/71631500.pdf) and [IBM XEDIT Command and Macro Reference](https://publibz.boulder.ibm.com/epubs/pdf/hcse0a20.pdf).
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

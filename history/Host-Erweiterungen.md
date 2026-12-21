@@ -37,18 +37,22 @@ The assembler processes macros before the parser. This provides maps with :op an
 
 For the host, the hexadecimal IBM representation applies. E/EH occupy 4, D/DH 8 and L/LH 16 bytes. The first byte contains the sign and the exponent shifted by 64. The mantissa has 24, 56 or 112 bits. L stores two halves with 56 mantissa bits each. For normalized values, the amount corresponds to the integer mantissa value divided by 2 to the mantissa width multiplied by 16 to the exponent. For 1.5, that's 0.18 hexadecimal times 16 to the first power.
 
-The encoder normalizes with BigDecimal and rounds up the amount at half steps (HALF_UP). It supports natural lengths without explicit HLASM rounding or scaling modifiers. Zero is written as null bytes. The conversion expects regular HFP values and does not validate at L the second exponent. For exact further processing use fp/decode. Float and double can lose precision. At E, an overflow to infinity or an underflow to zero can also occur. Loading into the floating point register and the computing commands remain in the open traders.
+The encoder normalizes with BigDecimal and rounds up the amount at half steps (HALF_UP). It supports natural lengths without explicit HLASM rounding or scaling modifiers. Zero is written as null bytes. The conversion expects regular HFP values and does not validate at L the second exponent. For exact further processing use fp/decode. Float and double can lose precision. At E, an overflow to infinity or an underflow to zero can also occur. Loading into the floating point register and the computing commands remain in the open handlers.
 
-### Involve its own functions
+### Register custom functions
 
 ```clojure
-(defn mein-encoder [{:keys [type value]}]
+(defn custom-encoder
+  "Encode one hexadecimal floating-point constant."
+  [{:keys [type value]}]
   (fp/encode type value)) ; provide a custom conversion for one value here
-(a/assemble "DC E'1.5'" {:data-hooks {:E mein-encoder}})
+(a/assemble "DC E'1.5'" {:data-hooks {:E custom-encoder}})
 
-(defn exakt [memory address type]
+(defn exact-reader
+  "Read a floating-point operand from guest memory."
+  [memory address type]
   (fp/decode (subvec memory address (+ address (fp/sizes type)))))
-(vm/read-floating (assoc cpu :read-hfp exakt) 16 :E) ; BigDecimal
+(vm/read-floating (assoc cpu :read-hfp exact-reader) 16 :E) ; BigDecimal
 ```
 
 The example examples/float_macro.asm defines FLOAT as its own macro. The IBM data definition is done with DC. DS reserves space.
@@ -75,7 +79,7 @@ The sample deck includes three ESD cards, TXT, RLD and END. OTHER must be provid
 - MACRO/MEND, MEXIT, position and key parameters, AIF with a comparison, AGO, ANOP, local and global scalar variables. SETA supports sums and differences, SETB 0 or 1, SETC text. Global values apply to each assembly. COPY receives texts about the option `{:copies {"NAME" "DC F'1'"}}`. No complete HLASM macro language.
 - CCW and CCW0 write format 0, CCW1 format 1. PUSH and POP secure USING or PRINT. MNOTE drops out of level 8. Printing options are metadata.
 - Symbolic machine operands are allowed to point forward. EQU, ORG and USING require already known values. Expressions are limited to symbol, star or decimal number with optional numerical offset. No general expression algebra or backward-facing ORG.
-- RSECT, LOCTR, COM, DXD, OPSYN, ICTL, ISEQ, REPRO, ALIAS, CNTRL and PUNCH remain registered extension points. Without their own traders, they report an error. No certified HLASM compatibility. No test with IBM binder or real host.
+- RSECT, LOCTR, COM, DXD, OPSYN, ICTL, ISEQ, REPRO, ALIAS, CNTRL and PUNCH remain registered extension points. Without their own handlers, they report an error. No certified HLASM compatibility. No test with IBM binder or real host.
 
 ## Evidence
 
@@ -86,3 +90,5 @@ The tests in test/esa390/core_test.clj test, among other things, known HFP byte 
 - [IBM – LTORG and literal pools](https://publibz.boulder.ibm.com/epubs/pdf/asmr1022.pdf#page=84)
 - [IBM – CCW0 and CCW1](https://publib.boulder.ibm.com/epubs/pdf/asmr1010.pdf#page=136)
 - [IBM – Object Module Input Records](https://publibz.boulder.ibm.com/epubs/pdf/iea2b221.pdf)
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

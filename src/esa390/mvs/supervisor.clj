@@ -1,7 +1,7 @@
 ;; supervisor.clj — MVS guest with cooperating and time-slice-controlled task change.
 ;; MVS/README.md
 (ns esa390.mvs.supervisor
-  (:require [esa390.mvs.storage :as storage] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.assembly :as asm] [esa390.cc :as cc] [esa390.svc :as svc]
+  (:require [esa390.cdevices :as cd] [esa390.mvs.storage :as storage] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.assembly :as asm] [esa390.cc :as cc] [esa390.svc :as svc]
             [esa390.PSW :as psw] [esa390.interpreter :as vm]))
 
 
@@ -25,17 +25,7 @@
       1 (if (bit-test (event cpu p) 30) ok (assoc ok :waiting p))
       2 (do (event cpu p) (cc/write-b ok p (cc/octets (bit-or 0x40000000 (bit-and n 0x3fffffff)))))
       3 (assoc cpu :halted? true :exit (bit-and 4095 (cc/reg cpu 15)))
-      4 (let [bytes (* 8 (quot (+ n 7) 8))
-              [a len] (first (filter #(>= (val %) bytes) @(:free cpu)))]
-          (if (and (pos? n) a)
-            (do (swap! (:free cpu) #(cond-> (dissoc % a) (> len bytes) (assoc (+ a bytes) (- len bytes))))
-                (swap! (:allocated cpu) assoc a bytes)
-                (cc/put-r ok 1 a))
-            (cc/put-r cpu 15 4)))
-      5 (if-let [len (get @(:allocated cpu) p)]
-          (do (swap! (:allocated cpu) dissoc p)
-              (swap! (:free cpu) storage/release p len) ok)
-          (cc/put-r cpu 15 8))
+      (4 5 120) (cd/storage-service cpu [nil nil nil code])
       11 (let [ms (System/currentTimeMillis)]
            (-> ok (cc/put-r 0 (quot (mod ms 86400000) 10)) (cc/put-r 1 (quot ms 86400000))))
       13 (throw (ex-info (str "ABEND " n) {:code n}))
@@ -66,7 +56,7 @@
 
 (def ^{:static true :edit "2026-12-20"} services
   "SVC numbers of the local MVS environment, independent of CMS and VSE."
-  (zipmap [1 2 3 4 5 11 13 35 42 44 48 56 62 180 181 182 183] (repeat #'service)))
+  (zipmap [1 2 3 4 5 120 11 13 35 42 44 48 56 62 180 181 182 183] (repeat #'service)))
 
 
 (defn- ^{:static true :edit "2026-12-21"} instruction

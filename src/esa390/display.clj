@@ -1,7 +1,7 @@
 ;; display.clj — Graphical 3270 session.
 ;; MAINTENANCE.md
 (ns esa390.display
-  (:require [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
+  (:require [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel SwingUtilities Timer]
            [java.awt Font Color Dimension RenderingHints]
            [java.awt.event KeyAdapter KeyEvent ActionListener WindowAdapter]))
@@ -91,7 +91,7 @@
            (proxy [KeyAdapter] []
              (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
                                       (not (Character/isISOControl (.getKeyChar e))))
-                             (edit :text (str (.getKeyChar e)))))
+                             (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
              (keyPressed [e]
                (let [k (.getKeyCode e)]
                  (cond
@@ -100,6 +100,8 @@
                    (do (if (= k 27) (cp/xedit! host tok "RESET" nil)
                          (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
                        (refresh))
+                   (and (:buffer @view) (#{8 9 35 36 37 38 39 40 127 155} k))
+                   (edit :stroke k nil (.isShiftDown e))
                    (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
                    (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))
                    (= k 9) (edit :tab)
@@ -142,10 +144,12 @@
       (proxy [KeyAdapter] []
         (keyTyped [e] (let [c (.getKeyChar e)]
                         (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
-                          (edit :text (str c)))))
+                          (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
         (keyPressed [e]
           (let [k (.getKeyCode e)]
-            (cond (= k 9) (edit :tab)
+            (cond (and (:ispf-editor (screen)) (#{8 9 35 36 37 38 39 40 127 155} k))
+                  (edit :stroke k nil (.isShiftDown e))
+                  (= k 9) (edit :tab)
                   (= k 8) (edit :backspace)
                   (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
                   (and (.isAltDown e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
@@ -193,15 +197,9 @@
 (defn ^{:static true :edit "2026-12-20"} login!
   "Submits the login data from the panel."
   [authenticate & [custom-panel]]
-  (let [panel (or custom-panel (login-panel)) state (atom (t/write-stream (t/blank) (:stream panel)))
-        input (fn [op & args] (apply swap! state (case op :text t/type-text :move t/move
-                                                 :backspace t/backspace :press t/press :tab t/tab) args))]
-    (try
-      (panel-dialog! #(deref state) input)
-      (when-let [reply (:reply @state)]
-        (let [{:keys [key values]} (t/panel-result panel reply)]
-          (when (= key :enter)
-            (let [secret (.toCharArray (get values :pass ""))]
-              (try (authenticate (s/upper-case (s/trim (get values :user ""))) secret)
-                   (finally (java.util.Arrays/fill secret (char 0))))))))
-      (finally (reset! state nil)))))
+  (let [panel (or custom-panel (assoc (login-panel) :vm-login true))
+        driver (fn [screen input _] (panel-dialog! screen input))]
+    (when-let [values (signin/credentials! driver panel nil)]
+      (let [secret (.toCharArray (get values :pass ""))]
+        (try (authenticate (s/upper-case (s/trim (get values :user ""))) secret)
+             (finally (java.util.Arrays/fill secret (char 0))))))))

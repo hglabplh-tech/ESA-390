@@ -1,7 +1,7 @@
 ;; core_test.clj — Regression tests for core.
 ;; MAINTENANCE.md
 (ns esa390.core-test
-  (:require [esa390.eprop-test] [esa390.rights-test] [esa390.extensions-test] [esa390.state-test] [esa390.desktop-test] [esa390.windows-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.tso-test] [esa390.ispf-test] [esa390.mvs-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
+  (:require [esa390.command-test] [esa390.release51-test] [esa390.eprop-test] [esa390.rights-test] [esa390.extensions-test] [esa390.state-test] [esa390.desktop-test] [esa390.windows-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.tso-test] [esa390.ispf-test] [esa390.mvs-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
             [clojure.java.io :as io] [clojure.string :as str]
             [esa390.dispatch :as j] [esa390.interpreter :as vm] [esa390.handlers :as h] [esa390.parser :as p] [esa390.object-deck :as d]
             [esa390.opcodes :as op] [esa390.formats :as f]))
@@ -12,7 +12,7 @@
   [s] (d/encode (p/parse-line s)))
 
 
-(deftest reference
+(deftest ^{:doc "Compare instruction encodings with the reference examples."} reference
   (let [examples (mapcat #(edn/read-string (slurp (io/resource %))) ["examples.edn" "additional.edn"])]
     (is (= 432 (count examples) (count op/opcodes)))
     (is (= (set (keys op/opcodes)) (set (keys f/formats))
@@ -21,7 +21,7 @@
       (is (= h (str/replace (d/hex (assemble s)) " " "")) s))))
 
 
-(deftest special-values
+(deftest ^{:doc "Encode signed immediates and boundary operands."} special-values
   (doseq [[s h] [["ahi r3,-1" "A7 3A FF FF"] ["LHI 0,-32768" "A7 08 80 00"]
                  ["BRC 15,*-6" "A7 F4 FF FD"] ["LARL 14,*-2" "C0 E0 FF FF FF FF"]
                  ["BR 14" "07 FE"] ["L R3,4095(R5,R12)" "58 35 CF FF"]
@@ -36,7 +36,7 @@
   (is (thrown? clojure.lang.ExceptionInfo (d/encode [:LR :RR 0 1 2]))))
 
 
-(deftest cards
+(deftest ^{:doc "Check object card splitting and record layout."} cards
   (let [rows (conj (vec (repeat 27 (p/parse-line "LR 1,2")))
                    (p/parse-line "MVC 256(10,12),512(13)"))
         [esd x y end :as cards] (d/deck "DEMO" rows)]
@@ -52,7 +52,7 @@
 (defn ^{:static true :edit "2026-12-20"} -main
   "Performs the registered tests."
   [& _]
-  (let [{:keys [fail error]} (run-tests 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
+  (let [{:keys [fail error]} (run-tests 'esa390.command-test 'esa390.release51-test 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
     (shutdown-agents)
     (when (pos? (+ fail error)) (System/exit 1))))
 
@@ -65,7 +65,7 @@
                       (:BRCT :BRAS) "2,*+2" (:BRXH :BRXLE) "2,4,*+2")))
 
 
-(deftest dispatch-coverage
+(deftest ^{:doc "Verify dispatch coverage for reference instructions."} dispatch-coverage
   (let [src (concat (mapcat #(map first (edn/read-string (slurp (io/resource %))))
                             ["examples.edn" "additional.edn"])
                     (map alias-source p/aliases))
@@ -89,7 +89,7 @@
                                 {:cpu {:operator-check (constantly true)} :table (dry j/esa93)})))))))
 
 
-(deftest control
+(deftest ^{:doc "Step a parsed register program through control flow."} control
   (let [pg (p/parse-source "LR 1,2\nAR 1,2\nBR 14")
         seen (atom [])]
     (is (= 1 (:pc (vm/step pg (vm/initial-state)))))
@@ -107,7 +107,7 @@
 (require '[esa390.PSW :as psw] '[esa390.emit :as emit])
 
 
-(deftest psw-and-emission
+(deftest ^{:doc "Compare reset PSW state and emitted machine instructions."} psw-and-emission
   (is (= psw/reset-psw @(:psw (vm/initial-state))))
   (is (thrown? Exception (psw/load-ipl (repeat 8 0))))
   (doseq [cc (range 4) mask (range 16)]
@@ -126,7 +126,7 @@
          '[esa390.assembly :as asm])
 
 
-(deftest catalog-test
+(deftest ^{:doc "Check the instruction catalog against the expected inventory."} catalog-test
   (is (= 503 (count ins/instructions) (count ins/by-key)))
   (is (= (set (keys j/jump-table)) (set (keys ins/by-key))))
   (doseq [[s k fmt] ins/instructions]
@@ -139,7 +139,7 @@
   (is (= 10 (:id (p/parse-line "TABLE DSECT")))))
 
 
-(deftest mixed-source
+(deftest ^{:doc "Assemble the mixed instruction and data field example."} mixed-source
   (let [src (slurp "examples/fields.asm")
         {:keys [symbols bytes bases dsects instructions]} (asm/assemble src)]
     (is (= {:RECORD 16} dsects))
@@ -162,7 +162,7 @@
 (require '[esa390.floating-point :as fp])
 
 
-(deftest hfp
+(deftest ^{:doc "Compare hexadecimal floating-point encodings with known bytes."} hfp
   (doseq [[k x expected] [[:E "1" "41 10 00 00"] [:E "-2.5" "C1 28 00 00"]
                           [:D "0.5" "40 80 00 00 00 00 00 00"]
                           [:L "1" "41 10 00 00 00 00 00 00 33 00 00 00 00 00 00 00"]
@@ -179,7 +179,7 @@
   (is (= [1 2 3 4] (:bytes (asm/assemble "DC E'1'" {:data-hooks {:E (constantly [1 2 3 4])}})))))
 
 
-(deftest deck-linkage
+(deftest ^{:doc "Check host example linkage through the object deck."} deck-linkage
   (let [src (slurp "examples/host.asm") a (asm/assemble src)
         cards (mapv vec (partition 80 (map #(bit-and 255 %) (emit/emit "DEMO" src))))]
     (is (= [0 4 8 40] (:locations a)))
@@ -196,7 +196,7 @@
   (is (= [7 254] (:bytes (asm/assemble "MACRO\nRET\nBR 14\nMEND\nRET")))))
 
 
-(deftest symbolic-operands
+(deftest ^{:doc "Resolve symbolic addresses into encoded operands."} symbolic-operands
   (is (= [88 16 48 4] (:bytes (asm/assemble "REC DSECT\nDS F\nFLD DS F\nMAIN CSECT\nUSING REC,3\nL 1,FLD"))))
   (is (= [167 244 0 3] (subvec (:bytes (asm/assemble "J FIN\nLR 1,2\nFIN BR 14")) 0 4)))
   (is (= 12 (count (:bytes (asm/assemble "USING *,12\nL 1,=F'5'\nL 2,=F'5'")))))
@@ -207,7 +207,7 @@
     (is (thrown? Exception (asm/assemble src)))))
 
 
-(deftest host-controls
+(deftest ^{:doc "Assemble channel command words and control directives."} host-controls
   (let [a (asm/assemble "READ CCW0 X'02',BUF,X'20',80\nWRITE CCW1 1,BUF,0,80\nBUF DS CL80")]
     (is (= [2 0 0 16 32 0 0 80 1 0 0 80 0 0 0 16] (subvec (:bytes a) 0 16)))
     (is (= [1 12] (mapv :offset (:relocations a)))))
@@ -218,7 +218,7 @@
   (is (thrown? Exception (asm/assemble "MNOTE 8,'Abbruch'"))))
 
 
-(deftest global-invocations
+(deftest ^{:doc "Track macro globals across successive expansions."} global-invocations
   (let [src "MACRO\nCOUNTUP\nGBLA &N\n&N SETA &N+1\nDC H'&N'\nMEND\nCOUNTUP\nCOUNTUP"]
     (is (= [0 1 0 2] (:bytes (asm/assemble src))))
     (is (= [0 1 0 2] (:bytes (asm/assemble src))))))
@@ -232,7 +232,7 @@
   (mapv vec (partition 80 (map #(bit-and 255 %) (emit/emit "MAIN" src)))))
 
 
-(deftest sections-and-rld
+(deftest ^{:doc "Check relocation dictionary entries for multiple sections."} sections-and-rld
   (let [src (slurp "examples/multi.asm")
         a (asm/assemble src) parts (:sections a) cards (cards-of src)]
     (is (= [:MAIN :DATA] (mapv :section parts)))
@@ -251,14 +251,14 @@
   (is (thrown? Exception (expr/absolute "1+2abc"))))
 
 
-(deftest rounding
+(deftest ^{:doc "Verify signed rounding behavior for each tested mode."} rounding
   (doseq [[mode pos neg] [[1 1 1] [4 0 0] [5 0 0] [6 1 0] [7 0 1]]]
     (let [x (str "1.000000476837158203125R" mode)]
       (is (= pos (last (fp/encode :EH x))))
       (is (= neg (last (fp/encode :EH (str "-" x))))))))
 
 
-(deftest macro-complex
+(deftest ^{:doc "Expand nested macro expressions and substitutions."} macro-complex
   (is (= [0 14] (:bytes (asm/assemble
    "MACRO\nCALC &N\nLCLA &K\n&K SETA 2+3*&N\n&OK SETB (&K EQ 14 AND NOT 0)\nAIF (&OK).GOOD\nMEXIT\n.GOOD ANOP\nDC H'&K'\nMEND\nCALC 4"))))
   (is (= [0 2] (:bytes (asm/assemble
@@ -267,7 +267,7 @@
    "MAIN CSECT\nDC H'1'\nDATA LOCTR\nDC H'3'\nMAIN LOCTR\nDC H'2'")))))
 
 
-(deftest cross-section
+(deftest ^{:doc "Resolve address constants across control sections."} cross-section
   (let [a (asm/assemble "ONE CSECT\nDC A(FIELD+2)\nTWO CSECT\nDS F\nFIELD DS F")]
     (is (= [0 0 0 6] (:bytes a)))
     (is (= :TWO (get-in a [:relocations 0 :target]))))
@@ -281,7 +281,7 @@
               (p/parse-line line)))
 
 
-(deftest live-psw
+(deftest ^{:doc "Ensure CPU instances retain independent PSW state."} live-psw
   (let [cpu (vm/initial-state) other (vm/initial-state) a (:psw cpu)]
     (is (instance? clojure.lang.Atom a))
     (swap! a assoc :ia 1234)
@@ -302,7 +302,7 @@
   (is (= 3 (psw/cc (execute-cc "SLA 1,1" 0x40000000 0)))))
 
 
-(deftest compare-storage
+(deftest ^{:doc "Compare storage operands and observe the resulting condition codes."} compare-storage
   (doseq [[line expected] [["C 1,0" 2] ["CL 1,0" 1] ["CH 1,0" 2]
                            ["CLI 0,255" 0] ["CLC 0(2),2" 2] ["TM 0,3" 3]
                            ["TM 1,3" 1] ["TM 2,255" 0] ["XC 0(4),0" 0]
@@ -310,7 +310,7 @@
     (is (= expected (psw/cc (execute-cc line 0 0 {:memory [255 1 0 0 0x1d 0x2c]}))) line)))
 
 
-(deftest actual-branches
+(deftest ^{:doc "Execute conditional branches for taken and untaken cases."} actual-branches
   (doseq [[a branch taken] [[1 "BNE" true] [0 "BNE" false] [0 "BE" true]
                              [-1 "BL" true] [1 "BH" true]]]
     (let [history (atom [])
@@ -324,7 +324,7 @@
   (is (thrown? Exception (vm/run (p/parse-source "B 1")))))
 
 
-(deftest extended-cc
+(deftest ^{:doc "Check condition codes for extended operations."} extended-cc
   (let [cpu (assoc (vm/initial-state) :memory [1 2 1 3]
                    :gpr (assoc (vec (repeat 16 0)) 1 2 2 2 3 2))
         end (vm/execute cpu (p/parse-line "CLCL 0,2"))]
@@ -339,7 +339,7 @@
 (require '[esa390.svc :as svc])
 
 
-(deftest supervisor-calls
+(deftest ^{:doc "Verify SVC dispatch coverage and service effects."} supervisor-calls
   (is (= (set (range 256)) (set (keys svc/catalog)) (set (keys svc/jump-table))))
   (is (= 256 (count (set (vals svc/jump-table)))))
   (is (= [:WTO :WTOR] (:names (svc/catalog 35))))
@@ -389,7 +389,7 @@
   [cpu n] (:last-svc (vm/execute cpu (p/parse-line (str "SVC " n)))))
 
 
-(deftest cms-linkage
+(deftest ^{:doc "Inspect CMS service linkage and preserved CPU state."} cms-linkage
   (let [cpu (cms-base) before (psw/snapshot cpu)
         result (vm/run (p/parse-source "SVC 202") {:cpu cpu})]
     (is (= ["STATE" "TEST"] (get-in result [:last-svc :args :tokens])))
@@ -410,7 +410,7 @@
     (is (= 7 (get-in (cms-call (svc/install cpu 202 (fn [c _] (assoc-in c [:last-svc :custom] 7))) 202) [:custom])))))
 
 
-(deftest cms-extended-frame
+(deftest ^{:doc "Decode the extended CMS parameter frame."} cms-extended-frame
   (let [cpu (-> (cms-base) (assoc-in [:gpr 1] 0x0b000100) (assoc-in [:gpr 0] 32)
                 (cms-put 32 [0 0 1 0 0 0 1 8 0 0 1 12])
                 (assoc-in [:gpr 13] 96) (cms-put 192 [11 7 0 0 0xf0])
@@ -423,7 +423,7 @@
     (is (nil? (:scblock (cms/program-entry (cms-put cpu 196 [128])))))))
 
 
-(deftest cms-os-input
+(deftest ^{:doc "Check OS-style input to the CMS service decoder."} cms-os-input
   (let [cpu (-> (cms-base) (assoc-in [:gpr 0] 1) (assoc-in [:gpr 1] 16)
                 (cms-put 16 [0 0 0 42]))]
     (is (= 42 (get-in (cms-call cpu 1) [:args :ecbs 0 :value])))
@@ -435,7 +435,7 @@
     (doseq [n (keys cms/profiles)] (is (:stub? (cms-call (cms-base) n))))))
 
 
-(deftest machine-effects
+(deftest ^{:doc "Inspect registers and memory after machine operations."} machine-effects
   (let [run (fn [lines bytes] (vm/run (mapv p/parse-line lines) {:cpu {:memory (vec bytes)}}))
         cpu (run ["LHI 1,4" "LHI 2,0" "AR 2,1" "BCT 1,8" "MHI 2,3" "SLL 2,1"
                   "STM 1,2,0" "LM 3,4,0" "CVD 4,8" "CVB 5,8" "STH 5,16" "IC 6,17"] (repeat 32 0))]
@@ -459,7 +459,7 @@
                               {:cpu {:operator-check (constantly true) :machine-handler (fn [c ir] (assoc c :seen (first ir)))}}))))))
 
 
-(deftest hfp-exact
+(deftest ^{:doc "Compare exact hexadecimal floating-point execution results."} hfp-exact
   (let [run (fn [ops mem] (vm/run (mapv p/parse-line ops) {:cpu {:memory mem}}))
         c (run ["LD 0,0" "SD 0,8" "STD 0,16"]
                [65 32 0 0 0 0 0 1 65 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0])]

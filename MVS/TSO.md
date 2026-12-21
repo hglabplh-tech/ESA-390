@@ -45,3 +45,5 @@ Administrative changes require SPECIAL and invalidate sessions of the changed us
 Use HELP, TIME, PROFILE and LOGOFF. SUBMIT MULTI, SUBMIT DEMO and SUBMIT IEFBR14 run the supplied jobs. STATUS lists visible jobs, OUTPUT 1 retrieves a report and CANCEL 1 requests cancellation. Replace 1 with the returned ID. Normal users can access their own jobs. SPECIAL can inspect and cancel all jobs in the guest. Job ownership is tied to a profile identity so a newly created account cannot inherit an old account's reports by reusing the name. Custom source submission remains on the authorized CMS path.
 
 The implementation does not include RACF groups, resource classes, dataset access profiles, real IBM security databases, TN3270 network service or full IBM ISPF compatibility.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

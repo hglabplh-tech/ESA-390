@@ -1,4 +1,8 @@
-# ES/9000 local lab · 0.50.0
+# ES/9000 local lab · 0.58.0
+
+[CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
+
+[Editor, session ports and portable images](RELEASE-0.51.md)
 
 [Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
 
@@ -46,12 +50,12 @@ PANEL
 In PANEL enter a name and press Enter. Press PF3 and enter RESULT at the console. SCREEN opens a CMS command panel. SCREEN GUEST reattaches to a running guest screen. Then try the transactions on a new directory.
 
 ```text
-CICS SAVE
-CICS SHOW
-CICS AREA
-CICS FAIL
-CICS STATUS
-CICS DEMO
+CICSDEMO SAVE
+CICSDEMO SHOW
+CICSDEMO AREA
+CICSDEMO FAIL
+CICSDEMO STATUS
+CICSDEMO DEMO
 ```
 
 Finish DEMO with PF3 before starting another transaction on that terminal. Use RESULT for its outcome. SHOW opens a display containing 0001HARRY GLAB. The KSDS is in cp-home/cics.img. Repeating SAVE after a successful insert returns 14. FAIL deliberately returns 12. See [CICS/README.md](CICS/README.md) for all statements and limits. End the session with LOGOFF then POWER OFF.
@@ -82,3 +86,5 @@ The implementation lives in esa390.subsystem3270. esa390.terminal preserves olde
 ```
 
 Use examples/panel.asm for COPY PANEL, PWRITE and PWAIT. CICS/programs/panel.asm uses EXEC CICS SEND and RECEIVE. The local 3278-2 model is suitable for panel programs. It does not cover every extended order, partition, color or TN3270E function. The images native/Console.png and native/Panel.png were rendered from the actual Swing components offscreen using examples/console_preview.clj.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

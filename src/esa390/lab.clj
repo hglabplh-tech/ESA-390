@@ -10,12 +10,15 @@
   "Collects the supplied sample files."
   []
   (let [source (assets/text "CMS/CLIENT.PANEL")]
-    {"COLORS PANEL" (assets/text "CMS/COLORS.PANEL")
+    (into {"COLORS PANEL" (assets/text "CMS/COLORS.PANEL")
      "COLORS EXEC" (assets/text "CMS/COLORS.EXEC")
      "COLORS STREAM" (ps/encode (ps/parse-source (assets/text "CMS/COLORS.PANEL")))
      "CLIENT PANEL" source "CLIENT STREAM" (ps/encode (ps/parse-source source))
      "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
-     "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}))
+     "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}
+          (for [member ["CICSC.C" "CICFORM.C" "CICSMVS.JCL" "CICSVSE.JCL" "PAIR.PANEL" "SHOWPAIR.C" "STEMCALL.C" "RETVAL.EXEC" "GETPAIR.EXEC" "CAPTURE.EXEC"
+                        "POSIX.JCL" "NATIVE.JCL" "PROCESS.JCL" "CLOCK.JCL"]]
+            [(.replace member "." " ") (assets/text (str (cond (= member "CICSVSE.JCL") "VSE/" (.endsWith member ".JCL") "MVS/" :else "CMS/") member))]))))
 
 
 (defn ^{:static true :edit "2026-12-20"} install-demo!
@@ -50,6 +53,9 @@
       (write (str member " EXEC") (assets/text (str "CMS/" member ".EXEC"))))
     (doseq [m ["PROFILE" "STAMP"]] (write (str m " XEDIT") (assets/text (str "CMS/" m ".XEDIT"))))
     (doseq [[id value] (demo-files)] (write id value))
+    (doseq [member ["CARDS" "HIGH" "DDFILE"]]
+      (write (str member " C") (assets/text (str "CMS/" member ".C"))))
+    (write "CIO JCL" (assets/text "MVS/CIO.JCL"))
     (write "CDEMO C" (assets/text "CMS/CDEMO.C"))
     (write "CALLC C" (assets/text "CMS/CALLC.C"))
     (write "CMSG EXEC" (assets/text "CMS/CMSG.EXEC"))

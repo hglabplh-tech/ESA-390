@@ -1,7 +1,7 @@
 ;; ispf.clj — TSO line environment, REXX bindings and ISPF panels.
 ;; MVS/SESSION.md
 (ns esa390.mvs.ispf
-  (:require [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
+  (:require [esa390.cdevices :as cd] [esa390.commands :as cmd] [esa390.mvs.command :as cli] [esa390.rexx.files :as files] [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
             [esa390.subsystem3270 :as t] [esa390.panel-stream :as ps] [esa390.assets :as assets]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.cms.script :as script]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as parse] [clojure.java.io :as io]))
@@ -26,11 +26,11 @@
 
 (defn- ^{:static true :edit "2026-12-21"} disk!
   "Serializes access to the profile volume. Each newly created profile receives its own physical backing file."
-  [{:keys [path runtime]} f]
+  [{:keys [path runtime writable?] :or {writable? true}} f]
   (locking (or (:gate runtime) (.intern ^String path))
     (when runtime (check (not @(:closing runtime)) "CP stopping"))
-    (when-not (.exists (io/file path)) (d/format! path :mvs "TSO001" 8))
-    (with-open [v (d/mount path)] (f v))))
+    (when-not (.exists (io/file path)) (check writable? "Read-only volume") (d/format! path :mvs "TSO001" 8))
+    (with-open [v (d/mount path writable?)] (f v))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} source
@@ -38,6 +38,8 @@
   [ctx name]
   (case name
     "WELCOME" "Welcome to MVS. Use ISPF, LISTDS, TIME, PROFILE, EXEC HELLO and HELP."
+    "TRAP.EXEC" (assets/text "MVS/TRAP.EXEC")
+    "GETPAIR.EXEC" (assets/text "CMS/GETPAIR.EXEC")
     "GRAPH.EXEC" (assets/text "CMS/GRAPH.EXEC")
     "HELLO.EXEC" (assets/text "MVS/samples/HELLO.EXEC")
     "HELLO.PANEL" (assets/text "MVS/HELLO.PANEL")
@@ -51,13 +53,14 @@
   (let [driver (check (:panel-driver rx/*io*) "EDIT requires Swing")
         read! (fn [v] (when (some #(= id (:name %)) (d/directory v)) (d/lines v id)))
         original (disk! (context) read!)
+        attrs (if original (disk! (context) #(d/info % id)) {:lrecl 132 :recfm "F"})
         write! (fn [base lines]
                  (disk! (context)
                         (fn [v]
                           (check (= base (read! v)) "Data set changed")
                           (when-not base (d/create! v id {:lrecl 132}))
                           (d/write-lines! v id lines))))]
-    (loop [e (x/init id (when original (s/join "\n" original))) base original]
+    (loop [e (assoc (x/init id (when original (s/join "\n" original))) :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs)) base original]
       (let [screen (atom (assoc (xp/render e) :ispf-editor true))
             send (fn [op & args]
                    (case op
@@ -70,15 +73,20 @@
             cmd (case aid :pf3 "QUIT" :pf6 "SAVE" :pf7 "BACKWARD" :pf8 "FORWARD"
                       :pf12 "FILE" :clear "QQUIT" :enter (s/upper-case (s/trim line)) "")
             rows (:lines next)]
-        (case cmd
+        (if (and (#{"SAVE" "FILE"} cmd) (x/overflow next))
+          (recur (assoc next :message (x/overflow next)) base)
+          (case cmd
           "QQUIT" :discarded
           "QUIT" (if (= (vec base) rows) :ok (recur (assoc next :message "Use FILE to save or QQUIT to discard") base))
-          "FILE" (do (write! base rows) :saved)
-          "SAVE" (do (write! base rows) (recur (assoc next :original (x/contents next) :message "Saved") rows))
+          ("FILE" "SAVE")
+          (let [error (try (write! base rows) nil (catch Exception err (.getMessage err)))]
+            (cond error (recur (assoc next :message error) base)
+                  (= cmd "FILE") :saved
+                  :else (recur (assoc next :original (x/contents next) :message "Saved") rows)))
           "" (recur next base)
           (let [[op arg] (s/split cmd #"\s+" 2)]
             (recur (try (x/command next op (or arg "") nil)
-                        (catch Exception err (assoc next :message (.getMessage err)))) base)))))))
+                        (catch Exception err (assoc next :message (.getMessage err)))) base))))))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} devices
@@ -124,6 +132,30 @@
     (str out " " (count rows) " RECORDS RC=0")))
 
 
+(defn- ^{:static true :edit "2026-12-21"} c-driver
+  "Resolve TSO streams inside the authenticated volume and its active DD table."
+  [ctx v out]
+  (let [emit #(swap! out conj %) spool (:spool ctx) input (:input rx/*io*)]
+    (cd/device
+     {:emit emit :mvs true
+      :panel (bound-fn [id] (cd/show-panel (s/join "\n" (d/lines v (dataset (str id ".PANEL")))) show!))
+      :exec (bound-fn [id]
+              (cd/local-exec (s/join "\n" (d/lines v (dataset (str id ".EXEC")))) emit
+                             {:initial-env "MVS" :panel-io show! :panel-driver (:panel-driver rx/*io*)}))
+      :input (when input #(cd/raw (str (input) "\n"))) :reader #(:lines (spool "READ RDR"))
+      :publish (fn [name rows]
+                 (check (not-any? #(s/includes? % "|") rows) "Spool delimiter in data")
+                 (spool (str (if (= name "PUNCH") "PUNCH " "PRINT ") (s/join "|" rows))))
+      :resolve (fn [n mode data]
+                 (when (cd/writable? mode) (check (:writable? ctx true) "Read-only volume"))
+                 (let [dd (if (s/starts-with? n "DD:")
+                            (check (get-in @(:local ctx) [:dd (subs n 3)]) "Unknown DD")
+                            {:name (dataset (s/replace-first n #"^VSAM:" ""))})]
+                   (cd/dataset (assoc dd :volume v :status (:disp dd)
+                                     :vsam (boolean (some #(= (:name dd) (:name %)) (vs/listcat v))))
+                               mode data emit)))})))
+
+
 (defn- ^{:static true :edit "2026-12-21"} volume-command
   "Implements sequential record, assembler and VSAM operations in a private TSO data space."
   [ctx op name args]
@@ -131,11 +163,11 @@
     (fn [v]
       (case op
         ("LISTDS" "LISTCAT") (s/join "\n" (for [e (d/directory v) :when (s/starts-with? (:name e) (or name ""))]
-                                             (format "%-44s %5d records  LRECL %d" (:name e) (:count e) (:lrecl e))))
-        ("ALLOC" "ALLOCATE") (d/create! v (dataset name) {:lrecl 132 :tracks 1})
+                                             (format "%-44s %5d records  LRECL %d  %s" (:name e) (:count e) (:lrecl e) (:recfm e))))
         "DELETE" (d/delete! v (dataset name))
-        ("WRITE" "APPEND") (let [id (dataset name)]
-                             (d/store! v id [(d/encode (or args "") (:lrecl (d/info v id)))] (= op "APPEND")) :ok)
+        ("WRITE" "APPEND") (let [id (dataset name) {:keys [lrecl recfm]} (d/info v id)
+                                  size (if (= recfm "V") (min lrecl (count args)) lrecl)]
+                             (d/store! v id [(d/encode (or args "") size)] (= op "APPEND")) :ok)
         "VSAM" (let [[cluster data] (s/split (or args "") #"\s+" 2)
                      id (s/upper-case cluster)]
                  (case name
@@ -152,7 +184,8 @@
                     out (atom []) run (fn [extra]
                                          (assoc (sup/execute program (:storage ctx) #(swap! out conj %)
                                                              (constantly false) (assoc (:config ctx) :services-extra (merge (devices (:spool ctx))
-                                            {203 (c90/rexx-service
+                                            {254 (cd/service (c-driver ctx v out))
+                                             203 (c90/rexx-service
                                                   (fn [id] (s/join "\n" (d/lines v (dataset (str id ".EXEC")))))
                                                   #(swap! out conj %))} extra)))
                                                 :output @out))]
@@ -204,39 +237,147 @@
                   (recur (vec (mapcat #(re-seq #".{1,76}" %) (s/split-lines (or result "")))) 0)))))))
 
 
+(defn- ^{:static true :edit "2026-12-21"} allocate!
+  "Apply DD allocations inside this TSO session. SHR opens a read-only DD."
+  [{:keys [local] :as ctx} text]
+  (let [{:keys [name dd disp attrs using]} (cli/allocation text)
+        name (dataset name)
+        base (when using (check (get-in @local [:attributes using]) "Unknown ATTRIB"))]
+    (locking local
+      (when dd (check (nil? (get-in @local [:dd dd])) "DD allocated. FREE first"))
+      (let [info (disk! ctx (fn [v] (if (= disp "NEW")
+                                      (d/create! v name (merge {:lrecl 132} base attrs))
+                                      (d/info v name))))]
+        (when dd (swap! local assoc-in [:dd dd] {:name name :disp disp}))
+        info))))
+
+
+(defn- ^{:static true :edit "2026-12-21"} dd-operation
+  "Bind one DD and recheck disposition at the write boundary."
+  [context exec-ctx line]
+  (let [[_ amount action dd tail] (check (re-matches #"(?i)EXECIO\s+(\*|\d+)\s+(DISKR|DISKW)\s+([A-Z@$#][A-Z0-9@$#]{0,7})(.*)" line)
+                                         "EXECIO count DISKR|DISKW dd [position] (STEM name. FINIS")
+        ctx (context) local (:local ctx) dd (s/upper-case dd)]
+    (locking local
+      (let [{:keys [name disp]} (check (get-in @local [:dd dd]) "DD not allocated")]
+        (disk! ctx
+          (fn [v]
+            (let [rows (d/lines v name)
+                  callbacks (assoc exec-ctx :read-file (fn [_] (when (seq rows) (s/join "\n" rows)))
+                                   :empty-records? (empty? rows)
+                                   :write-file (fn [_ text]
+                                                 (check (not= disp "SHR") "Read-only DD")
+                                                 (d/write-lines! v name (s/split text #"\n" -1))))]
+              (files/execio callbacks (str "EXECIO " amount " " action " " dd " DATA A" tail)))))))))
+
+
+(defn- ^{:static true :edit "2026-12-21"} data-op
+  "Operate on the caller's private sequential data sets without exposing host paths."
+  [ctx op id args]
+  (let [src (dataset id) dest (dataset (s/upper-case (or args "")))]
+    (disk! ctx
+      (fn [v]
+        (let [meta (d/info v src)]
+          (check (not (some #(= src (:name %)) (vs/listcat v))) "Use VSAM for clusters")
+          (if (= op "COMPARE")
+            (if (= (d/lines v src) (d/lines v dest)) {:rc 0 :equal true} {:rc 4 :equal false})
+            (let [rows (d/records v src)
+                  sorted (when (= op "SORT") (sort (d/lines v src)))]
+              (d/create! v dest (select-keys meta [:lrecl :recfm :tracks]))
+              (try
+                (if sorted (d/write-lines! v dest sorted) (d/store! v dest rows false))
+                (catch Exception err (d/delete! v dest) (throw err)))
+              (when (= op "RENAME") (d/delete! v src))
+              :ok)))))))
+
+
+(def ^:dynamic *exec-depth* 0)
+
+
 (defn ^{:static true :edit "2026-12-21"} command!
-  "Runs a TSO request. Each nested REXX command revalidates the session. CP requests use a read-only allowlist."
+  "Run the TSO line, ISPF menu and REXX through one guest processor."
   [context basic spool line]
   (letfn [(run [line]
-            (let [ctx (context) [op arg args] (s/split (s/trim line) #"\s+" 3)
-                  op (s/upper-case op) id (some-> arg s/upper-case)]
+            (let [{:keys [local] :as ctx} (context)
+                  [op id args tail] (cli/decode line)
+                  canonical (str op (when tail (str " " tail)))]
               (case op
+                "TSOLIB" (case id
+                           "ACTIVATE" (do (swap! local assoc :library (dataset (s/upper-case (or args "")))) :ok)
+                           "DEACTIVATE" (do (swap! local dissoc :library) :ok)
+                           ("DISPLAY" nil) (:library @local "DEFAULT")
+                           (cmd/unknown "TSOLIB" id #{}))
+                "TSOEXEC" (do (check (and (seq tail) (not= "TSOEXEC" (first (cli/decode tail)))) "TSOEXEC command")
+                              (run tail))
                 "CC" (compile-c! ctx id args)
                 "CRUN" (volume-command (assoc ctx :spool spool) "ASM" id nil)
-                ("LISTDS" "LISTCAT" "ALLOC" "ALLOCATE" "DELETE" "WRITE" "APPEND" "VSAM" "ASM")
+                "ALLOC" (allocate! ctx tail)
+                "ATTRIB" (let [[_ fmt n] (check (re-matches #"(?i)RECFM\(([FV])B?\)\s+LRECL\((\d+)\)" (or args ""))
+                                               "ATTRIB key RECFM(F) LRECL(80)")]
+                           (check (<= 1 (parse-long n) 32760) "Invalid LRECL")
+                           (swap! local assoc-in [:attributes id] {:recfm (s/upper-case fmt) :lrecl (parse-long n)}) :ok)
+                "FREE" (let [key (or (second (re-matches #"(?:FI|FILE|DDNAME)\((.+)\)" (or id ""))) id)]
+                         (check (get-in @local [:dd key]) "DD not allocated")
+                         (swap! local update :dd dissoc key) :ok)
+                "LISTALC" (:dd @local {})
+                ("COPY" "RENAME" "SORT" "COMPARE") (data-op ctx op id args)
+                ("LISTDS" "LISTCAT" "DELETE" "WRITE" "APPEND" "VSAM" "ASM")
                 (volume-command (assoc ctx :spool spool) op id args)
                 "EDIT" (edit! context id)
                 ("TYPE" "BROWSE") (source ctx id)
-                ("PUNCH" "PRINT" "READ" "QUERY" "SPOOL") (spool line)
-                "HELP" (str (basic "HELP") "\nISPF EXEC CC CRUN LISTDS ALLOC WRITE APPEND BROWSE DELETE VSAM ASM PUNCH PRINT READ QUERY")
+                ("SEND" "LISTBC" "RECEIVE") ((:mail ctx) canonical)
+                "TRANSMIT" (let [[_ to ds] (check (re-matches #"(?i)([A-Z0-9@$#]+)\s+(?:DA|DATASET)\(([A-Z0-9@$#.]+)\)" tail)
+                                                 "TRANSMIT userid DATASET(name)")
+                                 ds (dataset (s/upper-case ds))
+                                 rows (disk! ctx #(d/lines % ds))]
+                             ((:mail ctx) {:dest (s/upper-case to) :dataset ds :lines rows}))
+                "PRINTDS" (let [rows (disk! ctx #(d/lines % (dataset id)))]
+                            (check (and (seq rows) (not-any? #(s/includes? % "|") rows)) "Empty input or spool delimiter in data")
+                            (spool (str "PRINT " (s/join "|" rows))))
+                ("PUNCH" "PRINT" "READ" "SPOOL" "HOLD" "PURGE" "DRAIN") (spool canonical)
+                "QUERY" (case id
+                          "USERID" (:uid ctx)
+                          "SYSTEM" "MVS"
+                          "TIME" (basic "TIME")
+                          "STORAGE" (:storage ctx)
+                          ("RDR" "READER" "PUN" "PUNCH" "PRT" "PRINTER") (spool canonical)
+                          (cmd/unknown "TSO QUERY" id #{}))
+                "TERMINAL" {:rows 24 :columns 80 :type "3278-2"}
+                "HELP" (cmd/help "TSO" cli/tso-verbs cmd/tso-reference tail)
                 "USERID" (:uid ctx)
-                (basic line))))
+                "ISPF" (menu! run)
+                "EXECIO" (throw (ex-info "Use EXECIO in REXX" {}))
+                ("EXEC" "REXX")
+                (do (check (< *exec-depth* 16) "Nested EXEC limit")
+                    (let [id (if (and (:library @local) id (not (s/includes? id "."))) (str (:library @local) "." id) id)]
+                    (binding [*exec-depth* (inc *exec-depth*)
+                              rx/*io* (merge rx/*io* {:initial-env "MVS" :default-env "COMMAND" :panel-io show! :route-command host
+                                                       :execio #(dd-operation context %1 %2)
+                                                       :source-id (str "MVS EXEC " id)})]
+                      (let [r (script/execute :rexx (source ctx (if (s/ends-with? id ".EXEC") id (str id ".EXEC")))
+                                              (if args [args] []) run)]
+                        (if (> *exec-depth* 1) r (str (s/join "\n" (:output r)) "\nRC " (:rc r)))))))
+                (if (cli/tso-basic op) (basic canonical) (cmd/unknown "TSO" op cmd/tso-reference)))))
+          (dispatch [line]
+            (let [[op tail] (cmd/split-line line)
+                  [a _] (cmd/split-line tail)]
+              (cond
+                (= op "CP") (cli/cp-query (context) tail)
+                (#{"MVS" "TSO"} op) (run (or tail ""))
+                (= op "CMS") (cmd/unknown "CMS" a #{})
+                (and (cmd/cp-line? line)
+                     (or (not (cli/tso-verbs op))
+                         (and (= op "QUERY") (not (or (cmd/spool-devices a)
+                                                       (#{"USERID" "SYSTEM" "TIME" "STORAGE"} a))))))
+                (cli/cp-query (context) line)
+                :else (run line))))
           (host [env command vars]
-            (let [ctx (context) cmd (s/upper-case (s/trim command))]
+            (let [ctx (context) [op tail] (cmd/split-line command)]
               (case env
-                "CP" (case cmd "QUERY USERID" (:guest ctx) "QUERY TIME" (str (java.time.Instant/now))
-                       "QUERY SYSTEM" "MVS" (throw (ex-info "CP query not authorized" {})))
-                ("MVS" "TSO" "COMMAND") (run command)
-                ("ISPF" "ISPEXEC") (if-let [[_ name] (re-matches #"DISPLAY\s+PANEL\(([A-Z0-9@$#]+)\)" cmd)]
+                "CP" (cli/cp-query ctx command)
+                ("MVS" "TSO") (run command)
+                "COMMAND" (dispatch command)
+                ("ISPF" "ISPEXEC") (if-let [[_ name] (re-matches #"DISPLAY\s+PANEL\(([A-Z0-9@$#]+)\)" (s/upper-case (s/trim command)))]
                                     (member-panel ctx name vars) (throw (ex-info "DISPLAY PANEL(name)" {})))
-                (throw (ex-info "Unknown environment" {})))))]
-    (let [[op name args] (s/split (s/trim line) #"\s+" 3)]
-      (case (s/upper-case op)
-        ("ISPF" "PDF") (do (context) (menu! run))
-        ("EXEC" "REXX") (let [ctx (context) id (s/upper-case (or name ""))]
-                          (binding [rx/*io* (merge rx/*io* {:initial-env "MVS" :panel-io show! :route-command host
-                                                           :source-id (str "MVS EXEC " id)})]
-                            (let [r (script/execute :rexx (source ctx (if (s/ends-with? id ".EXEC") id (str id ".EXEC")))
-                                                    (if args [args] []) run)]
-                              (str (s/join "\n" (:output r)) "\nRC " (:rc r)))))
-        (run line)))))
+                (cmd/unknown "TSO environment" env #{}))))]
+    (dispatch line)))

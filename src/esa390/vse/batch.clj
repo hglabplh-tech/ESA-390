@@ -1,14 +1,14 @@
-;; batch.clj — JCL job tour and return delivery.
+;; batch.clj — Run JCL jobs and return their output.
 ;; MAINTENANCE.md
 (ns esa390.vse.batch
   "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
-  (:require [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+  (:require [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
             [clojure.string :as s]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} write-cards
-  "Write the tax cards."
+  "Encode each SYSIN card at the OUTFILE record length and write the sequential dataset."
   [{:keys [files]}]
   (let [{:keys [volume name vsam]} (files "OUTFILE")
         rows (:data (files "SYSIN"))]
@@ -62,10 +62,15 @@
                    :devices {address serial "DISK" serial}}
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
+                          (= "CICS" pgm)
+                          (do (check (get-in spec [:cics :owner]) "Install CICS on this DOS/VSE guest first")
+                              (check compile "Use EXEC CICS,SOURCE=member")
+                              (assoc (cg/execute (read-phase compile "C") (:storage spec)) :pgm pgm))
                           (= "CC" pgm)
                           (let [source (read-phase compile "C")
                                 listing (c90/compile-source source false :vse)
-                                dependencies (map second (re-seq #"DC CL8'REXX'\n +DC CL8'([A-Z0-9@$#]+)'" listing))]
+                                dependencies (concat (map second (re-seq #"DC CL8'REXX'\n +DC CL8'([A-Z0-9@$#]+)'" listing))
+                                                     (map second (re-seq #"\brexx(?:_stem)?\s*\(\s*\"([A-Z0-9@$#]{1,8})\"" source)))]
                             (doseq [id (distinct dependencies)]
                               (let [exec (read-phase id "EXEC")]
                                 (swap! members assoc [id "EXEC"] exec)
@@ -84,6 +89,7 @@
                             (check phase "LNKEDT requires object decks")
                             (check (not (or (builtin phase) (jcl/programs phase)
                                             (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC"} phase))) "Reserved phase name")
+                            (check (not (get-in spec [:cics :programs phase])) "Name belongs to a CICS C program")
                             (when-not cics
                               (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
                                      "Phase is bound to a CICS transaction"))

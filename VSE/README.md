@@ -1,4 +1,6 @@
 # DOS/VSE batch station 0.19
+
+[Guest C library, devices and storage services](../C-DEVICES.md)
 After LOGIN MAIN in the ES/9000 console, issue these commands once in a lab with no user named VSE.
 
     MSG OPERATOR CREATE USER VSE 1M
@@ -39,3 +41,5 @@ After setup, issue VSEDEMO again to install new samples on A. From MAIN enter
     JCL RUNV
 
 See [ASSEMBLE.md](../ASSEMBLE.md) for the separate ASSEMBLY and LNKEDT steps. Submit from CMS. Use RUN name for a stored phase or JCL, GCL or TCL to replay a saved job.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

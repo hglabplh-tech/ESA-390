@@ -44,19 +44,35 @@
 (defn- ^{:static true :edit "2026-12-20"} issue
   "Directs the text to the selected ADDRESS environment."
   [{:keys [command vars say] :as ctx} env line]
-  (let [result (try
-                 (cond (= "GRAPHICS" env) (graphics/issue ctx line)
+  (let [line (s/triml line)
+        [_ stage request stem] (when (and (#{"CMS" "COMMAND"} env) (not= "MVS" (:initial-env ctx)))
+                                 (re-matches #"(?i)PIPE\s+(CP|CMS)\s+([^|]+?)\s*\|\s*STEM\s+(\S+)\s*" line))
+        env (if stage (s/upper-case stage) env)
+        line (or request line)
+        [_ prefix body] (when (= env "COMMAND") (re-matches #"(?is)(CP|CMS|MVS|TSO)\s+(.+)" line))
+        env (if prefix (s/upper-case prefix) env)
+        line (or body line)
+        result (try
+                 (cond (and (= "MVS" (:initial-env ctx)) (#{"COMMAND" "TSO" "MVS"} env)
+                            (:execio ctx) (re-find #"(?i)^EXECIO\s" line)) {:rc ((:execio ctx) ctx line)}
+                       (and (= "MVS" (:initial-env ctx)) (= "CMS" env)) {:rc -3 :error "CMS Unknown command (unavailable in TSO)"}
+                       (= "GRAPHICS" env) (graphics/issue ctx line)
                        (#{"PANEL" "3270"} env) (panel/issue ctx line)
                        (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
                        (and (#{"MVS" "TSO" "ISPF" "ISPEXEC"} env) (:route-command ctx) (= "MVS" (:initial-env ctx))) ((:route-command ctx) env line vars)
-                       (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3}
-                       (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx line)}
+                       (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3 :error (str env " Unknown command " line)}
+                       (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
-                 (catch Exception ex {:rc 8 :error (.getMessage ex)}))]
-    (when (and (some? result) (not= result :ok) (not (and (map? result) (:rc result))))
-      (say (str result)))
-    (when (:error result) (say (:error result)))
+                 (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
+    (let [target (or stem (when (#{"CP" "CMS" "COMMAND" "TSO" "MVS"} env) @(:trap ctx)))
+          data (cond (:error result) (:error result)
+                     (or (nil? result) (= result :ok)) nil
+                     (and (map? result) (:rc result)) (or (:output result) (:response result))
+                     :else result)
+          lines (mapcat #(s/split-lines (str %)) (if (sequential? data) data (when (some? data) [data])))]
+      (if target (p/collect! vars target lines (nil? stem))
+        (when (and (some? data) (not (:language result))) (say (str data)))))
     (p/assign vars "RC" (get result :rc 0))))
 
 
@@ -129,10 +145,10 @@
         vars (atom {"RC" "0"}) program (clauses source)
         stop (atom nil) pending (atom program)
         io *io*
-        ctx (merge io {:drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+        ctx (merge io {:trap (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
-                       :env (atom (or (:initial-env io) "CMS")) :prior (atom "CMS") :positions (atom {})
+                       :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})
                        :arguments (or (:arguments io) (if (seq argv) [(s/join " " argv)] []))
                        :source-id (or (:source-id io) "CMS COMMAND INLINE EXEC A")
                        :say (fn [x] (swap! output conj x) (when-let [f (:say io)] (f x)))

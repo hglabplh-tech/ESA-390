@@ -33,3 +33,5 @@ Format reference: Hercules hetlib.h, https://fossies.org/linux/hyperion/hetlib.h
 ## HETUNZIP EXEC (0.33.0)
 
 After TAPE MOUNT run EXEC HETUNZIP A. The EXEC rewinds and calls TAPE EXTRACT T1 BIN A, then T2, T3 and so on. EXTRACT concatenates the raw blocks up to the next mark. A second consecutive mark or physical end without data returns RC 4 to the EXEC, which exits successfully. Labels remain separate tape files. The EXEC does not parse CMS DUMP metadata or restore record boundaries. Existing files are protected. On error earlier files remain, and the drive stays at the start of the failed file. Use TAPE EXTRACT NEW BIN B to retry. The per-file upper bound is 3145719 bytes before Base64 and available disk capacity may be smaller.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

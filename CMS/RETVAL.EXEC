@@ -1,0 +1,5 @@
+/* REXX - return numbers as strings without losing leading zeros. */
+items.0 = 2
+items.1 = '0007'
+items.2 = 'Berlin'
+exit 4

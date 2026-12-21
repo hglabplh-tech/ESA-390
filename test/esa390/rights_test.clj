@@ -1,10 +1,11 @@
+;; See PRIVILEGES.md in the project root.
 ;; rights_test.clj — Rights checking via CP, operator messages and restart.
 (ns esa390.rights-test
   (:require [clojure.test :refer :all] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.rights :as rights]))
 
 
-(deftest live-grants
+(deftest ^{:doc "Apply and revoke permissions during active sessions."} live-grants
   (sandbox
    (fn [root]
      (let [pw (char-array "temporary-passphrase")]
@@ -58,7 +59,7 @@
            (is (thrown? Exception (dev "QUERY USERS")))))))))
 
 
-(deftest disk-scope
+(deftest ^{:doc "Check both endpoints of a delegated disk link."} disk-scope
   (let [db (rights/change {:users {"DEV" {} "A" {} "B" {}}}
                           "GRANT" "DEV" ["LINK" "DISK" "A" "B" "VIA" "DIRECT"])]
     (is (= "LINK DISK" (rights/authorize! db "DEV" "LINK DISK A 191 B 192 R" "DIRECT")))
@@ -66,7 +67,7 @@
     (is (thrown? Exception (rights/authorize! db "DEV" "LINK DISK A 191 B 192 R" "MSG")))))
 
 
-(deftest operator-service-with-and-without-screen
+(deftest ^{:doc "Verify operator replies with and without a connected screen."} operator-service-with-and-without-screen
   (sandbox
    (fn [root]
      (with-open [host (cp/open! root)]

@@ -7,7 +7,7 @@
             [esa390.cp-test :refer [sandbox]]))
 
 
-(deftest dispatch
+(deftest ^{:doc "Check dispatch under the tested MVS processor configurations."} dispatch
   (doseq [n [1 2]]
     (let [r (sup/execute (assets/text "MVS/SHARED.ASSEMBLE") 1048576 println (constantly false) {:cpus n})]
       (is (= 2 (:rc r)))
@@ -20,7 +20,7 @@
     (is (= {16 48} (mem/release (sorted-map 16 16 48 16) 32 16)))))
 
 
-(deftest user-session
+(deftest ^{:doc "Exercise ISPF commands in a signed-in TSO session."} user-session
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

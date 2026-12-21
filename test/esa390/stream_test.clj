@@ -7,7 +7,7 @@
             [esa390.rexx.runtime :as rx]))
 
 
-(deftest reversibility
+(deftest ^{:doc "Round-trip panel source through the 3270 stream codec."} reversibility
   (doseq [text [(slurp "CMS/CLIENT.PANEL")
                 "FIELD PIN 1 1 5 HIDDEN,CURSOR\nOUTPUT MSG 24 33 15 - OK\nKEY PA3 BACK\nKEY PF24 EDIT FILE"
                 "OUTPUT MESSAGE 10 5 12 -   status  \nTEXT 24 76 Hello\nFIELD VALUE 1 5 4 NUMERIC 1234"]]
@@ -21,7 +21,7 @@
     (is (thrown? Exception (ps/parse-source text)))))
 
 
-(deftest cross-language
+(deftest ^{:doc "Exercise the panel interface across guest languages."} cross-language
   (sandbox
    (fn [root]
      (let [dir (lab/create! (str root "/lab"))]
@@ -58,7 +58,7 @@
                (is (= 0 (get-in result [:gpr 15])))))))))))
 
 
-(deftest extended-attributes
+(deftest ^{:doc "Decode extended 3270 field attributes."} extended-attributes
   (let [model (ps/parse-source (slurp "CMS/COLORS.PANEL"))
         stream (ps/encode model)
         screen (t/write-stream (t/blank) (:stream (ps/build (:fields model))))
@@ -82,7 +82,7 @@
     (is (= {66 244} (t/style b 2)))))
 
 
-(deftest color-names
+(deftest ^{:doc "Map named colors to their terminal attribute values."} color-names
   (doseq [[name k v] [["Blue" 66 241] ["YELLOW" 66 246] ["Pink" 66 243]
                       ["Ext-Olive" 225 100] ["EXT-PINK" 225 218]]]
     (let [field (ps/field "OUTPUT" (str "F 4 5 10 COLOR(" name ") BGCOLOR(ext-olive) OK"))]

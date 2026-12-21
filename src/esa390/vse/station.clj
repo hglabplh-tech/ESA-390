@@ -1,7 +1,7 @@
 ;; station.clj — VSE installation and job transmission.
 ;; MAINTENANCE.md
 (ns esa390.vse.station
-  (:require [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
+  (:require [cics.cguest :as cg] [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
             [esa390.spool :as spool] [esa390.dasd :as d] [esa390.vsam :as vs] [clojure.string :as s]
             [clojure.java.io :as io]))
 
@@ -99,3 +99,22 @@
       (check (re-matches #"[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]" target) "RECEIVE VSE [reader-id] [name type mode]")
       (save! target text))
     [(update db :spool dissoc (:id f)) (or target text)]))
+
+
+(defn ^{:static true :edit "2026-12-21"} start-cics!
+  "Dispatch an installed C transaction from a permitted CMS terminal without exposing the VSE owner token."
+  [db uid target tx display]
+  (let [user (get-in db [:users target])
+        {:keys [serial address volume senders]} (:vse user)
+        disk (get-in user [:disks address])
+        {:keys [transactions programs disabled links maps]} (:cics user)
+        mapset (get links tx)]
+    (check (and (= :vse (:system user)) (contains? senders uid) (= (or volume serial) (:volume disk))
+                (= [target address] (:source disk)) (= "RW" (:mode disk)))
+           "DOS/VSE CICS unavailable or submitter not authorized")
+    (check (and (get transactions tx) (not (contains? disabled tx))) "Transaction unknown or disabled")
+    (let [text (check (get programs (get transactions tx)) "Use the signed-in CICS console for assembler phases")
+          values (when mapset (display (check (get maps mapset) "Missing CICS mapset")))
+          panel (fn [id] (check (and values (or (= id mapset) (= id "ENTRY"))) "Mapset unavailable") values)
+          result (cg/execute text (:storage user) tx panel)]
+      {:rc (:rc result) :output (:spool result) :vse target :transaction tx})))

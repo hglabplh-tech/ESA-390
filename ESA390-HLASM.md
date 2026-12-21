@@ -834,3 +834,5 @@ Use esa390.cp/open! with with-open. See [CP.md](CP.md) for persistent users, vol
 ## 0.10.0 · Display and system services
 
 The new terminal, guest, channel, vtoc, spool, auth and cmsfs namespaces extend the simulator. Private SVC 248 writes a 3270 stream and 249 reads a pending reply. See SYSTEM.md for the guest ABI and the external native boot harness. The Hercules process is independent of the Clojure IR execution path.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

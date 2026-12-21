@@ -7,13 +7,13 @@
             [esa390.parser :as p]))
 
 
-(deftest inverse
+(deftest ^{:doc "Check decoding against encoded instruction examples."} inverse
   (doseq [[source _] (mapcat #(edn/read-string (slurp %)) ["test/examples.edn" "test/additional.edn"])]
     (let [data (deck/encode (p/parse-line source))]
       (is (= data (deck/encode (dec/decode data))) source))))
 
 
-(deftest module-cms
+(deftest ^{:doc "Load and run a module from CMS."} module-cms
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -39,6 +39,11 @@
            (is (= 0 (:entry (cmd "LOAD ANSWER"))))
            (is (= 42 (get-in (cmd "START *") [:gpr 2])))
            (is (= 0 (:rc (cmd "GENMOD KEEP"))))
+           (cmd "NUCXLOAD KEEP")
+           (is (= ["KEEP"] (cmd "NUCXMAP")))
+           (is (= 42 (get-in (cmd "KEEP") [:gpr 2])))
+           (cmd "NUCXDROP KEEP")
+           (is (empty? (cmd "NUCXMAP")))
            (is (= 0 (:rc (cmd "MODUL ANSWER"))))
            (cmd "ERASE ANSWER TEXT A")
            (is (thrown? Exception (cmd "LOAD ANSWER")))
@@ -60,7 +65,7 @@
            (is (= 1234 (get-in (cmd "START") [:gpr 2])))))))))
 
 
-(deftest het-cms
+(deftest ^{:doc "Read a HET tape through the CMS interface."} het-cms
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
@@ -95,7 +100,7 @@
          (is (thrown? Exception (cmd "TAPE STATUS"))))))))
 
 
-(deftest machine-authority
+(deftest ^{:doc "Check privileged instructions before and after role changes."} machine-authority
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

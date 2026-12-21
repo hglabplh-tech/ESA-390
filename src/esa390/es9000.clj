@@ -32,12 +32,12 @@
 
 (def ^{:static true :edit "2026-12-20"} help-text
   "Defines help-text for start console and session change."
-  (str "NET3270 START 3270 / STATUS / STOP   |   START SCREEN 1-5   |   LOGON   |   TSO guest\n"
+  (str "NET3270 START 3270 / STATUS / STOP   |   START SCREEN 1-30   |   LOGON   |   TSO guest\n"
        "POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   QUERY STATE   |   POWER OFF / SHUTDOWN\n"
        "TSO guest  |  MVSINIT userid (MVS guest console)\n"
        "PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   LOGOFF\n"
        "CC name A / CRUN name A  |  TSO CC src dst / CRUN dst  |  VSE CSOURCE name text / CC name / RUN name\n"
-       "XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS SAVE / SHOW / DEMO / AREA / STATUS\n"
+       "XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS RUN member [TO VSE] | CICSDEMO SAVE / SHOW / DEMO / AREA / STATUS\n"
        "MSG userid text   |   MSG OPERATOR command   |   SET SMSG ON|OFF   |   SMSG EPROP ONLINE   |   MSG ALL text   |   RECEIVE MSG\n"
        "QUERY IO   |   SMSG SYSLOG LOG 50   |   READ RDR L   |   QUERY RIGHTS   |   LOGON\n"
        "EXEC HETUNZIP A  |  NOTE [user]  |  EXECLOAD name EXEC A  |  EXECLIST  |  EXECDROP name\n"
@@ -51,7 +51,8 @@
 (defn- ^{:static true :edit "2026-12-20"} tso-command!
   "Holds the TSO input in the guest and requests passwords separately from the command text."
   [m input secret]
-  (let [cmd (s/upper-case input) {:keys [cp tso]} @m {:keys [guest token]} tso
+  (let [original input input (s/replace-first input #"(?i)^(?:TSO|MVS)\s+" "")
+        cmd (s/upper-case input) {:keys [cp tso]} @m {:keys [guest token]} tso
         send #(cp/tso! cp guest :command token cmd %)]
     (if (= cmd "LOGOFF")
       (do (try (cp/tso! cp guest :logout token "" nil) (catch Exception _ nil))
@@ -60,7 +61,7 @@
                 (secret send)
                 (ispf/command! #(cp/tso! cp guest :context token "" nil)
                                #(cp/tso! cp guest :command token % nil)
-                               #(cp/tso! cp guest :spool token % nil) input))]
+                               #(cp/tso! cp guest :spool token % nil) original))]
         (when (and (= cmd "PASSWORD") r) (swap! m dissoc :tso))
         (str r (when (:tso @m) "\nREADY"))))))
 
@@ -87,7 +88,7 @@
                           (swap! m assoc :listener l)
                           (str "3270 LISTENING " (:port l))))
               (str "3270 " (or (get-in @m [:listener :port]) "OFFLINE"))))
-        (and (:remote @m) tok (#{"UPLOAD" "DOWNLOAD" "SCREEN" "TAPE" "LOGIN" "LOGON"} op))
+        (and (:remote @m) (not (:local-window @m)) tok (#{"UPLOAD" "DOWNLOAD" "SCREEN" "TAPE" "LOGIN" "LOGON"} op))
         (throw (ex-info "Local console required" {}))
         (:tso @m) (tso-command! m input secret)
         (and (= op "MVSINIT") tok (= :mvs (:system @m)) a (nil? b))
@@ -110,7 +111,7 @@
         (and tok (= op "CP") (= a "MSG") (not (re-find #"^CP\s+MSG\s+OPERATOR\s+PASSWORD\b" cmd)))
         (cp/command! cp tok input)
         (:transaction @m) (session/command! m cmd)
-        (and tok cp (= op "CICS") (or (nil? a) (get-in @(:state cp) [:users a :cics])))
+        (and tok cp (= op "CICS") (nil? b) (or (nil? a) (get-in @(:state cp) [:users a :cics])))
         (session/enter! m a secret)
         (and tok (re-matches #"(?:CP\s+)?(?:(?:MSG\s+OPERATOR|ADMIN)\s+)?PASSWORD\s+[A-Z0-9@$#]{1,8}" cmd))
         (do (check tok "LOGIN required")
@@ -121,8 +122,8 @@
             (cp/mount-het! cp tok (last (s/split input #"\s+" 3))))
         (#{"UPLOAD" "DOWNLOAD"} op) (transfer/command! cp tok input)
         (and tok (cp/editing? cp tok) (not= op "SCREEN")) (cp/interactive! cp tok line)
-        (= "HELP" cmd) help-text
-        (= "STATUS" cmd) (str "CPU 00    " (s/upper-case (name phase))
+        (and (= "HELP" cmd) (nil? tok)) help-text
+        (and (= "STATUS" cmd) (not= :mvs (:system @m))) (str "CPU 00    " (s/upper-case (name phase))
                               (when cp "\nDASD 0249  ONLINE    IPL COMPLETE    ENTRY 00000400\nCONTROL PROGRAM ACTIVE    3278-2 AVAILABLE")
                               (when tok (str "\nCMS USER  " (:uid @m))))
         (and (not (:guest? @m)) (nil? tok) (= "QUERY STATE" cmd))
@@ -176,7 +177,7 @@
                               (let [work (cp/launch! cp tok (if a (cp/command! cp tok (str "TYPE " a " ASSEMBLE A")) (assets/text "examples/panel.asm")))]
                                 (swap! m assoc :job work) "PANEL STARTED   /   PF3 TO RETURN"))
                   "RESULT" (when-let [job (:job @m)] (if (.isDone job) (.get job) "WAITING"))
-                  "CICS" (case a
+                  "CICSDEMO" (case a
                            "STATUS" (do (check (rights/allowed? @(:state cp) (:uid @m) "CICS STATUS" [] "DIRECT") "Operator required")
                                         (dissoc (region/snapshot @cics) :file :cwa))
                            "DEMO" (do (display/open! cp tok :guest)
@@ -277,7 +278,7 @@
     (try (auth uid chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))
 
 
-(declare show-console!)
+(declare show-console! open-window!)
 
 
 (defn ^{:static true :edit "2026-12-20"} console-panel
@@ -299,14 +300,14 @@
                    (cond
                      (and (not guest?) (re-matches #"(?:START +)?SCREEN(?: +[0-9]+)?" cmd))
                      (try (let [n (or (some-> (re-find #"[0-9]+" cmd) parse-long) 1)]
-                            (check (<= 1 n 5) "START SCREEN [1-5]")
-                            (dotimes [_ n] (show-console! (guest-machine m) "LOGIN")))
+                            (check (<= 1 n 30) "START SCREEN [1-30]")
+                            (dotimes [_ n] (open-window! m "LOGIN")))
                           (catch Exception e (append (.getMessage e))))
                      (and (not (:remote @m)) (not (:tso @m)) (re-matches #"TSO(?:\s+\S+)?" cmd))
-                     (try (show-console! (guest-machine m)
+                     (try (open-window! m
                                          (if (and (= cmd "TSO") (= :mvs (:system @m))) (str "TSO " (:uid @m)) cmd))
                           (catch Exception e (append (.getMessage e))))
-                     (and (not (:remote @m)) login? (not (:tso @m))) (try (show-console! (guest-machine m) (s/replace-first cmd #"^LOGON" "LOGIN"))
+                     (and (not (:remote @m)) login? (not (:tso @m))) (try (open-window! m (s/replace-first cmd #"^LOGON" "LOGIN"))
                                  (catch Exception e (append (.getMessage e))))
                      (or (s/blank? cmd) @busy) nil
                      :else
@@ -349,11 +350,12 @@
                              (fn []
                                (reset! busy false)
                                (.setEnabled input true)
-                               (append (str "\n==> " line "\n" (cond (:language reply) (str "RC " (:rc reply))
+                               (if (= :clear-screen reply) (.setText output "")
+                                (append (str "\n==> " line "\n" (cond (:language reply) (str "RC " (:rc reply))
                                                              (and (:grid @m) (re-find #"^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)" cmd) (vector? reply))
                                                              (if (seq reply) (s/join "\n" reply) "No files")
                                                              (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) ""
-                                                             :else reply)))
+                                                             :else reply))))
                                (.setText header (if-let [t (:tso @m)] (str "TSO  " (:guest t) "  " (:id t)) (str (if guest? "  SESSION   " "  OPERATOR   ") uid "   "
                                                     (if transaction "CICS" (s/upper-case (name (or system phase)))))))
                                (.setVisible buttons (and (not (:tso @m)) (nil? transaction) (not (#{:vse :mvs} system))))
@@ -376,29 +378,31 @@
     {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))
 
 
-(defn ^{:static true :edit "2026-12-21"} remote-session
+(defn ^{:static true :edit "2026-12-21"} connection-cycle
   "Bind one controller connection to an ordinary guest grid and the existing authentication route."
-  [root]
+  [root login-cmd local?]
   (let [m (guest-machine root) {:keys [worker cp]} @m
         closed (atom false)
         ui (edt! #(console-panel m nil))
         make-grid (fn [] (grid/terminal m (:output ui) (:submit ui) (:busy ui)))
         login (edt! make-grid)
         driver (fn [screen input _] ((:panel login) screen input))
-        ask (fn [auth]
+        ask (fn [panel preset auth]
               (loop []
-                (when-let [values (signin/ask! driver (signin/panel (:login-screen @(:state cp))) nil)]
+                (when-let [values (signin/credentials! driver panel preset)]
                   (let [chars (.toCharArray (get values :pass ""))
                         result (try (auth (s/upper-case (s/trim (get values :user ""))) chars)
                                     (catch Exception _ nil)
                                     (finally (java.util.Arrays/fill chars (char 0))))]
                     (or result (when-not @closed (recur)))))))]
-    (swap! m assoc :grid login :remote true)
+    (swap! m assoc :grid login :remote true :local-window local?)
     (.execute worker
       (fn []
         (try
-          (let [reply (binding [rx/*io* {:login ask :panel-driver driver}] (issue! m "LOGIN" nil))]
-            (if-not (:tok @m) (reset! closed true)
+          (let [reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state cp))) (second (s/split login-cmd #"\s+")) %)
+                                         :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
+                                         :panel-driver driver}] (issue! m (if (s/starts-with? login-cmd "TSO") login-cmd "LOGIN") nil))]
+            (if-not (or (:tok @m) (:tso @m)) (reset! closed true)
               (edt! (fn []
                       (when-not @closed
                         ((:close login))
@@ -409,10 +413,34 @@
           (catch Exception _ (reset! closed true)))))
     {:model #(edt! (fn [] ((:model (:grid @m)))))
      :handle (fn [& args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
-     :closed #(or @closed (and (:connected @m) (nil? (get @(:live cp) (:tok @m)))))
+     :closed #(or @closed (not (.isOpen (:channel cp))))
+     :again #(and (:connected @m) (not (:tso @m)) (nil? (get @(:live cp) (:tok @m))))
      :close (fn [] (reset! closed true)
               (edt! #((:close (:grid @m))))
               (.execute worker #(disconnect! m)))}))
+
+
+(defn ^{:static true :edit "2026-12-21"} remote-session
+  "Recycle the guest after logout while retaining the window and TCP connection."
+  ([root] (remote-session root "LOGIN" false))
+  ([root cmd local?]
+   (let [cycle! #(connection-cycle root % local?)
+         current (atom (cycle! cmd))]
+     {:closed (fn []
+                (when ((:again @current))
+                  ((:close @current))
+                  (reset! current (cycle! (if (s/starts-with? cmd "TSO") cmd "LOGIN"))))
+                ((:closed @current)))
+      :model #((:model @current))
+      :handle (fn [& args] (apply (:handle @current) args))
+      :close #((:close @current))})))
+
+
+(defn ^{:static true :edit "2026-12-21"} open-window!
+  "Create a controller-backed local guest."
+  [root cmd]
+  (check (= :running (:phase @root)) "IPL 249 first")
+  (ctrl/local! #(remote-session root cmd true)))
 
 
 (defn ^{:static true :edit "2026-12-20"} show-console!
@@ -455,7 +483,7 @@
                     ask (fn [panel preset auth]
                           (loop [error? false]
                             (let [_ (when error? (edt! #(.setTitle frame "Logon failed  /  Retry or ESC")))]
-                              (when-let [values (signin/ask! driver panel (when-not error? preset))]
+                              (when-let [values (signin/credentials! driver panel (when-not error? preset))]
                                 (let [chars (.toCharArray (get values :pass ""))
                                       result (try (auth (s/upper-case (s/trim (get values :user ""))) chars)
                                                   (catch Exception _ nil)

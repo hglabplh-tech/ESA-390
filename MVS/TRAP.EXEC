@@ -1,0 +1,12 @@
+/* REXX - collect TSO and CP responses without trapping SAY. */
+old = outtrap('rows.')
+address mvs 'USERID'
+saved = rc
+address cp 'QUERY SYSTEM'
+cpcode = rc
+old = outtrap('OFF')
+say saved cpcode rows.0
+do i = 1 to rows.0
+  say rows.i
+end
+exit saved

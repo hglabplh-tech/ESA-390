@@ -6,7 +6,7 @@
             [esa390.channel :as ch] [esa390.parser :as p] [esa390.interpreter :as vm]))
 
 
-(deftest terminal
+(deftest ^{:doc "Verify terminal address codes and screen operations."} terminal
   (is (= 64 (count t/codes)))
   (let [panel (t/panel "A") typed (t/type-text panel "HARRY")
         sent (t/press typed :enter)]
@@ -22,7 +22,7 @@
     (is (= "" (clojure.string/trim (first (t/display (t/type-text (t/write-stream (t/blank) [245 194 29 76 19]) "SECRET"))))))))
 
 
-(deftest services
+(deftest ^{:doc "Exercise CP services from active guest sessions."} services
   (sandbox
    (fn [root]
      (let [path (str root "/data") pack (str root "/disk")
@@ -81,7 +81,7 @@
            (is (= ["Karte 1" "Karte 2"] (:lines (cp/command! h b "READ RDR"))))))))))
 
 
-(deftest reader-job
+(deftest ^{:doc "Submit a reader job and inspect its output."} reader-job
   (sandbox
    (fn [root]
      (let [path (str root "/job")]
@@ -111,7 +111,7 @@
             :else (do (Thread/sleep 10) (recur (dec left)))))))
 
 
-(deftest operator-panel
+(deftest ^{:doc "Drive operator actions from a panel."} operator-panel
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

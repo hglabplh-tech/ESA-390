@@ -54,3 +54,5 @@ Uploaded text is stored in the project's CPFS container as Base64 of actual EBCD
 The transfer limit is 4 MiB before encoding. CPFS disk capacity is generally lower, particularly on the example 191 disk. Base64 requires about one third extra space. The disk uses two generations. A failed capacity check leaves the previous generation readable. Downloads use a temporary file in the destination directory and a move without replacement.
 
 The regression suite in test/esa390/transfer_test.clj covers exact CP037 byte values before and after XEDIT SAVE, CP273, strict ASCII, invalid input, Unicode filenames, binary data, empty files, decks, overwrite protection, capacity and guest isolation.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

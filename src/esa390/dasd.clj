@@ -10,26 +10,27 @@
   "Formats the data carrier for MVS or VSE."
   [path system serial cylinders]
   (Volume/format (.toPath (io/file path)) (case system :mvs Volume$SystemType/MVS
-                                              :vse Volume$SystemType/VSE)
+                                              :vse Volume$SystemType/VSE :os Volume$SystemType/OS)
                  serial (Math/toIntExact (long cylinders))))
 
 
 (defn ^{:static true :edit "2026-12-20"} mount
   "Opens the volume as a lockable Java resource."
-  ^Volume [path] (Volume. (.toPath (io/file path))))
+  (^Volume [path] (mount path true))
+  (^Volume [path writable?] (Volume. (.toPath (io/file path)) (boolean writable?))))
 
 
 (defn ^{:static true :edit "2026-12-20"} label
   "Read the data carrier identifier."
   [^Volume v]
-  {:serial (.-serial v) :system (if (= Volume$SystemType/MVS (.-type v)) :mvs :vse)
+  {:serial (.-serial v) :system (keyword (clojure.string/lower-case (str (.-type v))))
    :cylinders (.-cylinders v) :heads Volume/HEADS :track-bytes Volume/TRACK})
 
 
 (defn- ^{:static true :edit "2026-12-20"} entry
   "Transfers a directory entry to a clojure map."
   [^Volume$Entry e]
-  {:name (.name e) :track (.track e) :tracks (.tracks e) :lrecl (.lrecl e) :count (.count e)})
+  {:name (.name e) :track (.track e) :tracks (.tracks e) :lrecl (.lrecl e) :count (.count e) :recfm (if (.variable e) "V" "F")})
 
 
 (defn ^{:static true :edit "2026-12-20"} directory
@@ -44,8 +45,9 @@
 
 (defn ^{:static true :edit "2026-12-20"} create!
   "Reserves the contiguous tracks of a file."
-  [^Volume v name {:keys [track tracks lrecl] :or {track -1 tracks 1 lrecl 80}}]
-  (entry (.create v name (int track) (int tracks) (int lrecl))))
+  [^Volume v name {:keys [track tracks lrecl recfm] :or {recfm "F" track -1 tracks 1 lrecl 80}}]
+  (when-not (#{"F" "V"} recfm) (throw (ex-info "RECFM F or V" {})))
+  (entry (.create v name (int track) (int tracks) (int lrecl) (= recfm "V"))))
 
 
 (defn ^{:static true :edit "2026-12-20"} delete!
@@ -76,13 +78,15 @@
 (defn ^{:static true :edit "2026-12-20"} write-lines!
   "Writes lines of text as disk sets."
   [v name lines]
-  (let [n (:lrecl (info v name))] (store! v name (mapv #(encode % n) lines) false)))
+  (let [{:keys [lrecl recfm]} (info v name)]
+    (store! v name (mapv #(encode % (if (= "V" recfm) (min lrecl (count %)) lrecl)) lines) false)))
 
 
 (defn ^{:static true :edit "2026-12-20"} lines
   "Decodes the filesets to lines."
   [v name]
-  (mapv #(clojure.string/replace (String. ^bytes % "Cp037") #" +$" "") (records v name)))
+  (let [variable (= "V" (:recfm (info v name)))]
+    (mapv #(let [s (String. ^bytes % "Cp037")] (if variable s (clojure.string/replace s #" +$" ""))) (records v name))))
 
 
 (defn ^{:static true :edit "2026-12-20"} copy!

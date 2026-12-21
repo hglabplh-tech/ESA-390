@@ -84,3 +84,5 @@ CPFS stores strings. ESA3270 1 is a versioned text envelope. DATA records hold t
 Plain hex without the envelope is accepted for the same canonical stream layout. Missing field names are synthesized when necessary. Raw 3270 bytes cannot recover command bindings. Source comments, original capitalization of keywords and formatting are not preserved. Arbitrary external streams, extended attributes, graphics and general terminal captures are outside this codec.
 
 Tests in test/esa390/stream_test.clj cover round trips, anonymous hex input, invalid fields, overwrite prevention, cross-language input and the assembler PF3 path.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

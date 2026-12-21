@@ -71,10 +71,12 @@ See examples/record.asm, examples/record.jcl and examples/volumes.clj. The VSE a
 | SVC 240 | R0 set index from 0, R1 destination address, INFILE | Set in memory, R15 = 0 or 4 at the end of the file |
 | SVC 241 | R1 Source address, OUTFILE | Attached sentence, R15 = 0 |
 
-240 and 241 are exclusively the numbers selected in this example. The read and write function is each bound to a logical name with vse/record-service. The trader takes the AMODE bit into account in the PSW. If the address is invalid or full disk, the step is terminated with an error.
+240 and 241 are exclusively the numbers selected in this example. The read and write function is each bound to a logical name with vse/record-service. The handler takes the AMODE bit into account in the PSW. If the address is invalid or full disk, the step is terminated with an error.
 
 ## Sources for the Conventions
 
 - [IBM Redbooks, Introduction to the New Mainframe — IBM z/VSE Basics](https://www.redbooks.ibm.com/redbooks/pdfs/sg247436.pdf#page=158)
 - [IBM DOS/VSE Logical Transients and Dump Phases, SVC 14](https://bitsavers.trailing-edge.com/pdf/ibm/370/DOS_VSE/SY33-8553-4_DOS_VSE_Logical_Transients_and_Dump_Phases_PLM_Feb79.pdf#page=12)
 - [IBM, Reusable JCL — Creating a data set](https://www.ibm.com/docs/en/zos-basic-skills?topic=sample-reusable-jcl-creating-data-set)
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

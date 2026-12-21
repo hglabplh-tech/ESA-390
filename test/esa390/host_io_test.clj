@@ -1,10 +1,11 @@
+;; See IO-SYSLOG.md in the project root.
 ;; host_io_test.clj — FIFO, parallel guest accesses and separate readers.
 (ns esa390.host-io-test
   (:require [clojure.test :refer :all] [esa390.host-io :as hio] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.lab :as lab]))
 
 
-(deftest fifo-and-errors
+(deftest ^{:doc "Verify FIFO ordering and recovery after failed requests."} fifo-and-errors
   (let [gate (promise) trace (atom [])
         first-job (hio/submit! #(do @gate (swap! trace conj :first)))
         second-job (hio/submit! #(swap! trace conj :second))]
@@ -22,7 +23,7 @@
     (is (= 42 (hio/call! (constantly 42))))))
 
 
-(deftest isolated-readers
+(deftest ^{:doc "Keep reader queues separate across users."} isolated-readers
   (sandbox
    (fn [root]
      (let [dir (lab/create! (str root "/data")) pw (char-array "temporary-passphrase")]

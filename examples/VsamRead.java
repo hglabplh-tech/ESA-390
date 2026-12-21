@@ -1,8 +1,16 @@
+// See VSAM.md in the project root.
 import esa390.dasd.*;
 import java.nio.file.Path;
 import java.nio.charset.Charset;
+/** Demonstrate keyed access to the DEMO.CLIENTS cluster. */
 class VsamRead {
-    /** Runs the command-line example with the supplied volume and cluster arguments. */
+    /** Create an instance with no per-instance configuration. */
+    VsamRead() {}
+    /**
+     * Runs the command-line example with the supplied volume and the DEMO.CLIENTS cluster.
+     * @param args command-line arguments in invocation order
+     * @throws Exception if the command or its file operation fails
+     */
     public static void main(String[] args) throws Exception {
         var charset=Charset.forName("Cp037");
         try (var volume=new Volume(Path.of(args[0]));

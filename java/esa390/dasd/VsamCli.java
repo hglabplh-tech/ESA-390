@@ -1,3 +1,4 @@
+// See VSAM.md in the project root.
 package esa390.dasd;
 
 import java.nio.file.Path;
@@ -6,12 +7,22 @@ import static java.lang.Long.parseLong;
 
 /** Binary-safe access from programs that can launch Java. Each process owns the volume lock. */
 public final class VsamCli {
+    /** Create an instance with no per-instance configuration. */
+    public VsamCli() {}
+    /** Hexadecimal codec for CLI records. */
     private static final HexFormat HEX = HexFormat.of();
-    /** Print address, key and record as tab-separated output for external clients. */
+    /**
+     * Print address, key and record as tab-separated output for external clients.
+     * @param row VSAM row to display
+     */
     private static void print(Vsam.Row row) {
         System.out.printf("%d\t%s\t%s%n", row.address(), HEX.formatHex(row.key()), HEX.formatHex(row.data()));
     }
-    /** Runs the command-line example with the supplied volume and cluster arguments. */
+    /**
+     * Runs the command-line example with the supplied volume and cluster arguments.
+     * @param args command-line arguments in invocation order
+     * @throws Exception if the command or its file operation fails
+     */
     public static void main(String[] args) throws Exception {
         if(args.length < 3)
             throw new IllegalArgumentException("image cluster scan|get|put|update|erase [keyHex|address] [recordHex]");

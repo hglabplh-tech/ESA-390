@@ -37,3 +37,5 @@ Use WCC keyboard restore and reset MDT when redisplaying. The terminal supports 
 Selected normalized hexadecimal operations in execute/hfp-ops now use decimal intermediates, normalized hexadecimal fractions of 24, 56 or 112 bits, one hexadecimal alignment guard digit for addition and subtraction, and truncation or explicit rounding at result width. Division and square root use 96 decimal digits internally. ME and MER widen the product. Numeric FPRs do not preserve raw overlays, noncanonical zeros, or extended register pairs. Binary operations and unnormalized arithmetic retain the older approximations. Interrupt masks and all exceptional cases are not fully emulated. The example is a hand-written assembler equivalent of a Fortran dot product. No specific external Fortran binary was supplied.
 
 Run `clojure -M -m esa390.core-test`. Tests exercise the panel headlessly. Swing requires a desktop.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

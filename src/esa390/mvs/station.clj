@@ -1,7 +1,7 @@
 ;; station.clj — MVS guest installation and life cycle of address spaces.
 ;; MVS/README.md
 (ns esa390.mvs.station
-  (:require [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
+  (:require [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
             [esa390.assets :as assets] [esa390.jcl :as jcl] [esa390.cms.decode :as decode]
             [esa390.PSW :as psw] [esa390.interpreter :as vm] [esa390.assembly :as asm]
             [esa390.cc :as cc] [clojure.java.io :as io] [clojure.string :as s]))
@@ -47,7 +47,7 @@
                                      :strict-svc? true :svc-table {3 (fn [c _] (assoc c :boot true :halted? true))})
                               {:entry 0 :bytes code})]
       (check (and (:boot cpu) (= 370 (cc/reg cpu 1))) "IPL failed")
-      (swap! state assoc :ready true :sessions {} :ipl (str (java.time.Instant/now)))
+      (swap! state assoc :ready true :quiesced false :monitor false :job-log [] :sessions {} :command-state {} :ipl (str (java.time.Instant/now)))
       (str "MVS READY " serial))))
 
 
@@ -55,7 +55,7 @@
   "Processes a deck. JCL steps on the same volume are serialized."
   [{:keys [storage mvs config]} type source emit cancelled?]
   (let [{:keys [path serial]} mvs
-        run #(sup/execute % (min storage 16777216) emit cancelled? config)]
+        run #(sup/execute % storage emit cancelled? config)]
     (if (= type "ASSEMBLE") (run source)
       (let [steps (:steps (jcl/parse :mvs source))]
         (check (seq steps) "Missing EXEC")
@@ -73,12 +73,17 @@
                              (merge {:rc 0} result)))
                   env {:system :mvs :volumes {serial v} :default-volume serial
                        :programs {"CC" cc-job
+                                  "CICS" (fn [{:keys [files]}]
+                                           (let [cards (jcl/input (check (files "SYSIN") "CICS requires SYSIN"))
+                                                 text (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037")) cards))]
+                                             (cg/execute text storage)))
                                   "CRUN" (fn [{:keys [files]}]
                                             (let [lookup (fn [name] (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037"))
                                                                         (jcl/input (check (files name) "Missing REXX DD")))))]
-                                              (sup/execute (check @compiled "CC step required") (min storage 16777216)
+                                              (sup/execute (check @compiled "CC step required") storage
                                                            emit cancelled? (assoc config :services-extra
-                                                                                  {203 (c90/rexx-service lookup emit)}))))
+                                                                                  {203 (c90/rexx-service lookup emit)
+                                                                                   254 (cd/service (cd/batch files emit true lookup))}))))
                                   "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))}}
                   results (mapv (fn [step]
                                   (check (not (cancelled?)) "Job cancelled")
@@ -95,6 +100,7 @@
   "Creates your own address space and executes the job in the CP pool."
   [state pool spec name type source]
   (check (:ready @state) "IPL required")
+  (check (not (:quiesced @state)) "MVS quiesced")
   (check (< (count (filter :active (vals (:jobs @state)))) 16) "Job queue full")
   (let [id (:seq (swap! state update :seq inc))
         job {:id id :name name :active true :output []}
@@ -102,6 +108,8 @@
                         (get-in @state [:jobs id :cancel]))
         emit #(swap! state update-in [:jobs id :output] (fn [lines] (if (< (count lines) 500) (conj lines %) lines)))]
     (swap! state assoc-in [:jobs id] job)
+    (when (:monitor @state)
+      (swap! state update :job-log #(vec (take-last 200 (conj (or % []) [id name])))))
     (.submit ^java.util.concurrent.ExecutorService pool
       ^Runnable (fn []
                   (let [result (try (check (not (cancelled?)) "Job cancelled")
@@ -134,6 +142,11 @@
                               (check (and v (<= 1 v (if (= op "SETCPU") 4 4096))) "Invalid dispatch configuration")
                               (:config (swap! state assoc-in [:config (if (= op "SETCPU") :cpus :quantum)] v)))
       ("DISPLAY" "D") (case a
+                        "MONITOR" (:job-log @state [])
+                        ("T" "TIME") (str (java.time.Instant/now))
+                        ("TS" "TSO") (vec (sort (vals (:sessions @state))))
+                        ("M" "MACHINES") (merge {:system "MVS" :serial (:serial disk) :storage (:storage spec)} (:config @state))
+                        ("AS" "ASIDS") (mapv #(select-keys % [:id :name :owner :active]) jobs)
                         "CPU" (merge {:cpus 2 :quantum 64} (:config @state))
                         "IPLINFO" (assoc (select-keys disk [:address :serial]) :time (:ipl @state))
                         "U" {:dasd (select-keys disk [:address :serial]) :devices ["009 3270" "00C RDR" "00D PUN" "00E PRT"]}
@@ -153,4 +166,4 @@
         (swap! state update-in [:jobs id] #(do (check (:active %) "Job ended") (assoc % :cancel true)))
         :requested)
       "Z" (do (check (and (= a "EOD") (not-any? :active jobs)) "Z EOD requires idle system")
-              (swap! state assoc :ready false :sessions {}) :stopped))))
+              (swap! state assoc :ready false :sessions {} :command-state {}) :stopped))))

@@ -56,14 +56,47 @@
     (finally (close))))
 
 
+(defn ^{:static true :edit "2026-12-21"} reserve
+  "Bind atomically, skipping occupied ports."
+  [ip local]
+  (let [lo (Integer/parseInt (System/getProperty "esa390.port.min" "5001"))
+        hi (Integer/parseInt (System/getProperty "esa390.port.max" "5061"))]
+    (when-not (<= 1 lo hi 65535) (throw (IllegalArgumentException. "Invalid 3270 port range")))
+    (or (some (fn [port]
+                (try (if local (ServerSocket. port 1 ip)
+                       (doto (.createServerSocket (SSLServerSocketFactory/getDefault) port 1 ip)
+                         (.setNeedClientAuth true)))
+                     (catch java.net.BindException _ nil))) (range lo (inc hi)))
+        (throw (java.net.BindException. "3270 range exhausted")))))
+
+
+(defn ^{:static true :edit "2026-12-21"} handoff
+  "Authenticate a single dedicated connection with a one-use ticket."
+  [broker ip local clients create]
+  (with-open [listener (reserve ip local)]
+    (let [ticket (str (java.util.UUID/randomUUID))
+          out (DataOutputStream. (.getOutputStream broker))]
+      (.setSoTimeout listener 10000)
+      (.writeInt out (.getLocalPort listener)) (.writeUTF out ticket) (.flush out)
+      (with-open [data (.accept listener)]
+        (swap! clients conj data)
+        (try
+          (.setSoTimeout data 15000) (.setTcpNoDelay data true)
+          (when (and (= (.getInetAddress broker) (.getInetAddress data))
+                     (= ticket (.readUTF (DataInputStream. (.getInputStream data)))))
+            (.close broker)
+            (serve data (create)))
+          (finally (swap! clients disj data)))))))
+
+
 (defn ^{:static true :edit "2026-12-21"} listen
   "Allow plain TCP only on loopback. LAN listeners require an explicit mutual TLS trust store."
   [host port create]
   (let [ip (InetAddress/getByName host) local (and (.isLoopbackAddress ip) (not (Boolean/getBoolean "esa390.tls")))
         _ (when (and (not local) (not (every? #(System/getProperty %) ["javax.net.ssl.keyStore" "javax.net.ssl.trustStore"])))
             (throw (ex-info "LAN requires mutual TLS keyStore and trustStore" {})))
-        server (if local (ServerSocket. port 8 ip)
-                 (doto (.createServerSocket (SSLServerSocketFactory/getDefault) port 8 ip)
+        server (if local (ServerSocket. port 64 ip)
+                 (doto (.createServerSocket (SSLServerSocketFactory/getDefault) port 64 ip)
                    (.setNeedClientAuth true)))
         clients (atom #{})]
     (daemon
@@ -71,7 +104,7 @@
        (try
          (while (not (.isClosed server))
            (let [sock (.accept server)]
-             (if (or (.isClosed server) (>= (count @clients) 16)) (.close sock)
+             (if (or (.isClosed server) (>= (count @clients) 122)) (.close sock)
                (do (swap! clients conj sock)
                    (daemon
                     (fn []
@@ -80,7 +113,7 @@
                           (.setSoTimeout socket 15000)
                           (.setTcpNoDelay socket true)
                           (when-not local (.startHandshake socket))
-                          (serve socket (create)))
+                          (handoff socket ip local clients create))
                         (catch java.io.IOException _ nil)
                         (finally (swap! clients disj sock)))))))))
          (catch java.net.SocketException _ nil))))
@@ -88,7 +121,7 @@
      :stop (fn [] (.close server) (doseq [sock @clients] (.close sock)))}))
 
 
-(defn ^{:static true :edit "2026-12-21"} connect
+(defn ^{:static true :edit "2026-12-21"} dial
   "Verify the LAN host name against its certificate before sending any terminal input."
   [host port]
   (let [ip (InetAddress/getByName host)
@@ -98,6 +131,18 @@
       (let [socket (.createSocket (SSLSocketFactory/getDefault) raw host (int port) true)]
         (.setSSLParameters socket (doto (.getSSLParameters socket) (.setEndpointIdentificationAlgorithm "HTTPS")))
         (.startHandshake socket) socket))))
+
+
+(defn ^{:static true :edit "2026-12-21"} connect
+  "Follow the broker assignment and retain only the session socket."
+  [host port]
+  (with-open [broker (dial host port)]
+    (let [in (DataInputStream. (.getInputStream broker))
+          assigned (.readInt in) ticket (.readUTF in)
+          socket (dial host assigned)]
+      (try (.writeUTF (DataOutputStream. (.getOutputStream socket)) ticket)
+           socket
+           (catch Exception e (.close socket) (throw e))))))
 
 
 (defn ^{:static true :edit "2026-12-21"} exchange
@@ -116,10 +161,10 @@
         (assoc screen :ins? insert :graphics (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8")))))))
 
 
-(defn ^{:static true :edit "2026-12-21"} client!
+(defn ^{:static true :edit "2026-12-21"} window!
   "Launch an independent Swing terminal without opening a local CP directory."
-  [host port]
-  (let [sock (connect host port) keys (java.util.concurrent.ArrayBlockingQueue. 256)
+  [host sock]
+  (let [port (.getPort sock) keys (java.util.concurrent.ArrayBlockingQueue. 256)
         screen (atom (t/blank))]
     (SwingUtilities/invokeLater
      (fn []
@@ -147,3 +192,26 @@
               (catch java.io.IOException _ nil)
               (finally (reset! screen (t/blank)) (.repaint view)
                        (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))))
+
+
+(defn ^{:static true :edit "2026-12-21"} client!
+  "Open a remote window through a broker."
+  [host port]
+  (window! host (connect host port)))
+
+
+(defn ^{:static true :edit "2026-12-21"} local!
+  "Pair a local Swing window with a dedicated loopback endpoint."
+  [create]
+  (let [ip (InetAddress/getByName "127.0.0.1")
+        server (reserve ip true)]
+    (try
+      (let [client (Socket. ip (.getLocalPort server))
+            data (.accept server)]
+        (if (not= (.getPort data) (.getLocalPort client))
+          (do (.close client) (.close data) (throw (java.io.IOException. "Unexpected local peer")))
+          (do (.setTcpNoDelay client true) (.setTcpNoDelay data true)
+              (daemon (fn [] (with-open [s server d data]
+                               (try (serve d (create)) (catch java.io.IOException _ nil)))))
+              (window! "localhost" client))))
+      (catch Exception e (.close server) (throw e)))))

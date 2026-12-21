@@ -63,3 +63,5 @@ For a custom REXX macro, save the following as HELLO XEDIT A and issue RELOAD, Q
     exit 0
 
 The prefix commands are built in. An explicit MACRO C or MACRO CC invokes a user macro. Bare C or CC in the command field tries the macro first. C/old/new/ still invokes CHANGE.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

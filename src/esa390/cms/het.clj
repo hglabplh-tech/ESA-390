@@ -45,35 +45,16 @@
     (throw (ex-info "Reserved HET compression" {}))))
 
 
-(defn- ^{:static true :edit "2026-12-20"} little
-  "Reads a 16-bit long signless in AWS byte sequence."
-  [^RandomAccessFile f]
-  (+ (.readUnsignedByte f) (* 256 (.readUnsignedByte f))))
-
-
-(defn- ^{:static true :edit "2026-12-20"} record!
-  "From the current position, read exactly one logical block or band mark."
+(defn- ^{:static true :edit "2026-12-21"} record!
+  "Decode one physical HET chain before expanding its payload."
   [^RandomAccessFile f state]
-  (if (= (.getFilePointer f) (.length f))
-    [state :eot nil]
-    (let [out (ByteArrayOutputStream.)]
-      (loop [previous (:previous state) method nil]
-        (let [n (little f) prev (little f) flags (.readUnsignedByte f) ext (.readUnsignedByte f)
-              codec (if (= ext 128) 1 (bit-and flags 3))]
-          (check (and (= previous prev) (#{0 128} ext) (zero? (bit-and 28 flags)))
-                 "Invalid HET chunk header")
-          (if (bit-test flags 6)
-            (do (check (and (nil? method) (zero? n)) "Invalid tape mark")
-                [(-> state (assoc :offset (.getFilePointer f) :previous 0 :block 0) (update :file inc)) :mark nil])
-            (do
-              (check (and (pos? n) (= (nil? method) (bit-test flags 7))
-                          (or (nil? method) (= method codec)) (<= (+ n (.size out)) 2097152))
-                     "Invalid HET segment sequence or oversized block")
-              (let [chunk (byte-array n)] (.readFully f chunk) (.write out chunk 0 n))
-              (if (bit-test flags 5)
-                [(-> state (assoc :offset (.getFilePointer f) :previous n) (update :block inc))
-                 :data (expand-block codec (.toByteArray out))]
-                (recur n codec)))))))))
+  (if-let [b (try (esa390.dasd.Het/read f (:previous state))
+                  (catch java.io.IOException e (throw (ex-info (.getMessage e) {} e))))]
+    (let [next (assoc state :offset (.next b) :previous (.previous b))]
+      (if-let [data (.data b)]
+        [(update next :block inc) :data (expand-block (.codec b) data)]
+        [(-> next (assoc :block 0) (update :file inc)) :mark nil]))
+    [state :eot nil]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} advance
@@ -129,3 +110,10 @@
            data (assoc :length (alength data))
            (and read? id) (assoc :output id)
            (and read? (nil? id)) (assoc :hex (apply str (map #(format "%02X" (bit-and 255 %)) (take 64 data)))))])))
+
+
+(defn ^{:static true :edit "2026-12-21"} read-file
+  "Read one mounted tape file through its next mark without exposing the host path."
+  [state]
+  (check state "No tape mounted on 181")
+  (advance state "EXTRACT"))

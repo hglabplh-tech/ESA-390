@@ -1,3 +1,4 @@
+;; See EPROP.md in the project root.
 ;; eprop.clj — Protected REXX processing for Extended Programmable Operator.
 (ns esa390.eprop
   (:require [clojure.string :as s] [esa390.cms.script :as script]

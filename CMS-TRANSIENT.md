@@ -14,3 +14,5 @@ The session retains a snapshot of the EXEC source until reload, EXECDROP or logo
     RECEIVE NOTE
 
 The supplied NOTE EXEC opens a 3270 panel. ENTER sends one note with up to four input lines joined by spaces. PF3 cancels without sending. Specify a single user ID or use the recipient field. The direct form with a message remains available. CP MSG bypasses editor and CICS command parsing and retains CP authorization checks.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

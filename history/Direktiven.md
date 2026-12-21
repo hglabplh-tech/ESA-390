@@ -67,3 +67,5 @@ A data hook provides bytes from 0 to 255 for **a** unit. Alignment and repetitio
 
 
 The basis for syntax is [IBM HLASM Language Reference](https://publibz.boulder.ibm.com/epubs/pdf/asmr1022.pdf#page=185), in particular DC, DS and alignment. The numerical IDs, data structures and hook contracts are separate project decisions.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

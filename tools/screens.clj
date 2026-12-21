@@ -1,3 +1,4 @@
+;; See DOCUMENTATION.md in the project root.
 (require '[esa390.login :as l] '[esa390.es9000 :as es] '[esa390.cms.grid :as grid]
          '[esa390.cp :as cp] '[esa390.accounts :as acc] '[esa390.cp-test :as fixture]
          '[esa390.subsystem3270 :as t] '[esa390.rexx.runtime :as rx])

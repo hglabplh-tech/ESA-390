@@ -6,7 +6,7 @@
             [esa390.cms.script :as script] [esa390.subsystem3270 :as t]))
 
 
-(deftest startup
+(deftest ^{:doc "Start the VM from a clean lab directory."} startup
   (sandbox
    (fn [root]
      (let [m (es/machine root) pw (.toCharArray (str (java.util.UUID/randomUUID)))
@@ -21,8 +21,8 @@
          (is (= ["SUM = 9" "MAIN"] (:output (cmd "EXEC TOTAL 2 3 4"))))
          (is (= 4 (:rc (cmd "EXEC2 TOTAL -6 1 1"))))
          (is (= ["SUM = 15" "MAIN"] (:output (cmd "REXX COUNT 5"))))
-         (is (= 0 (:rc (cmd "CICS SAVE"))))
-         (is (= 0 (:rc (cmd "CICS AREA"))))
+         (is (= 0 (:rc (cmd "CICSDEMO SAVE"))))
+         (is (= 0 (:rc (cmd "CICSDEMO AREA"))))
          (is (thrown-with-msg? Exception #"Missing BAD TEXT" (cmd "LOAD BAD")))
          (let [h (:cp @m) path (str root "/scripts")]
            (d/format! path :fba "SCR001" 64)
@@ -33,7 +33,7 @@
            (is (= ["HELLO WORLD"] (:output (cmd "EXEC HELLO WORLD")))))
          (cmd "LOGOFF") (cmd "SYSTEM RESET") (cmd "LOAD 249")
          (is (= "MAIN  CMS READY" (cmd "LOGIN MAIN")))
-         (is (= 14 (:rc (cmd "CICS SAVE"))))
+         (is (= 14 (:rc (cmd "CICSDEMO SAVE"))))
          (ipl/build! file)
          (is (= 3 (:steps (ipl/load! file))))
          (with-open [v (d/mount file :ckd true)]
@@ -42,7 +42,7 @@
          (finally (es/stop! m)))))))
 
 
-(deftest languages
+(deftest ^{:doc "Exercise script execution through the guest language interface."} languages
   (let [exec #(script/execute :exec2 % [] identity)]
     (is (= ["4"] (:output (exec "&I = 0\n&LOOP 1 4\n&I = &I + 1\n&TYPE &I"))))
     (is (= ["6"] (:output (exec "&I = 1\n&LOOP -END WHILE &I < 6\n-END &I = &I + 1\n&TYPE &I"))))
@@ -51,7 +51,7 @@
     (is (= 1 (:rc (script/execute :rexx "n = 2\nif n > 1 then exit 1\nexit 0" [] identity))))))
 
 
-(deftest field-api
+(deftest ^{:doc "Check editable and protected 3270 panel fields."} field-api
   (let [panel (t/build-panel [{:row 1 :col 2 :width 20 :text "TITLE"}
                               {:id :name :row 3 :col 2 :width 12 :input true :cursor true}
                               {:id :pin :row 4 :col 2 :width 8 :input true :hidden true :numeric true}])

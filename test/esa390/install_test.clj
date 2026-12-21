@@ -11,7 +11,7 @@
   [] (char-array "Demo Password 20"))
 
 
-(deftest login
+(deftest ^{:doc "Inspect the fields on the initial login panel."} login
   (let [p (display/login-panel)
         screen (-> (t/write-stream (t/blank) (:stream p)) (t/type-text "DEV") t/tab (t/type-text "Secret123456"))
         r (t/panel-result p (:reply (t/press screen :enter)))]
@@ -20,7 +20,7 @@
     (is (not (.contains (str (t/display screen)) "Secret")))))
 
 
-(deftest installation
+(deftest ^{:doc "Verify guest installation in a fresh directory."} installation
   (sandbox (fn [root]
     (let [dir (lab/create! (str root "/new"))]
       (with-open [h (cp/open! dir)]

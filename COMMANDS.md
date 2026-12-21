@@ -1,4 +1,8 @@
-# ESA/390 0.50.0 command reference
+# ESA/390 0.58.0 command reference
+
+[CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
+
+[Editor, session ports and portable images](RELEASE-0.51.md)
 
 ## Boot and shutdown
 
@@ -17,7 +21,7 @@ An empty folder creates a new lab. To move a machine, copy the stopped system or
 | PASSWORD MAIN | Initialize MAIN. Enter the password in the separate prompt |
 | PASSWORD OPERATOR | Initialize interactive operator access. The command service also works without this login |
 | LOGIN MAIN | Open the sign-on screen with the user ID filled in |
-| START SCREEN 5 | Open five independent login windows. Counts 1 through 4 are valid too |
+| START SCREEN 5 | Open five independent login windows. Valid counts range from 1 to 30 |
 | NET3270 START 3270 | Listen on loopback. See [controller settings](EXTENSIONS.md#controller) for LAN access |
 | NET3270 STATUS or NET3270 STOP | Check the port or disconnect network terminals |
 | SYSTEM RESET | Stop CP and prepare for IPL |
@@ -80,7 +84,8 @@ DEV can now issue `MSG OPERATOR QUERY USERS`. MAIN can revoke the operation usin
 | MVS guest | S PTHREAD or SPAWN PTHREAD 2 | Run one mixed task job or submit two separate jobs |
 | Operator | TSO MVSG | Open sign-on for an active MVS guest |
 | TSO | ISPF | Open the menu. Use 1 for browse, 2 for edit, 3.4 for data sets, 6 for commands and PF3 to return |
-| CMS | CICS STATUS or CICS DEMO | Inspect the teaching region or invoke the sample transaction |
+| CMS | CICS RUN member or CICS START txid | [DOS/VSE execution](CICS-C.md) |
+| CMS | CICSDEMO STATUS or CICSDEMO DEMO | Inspect the teaching region or invoke the sample transaction |
 
 ## Further references
 
@@ -90,3 +95,5 @@ DEV can now issue `MSG OPERATOR QUERY USERS`. MAIN can revoke the operation usin
 - [VSE](VSE/README.md), [VSAM](VSAM.md), [EXEC CICS and return codes](CICS/COMMANDS.md)
 - [MVS installation](MVS/README.md), [TSO accounts](MVS/TSO.md), [ISPF](MVS/SESSION.md)
 - [Maintenance](MAINTENANCE.md), [source index](SOURCES.md)
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

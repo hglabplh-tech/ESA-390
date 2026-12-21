@@ -1,5 +1,7 @@
 # CICS 0.34 | Task lifecycle and storage
 
+[C transactions and STREAM bindings](../CICS-C.md)
+
 Recompile installed CICS phases with CICBUILD after upgrading. The assembler kernel is linked into each image. Mixing old and new phases would let old code ignore the new file state.
 
 ## File administration
@@ -50,3 +52,5 @@ The translator emits service numbers 14–19 for SET. R3 points to the padded fi
 Reserve a fullword with RCVAL DS F. RESP or RC stores the local code and suppresses handlers for that request. NOHANDLE leaves it in R15 and EIB+20. A handler receives the same values. HANDLE CONDITION NOTFND without a label removes the binding. ON is an emulator alias. Local codes are NOTAUTH 8, NOTFND/QZERO 13, DUPREC/DUPKEY 14, BUSY/LOCKED 16, NOTOPEN 19, INVREQ 22. ERROR catches unbound service errors. Translation errors and JVM exceptions are outside this table.
 
 SYNCPOINT, SYNCPOINT COMMIT and SYNCHPOINT COMMIT publish all staged file, TS, TD, file status and CWA changes as one unit. Normal RETURN commits. ABEND and unhandled errors back out the current unit. ROLLBACK also restores private COMMAREA and TWA to their last boundary. Pure readers of a dirty page receive its last committed image. Writers, destructive TD reads and explicit clean reservations can report BUSY. Locks cover whole resources. Screen output cannot be undone. Disk regions retain CUSTOMER, file status, TS, TD, CWA and journal in the same image. Active tasks and locks end on restart. See [shutdown and recovery](../STATE.md). This is the emulator's fixed resource set, not a distributed recovery protocol.
+
+[Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

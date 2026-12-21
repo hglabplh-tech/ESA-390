@@ -36,3 +36,5 @@ Put the main deck first. Its END defines the default entry. START symbol selects
 The SOURCE and PHASE operands are emulator syntax. ASSEMBLY reads a CMS ASSEMBLE member and queues its object deck in job memory. Multiple ASSEMBLY steps can precede LNKEDT. LNKEDT binds them in order, validates the entry, installs the phase in the job library and clears the queue. Without PHASE it uses the first member name. A job publishes the library only on RC 0. Unlinked decks expire at job end. EXEC cannot start a pending member. The older combined ASSEMBLY,SOURCE=name,PHASE=name runs both steps internally. Direct source fallback also links before execution. CICS retains its separate translator and runtime.
 
 Use VSEDEMO and SUBMIT COMPILE JCL A TO VSE with an installed VSE service. The included VSE/COMPILE.JCL builds HELLOV and VCOPY. SUBMIT RUNV JCL A TO VSE runs HELLOV later.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

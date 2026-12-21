@@ -48,7 +48,7 @@
   "Initialize the buffer."
   [id text]
   (let [v (records text)]
-    {:id id :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
+    {:id id :recfm "F" :lrecl 80 :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
      :pos (min 1 (count v)) :undo [] :redo [] :col 1 :alter 0 :marks {}
      :settings {:case "MIXED" :respect false :prefix true :number false :wrap false
                 :pf {1 "HELP" 2 "EDIT" 3 "QUIT" 4 "CMDLINE" 5 "RCHANGE" 6 "SAVE"
@@ -193,6 +193,9 @@
   [e arg]
   (let [[k v w] (s/split (s/upper-case arg) #"\s+" 3)]
     (case k
+      "LRECL" (let [n (number v)] (check (<= 1 n 65535) "LRECL 1..65535")
+                (check (not (:ispf e)) "Dataset attributes are fixed") (assoc e :lrecl n))
+      "RECFM" (do (check (and (not (:ispf e)) (#{"F" "V"} v)) "Use F or V on CMS") (assoc e :recfm v))
       ("PREFIX" "NUMBER" "WRAP") (do (check (#{"ON" "OFF"} v) "Use ON or OFF")
                                       (assoc-in e [:settings (keyword (s/lower-case k))] (= v "ON")))
       "CASE" (do (check (#{"MIXED" "UPPER"} v) "CASE MIXED or UPPER")
@@ -251,3 +254,13 @@
       "HELP" (assoc e :message "I text | R text | /find/ | C/a/b/ * G | D n | UNDO | SAVE | FILE | QUIT")
       "UNDO" (history e :undo :redo) "REDO" (history e :redo :undo)
       (fail 1 (str "Unknown subcommand " op)))))
+
+
+(defn ^{:static true :edit "2026-12-21"} overflow
+  "Return the first record exceeding the buffer limit."
+  [e]
+  (some identity (map-indexed (fn [i line]
+                                (when (> (count line) (:lrecl e))
+                                  (format "Error: line %d length %d exceeds %s %d"
+                                          (inc i) (count line) (:recfm e) (:lrecl e))))
+                              (:lines e))))

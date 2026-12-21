@@ -42,7 +42,7 @@ SET SMSG ON
 LOGON HARRY
 DEFINE STORAGE 2M
 QUERY STORAGE
-MSG MARIA Guten Morgen!
+MSG MARIA Good morning!
 SMSG MARIA STATUS READY
 SWITCH MARIA
 RECEIVE MSG
@@ -50,7 +50,7 @@ RECEIVE SMSG
 QUERY DISK
 LOGOFF
 SWITCH HARRY
-NOTE MARIA Die Datei steht auf 192 bereit.
+NOTE MARIA The file is available on disk 192.
 LOGOFF
 EXIT
 ```
@@ -133,3 +133,5 @@ The functions admin!, logon! and register! are only intended for the host. Guest
 If successful, 0 is in R15, while reading the length is in R0. An FBA write access requires 512 bytes. The private CKD write call sets an empty key. For keys, use the function cp/io!. Errors are reported as exceptions. The private SVC numbers are not IBM CP commands.
 
 The existing JCL layer continues to use ESADASD. Register such an image under REGISTER WORK JCLarbeit.img and assign it completely with ASSIGN DISK HARRY 200 WORK 0 1 RW. After that, call via (CP/job! host a "200" :MVS source) or :VSE. Raw CKD/FBA media and IBM data stocks on these media are different levels. The JCL interpreter does not manage real IBM DSCBs.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

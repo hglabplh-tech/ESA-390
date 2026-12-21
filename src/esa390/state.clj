@@ -111,7 +111,7 @@
         files (into entries
                     (for [f (.listFiles (.toFile root))
                           :when (and (.isFile f) (not (Files/isSymbolicLink (.toPath f)))
-                                     (re-matches #"(?:cp249\.ckd|SYSLOG(?:\.1)?\.LOG|state\.edn|cics\.img|[A-Z0-9@$#]+-CICS\.img|.+\.mvs\.[0-9a-f-]{36}\.dasd)" (.getName f)))]
+                                     (re-matches #"(?:[A-Za-z0-9_@$#.-]+\.(?:het|aws|vsam|os|vse|mvs)|cp249\.ckd|SYSLOG(?:\.1)?\.LOG|state\.edn|cics\.img|[A-Z0-9@$#]+-CICS\.img|.+\.mvs\.[0-9a-f-]{36}\.dasd)" (.getName f)))]
                       [(.getName f) (.toPath f)]))
         rebased (reduce-kv (fn [d k ^Path p] (assoc-in d [:volumes k :path]
                                              (str (.resolve root (if (= root (.getParent p)) (str (.getFileName p)) (str "external-" k ".dasd"))))))
@@ -128,11 +128,16 @@
              (.putNextEntry zip (ZipEntry. "cp.edn"))
              (.write zip (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str rebased)) "UTF-8"))
              (.closeEntry zip)
+             (doseq [q [:reader :punch :printer]]
+               (.putNextEntry zip (ZipEntry. (str "queue." (name q))))
+               (.write zip (.getBytes (pr-str (filterv #(= q (:queue %)) (vals (:spool db)))) "UTF-8"))
+               (.closeEntry zip))
              (doseq [[name ^Path p] files]
                (.putNextEntry zip (ZipEntry. name))
                (Files/copy p zip)
                (.closeEntry zip)))
            (replace! tmp target)
+           (esa390.dasd.StorageImage/checkpoint (.resolve root "system.3390") target)
            (finally (Files/deleteIfExists tmp))))))))
 
 

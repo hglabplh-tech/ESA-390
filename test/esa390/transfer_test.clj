@@ -7,7 +7,7 @@
   (:import [java.nio.file Files]))
 
 
-(deftest local-transfer
+(deftest ^{:doc "Check local file transfers and encoding conversion."} local-transfer
   (sandbox
    (fn [root]
      (let [m (es/machine (lab/create! (str root "/new")))

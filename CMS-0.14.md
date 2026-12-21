@@ -109,3 +109,5 @@ The input format is the project's classic 80-byte ESD, TXT, RLD and END deck. Th
 Run clojure -M -m esa390.core-test for all regression tests. The loader and decoder are in src/esa390/cms/module.clj and decode.clj. The language modules are in src/esa390/rexx. The assembler loop dispatches REXX clauses through private SVC 236 to Clojure. EXEC 2 retains its assembler opcode path.
 
 Further reading: [IBM REXX/VM Reference](https://www.ibm.com/support/pages/zvm/library/720pdfs/72631401.pdf), [LOAD](https://www.ibm.com/docs/en/zvm/7.2.0?topic=commands-load), [GENMOD](https://www.ibm.com/docs/en/zvm/7.2.0?topic=commands-genmod) and [RUN](https://www.ibm.com/docs/en/zvm/7.2.0?topic=commands-run).
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

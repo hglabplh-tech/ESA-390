@@ -2,7 +2,7 @@
 
 ## Smallest complete example
 
-MAIN or a full operator can change rights even if the recipient is currently logged in. For the example, DEV and TEST must already exist. In a fresh installation they can be created under MAIN.
+MAIN via the operator service or a full operator can change rights even if the recipient is currently logged in. For the example, DEV and TEST must already exist. In a fresh installation they can be created under MAIN.
 
     MSG OPERATOR CREATE USER DEV 1M
     MSG OPERATOR INSTALL CMS DEV AB
@@ -40,7 +40,7 @@ For full management, including transfer of rights, these two alternatives are av
     GRANT DEV ALL
     REVOKE DEV ALL
 
-GRANT ALL sets the operator role. REVOKE ALL sets the role of USER and deletes all individual rules. The older SET PRIVILEGE DEV USER only changes the role and receives individual rules. MAIN, OPERATOR and EPROP are the reserved administrators. SYSLOG remains a service account without logging in. The rule management itself is reserved for full administrators. For separate responsibilities, prefer targeted releases.
+GRANT ALL sets the operator role. REVOKE ALL sets the role of USER and deletes all individual rules. The older SET PRIVILEGE DEV USER only changes the role and receives individual rules. MAIN, OPERATOR and EPROP are the reserved administrators. SYSLOG remains a service account without logging in. MAIN delegates rule changes to OPERATOR. For separate responsibilities, prefer targeted releases.
 
 ## What releases are possible?
 
@@ -80,3 +80,13 @@ An omitted target means all appropriate identifiers, as well as a star. Therefor
 [Policy](src/esa390/rights.clj) Breaks down the rules and checks destination and channel. [CP](src/esa390/cp.clj) evaluates it before the call and saves changes together with the directory in cp.edn. The award and examination are carried out under the CP ban. REXX ADDRESS CP and the CMS-SVC bridge use the same command interface. The local API cp/admin! and the separate developer console require a trusted host. No guest program may receive this host API directly.
 
 For verification see [Rechtetests](test/esa390/rights_test.clj), [Fenstertests](test/esa390/windows_test.clj) and [I/O-Tests](test/esa390/host_io_test.clj).
+
+## MAIN policy in 0.53.0
+
+MAIN has the USER role. Its configured delegation requires a protected OPERATOR account with the operator role. The direct list covers directory queries, rights inspection, broadcasts, operator messages, EPROP requests, SYSLOG ALL and CICS STATUS. Ordinary session commands and disk checks still apply.
+
+The internal operator service handles user creation, storage changes, account deletion, FORCE, system installation, disk assignment and links, disk removal, GRANT, REVOKE, SET PRIVILEGE and login screen updates. Password changes use the same MSG authorization with separate secret input. QUERY RIGHTS reports the current lists. A failed operation is never retried with more privileges. Other accounts require their own grants and receive no automatic delegation.
+
+MAIN can effectively administer the machine, including granting full rights to another eligible account. Protect its credentials accordingly. The existing privileged CPU instruction policy remains separate.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

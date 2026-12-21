@@ -5,7 +5,7 @@
             [esa390.display :as display] [esa390.subsystem3270 :as t] [esa390.cp-test :refer [sandbox]]))
 
 
-(deftest login-screen
+(deftest ^{:doc "Inspect the TSO login panel for the requested guest."} login-screen
   (let [p (display/tso-panel "MVSG")
         screen (-> (t/write-stream (t/blank) (:stream p)) (t/type-text "DEV") t/tab (t/type-text "Secret123456"))
         r (t/panel-result p (:reply (t/press screen :enter)))]
@@ -14,7 +14,7 @@
     (is (not (.contains (str (t/display screen)) "Secret")))))
 
 
-(deftest profiles
+(deftest ^{:doc "Verify TSO profile handling across account sessions."} profiles
   (sandbox
    (fn [root]
      (let [pw (char-array "Temporary12345")]

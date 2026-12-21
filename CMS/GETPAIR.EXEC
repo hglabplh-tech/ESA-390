@@ -1,0 +1,12 @@
+/* REXX - right to left within each row, then the next row. */
+address panel
+'SET RETURN DATA ANSWER.'
+'FIELD FIRST 5 3 16 CURSOR,BRIGHT'
+'FIELD LAST 5 35 16 BRIGHT'
+'FIELD CITY 7 3 24 BRIGHT'
+'SHOW'
+saved = rc
+do i = 1 to answer.0
+  say answer.i
+end
+exit saved

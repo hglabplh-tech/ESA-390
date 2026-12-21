@@ -24,7 +24,8 @@
   (let [[spec options] (s/split arg #"\s+\(" 2) id (file-id spec (:default-mode host)) old (getbuf)
         ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
     (x/check (not-any? #(= id (:id %)) ring) "Already open. Use NEXTFILE")
-    (let [e (assoc (x/init id (readfile id)) :ring ring)]
+    (let [content (readfile id)
+          e (merge (x/init id content) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
       ((:reload host))
       (putbuf e)
       (when-not (re-find #"(?i)NOPROF" (or options "")) (macro "PROFILE" nil true))
@@ -43,7 +44,8 @@
   (let [id (if (empty? arg) (:id e) (file-id arg)) data (x/contents e)]
     (when (not= (readfile id) (when (= id (:id e)) (:original e)))
       (x/fail 12 "File changed on disk or target exists. Save under a new name."))
-    (writefile id data)
+    (when-let [msg (x/overflow e)] (x/fail 12 msg))
+    (if-let [f (:write-records host)] (f id data (select-keys e [:lrecl :recfm])) (writefile id data))
     (when (s/ends-with? id " XEDIT A") ((:reload host)))
     (if quit (close! host e)
       (putbuf (assoc e :id id :original data :alter 0 :message (str id " saved"))))))
@@ -100,7 +102,7 @@
                            (update-lines (panel/prefix e (map (fn [[i c]] [(x/number i) c]) (partition 2 pairs)))))
         "GET" (update-lines (x/insert e (x/records (or (readfile (file-id arg)) (x/fail 28 "File missing")))))
         "MACRO" (let [[name args] (s/split arg #"\s+" 2)] (macro (s/upper-case name) args false))
-        ("CMS" "COMMAND") (let [r (cms arg)] (when (getbuf) (putbuf (assoc (getbuf) :message (str r))))
+        ("CMS" "COMMAND") (let [r ((if (= op "COMMAND") (:command host) cms) arg)] (when (getbuf) (putbuf (assoc (getbuf) :message (str r))))
                             {:rc (get r :rc 0)})
         (try (let [next (x/command e op arg vars)]
                (if (#{"UNDO" "REDO"} op) (store next) (update-lines next)))

@@ -6,7 +6,7 @@
             [esa390.subsystem3270 :as t] [esa390.cp-test :refer [sandbox]]))
 
 
-(deftest signon
+(deftest ^{:doc "Drive the sign-on screen using simulated input."} signon
   (let [driver (fn [screen send _]
                  (send :text "Temporary12345")
                  (is (not (.contains (str (t/display (screen))) "Temporary")))
@@ -16,7 +16,7 @@
     (is (= (apply str (repeat 90 "A")) (grid/enter-line (apply str (repeat 90 "A")))))))
 
 
-(deftest desktop
+(deftest ^{:doc "Check desktop session startup and lifecycle."} desktop
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]

@@ -19,11 +19,11 @@ lines = ['# ESA/390 source index', '',
          '## Verification', '',
          'Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. '
          'These checks detect resource collisions, local links, missing Clojure metadata and docstrings, '
-         'spacing errors and missing public HostIO method comments. Review behavior manually.', '']
+         'spacing errors and missing test descriptions. Run the [documentation profile](DOCUMENTATION.md) for strict JavaDoc validation.', '']
 for directory in ['src','CICS/src','java','test','CICS/test','tools','CICS/kernel','CMS','MVS','VSE','examples','native']:
     group = []
     for path in sorted((root/directory).rglob('*')):
-        if not path.is_file() or path.suffix.lower() not in {'.clj','.java','.asm','.assemble','.exec','.xedit','.mac','.rexx','.jcl','.panel','.py','.sh'}:
+        if not path.is_file() or path.suffix.lower() not in {'.clj','.java','.c','.h','.asm','.assemble','.exec','.xedit','.mac','.rexx','.jcl','.panel','.py','.sh'}:
             continue
         text = path.read_text(errors='replace')
         title = next((x.strip('; *') for x in text.splitlines()[:12] if x.startswith((';; ','/** ','/* ','* '))), '')

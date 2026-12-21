@@ -16,7 +16,7 @@
          (finally (doseq [x [m v (str dir)]] (Files/deleteIfExists (.toPath (java.io.File. x))))))))
 
 
-(deftest geometry
+(deftest ^{:doc "Verify disk geometry and physical addressing."} geometry
   (images
    (fn [m v]
      (is (thrown? java.nio.file.FileAlreadyExistsException (d/format! m :vse "OTHER" 1)))
@@ -40,7 +40,7 @@
        (is (= 1 (:track (d/create! a "B" {}))))))))
 
 
-(deftest jobs
+(deftest ^{:doc "Run jobs against temporary volume images."} jobs
   (images
    (fn [m v]
      (with-open [a (d/mount m) b (d/mount v)]
@@ -73,7 +73,7 @@
 (require '[esa390.vsam :as vs])
 
 
-(deftest vsam-job
+(deftest ^{:doc "Process a VSAM dataset through a guest job."} vsam-job
   (images
    (fn [m v]
      (with-open [a (d/mount m) b (d/mount v)]

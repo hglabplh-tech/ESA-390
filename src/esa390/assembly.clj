@@ -118,8 +118,9 @@
 (defn- ^{:static true :edit "2026-12-20"} mode
   "Processes addressing and residence specifications. See docs/OBJECT-DECK.md."
   [st {:keys [directive args]}]
-  (d/check (= args [(if (= directive :AMODE) "31" "24")]) "Modus nicht unterstützt" args)
-  st)
+  (d/check (if (= directive :AMODE) (= args ["31"]) (contains? #{["24"] ["ANY"]} args))
+           "Unsupported addressing or residence mode" args)
+  (assoc st directive (first args)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} origin

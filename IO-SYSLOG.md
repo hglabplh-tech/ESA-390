@@ -24,3 +24,5 @@ Each open device channel has its own FIFO. A second operation on the same channe
 submit! delivers a Future. call! waits for the conclusion and passes on the exception. The calling guest keeps his buffer until the finished message. Interruptions do not close a foreign channel. Nested physical orders use their own thread in the current order and do not wait for its FIFO again. Such an order may not request a CP, device or swing lock. For nested orders, always wait for the finished message. Logical transactions, SYNCPOINT and the register conventions remain with the caller.
 
 QUERY IO shows completed and failed requests and :queued the number of open external orders including ongoing operations for this JVM. The controller affects the emulated file operations. Platform-internal accesses such as class loading, file selection, path checks and external Hercules processes remain outside.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

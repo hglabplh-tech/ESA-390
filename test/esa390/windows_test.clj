@@ -1,10 +1,11 @@
+;; See WINDOWS.md in the project root.
 ;; windows_test.clj — Simultaneous users with common CP and independent swing models.
 (ns esa390.windows-test
   (:require [esa390.cms.grid :as grid] [esa390.subsystem3270 :as t] [clojure.test :refer :all] [esa390.es9000 :as es] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.lab :as lab]))
 
 
-(deftest parallel-guests
+(deftest ^{:doc "Keep concurrent guest execution isolated."} parallel-guests
   (sandbox
    (fn [root]
      (let [m (es/machine (lab/create! (str root "/data")))
@@ -37,7 +38,7 @@
          (finally (es/stop! m)))))))
 
 
-(deftest login-dialog-dispatch
+(deftest ^{:doc "Select the correct login dialog for a new window."} login-dialog-dispatch
   (sandbox
    (fn [root]
      (let [m (es/machine (lab/create! (str root "/data")))
@@ -56,7 +57,7 @@
          (finally (es/stop! m)))))))
 
 
-(deftest cms-grid
+(deftest ^{:doc "Exercise CMS field editing on the terminal grid."} cms-grid
   (sandbox
    (fn [root]
      (let [m (es/machine (lab/create! (str root "/data")))

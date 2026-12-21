@@ -157,3 +157,23 @@
             input (cond (opts "UPPER") (s/upper-case raw) (opts "LOWER") (s/lower-case raw) :else raw)]
         (template! vars input one (opts "CASELESS"))
         (when (seq more) (recur (next more) (inc i)))))))
+
+
+(defn ^{:static true :edit "2026-12-21"} stem-name
+  "Normalize a simple stem prefix before it can replace any result."
+  [x]
+  (let [id (s/upper-case (str x))]
+    (check (re-matches #"[A-Z_@$#!?][A-Z0-9_@$#!?]*\.?" id) "Invalid result stem")
+    (if (s/ends-with? id ".") id (str id "."))))
+
+
+(defn ^{:static true :edit "2026-12-21"} collect!
+  "Replace numbered lines or append to an active trap, preserving named tails."
+  [vars stem lines append?]
+  (let [prefix (stem-name stem)
+        n (if append? (Long/parseLong (get @vars (str prefix 0) "0")) 0)]
+    (when-not append?
+      (swap! vars #(into {} (remove (fn [[k _]] (and (s/starts-with? k prefix)
+                                                       (re-matches #"\d+" (subs k (count prefix))))) %))))
+    (doseq [[i line] (map-indexed vector lines)] (assign vars (str prefix (+ n i 1)) line))
+    (assign vars (str prefix 0) (+ n (count lines)))))

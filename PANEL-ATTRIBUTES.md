@@ -35,3 +35,5 @@ This is an ISPF-inspired extension to the existing coordinate syntax. The first 
 The emulator accepts SFE (29 hex), MF (2C) and SA (28) in raw output. PANELD reconstructs the canonical panel compiler stream only. Standard types include C0 basic attribute, C1 validation, C2 outline, 41 highlighting, 42 foreground, 43 charset, 45 background, 46 transparency. Private E1, E2 and E3 encode palette indexes and CAPS. These private types are local to the emulator. Rendering uses the Swing 24 by 80 view. Text mode shows plain text.
 
 [IBM 3270 Data Stream Programmer’s Reference, 4.4.6](https://www.bitsavers.org/pdf/ibm/3174/GA23-0059-07_3270_Data_Stream_Programmers_Reference_199206.pdf) · [ISPF Reference Summary](https://publib.boulder.ibm.com/epubs/pdf/ispzrs61.pdf)
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

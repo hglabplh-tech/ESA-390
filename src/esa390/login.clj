@@ -1,6 +1,6 @@
 ;; login.clj — Declarative sign-on panels. See CMS-GRID.md.
 (ns esa390.login
-  (:require [esa390.panel-stream :as ps] [esa390.subsystem3270 :as t]
+  (:require [esa390.commands :as commands] [esa390.panel-stream :as ps] [esa390.subsystem3270 :as t]
             [clojure.string :as s] [esa390.assets :as assets]))
 
 
@@ -21,7 +21,7 @@
                    (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
               "Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN")
     (let [built (ps/build fields)]
-      (update built :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
+      (update (assoc built :vm-login true) :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
 
 
 (defn ^{:static true :edit "2026-12-21"} ask!
@@ -48,3 +48,30 @@
     (when-let [values (ask! driver panel nil)]
       (let [chars (.toCharArray (get values :pass ""))]
         (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))
+
+
+(defn ^{:static true :edit "2026-12-21"} anonymous
+  "Handle a single public CP query without creating a VM or calling a privileged dispatcher."
+  [line]
+  (let [cmd (s/replace (s/upper-case (s/trim line)) #"^CP\s+" "")]
+    (case cmd
+      ("" "LOGIN" "LOGON" "LOGOFF") nil
+      "HELP" "QUERY SYSTEM   QUERY TIME   QUERY USERID   LOGON"
+      ("Q SYSTEM" "QUERY SYSTEM") "ES9000 VM/CP"
+      ("Q TIME" "QUERY TIME") (str (java.time.LocalTime/now))
+      ("Q USERID" "QUERY USERID") "NOT LOGGED ON"
+      (if (commands/cp-line? cmd) "RC 8 AUTHENTICATION REQUIRED" "RC -3 UNKNOWN CP COMMAND"))))
+
+
+(defn ^{:static true :edit "2026-12-21"} credentials!
+  "Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask."
+  [driver panel preset]
+  (loop [message nil preset preset]
+    (if message
+      (let [screen (t/build-panel [{:row 2 :col 2 :width 76 :text message}
+                                   {:row 23 :col 2 :width 76 :id :line :input true :cursor true}])
+            v (ask! driver screen nil)]
+        (recur (when v (anonymous (get v :line ""))) nil))
+      (when-let [v (ask! driver panel preset)]
+        (if (and (:vm-login panel) (s/blank? (:user v)) (empty? (:pass v)))
+          (recur "" nil) v)))))

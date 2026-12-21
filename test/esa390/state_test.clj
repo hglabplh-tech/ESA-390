@@ -6,7 +6,7 @@
             [cics.region :as r] [esa390.lab :as lab] [clojure.java.io :as io]))
 
 
-(deftest cold-boot
+(deftest ^{:doc "Restart the system from persisted state."} cold-boot
   (sandbox
    (fn [root]
      (let [dir (lab/create! (str root "/data")) dest (str root "/moved")

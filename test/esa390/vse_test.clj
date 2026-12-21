@@ -11,7 +11,7 @@
   [] (char-array "Lab Test 19!"))
 
 
-(deftest cms-vse
+(deftest ^{:doc "Submit work from CMS to VSE."} cms-vse
   (sandbox
    (fn [root]
      (let [dir (lab/create! (str root "/new"))]
@@ -56,7 +56,7 @@
            (is (= "VSE" (:from (first (cmd "QUERY RDR")))))))))))
 
 
-(deftest attach-existing
+(deftest ^{:doc "Attach a pre-existing volume to a guest."} attach-existing
   (sandbox
    (fn [root]
      (let [path (str root "/existing")]
@@ -70,7 +70,7 @@
          (is (thrown? Exception (cp/admin! h "DROP DISK BATCH 160"))))))))
 
 
-(deftest phases
+(deftest ^{:doc "Load and run installed VSE phases."} phases
  (sandbox
   (fn [root]
     (let [dir (lab/create! (str root "/new"))]

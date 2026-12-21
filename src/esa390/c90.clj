@@ -83,15 +83,38 @@
            (finally (doseq [f (.listFiles dir)] (.delete f)) (.delete dir))))))))
 
 
+(defn ^{:static true :edit "2026-12-21"} runtime-source
+  "Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload."
+  [source target]
+  (esa390.c.GuestC. source)
+  (let [data (.getBytes ^String source "UTF-8")
+        _ (when (> (alength data) 65536) (throw (ex-info "C payload limit" {})))
+        hex (.formatHex (java.util.HexFormat/of) data)
+        listing (s/join "\n"
+                  (concat ["CMAIN CSECT" "         USING CMAIN,12" "         AMODE 31"
+                           (if (re-find #"(?i)#\s*pragma\s+rmode\s*\(\s*any\s*\)" source) "         RMODE ANY" "         RMODE 24")
+                           "         LA 1,CSOURCE" "         SVC 254"
+                           (str "         SVC " ({:cms 246 :mvs 3 :vse 14} target))
+                           (str "CSOURCE DC F'" (alength data) "'")]
+                          (for [part (partition-all 52 hex)] (str "         DC X'" (apply str part) "'"))
+                          ["         END CMAIN"]))]
+    (asm/assemble listing)
+    listing))
+
+
 (defn ^{:static true :edit "2026-12-21"} compile-source
   "Use the same checked backend on all guests. Select a native supervisor exit for the target."
   ([source native?] (compile-source source native? :cms))
   ([source native? target]
    (when-not (and (#{:cms :mvs :vse} target) (string? source) (<= 1 (count source) 65536))
      (throw (ex-info "Invalid C program or target" {})))
-   (if (or native? (System/getProperty "esa390.cc"))
-     (gcc-source source native? target)
-     (lower (front/parse source) target))))
+   (cond
+     native? (gcc-source source true target)
+     (re-find #"#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t)\b" source)
+     (runtime-source source target)
+     (System/getProperty "esa390.cc") (gcc-source source false target)
+     :else (try (lower (front/parse source) target)
+                (catch Exception _ (runtime-source source target))))))
 
 
 (defn ^{:static true :edit "2026-12-21"} rexx-service

@@ -1,9 +1,15 @@
-# ES/9000 local lab · 0.32.0
+# ES/9000 local lab · 0.50.0
 
-[EPROP, SMSG und MSG ALL](EPROP.md) · [Berechtigungen](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+[Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
+
+[Build and launch](BUILD.md) · [MVS installation, IPL, jobs and SVCs](MVS/README.md)
+[MVS user administration and TSO logon](MVS/TSO.md)
 
 
-[Operator und Fenster](WINDOWS.md) · [I/O und SYSLOG](IO-SYSLOG.md) · [CP-Rechte](PRIVILEGES.md)
+[EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+
+
+[Operator and windows](WINDOWS.md) · [I/O and SYSLOG](IO-SYSLOG.md) · [CP privileges](PRIVILEGES.md)
 
 See [maintenance guide](MAINTENANCE.md) and [CICS commands](CICS/COMMANDS.md). Recompile existing CICS phases.
 Start with [the 0.23.0 installation and CICS walkthrough](QUICKSTART-0.23.md).

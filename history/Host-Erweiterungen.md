@@ -1,28 +1,28 @@
-# ESA/390 – Hostdaten, Adressen und Object Decks
+# ESA/390 – Host data, addresses and object decks
 
-## Einstieg
+## Entry
 
-Unter Clojure 1.11.1 im Projektverzeichnis ausführen.
+Under Clojure 1.11.1 in the project directory.
 
 ```sh
 lein test
 lein run -m esa390.emit examples/host.asm DEMO examples/host.obj
 ```
 
-Der Assembler verarbeitet Makros vor dem Parser. Dieser liefert für noch offene Befehle Maps mit :op und :operands. Der Literalpool ersetzt Literale durch interne Symbole. Der erste Durchlauf reserviert Platz und merkt sich die jeweils gültigen Basisregister. Der zweite löst diese Stellen und die Adresskonstanten auf. Erst danach schreibt der Emitter das Deck. Für Makros den Quelltext direkt an assemble oder emit übergeben.
+The assembler processes macros before the parser. This provides maps with :op and :operands for still open commands. The literal pool replaces literals with internal symbols. The first run reserves space and remembers the respective valid base registers. The second resolves these locations and the address constants. Only after that does the emitter write the deck. For macros, pass the source code directly to assemble or emit.
 
-| Namespace unter esa390 | Aufgabe |
+| Namespace under esa390 | Task |
 |---|---|
-| floating-point | Dezimaltext, IBM-HFP-Bytes und numerische Clojure-Werte |
-| address-resolution | Symbole, Basiswahl, Vorwärtsziele und relative Sprünge |
-| literal-pools | Literale sammeln, pro Pool zusammenfassen und ausgeben |
-| relocations | Adressfelder reservieren, korrigieren und RLD-Einträge bestimmen |
-| linkage | SD, ER, WX, LD, TXT, RLD und END als 80-Byte-Karten |
-| macros | Makros, Parameter, bedingte Expansion und COPY |
-| controls | Kanalbefehlswörter, PUSH/POP, PRINT und MNOTE |
-| assembly | Zusammenführung der Durchläufe und austauschbare Hooks |
+| Floating point | Decimal text, IBM HFP bytes and numerical Clojure values |
+| address-resolution | Symbols, baseline choice, forward goals and relative jumps |
+| Literal pools | Collect, aggregate and spend literals per pool |
+| Relocations | Reserve, correct and determine RLD records |
+| Linkage | SD, ER, WX, LD, TXT, RLD and END as 80-byte cards |
+| Macros | Macros, Parameters, Conditional Expansion and COPY |
+| Controls | Channel command words, PUSH/POP, PRINT and MNOTE |
+| Assembly | Merging of the passes and interchangeable hooks |
 
-## Gleitkomma im Speicher und in der VM
+## floating point in memory and in VM
 
 ```clojure
 (require '[esa390.floating-point :as fp] '[esa390.assembly :as a]
@@ -35,15 +35,15 @@ Der Assembler verarbeitet Makros vor dem Parser. Dieser liefert für noch offene
 (vm/read-floating cpu (get-in program [:symbols :VALUE]) :D) ; Double -2.5
 ```
 
-Für den Host gilt die hexadezimale IBM-Darstellung. E/EH belegen 4, D/DH 8 und L/LH 16 Bytes. Das erste Byte enthält das Vorzeichen und den um 64 verschobenen Exponenten. Die Mantisse hat 24, 56 oder 112 Bits. L speichert zwei Hälften mit je 56 Mantissenbits. Bei normalisierten Werten entspricht der Betrag dem ganzzahligen Mantissenwert geteilt durch 2 hoch Mantissenbreite, multipliziert mit 16 hoch Exponent. Für 1,5 ist das 0,18 hexadezimal mal 16 hoch 1.
+For the host, the hexadecimal IBM representation applies. E/EH occupy 4, D/DH 8 and L/LH 16 bytes. The first byte contains the sign and the exponent shifted by 64. The mantissa has 24, 56 or 112 bits. L stores two halves with 56 mantissa bits each. For normalized values, the amount corresponds to the integer mantissa value divided by 2 to the mantissa width multiplied by 16 to the exponent. For 1.5, that's 0.18 hexadecimal times 16 to the first power.
 
-Der Encoder normalisiert mit BigDecimal und rundet den Betrag bei halben Schritten auf (HALF_UP). Er unterstützt natürliche Längen ohne explizite HLASM-Rundungs- oder Skalierungsmodifikatoren. Null wird als Nullbytes geschrieben. Die Rückwandlung erwartet reguläre HFP-Werte und validiert bei L den zweiten Exponenten nicht. Für exakte Weiterverarbeitung fp/decode verwenden. Float und Double können Präzision verlieren. Bei E kann auch ein Überlauf nach Unendlich oder ein Unterlauf zu null auftreten. Das Laden ins Gleitkommaregister und die Rechenbefehle bleiben in den offenen Handlern.
+The encoder normalizes with BigDecimal and rounds up the amount at half steps (HALF_UP). It supports natural lengths without explicit HLASM rounding or scaling modifiers. Zero is written as null bytes. The conversion expects regular HFP values and does not validate at L the second exponent. For exact further processing use fp/decode. Float and double can lose precision. At E, an overflow to infinity or an underflow to zero can also occur. Loading into the floating point register and the computing commands remain in the open traders.
 
-### Eigene Funktionen einhängen
+### Involve its own functions
 
 ```clojure
 (defn mein-encoder [{:keys [type value]}]
-  (fp/encode type value)) ; hier eigene Umwandlung für einen einzelnen Wert
+  (fp/encode type value)) ; provide a custom conversion for one value here
 (a/assemble "DC E'1.5'" {:data-hooks {:E mein-encoder}})
 
 (defn exakt [memory address type]
@@ -51,38 +51,38 @@ Der Encoder normalisiert mit BigDecimal und rundet den Betrag bei halben Schritt
 (vm/read-floating (assoc cpu :read-hfp exakt) 16 :E) ; BigDecimal
 ```
 
-Das Beispiel examples/float_macro.asm definiert FLOAT als eigenes Makro. Die IBM-Datendefinition erfolgt mit DC. DS reserviert Platz.
+The example examples/float_macro.asm defines FLOAT as its own macro. The IBM data definition is done with DC. DS reserves space.
 
-## Adressierung, Pools und Linkage
+## Addressing, Pools and Linkage
 
-USING und DROP verwalten Basisannahmen. Bei mehreren passenden Registern gewinnt die kleinste nichtnegative Distanz bis 4095, bei Gleichstand die höhere Registernummer. Die Annahmen laden kein CPU-Register. DSECT-Felder sind an ihre eigene Basis gebunden. Die VM verwendet weiterhin IR-Indizes. :locations enthält die zugehörigen Byteadressen. Code und Daten können durch Ausrichtung und Pools getrennt sein.
+USING and DROP manage base assumptions. If there are several matching registers, the smallest non-negative distance gains up to 4095, and if there is a tie, the higher register number. The assumptions do not load a CPU register. DSECT fields are bound to their own base. The VM still uses IR indices. :locations contains the associated byte addresses. Code and data can be separated by alignment and pools.
 
-Gleiche Literaltexte werden bis LTORG oder END einmal gespeichert. Ohne END wird am Quelltextende abgeschlossen. Die vereinfachte Sortierung erfolgt nach natürlicher Ausrichtung, der Pool beginnt auf einer Doppelwortgrenze. Ein Sprung über eingebettete Daten muss im Quelltext stehen.
+The same literal texts are stored once until LTORG or END. Without END, it is terminated at the source end. The simplified sorting is done according to natural orientation, the pool starts on a double word border. A jump over embedded data must be in the source code.
 
-| Offset in host.asm | Inhalt |
+| Offset in host.asm | Content |
 |---|---|
-| 0, 4, 8 | LE, LD und B mit R12 als Basis |
-| 16 | E-Literal 1,5 |
-| 24 | VALUE als D-Konstante −2,5 |
-| 32 | A(VALUE) mit lokalem RLD-Verweis |
-| 36 | V(OTHER) mit externem RLD-Verweis |
-| 40 | DONE und BR 14 |
+| 0, 4, 8 | LE, LD and B with R12 as base |
+| 16 | E-Literal 1.5 |
+| 24 | VALUE as D-constant −2.5 |
+| 32 | A(VALUE) with local RLD reference |
+| 36 | V(OTHER) with external RLD reference |
+| 40 | DONE and BR 14 |
 
-Das Beispieldeck umfasst drei ESD-Karten, TXT, RLD und END. OTHER muss beim Binden bereitgestellt werden. EXTRN und WXTRN deklarieren externe Namen. ENTRY veröffentlicht lokale Codeabschnittssymbole. END kann einen geraden Einstieg im Abschnitt angeben. A, Y und V erzeugen Adressfelder. Für absolute Zahlen entfällt die Relokation. Die aktuelle Ausgabe unterstützt positive Relokationen von 1 bis 4 Bytes und eine ladbare CSECT. Kein Binder oder Loader ist enthalten.
+The sample deck includes three ESD cards, TXT, RLD and END. OTHER must be provided when tying. EXTRN and WXTRN declare external names. ENTRY publishes local code section symbols. END can specify a straight entry in the section. A, Y and V generate address fields. For absolute numbers, the relocation is omitted. The current output supports positive relocations of 1 to 4 bytes and a loadable CSECT. No binder or loader is included.
 
-## Weitere Direktiven und Grenzen
+## Further directives and borders
 
-- MACRO/MEND, MEXIT, Positions- und Schlüsselparameter, AIF mit einem Vergleich, AGO, ANOP, lokale und globale skalare Variablen. SETA unterstützt Summen und Differenzen, SETB 0 oder 1, SETC Text. Globale Werte gelten je Assemblierung. COPY erhält Texte über die Option `{:copies {"NAME" "DC F'1'"}}`. Keine vollständige HLASM-Makrosprache.
-- CCW und CCW0 schreiben Format 0, CCW1 Format 1. PUSH und POP sichern USING oder PRINT. MNOTE bricht ab Stufe 8 ab. Druckoptionen sind Metadaten.
-- Symbolische Maschinenoperanden dürfen vorwärts verweisen. EQU, ORG und USING benötigen bereits bekannte Werte. Ausdrücke sind auf Symbol, Stern oder Dezimalzahl mit optionalem numerischen Offset beschränkt. Keine allgemeine Ausdrucksalgebra oder rückwärts gerichtetes ORG.
-- RSECT, LOCTR, COM, DXD, OPSYN, ICTL, ISEQ, REPRO, ALIAS, CNTRL und PUNCH bleiben registrierte Erweiterungspunkte. Ohne eigenen Handler melden sie einen Fehler. Keine zertifizierte HLASM-Kompatibilität. Kein Test mit IBM-Binder oder realem Host.
+- MACRO/MEND, MEXIT, position and key parameters, AIF with a comparison, AGO, ANOP, local and global scalar variables. SETA supports sums and differences, SETB 0 or 1, SETC text. Global values apply to each assembly. COPY receives texts about the option `{:copies {"NAME" "DC F'1'"}}`. No complete HLASM macro language.
+- CCW and CCW0 write format 0, CCW1 format 1. PUSH and POP secure USING or PRINT. MNOTE drops out of level 8. Printing options are metadata.
+- Symbolic machine operands are allowed to point forward. EQU, ORG and USING require already known values. Expressions are limited to symbol, star or decimal number with optional numerical offset. No general expression algebra or backward-facing ORG.
+- RSECT, LOCTR, COM, DXD, OPSYN, ICTL, ISEQ, REPRO, ALIAS, CNTRL and PUNCH remain registered extension points. Without their own traders, they report an error. No certified HLASM compatibility. No test with IBM binder or real host.
 
-## Nachweise
+## Evidence
 
-Die Tests in test/esa390/core_test.clj prüfen unter anderem bekannte HFP-Bytefolgen, die Exponenten −64 bis 63 mit einer Testmantisse je Breite, beide Arten von RLD-Verweisen, Poolgrenzen, DSECT, Makros und CCW. Sie bilden keine vollständige Prüfung aller Rundungsfälle.
+The tests in test/esa390/core_test.clj test, among other things, known HFP byte sequences, the exponents −64 to 63 with one test mantissa per width, both types of RLD references, pool boundaries, DSECT, macros and CCW. They do not constitute a complete examination of all rounding cases.
 
 - [IBM HLASM Language Reference – Gleitkomma](https://publibz.boulder.ibm.com/epubs/pdf/asmr1022.pdf#page=171)
 - [IBM – HFP-Darstellung](https://www.ibm.com/docs/en/hla-and-tf/1.6.0?topic=lq-representation-hexadecimal-floating-point)
-- [IBM – LTORG und Literalpools](https://publibz.boulder.ibm.com/epubs/pdf/asmr1022.pdf#page=84)
-- [IBM – CCW0 und CCW1](https://publib.boulder.ibm.com/epubs/pdf/asmr1010.pdf#page=136)
+- [IBM – LTORG and literal pools](https://publibz.boulder.ibm.com/epubs/pdf/asmr1022.pdf#page=84)
+- [IBM – CCW0 and CCW1](https://publib.boulder.ibm.com/epubs/pdf/asmr1010.pdf#page=136)
 - [IBM – Object Module Input Records](https://publibz.boulder.ibm.com/epubs/pdf/iea2b221.pdf)

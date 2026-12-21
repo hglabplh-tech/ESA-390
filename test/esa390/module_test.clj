@@ -1,4 +1,4 @@
-;; module_test.clj — Regressionstests für module.
+;; module_test.clj — Regression tests for module.
 ;; MAINTENANCE.md
 (ns esa390.module-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [clojure.edn :as edn] [esa390.cp :as cp]
@@ -85,5 +85,39 @@
            (is (= 128 (:length (cmd "TAPE READ"))))
            (cmd "TAPE READ") (cmd "TAPE READ")
            (is (= :eot (:status (cmd "TAPE READ")))))
+         (when (.canExecute (java.io.File. "/usr/bin/bzip2"))
+           (is (= 0 (:rc (cmd "EXEC HETUNZIP A"))))
+           (is (= "ESABIN1 QUJDRA==" (cmd "TYPE T1 BIN A")))
+           (is (= (cmd "TYPE ZZ BIN A") (cmd "TYPE T2 BIN A")))
+           (is (some #{"T3 BIN A"} (cmd "FILELIST A")))
+           (is (= 8 (:rc (cmd "EXEC HETUNZIP A")))))
          (cmd "TAPE UNLOAD")
          (is (thrown? Exception (cmd "TAPE STATUS"))))))))
+
+
+(deftest machine-authority
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (cp/admin! h "CREATE USER USER 64K")
+       (let [t (accounts/login h "USER") main (accounts/login h "MAIN")
+             run #(cp/execute! h %1 (str "PRIV CSECT\n USING PRIV,12\n " %2 "\n SVC 246\nTARGET STAP BUF\nBUF DS F\n END PRIV"))]
+         (d/format! (str root "/data") :fba "SCR001" 128)
+         (cp/register! h "SCR" :fba (str root "/data"))
+         (cp/admin! h "ASSIGN DISK USER 191 SCR 2 122 RW")
+         (let [cmd #(cp/command! h t %)]
+           (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
+           (cmd "WRITE CHECK ASSEMBLE A CHECK CSECT\n USING CHECK,12\n STAP BUF\n SR 15,15\n BR 14\nBUF DS F\n END CHECK")
+           (cmd "ASSEMBLE CHECK (BOTH")
+           (cmd "LOAD CHECK") (cmd "GENMOD CPUCHECK")
+           (is (thrown-with-msg? Exception #"Privileged operation" (cmd "CPUCHECK")))
+           (is (thrown-with-msg? Exception #"Privileged operation" (cmd "LOAD CHECK (IR START"))))
+         (is (thrown-with-msg? Exception #"Privileged operation" (run t "STAP BUF")))
+         (is (thrown-with-msg? Exception #"Privileged operation" (run t "EX 0,TARGET")))
+         (is (:halted? (run t "LA 3,99")))
+         (is (:halted? (run main "STAP BUF")))
+         (cp/command! h main "GRANT USER ALL")
+         (is (:halted? (run t "STAP BUF")))
+         (is (= 0 (:rc (cp/command! h t "CPUCHECK"))))
+         (cp/command! h main "REVOKE USER ALL")
+         (is (thrown-with-msg? Exception #"Privileged operation" (run t "STAP BUF"))))))))

@@ -1,21 +1,21 @@
-;; macros.clj — Makroparameter und Textersetzung.
+;; macros.clj — Macroparameters and text replacement.
 ;; MAINTENANCE.md
 (ns esa390.macros
   (:require [esa390.conditions :as conds] [esa390.expressions :as expr] [clojure.string :as s] [esa390.directives :as d]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} words
-  "Tokenisiert die Makrozeile."
+  "Tokenize the macro line."
   [line] (s/split (s/trim line) #"\s+" 3))
 
 
 (defn- ^{:static true :edit "2026-12-20"} fields
-  "Trennt die Felder des Makroaufrufs."
+  "Separates the fields of the macro call."
   [x] (if (s/blank? x) [] (d/split-fields x)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} subst
-  "Ersetzt formale Parameter durch aktuelle Werte."
+  "Replaces formal parameters with current values."
   [env line]
   (s/replace line #"(?i)&[A-Z@#$][A-Z0-9@#$]*\.?"
              #(let [k (s/upper-case (s/replace % #"\.$" ""))]
@@ -23,7 +23,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} prototype
-  "Liest den Makroprototyp."
+  "Read the macroprototype."
   [header body]
   (let [[a b c] (words header) labelled (s/starts-with? a "&")
         params (fields (if labelled c (second (s/split (s/trim header) #"\s+" 2))))]
@@ -33,7 +33,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} arguments
-  "Ordnet Positions- und Schlüsselparameter zu."
+  "Assigns position and key parameters."
   [params args]
   (let [positional (map first (filter #(nil? (second %)) params))]
     (loop [env (into {} params) keys positional [x & xs] args]
@@ -45,7 +45,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} body-lines
-  "Ermittelt die zu expandierenden Rumpfzeilen."
+  "Determines the fuselage lines to be expanded."
   [body initial globals]
   (let [targets (into {} (keep-indexed (fn [i x] (let [a (first (words x))]
                                                    (when (s/starts-with? a ".") [(s/upper-case a) i]))) body))]
@@ -90,7 +90,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} expand
-  "Ersetzt Makroaufrufe vor der Assemblierung."
+  "Replaces macro calls before assembly."
   [source copies]
   (let [globals (atom {})]
    (loop [[line & more] (s/split-lines source) defs {} out [] budget 10000]

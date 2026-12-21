@@ -1,6 +1,6 @@
-;; windows_test.clj — Gleichzeitige Benutzer mit gemeinsamem CP und unabhängigen Swing-Modellen.
+;; windows_test.clj — Simultaneous users with common CP and independent swing models.
 (ns esa390.windows-test
-  (:require [clojure.test :refer :all] [esa390.es9000 :as es] [esa390.cp :as cp]
+  (:require [esa390.cms.grid :as grid] [esa390.subsystem3270 :as t] [clojure.test :refer :all] [esa390.es9000 :as es] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.lab :as lab]))
 
 
@@ -26,8 +26,10 @@
                  (es/edt! #((:submit p) "QUERY USERID"))
                  (.get (send-job a "STATUS"))
                  (is (.contains (es/edt! #(.getText (:output p))) "MAIN")))
+           (let [received (atom nil)]
+             (cp/attach-display! (:cp @a) (:tok @a) (fn [msg] (reset! received msg) :ok))
                (issue b "MSG MAIN Test")
-               (is (= "Test" (:text (first (issue a "RECEIVE MSG")))))
+               (is (= "Test" (:text @received))))
                (es/disconnect! b)
                (is (= "MAIN" (issue a "QUERY USERID")))
                (is (= :running (:phase @m))))
@@ -51,4 +53,74 @@
              (es/issue! m "SYSTEM RESET" secret)
              (is (thrown? Exception (es/issue! g "QUERY USERID" secret)))
              (finally (es/disconnect! g))))
+         (finally (es/stop! m)))))))
+
+
+(deftest cms-grid
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root "/data")))
+           issue #(es/issue! %1 %2 (fn [f] (f (char-array "temporary-passphrase"))))]
+       (try
+         (doseq [line ["POWER ON" "IPL 249" "PASSWORD MAIN"]] (issue m line))
+         (let [g (es/guest-machine m)
+               _ (issue g "LOGIN MAIN")
+               p (es/edt! #(es/console-panel g nil))
+               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
+               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
+               send! (fn [text] (key! :text text) (key! 10 nil))
+               rows #(es/edt! (fn [] (t/display ((:model v)))))
+               wait-for (fn [pred] (loop [n 300] (cond (pred) true (zero? n) false
+                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
+           (swap! g assoc :grid v)
+           (try
+             (is (thrown-with-msg? Exception #"not logged on" (issue g "MSG MAIN Before")))
+             (es/edt! (:start v))
+             (is (.contains (first (rows)) "READY"))
+             (reset! (:visible v) false)
+             (is (thrown-with-msg? Exception #"not logged on" (issue g "MSG MAIN Hidden")))
+             (reset! (:visible v) true)
+             (key! :text "A")
+             (let [before ((:model v))]
+               (issue g "CP MSG MAIN MessageOne")
+               (issue g "MSG MAIN MessageTwo")
+               (is (.contains (str (rows)) "MessageOne"))
+               (key! :text "Z")
+               (key! 10 nil)
+               (is (.contains (str (rows)) "MessageTwo"))
+               (key! 10 nil)
+               (is (= before ((:model v))))
+               (let [log (slurp (str root "/data/SYSLOG.LOG"))]
+                 (is (.contains log "MAIN DIRECT TO=MAIN DELIVERED"))
+                 (is (.contains log "MAIN DIRECT TO=MAIN OFFLINE"))
+                 (is (not (.contains log "MessageOne")))))
+             (key! 8 nil)
+             (send! "LIST FILES C1")
+             (is (wait-for #(not @(:busy p))))
+             (is (.contains (str (rows)) "FILELIST EXEC C"))
+             (send! "EXEC RXPANEL")
+             (is (wait-for #(some? @(:request v))))
+             (when @(:request v)
+               (is (.contains (str (rows)) "CMS Directory"))
+               (key! :text "Harry")
+               (let [before ((:model v))]
+                 (cp/command! (:cp @g) (:tok @g) "MSG MAIN Hold")
+                 (is (.contains (str (rows)) "Hold"))
+                 (key! 10 nil)
+                 (is (= before ((:model v)))))
+               (key! 9 nil) (key! :text "1234") (key! 10 nil)
+               (is (wait-for #(not @(:busy p))))
+               (is (.contains (str (rows)) "Harry"))
+               (is (.contains (str (rows)) "1234")))
+             (send! "FILE LIST C1")
+             (is (wait-for #(not @(:busy p))))
+             (is (.contains (first (rows)) "FILE LIST C"))
+             (let [before ((:model v))]
+               (cp/command! (:cp @g) (:tok @g) "MSG MAIN Interrupted")
+               (is (.contains (str (rows)) "Interrupted"))
+               (key! 10 nil)
+               (is (= before ((:model v)))))
+             (key! 114 nil)
+             (is (wait-for #(.contains (first (rows)) "READY")))
+             (finally (es/edt! (:close v)) (es/disconnect! g))))
          (finally (es/stop! m)))))))

@@ -1,4 +1,4 @@
-;; expression.clj — REXX-Ausdrücke und Konvertierungsfunktionen.
+;; expression.clj — REXX expressions and conversion functions.
 ;; MAINTENANCE.md
 (ns esa390.rexx.expression
   (:refer-clojure :exclude [num])
@@ -7,17 +7,17 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} num
-  "Interpretiert den REXX-Wert als Zahl."
+  "Interprets the REXX value as a number."
   [v] (Integer/parseInt (str v)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} pad
-  "Füllt das Ergebnis auf die gewünschte Breite auf."
+  "Fill the result to the desired width."
   [x n c] (str (apply str (repeat (max 0 (- n (count x))) c)) x))
 
 
 (defn- ^{:static true :edit "2026-12-20"} width
-  "Passt die Zeichenfolge an die angeforderte Ergebnisbreite an."
+  "Adjusts the string to the requested result width."
   [s n]
   (if (nil? n) s
     (let [n (num n) _ (p/check (<= 0 n 65536) "Invalid conversion width")
@@ -26,7 +26,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} convert
-  "Konvertiert einen REXX-Ausdruck."
+  "Converts a REXX expression."
   [x radix target n]
   (let [digits (s/replace x #"\s" "") _ (p/check (re-matches (if (= radix 16) #"(?i)[0-9A-F]*" #"[01]*") digits) "Invalid digits")
         digits (width digits (when (= target 10) n))
@@ -39,7 +39,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} d2x
-  "Wandelt eine Dezimalzahl in Hexziffern um."
+  "Converts a decimal number into hex digits."
   [x n]
   (let [v (BigInteger. x)]
     (p/check (or n (not (neg? v))) "Negative D2X requires a width")
@@ -48,27 +48,33 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} c2x
-  "Gibt die Cp037-Bytes als Hexziffern aus."
+  "Outputs the Cp037 bytes as hex digits."
   [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (.getBytes ^String x "Cp037"))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} x2c
-  "Dekodiert Hexziffern als Zeichen."
+  "Decodes hex numbers as characters."
   [x]
   (let [v (s/replace x #"\s" "")]
     (String. (.parseHex (java.util.HexFormat/of) (if (odd? (count v)) (str "0" v) v)) "Cp037")))
 
 
 (defn- ^{:static true :edit "2026-12-20"} truth
-  "Bestimmt den logischen REXX-Wert."
+  "Determines the logic REXX value."
   [b] (if b "1" "0"))
 
 
 (defn ^{:static true :edit "2026-12-20"} call
-  "Ruft die ausgewählte eingebaute Funktion auf."
+  "Calls the selected built-in function."
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (let [words #(vec (re-seq #"\S+" x))]
     (case f
+      ("DIAG" "DIAGRC") (let [verbose (= "?" y)
+                               params (if verbose (into [x] (drop 2 args)) args)]
+                           (try ((p/check (:diag ctx) "CMS session required") f params)
+                             (catch Exception e
+                               (when verbose ((:say ctx) (.getMessage e)))
+                               (throw e))))
       "X2D" (convert x 16 10 y) "D2X" (d2x x y)
       "C2X" (c2x x) "X2C" (x2c x)
       "X2B" (convert x 16 2 nil) "B2X" (convert x 2 16 nil)
@@ -98,27 +104,38 @@
 
 
 (def ^{:static true :edit "2026-12-20"} precedence
-  "Datenbindung precedence für REXX-Ausdrücke und Konvertierungsfunktionen."
-   {"|" 1 "&" 2 "=" 3 "==" 3 "<>" 3 "\\=" 3 "<" 3 ">" 3 ">=" 3 "<=" 3
+  "Defines precedence for REXX expressions and conversion functions."
+   {"&&" 1 "|" 1 "&" 2 "=" 3 "==" 3 "<>" 3 "\\=" 3 "<" 3 ">" 3 ">=" 3 "<=" 3
+                 "**" 7 "><" 3 ">>" 3 "<<" 3 ">>=" 3 "<<=" 3 "\\==" 3 "\\<" 3 "\\>" 3 "\\<<" 3 "\\>>" 3
                  "||" 4 " " 4 "+" 5 "-" 5 "*" 6 "/" 6 "%" 6 "//" 6})
 
 
 (defn- ^{:static true :edit "2026-12-20"} calc
-  "Berechnet das Ergebnis der Operatoranwendung."
+  "Calculates the result of the operator application."
   [op a b]
   (let [n #(bigdec %) render #(str (.toPlainString (.stripTrailingZeros ^java.math.BigDecimal %)))
         cmp #(try (compare (n a) (n b)) (catch NumberFormatException _ (compare (s/trim a) (s/trim b))))]
+    (when (#{"|" "&" "&&"} op) (p/check (every? #{"0" "1"} [a b]) "Logical value expected"))
     (case op
+      "**" (let [k (num b)]
+             (p/check (<= -999  k 999) "Power exceeds local limits")
+             (render (.pow ^java.math.BigDecimal (n a) k (java.math.MathContext. 9 java.math.RoundingMode/HALF_UP))))
+      "&&" (truth (not= a b))
+      "\\==" (truth (not= a b))
+      ">>" (truth (pos? (compare a b))) "<<" (truth (neg? (compare a b)))
+      (">>=" "\\<<") (truth (not (neg? (compare a b))))
+      ("<<=" "\\>>") (truth (not (pos? (compare a b))))
+      "\\>" (truth (not (pos? (cmp)))) "\\<" (truth (not (neg? (cmp))))
       "||" (str a b) " " (str a " " b)
       "+" (render (+ (n a) (n b))) "-" (render (- (n a) (n b))) "*" (render (* (n a) (n b)))
       "/" (render (with-precision 9 (/ (n a) (n b)))) "%" (str (quot (bigint a) (bigint b))) "//" (str (rem (bigint a) (bigint b)))
-      "==" (truth (= a b)) "=" (truth (zero? (cmp))) ("<>" "\\=") (truth (not (zero? (cmp))))
+      "==" (truth (= a b)) "=" (truth (zero? (cmp))) ("<>" "><" "\\=") (truth (not (zero? (cmp))))
       "<" (truth (neg? (cmp))) ">" (truth (pos? (cmp))) "<=" (truth (not (pos? (cmp)))) ">=" (truth (not (neg? (cmp))))
       "|" (truth (or (= a "1") (= b "1"))) "&" (truth (and (= a "1") (= b "1"))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} evaluate
-  "Wertet den Ausdruck mit dem Variablenbestand aus."
+  "Evaluates the expression with the variable stock."
   [ctx tokens]
   (let [ts (atom (seq tokens)) next-token #(first @ts)
         pop-token #(let [x (first @ts)] (swap! ts next) x)]
@@ -135,9 +152,10 @@
                       (= x "(") (let [v (expr 1)] (p/check (= ")" (pop-token)) "Missing )") v)
                       (= x "-") (calc "-" "0" (primary))
                       (= x "+") (primary)
-                      (= x "\\") (truth (= "0" (primary)))
+                      (= x "\\") (truth (= "0" (p/check (#{"0" "1"} (primary)) "Logical value expected")))
                       (and (p/variable? x) (= "(" (next-token))) (call ctx x (args))
                       (p/variable? x) (p/value (:vars ctx) x)
+                      (or (precedence x) (#{")" ","} x)) (throw (ex-info "Operand expected" {}))
                       :else x)))
             (expr [minimum]
               (loop [x (primary)]

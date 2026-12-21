@@ -166,18 +166,46 @@ SUCCESS  LHI 15,0
          ST 15,20(11)
          BR 14
 MISSING  LHI 15,13
-         B CANCEL
+         B CERROR
 DUPKEY   LHI 15,14
-         B CANCEL
+         B CERROR
 INVALID  LHI 15,22
+         B CERROR
+* A response operand overrides the task-local condition table.
+CERROR   ST 15,20(11)
+         L 7,ERRBACK
+         LTR 7,7
+         BCR 7,7
+         LR 7,15
+         SLL 7,2
+         LA 5,ONVEC
+         L 7,0(7,5)
+         LTR 7,7
+         BCR 7,7
+         L 7,ONVEC
+         LTR 7,7
+         BCR 7,7
          B CANCEL
-* SET FILE is administrative. Serialize against ACQUIRE and reject
-* transitions while a task owns the file, even for the current task.
+ERRBACK  DS F
+ONVEC    DS CL92
+* Administrative state is staged until FINISH, under the file lock.
 SETFILE  SVC 238
          L 4,696(8)
          LTR 4,4
-         BNZ SETBUSY
-         CHI 0,15
+         BZ SETNEW
+         C 4,0(11)
+         BNE SETBUSY
+         CLI 681(8),1
+         BNE SETBUSY
+         B SETDO
+SETNEW   MVC 672(8,8),RESNAME
+         MVC 696(4,8),0(11)
+         MVI 681(8),1
+         MVI 680(8),1
+         MVC 1024(256,9),1024(8)
+         MVC 1280(256,9),1280(8)
+         MVC FCSTATE(2),20(8)
+SETDO    CHI 0,15
          BE FCLOSE
          CHI 0,16
          BE FENABLE
@@ -185,21 +213,24 @@ SETFILE  SVC 238
          BE FDISABLE
          CHI 0,18
          BE FBOTH
-         MVI 21(8),1
-FCLOSE   MVI 20(8),1
+         CHI 0,14
+         BE FOPEN
+         MVI FCSTATE+1,1
+FCLOSE   MVI FCSTATE,1
          B SETDONE
-FBOTH    MVI 21(8),0
-FOPEN    MVI 20(8),0
+FBOTH    MVI FCSTATE+1,0
+FOPEN    MVI FCSTATE,0
          B SETDONE
-FENABLE  MVI 21(8),0
+FENABLE  MVI FCSTATE+1,0
          B SETDONE
-FDISABLE MVI 21(8),1
+FDISABLE MVI FCSTATE+1,1
 SETDONE  SVC 239
          L 14,RETADR
          B SUCCESS
 SETBUSY  SVC 239
          LHI 15,16
-         B CANCEL
+         B CERROR
+FCSTATE  DS CL2
 RETADR   DS F
 FUNC     DS F
 BUFFER   DS F

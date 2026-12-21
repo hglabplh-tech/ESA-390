@@ -1,4 +1,4 @@
-;; region_test.clj — Regressionstests für region.
+;; region_test.clj — Regression tests for region.
 ;; CICS/COMMANDS.md
 (ns cics.region-test
   (:require [cics.session] [esa390.accounts :as accounts] [clojure.test :refer :all] [cics.region :as r] [cics.tables :as t]
@@ -179,3 +179,50 @@ IDENT DC C'0001'"))))
              (is (= "NEXT" (get-in res [:eib :trnid])))
              (is (= 0 (:rc res))))
            (is (empty? (:tasks (r/snapshot (get-in @m [:regions "MAIN"])))))))))))
+
+
+(deftest response-and-isolation
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [tok (accounts/login host "MAIN")
+             reg (r/open-region host)
+             prepare (fn [body]
+                       (assoc reg :image (r/build {"panel" (str "FTEST " body
+                              "\n EXEC CICS RETURN END-EXEC\nFROW DC CL32'0007TEST'\nFBUF DS CL32\nFRC DS F")})))
+             task #(r/run! (prepare %) tok "T001" "DEMO")
+             read-op "EXEC CICS READ FILE('CUSTOMER') INTO(FBUF) RIDFLD(FROW) LENGTH(32) "
+             write-op "EXEC CICS WRITE FILE('CUSTOMER') FROM(FROW) RIDFLD(FROW) LENGTH(32) END-EXEC\n "]
+         (is (= 0 (:rc (task (str read-op "RESP(FRC) END-EXEC\n L 5,FRC\n CHI 5,13\n BNE ABORT")))))
+         (doseq [kind ["ON" "HANDLE CONDITION"]]
+           (is (= 0 (:rc (task (str "EXEC CICS " kind " NOTFND(MISS) END-EXEC\n "
+                                      read-op "END-EXEC\n B ABORT\nMISS CHI 15,13\n BNE ABORT"))))))
+         (is (= 0 (:rc (task "EXEC CICS SET FILE('CUSTOMER') CLOSED END-EXEC\n EXEC CICS SYNCPOINT ROLLBACK END-EXEC"))))
+         (is (:open? (:file-state (r/snapshot reg))))
+         (is (= "0007" (t/text (:commarea (task (str
+                     "EXEC CICS PUT COMMAREA FROM(FROW) LENGTH(4) END-EXEC\n "
+                     "EXEC CICS SYNCHPOINT COMMIT END-EXEC\n "
+                     "EXEC CICS PUT COMMAREA FROM(FBUF) LENGTH(4) END-EXEC\n "
+                     "EXEC CICS SYNCPOINT ROLLBACK END-EXEC"))))))
+         (let [before (select-keys (r/snapshot reg) [:file :ts :td :cwa])]
+           (is (= 0 (:rc (task (str write-op
+                  "EXEC CICS WRITEQ TS QUEUE('MESSAGE') FROM(FROW) LENGTH(32) END-EXEC\n "
+                  "EXEC CICS WRITEQ TD QUEUE('OUTPUT') FROM(FROW) LENGTH(32) END-EXEC\n "
+                  "EXEC CICS PUT CWA FROM(FROW) LENGTH(32) END-EXEC\n "
+                  "EXEC CICS SYNCPOINT ROLLBACK END-EXEC")))))
+           (is (= before (select-keys (r/snapshot reg) [:file :ts :td :cwa]))))
+         (let [held (prepare (str write-op "EXEC CICS RECEIVE INTO(FBUF) LENGTH(32) END-EXEC\n "
+                                  "EXEC CICS SYNCPOINT COMMIT END-EXEC"))
+               reader (prepare (str read-op "END-EXEC"))
+               worker (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable
+                                                        #(r/run! held tok "T001" "DEMO"))]
+           (.start (Thread. worker))
+           (try
+             (loop [left 300]
+               (when (and (pos? left) (zero? (nth @(:page reg) 680)))
+                 (Thread/sleep 10) (recur (dec left))))
+             (is (= 1 (nth @(:page reg) 680)))
+             (is (= 13 (:rc (r/run! reader tok "T002" "DEMO"))))
+             (finally (cp/terminal! host tok :press :enter)))
+           (is (= 0 (:rc (.get worker 5 java.util.concurrent.TimeUnit/SECONDS))))
+           (is (= 0 (:rc (r/run! reader tok "T002" "DEMO"))))))))))

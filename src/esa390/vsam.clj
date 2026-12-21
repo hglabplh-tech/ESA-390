@@ -1,4 +1,4 @@
-;; vsam.clj — VSAM-Katalog und Datensatzoperationen.
+;; vsam.clj — VSAM catalogue and data set operations.
 ;; MAINTENANCE.md
 (ns esa390.vsam
   (:require [esa390.host-io :as hio] [clojure.java.io :as io] [clojure.string :as s] [esa390.dasd :as d] [esa390.cms :as cms]
@@ -7,24 +7,24 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok msg] (when-not ok (throw (ex-info msg {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} spec-map
-  "Überführt die Katalogdefinition in eine Map."
+  "Transforms the catalogue definition into a map."
   [^Vsam$Spec x]
   {:name (.name x) :catalog (.catalog x) :org (keyword (.name (.org x)))
    :average (.average x) :max (.max x) :keys [(.keyLength x) (.keyOffset x)]})
 
 
 (defn ^{:static true :edit "2026-12-20"} listcat
-  "Listet die katalogisierten Cluster auf."
+  "Lists the catalogued clusters."
   [v] (mapv spec-map (Vsam/list v)))
 
 
 (defn ^{:static true :edit "2026-12-20"} define!
-  "Legt einen VSAM-Cluster an."
+  "Create a VSAM cluster."
   [v {:keys [name org catalog average max keys tracks]
                   :or {catalog "MASTER" tracks 1 keys [0 0]}}]
   (let [n (or max (if (= org :LDS) 4096 80))
@@ -34,17 +34,17 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} delete!
-  "Entfernt den Cluster."
+  "Remove the cluster."
   [v name] (Vsam/drop v name))
 
 
 (defn ^{:static true :edit "2026-12-20"} open
-  "Öffnet einen schließbaren VSAM-Zugriff."
+  "Opens a closable VSAM access."
   ^Vsam [v name] (Vsam. v name))
 
 
 (defn- ^{:static true :edit "2026-12-20"} raw
-  "Überführt Datensatzbytes in die Darstellung der Java-Schnittstelle."
+  "Transfers data set bytes to the display of the Java interface."
   [x]
   (cond (bytes? x) x
         (string? x) (d/encode x (count x))
@@ -53,80 +53,80 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} row
-  "Überträgt das Satzergebnis in eine Map."
+  "Transfers the record result to a map."
   [^Vsam$Row r]
   {:address (.address r) :key (mapv #(bit-and 255 %) (.key r))
    :data (mapv #(bit-and 255 %) (.data r))})
 
 
 (defn ^{:static true :edit "2026-12-20"} text
-  "Dekodiert die Satzdaten mit Cp037."
+  "Decodes the set data with Cp037."
   [r] (String. ^bytes (raw (:data r)) "Cp037"))
 
 
 (defn- ^{:static true :edit "2026-12-20"} keyed?
-  "Prüft auf Schlüsselorganisation."
+  "Checks for key organisation."
   [^Vsam h] (= Vsam$Org/KSDS (.org (.-spec h))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} location
-  "Bestimmt den Satzort."
+  "Determines the location of the record."
   [h k] (if (keyed? h) [0 (raw k)] [(long k) nil]))
 
 
 (defn ^{:static true :edit "2026-12-20"} put!
-  "Fügt einen Satz ein."
+  "Add one record."
   [^Vsam h addr data] (row (.put h (long addr) (raw data))))
 
 
 (defn ^{:static true :edit "2026-12-20"} fetch
-  "Liest den angeforderten Satz."
+  "Read the requested record."
   [^Vsam h k] (let [[a b] (location h k)] (row (.get h a b))))
 
 
 (defn ^{:static true :edit "2026-12-20"} update!
-  "Ändert den vorhandenen Satz."
+  "Change the existing record."
   [^Vsam h k data] (let [[a b] (location h k)] (.update h a b (raw data))))
 
 
 (defn ^{:static true :edit "2026-12-20"} erase!
-  "Löscht einen Satz."
+  "Delete a record."
   [^Vsam h k] (let [[a b] (location h k)] (.erase h a b)))
 
 
 (defn ^{:static true :edit "2026-12-20"} point!
-  "Positioniert den sequentiellen Zugriff."
+  "Positions the sequential access."
   [^Vsam h k] (let [[a b] (location h k)] (.point h a b)))
 
 
 (defn ^{:static true :edit "2026-12-20"} rewind!
-  "Setzt den Cursor zurück."
+  "Reset the cursor."
   [^Vsam h] (.rewind h))
 
 
 (defn ^{:static true :edit "2026-12-20"} next!
-  "Liest den nächsten Satz."
+  "Read the next record."
   [^Vsam h] (row (.next h)))
 
 
 (defn ^{:static true :edit "2026-12-20"} scan
-  "Liest die Satzfolge des Clusters."
+  "Read the cluster's record sequence."
   [^Vsam h] (mapv row (.scan h)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} param
-  "Dekodiert einen Steuerparameter."
+  "Decodes a control parameter."
   [line field]
   (second (re-find (re-pattern (str "\\b" field "\\s*\\(\\s*([^()]+?)\\s*\\)")) line)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} numbers
-  "Liest numerische Katalogwerte."
+  "Read numerical catalog values."
   [line k] (when-let [v (param line k)] (mapv #(Integer/parseInt %) (s/split v #"[ ,]+"))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} select-volume
-  "Wählt das angeforderte Volume."
+  "Select the requested volume."
   [env line]
   (let [vs (:volumes env) ser (or (param line "VOLUMES") (:default-volume env) (when (= 1 (count vs)) (ffirst vs)))
         v (vs ser)]
@@ -135,7 +135,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} catalog-command
-  "Führt die Katalogoperation aus."
+  "Performs the catalog operation."
   [env files line]
   (let [v (select-volume env line)
         name (param line "NAME")
@@ -184,7 +184,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} idcams
-  "Verarbeitet die IDCAMS-Steuerkarten."
+  "Processes the IDCAMS control cards."
   [env {:keys [files]}]
   (let [cards (get-in files ["SYSIN" :data])
         lines (->> cards (map s/trim) (remove #(or (empty? %) (s/starts-with? % "*")))
@@ -195,12 +195,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} rc
-  "Setzt den Rückgabecode."
+  "Sets the return code."
   [cpu code] (assoc-in cpu [:gpr 15] code))
 
 
 (defn ^{:static true :edit "2026-12-20"} service
-  "Verarbeitet die VSAM-Anforderung des Gastprogramms."
+  "Processes the guest program’s VSAM request."
   [handles cpu _]
   (try
     (let [r #(cms/reg cpu %) op (r 0) p (r 1) n (r 2) a (r 3)
@@ -214,7 +214,7 @@
                         bytes (:data row)]
                     (if (> (count bytes) n) (rc cpu 16)
                       (cond-> (-> cpu (rc 0) (assoc-in [:gpr 2] (count bytes))
-                                  (update :memory #(reduce-kv (fn [m i b] (assoc m (+ p i) b)) (vec %) bytes)))
+                                  (update :memory #(reduce-kv (fn [m i b] (assoc m (+ p i) b)) (if (vector? %) % (vec %)) bytes)))
                         (not (keyed? h)) (assoc-in [:gpr 3] (:address row))))))
         3 (let [out (put! h a (data))]
             (cond-> (rc cpu 0) (not (keyed? h)) (assoc-in [:gpr 3] (:address out))))
@@ -227,12 +227,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} install
-  "Bindet SVC 247 an die geöffneten Cluster."
+  "Binds SVC 247 to the open clusters."
   [cpu handles] (svc/install cpu 247 (fn [c ir] (service handles c ir))))
 
 
 (defn ^{:static true :edit "2026-12-20"} program
-  "Erzeugt den VSAM-Programmaufruf."
+  "Creates the VSAM program call."
   ([source bindings] (program source bindings {}))
   ([source bindings options]
   (let [{:keys [sections instructions bytes locations entry]} (asm/assemble source {:copies {"VSAM" (hio/read-text (io/resource "esa390/VSAM.mac"))}})]

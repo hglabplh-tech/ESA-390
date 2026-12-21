@@ -1,4 +1,4 @@
-;; controls.clj — Steueranweisungen des Assemblers.
+;; controls.clj — Assembler’s control instructions.
 ;; MAINTENANCE.md
 (ns esa390.controls
   (:require [esa390.directives :as d] [clojure.string :as s]
@@ -6,7 +6,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} number-field
-  "Liest ein numerisches Steuerfeld."
+  "Read a numerical control field."
   [text limit]
   (let [[_ x] (re-matches #"(?i)X'([0-9A-F]+)'" text)
         n (if x (Long/parseLong x 16) (Long/parseLong text))]
@@ -15,7 +15,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} ccw
-  "Codiert die Felder eines Kanalbefehls."
+  "Coded the fields of a channel command."
   [st {:keys [directive args label]}]
   (d/check (= 4 (count args)) "CCW braucht vier Operanden" args)
   (d/check (nil? (:dummy st)) "CCW in DSECT nicht unterstützt" label)
@@ -33,7 +33,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} stack-op
-  "Verarbeitet das Sichern oder Wiederherstellen von Optionen."
+  "Processes backing up or restoring options."
   [st {:keys [directive args]}]
   (reduce
    (fn [state token]
@@ -49,13 +49,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} print-options
-  "Ändert die Druckoptionen der Assemblerliste."
+  "Changes the printing options of the assembler list."
   [st row]
   (-> st (assoc :print (:args row)) (update :listing conj row)))
 
 
 (defn ^{:static true :edit "2026-12-20"} note
-  "Erzeugt eine Assemblerdiagnose aus der Meldungsanweisung."
+  "Generates an assembly diagnosis from the message instruction."
   [st {:keys [args] :as row}]
   (let [severity (if (and (> (count args) 1) (re-matches #"\d+" (first args)))
                    (Long/parseLong (first args)) 0)]

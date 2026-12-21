@@ -1,4 +1,4 @@
-;; ipl.clj — Startplatte und Initial Program Load.
+;; ipl.clj — Starting disk and initial program load.
 ;; MAINTENANCE.md
 (ns esa390.ipl
   (:require [esa390.assets :as assets] [esa390.classic :as disk] [esa390.assembly :as asm] [esa390.PSW :as psw]
@@ -7,19 +7,19 @@
 
 
 (def ^{:static true :edit "2026-12-20"} record1
-  "Datenbindung record1 für Startplatte und Initial Program Load."
+  "Defines record1 for starter disk and initial program load."
   [0 8 0 0 0 0 4 0
    6 0 4 0 64 0 0 144
    3 0 0 0 0 0 0 1])
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [cond msg] (when-not cond (throw (ex-info msg {}))))
 
 
 (defn ^{:static true :edit "2026-12-20"} build!
-  "Legt die Startdaten auf der IPL-Platte an."
+  "Creates the start data on the IPL disk."
   [path]
   (let [code (:bytes (asm/assemble (assets/text "native/ipl.asm")))]
     (check (<= 1 (count code) 144) "Bootstrap must fit IPL2")
@@ -30,7 +30,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} decode
-  "Dekodiert die Startinformationen."
+  "Decodes the start information."
   [memory entry limit]
   (loop [pc entry program []]
     (check (<= (+ pc 2) limit) "IPL2 missing startup service")
@@ -43,7 +43,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} load!
-  "Lädt den Startzustand aus dem Plattenabbild."
+  "Loads the start state from the disk image."
   [path]
   (with-open [d (disk/mount path :ckd false)]
     (let [[_ a b] (disk/records d 0 0)

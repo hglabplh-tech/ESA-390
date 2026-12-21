@@ -1,15 +1,15 @@
-# DOS/VSE und MVS · Virtuelle Platten und Job Control
+# DOS/VSE and MVS · Virtual disks and job control
 
-## Erster Lauf
+## First run
 
-Voraussetzung ist ein JDK ab 17. Im entpackten Verzeichnis esa390 mit Leiningen arbeiten. Das Java-Quellverzeichnis ist java. Die Beispiele benötigen das Projektverzeichnis als Arbeitsverzeichnis.
+Prerequisite is a JDK from 17. In the unpacked directory esa390 work with Leiningen. The Java source directory is Java. The examples need the project directory as a working directory.
 
 ```sh
 lein test
 lein trampoline run -m clojure.main examples/volumes.clj
 ```
 
-Alternativ mit Clojure CLI auf macOS oder Linux ausführen.
+Alternatively, run Clojure CLI on macOS or Linux.
 
 ```sh
 sh build-java.sh
@@ -17,9 +17,9 @@ clojure -M -m esa390.core-test
 clojure -M examples/volumes.clj
 ```
 
-Das Beispiel erzeugt zwei neue Images in einem temporären Ordner und gibt dessen Pfad aus. Der MVS-Job legt DEMO.INPUT an und schreibt zwei EBCDIC-Sätze. Der explizite Aufruf d/copy! überträgt die Daten auf VSE001. Der VSE-Job kopiert sie nach DEMO.OUTPUT und gibt sie als Druckausgabe zurück. ASMCOPY kopiert außerdem den ersten Satz über den Gastspeicher nach DEMO.ASM. Am Ende öffnet das Beispiel die VSE-Platte erneut.
+The example creates two new images in a temporary folder and outputs its path. The MVS job creates DEMO.INPUT and writes two EBCDIC records. The explicit call d/copy! transfers the data to VSE001. The VSE job copies them to DEMO.OUTPUT and returns them as print output. ASMCOPY also copies the first set via the guest memory to DEMO.ASM. At the end, the example opens the VSE disk again.
 
-## Eigene Platte
+## Own disk
 
 ```clojure
 (require '[esa390.dasd :as d] '[esa390.jcl :as j])
@@ -31,49 +31,49 @@ Das Beispiel erzeugt zwei neue Images in einem temporären Ordner und gibt desse
   (prn (d/directory v)))
 ```
 
-Für MVS verwendet man `(d/format! "mvs.img" :mvs "MVS001" 10)`. format! akzeptiert ausschließlich neue Dateinamen. Eine vorhandene Platte öffnet man direkt mit mount. Der Benutzer wählt alle Hostpfade. Jobkarten können keine Hostpfade öffnen. Je Image ist ein exklusiver Zugriff möglich. Jobs auf gemeinsam verwendeten Images nacheinander ausführen.
+For MVS, use is made of `(d/format! "mvs.img" :mvs "MVS001" 10)`. format! only accepts new file names. An existing disk can be opened directly with mount. The user chooses all host paths. Job cards cannot open host paths. An exclusive access is possible for each image. Perform jobs on shared images one after another.
 
-## Plattenaufbau ESADASD v1
+## ESADASD v1 disk structure
 
-| Bereich | Aufbau |
+| Area | Construction |
 |---|---|
-| Geometrie | 1 bis 65535 Zylinder mit 15 Spuren zu je 65536 Bytes |
-| Spur 0 | Header und VTOC-ähnliches Verzeichnis mit 511 Einträgen |
-| Header | ESADASD und Versionsbyte 01, VOL1, MVS oder VSE, sechsstellige VOLSER mit Leerzeichen, Zylinderzahl |
-| Verzeichniseintrag | 128 Bytes, davon 4 Status, 44 Name, je 4 Startspur, Spurenanzahl, LRECL und Satzanzahl, Rest reserviert |
-| Daten | ein zusammenhängender Bereich pro Datei, Satznummer ab 0, kein Satz über eine Spurgrenze |
-| Kodierung | Ganzzahlen Big Endian, Namen und Text Cp037, binäre Sätze unverändert |
+| Geometry | 1 to 65535 cylinders with 15 tracks of 65536 bytes each |
+| Track 0 | Header and VTOC-like directory with 511 entries |
+| Headers | ESADASD and version byte 01, VOL1, MVS or VSE, six-digit VOLSER with spaces, cylinder number |
+| List entry | 128 bytes, of which 4 are status, 44 names, 4 starting track, track number, LRECL and set number, rest reserved |
+| Data | One continuous area per file, set number from 0, no set about a track limit |
+| Coding | Integers Big Endian, Names and Text Cp037, binary records unchanged |
 
-Absolute Spur = Zylinder × 15 + Kopf. Position des Satzes i bei n Sätzen pro Spur = (Startspur + floor(i/n)) × 65536 + (i mod n) × LRECL. Die VSE-Variante erlaubt feste Extents und Dateinamen bis 44 Zeichen. MVS prüft zusätzlich die Qualifier. Ohne Startspur wird jeweils die erste ausreichend große Lücke gewählt. d/records und d/store! verarbeiten Bytearrays. Das letzte Argument von store! schaltet zwischen Anhängen (true) und Ersetzen (false) um. d/lines entfernt abschließende Leerzeichen. d/delete! gibt die Spuren frei, ohne sie sicher zu löschen.
+Absolute track = cylinder × 15 + head. Position of set i at n sets per track = (starting track + floor(i/n)) × 65536 + (i mod n) × LRECL. The VSE variant allows fixed extends and file names up to 44 characters. MVS also checks the qualifiers. Without starting track, the first sufficiently large gap is selected. d/records and d/store! process bytearrays. The last argument of store! switches between attachments (true) and replacement (false). d/lines removes final spaces. d/delete! releases the tracks without safely deleting them.
 
-Das hier beschriebene ESADASD-Format ist ein eigenes Lehr- und Testformat. Die getrennte CKD- und FBA-Schicht ist in [CP.md](CP.md) beschrieben. Für ESADASD selbst besteht keine Binärkompatibilität mit IBM CKD/ECKD, FBA, Hercules, den historischen 3350-Abbildern oder realen DSCBs. Die VM bildet weder IPL noch Kanalprogramme, VSAM, PDS, Mehrfach-Extents oder eine Systemkatalog-Datenbank nach. Die satzweise Java-API unterstützt Direktzugriff. Kopierjobs laden alle Sätze in den Arbeitsspeicher. Es gibt kein Journal und keine Wiederherstellung nach Stromausfall.
+The ESADASD format described here is a separate teaching and test format. The separate CKD and FBA layer is in [CP.md](CP.md) described. For ESADASD itself, there is no binary compatibility with IBM CKD/ECKD, FBA, Hercules, the historical 3350 images or real DSCBs. The VM does not reproduce IPL, channel programs, VSAM, PDS, multiple extensions or a system catalog database. The Java API supports direct access. Copy jobs load all the records into memory. There is no journal and no recovery after power outage.
 
-## Jobsprachen
+## Job languages
 
-Ein Aufruf verarbeitet einen Job. Unbekannte Programme und nicht unterstützte Karten führen zu einer Exception. Die eingebaute Programmliste lässt sich je Aufruf durch :programs erweitern. Ein Programm erhält :system, :step, :pgm und :files und liefert eine Ergebnismap mit optionalem :rc. Die Resultate stehen unter :results. Programme sind vertrauenswürdiger Clojure-Code aus der VM-Konfiguration.
+An appeal processes a job. Unknown programs and unsupported cards lead to an exception. The built-in program list can be extended by :programs per call. A program receives :system, :step, :pgm and :files and provides a result map with an optional :rc. The results are available under :results. Programs are trusted clojure code from the VM configuration.
 
-| Profil | Implementierter Ausschnitt |
+| Profile | Implemented section |
 |---|---|
-| MVS | JOB, benanntes EXEC PGM, DD mit DSN/DSNAME, VOL=SER, DISP, SPACE in TRK/CYL, festes DCB, DUMMY, SYSOUT=*, DD * bis /* und Fortsetzung nach Komma |
-| MVS-Programme | IEFBR14 für Allocation und IEBGENER für satzgleiches Kopieren ohne Steuerkarten |
-| DOS/VSE | JOB, ASSGN, DLBL mit einfachem SD-Dateinamen, EXTENT für vorhandene Dateien oder Typ 1 mit Sequenz 0, EXEC, /& |
-| VM-Hilfsprogramme | VMALLOC, VMCOPY und VMPRINT sind eigene Programmbeispiele |
-| DOS/VSE-Geräte | :devices ordnet auf Wunsch z. B. "X'150'" der VOLSER "VSE001" zu. DISK akzeptiert die VOLSER der EXTENT-Karte. DLBL und EXTENT gelten für den nächsten Schritt. |
+| MVS | JOB, named EXEC PGM, DD with DSN/DSNAME, VOL=SER, DISP, SPACE in TRK/CYL, fixed DCB, DUMMY, SYSOUT=*, DD * until /* and continuation by comma |
+| MVS programmes | IEFBR14 for Allocation and IEBGENER for Similar Copying without Control Cards |
+| DOS/VSE | JOB, ASSGN, DLBL with simple SD filename, EXTENT for existing files or type 1 with sequence 0, EXEC, /& |
+| VM Assistance Programmes | VMALLOC, VMCOPY and VMPRINT are their own program examples |
+| DOS/VSE devices | :devices orders on request e.g. "X'150'" from VOLSER "VSE001". DISK accepts the VOLSER of the EXTENT card. DLBL and EXTENT apply for the next step. |
 
-DISP=NEW erzeugt eine Datei. OLD und SHR öffnen vorhandene Dateien ohne differenzierte Sharing-Semantik. MOD hängt an. Ohne VOL=SER werden vorhandene Namen über die gemounteten Verzeichnisse gesucht. Für neue Dateien hilft :default-volume. KEEP und CATLG belassen die Datei im Volume-Verzeichnis. Ohne normale Disposition bleibt sie ebenfalls erhalten. DELETE nach Erfolg entfernt sie. Bei einer Exception werden neu angelegte Dateien des laufenden Schritts entfernt, außer bei explizitem KEEP. Änderungen an bestehenden Dateien werden nicht zurückgesetzt. UNIT und BLKSIZE sind Hinweise ohne physische Wirkung. Nur primärer Platz wird vergeben. Es gibt keine automatische Konvertierung unterschiedlicher LRECL. PROC, COND und SYSIPT-Datenkarten werden nicht verarbeitet.
+DISP=NEW creates a file. OLD and SHR open existing files without differentiated sharing semantics. MOD is attached. Without VOL=SER, existing names are searched for via the mounted directories. For new files, :default-volume helps. KEEP and CATLG keep the file in the volume directory. Without normal disposition, it is also preserved. DELETE after success removes them. An exception removes newly created files of the current step, except for explicit KEEP. Changes to existing files are not reset. UNIT and BLKSIZE are not physically effective. Only primary place is given. There is no automatic conversion of different LRECLs. PROC, COND and SYSIPT data cards are not processed.
 
-## Übergang zum ESA/390-Interpreter
+## Transition to the ESA/390 interpreter
 
-Siehe examples/record.asm, examples/record.jcl und examples/volumes.clj. Der VSE-Adapter erhält die bereits aufgelösten Dateien unter :devices. SVC 14 beendet hier die Programmausführung mit :termination :eoj. Die Jobumgebung übernimmt die unteren zwölf Bits aus R15 als vereinbarten Ergebniscode. Weitere SVCs werden nur über explizite Bindungen aktiviert. Das VSE-Profil fällt nie auf MVS- oder CMS-Dienste zurück.
+See examples/record.asm, examples/record.jcl and examples/volumes.clj. The VSE adapter receives the already resolved files under :devices. SVC 14 ends the program execution with :termination :eoj. The job environment takes over the lower twelve bits from R15 as the agreed result code. Further SVCs are only activated via explicit bindings. The VSE profile never falls back on MVS or CMS services.
 
-| Private Beispiele | Eingabe | Ausgabe |
+| Private Examples | Entry | Issued |
 |---|---|---|
-| SVC 240 | R0 Satzindex ab 0, R1 Zieladresse, INFILE | Satz im Speicher, R15 = 0 oder 4 bei Dateiende |
-| SVC 241 | R1 Quelladresse, OUTFILE | Satz angehängt, R15 = 0 |
+| SVC 240 | R0 set index from 0, R1 destination address, INFILE | Set in memory, R15 = 0 or 4 at the end of the file |
+| SVC 241 | R1 Source address, OUTFILE | Attached sentence, R15 = 0 |
 
-240 und 241 sind ausschließlich die in diesem Beispiel gewählten Nummern. Die Lese- und Schreibfunktion wird jeweils mit vse/record-service an einen logischen Namen gebunden. Der Handler berücksichtigt das AMODE-Bit im PSW. Bei ungültiger Adresse oder voller Platte wird der Schritt mit einem Fehler beendet.
+240 and 241 are exclusively the numbers selected in this example. The read and write function is each bound to a logical name with vse/record-service. The trader takes the AMODE bit into account in the PSW. If the address is invalid or full disk, the step is terminated with an error.
 
-## Quellen für die Konventionen
+## Sources for the Conventions
 
 - [IBM Redbooks, Introduction to the New Mainframe — IBM z/VSE Basics](https://www.redbooks.ibm.com/redbooks/pdfs/sg247436.pdf#page=158)
 - [IBM DOS/VSE Logical Transients and Dump Phases, SVC 14](https://bitsavers.trailing-edge.com/pdf/ibm/370/DOS_VSE/SY33-8553-4_DOS_VSE_Logical_Transients_and_Dump_Phases_PLM_Feb79.pdf#page=12)

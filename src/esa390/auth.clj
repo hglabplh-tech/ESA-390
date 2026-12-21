@@ -1,4 +1,4 @@
-;; auth.clj — Passwortprüfung und gespeicherte Prüfwerte.
+;; auth.clj — Password check and stored check values.
 ;; MAINTENANCE.md
 (ns esa390.auth
   (:import [java.security SecureRandom MessageDigest] [javax.crypto SecretKeyFactory]
@@ -6,7 +6,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} derive-key
-  "Leitet aus Passwortzeichen und Salz den Vergleichswert ab."
+  "Derives the comparison value from password sign and salt."
   [chars salt]
   (let [spec (PBEKeySpec. chars salt 600000 256)]
     (try (.getEncoded (.generateSecret (SecretKeyFactory/getInstance "PBKDF2WithHmacSHA256") spec))
@@ -14,7 +14,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} credential
-  "Erzeugt den zu speichernden Prüfwert für ein Passwort."
+  "Generates the check value to be stored for a password."
   [chars]
   (when-not (<= 12 (alength ^chars chars) 512) (throw (ex-info "Use 12 to 512 characters" {})))
   (let [salt (byte-array 16) enc (Base64/getEncoder)]
@@ -23,7 +23,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} valid?
-  "Prüft die Gültigkeit der Eingabe."
+  "Checks the validity of the input."
   [c chars]
   (let [dec (Base64/getDecoder)]
     (and c chars (<= 1 (alength ^chars chars) 512)

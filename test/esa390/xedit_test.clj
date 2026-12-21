@@ -1,4 +1,4 @@
-;; xedit_test.clj — Regressionstests für xedit.
+;; xedit_test.clj — Regression tests for xedit.
 ;; MAINTENANCE.md
 (ns esa390.xedit-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp :as cp] [esa390.classic :as d]
@@ -76,5 +76,5 @@
            (x/current (apply-key :erase))))
     (is (= "abc" (x/current (first (p/receive (x/init "X D A" "abbc")
                          (p/edit-key (assoc (p/render (x/init "X D A" "abbc")) :cursor 168) :delete))))))
-    (is (= "TOP" (second (p/receive e (t/type-text screen "TOP")))))
+    (is (= "TOP" (second (p/receive e (t/type-text (p/edit-key screen :home) "TOP")))))
     (is (= 24 (count (t/display screen))))))

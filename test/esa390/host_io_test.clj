@@ -1,4 +1,4 @@
-;; host_io_test.clj — FIFO, parallele Gastzugriffe und getrennte Reader.
+;; host_io_test.clj — FIFO, parallel guest accesses and separate readers.
 (ns esa390.host-io-test
   (:require [clojure.test :refer :all] [esa390.host-io :as hio] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.lab :as lab]))

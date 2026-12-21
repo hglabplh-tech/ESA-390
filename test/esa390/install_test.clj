@@ -1,4 +1,4 @@
-;; install_test.clj — Regressionstests für install.
+;; install_test.clj — Regression tests for install.
 ;; MAINTENANCE.md
 (ns esa390.install-test
  (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.lab :as lab]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} pw
-  "Erzeugt das Passwort der Testinstallation."
+  "Creates the password of the test installation."
   [] (char-array "Demo Password 20"))
 
 

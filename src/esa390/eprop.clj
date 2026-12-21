@@ -1,17 +1,17 @@
-;; eprop.clj — Geschützte REXX-Verarbeitung für Extended Programmable Operator.
+;; eprop.clj — Protected REXX processing for Extended Programmable Operator.
 (ns esa390.eprop
   (:require [clojure.string :as s] [esa390.cms.script :as script]
             [esa390.rexx.runtime :as rx] [esa390.rights :as rights]))
 
 
 (def ^{:static true :edit "2026-12-20"} account
-  "Privilegierte CMS-Kennung. Keine Anmeldung ohne zuvor gesetztes Passwort."
+  "Privileged CMS identifier. No login without a previously set password."
   {:role "OPERATOR" :system :cms :delegate "OPERATOR" :service :eprop
    :storage 1048576 :max 67108864 :disks {} :protected true})
 
 
 (defn ^{:static true :edit "2026-12-20"} request
-  "Prüft Absender und expliziten EXEC-Namen. Eingabetext wird nie als REXX-Quelltext verwendet."
+  "Checks sender and explicit EXEC names. input text is never used as REXX source text."
   [db actor body]
   (let [[_ member args] (re-matches #"(?i)(?:EXEC\s+)?([A-Z0-9@$#]{1,8})(?:[ \t]+([^\r\n]*))?" (s/trim body))
         id (some-> member s/upper-case)]
@@ -23,7 +23,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Führt die freigegebene A-Platten-Quelle ohne Gast-I/O aus. Der einzige Ausgang ist MSG OPERATOR."
+  "Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR."
   [id args source forward]
   (let [failed (atom false)
         route (fn [env line _]

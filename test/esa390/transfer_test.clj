@@ -1,4 +1,4 @@
-;; transfer_test.clj — Regressionstests für transfer.
+;; transfer_test.clj — Regression tests for transfer.
 ;; MAINTENANCE.md
 (ns esa390.transfer-test
   (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.lab :as lab]

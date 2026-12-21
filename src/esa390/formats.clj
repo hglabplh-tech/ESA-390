@@ -1,10 +1,10 @@
-;; formats.clj — Operandenprüfung nach Befehlsformat.
+;; formats.clj — Operand testing in command format.
 ;; MAINTENANCE.md
 (ns esa390.formats)
 
 
 (def ^{:static true :edit "2026-12-20"} formats
-  "Datenbindung formats für Operandenprüfung nach Befehlsformat."
+  "Defines formats for operand verification by command format."
   {
    :A :RX
    :AD :RX
@@ -440,9 +440,9 @@
    :ZAP :SS2})
 
 
-;; Spalten in Assemblerreihenfolge. Speicherfelder bleiben Untervektoren.
+;; Columns in assembler order. Memory fields remain sub-vectors.
 (def ^{:static true :edit "2026-12-20"} columns
-  "Datenbindung columns für Operandenprüfung nach Befehlsformat."
+  "Defines columns for operand verification by command format."
   {:S-none [] :SS4 [:drb :db :r] :E [] :I [:u8]
    :RR [:r :r] :RR-mask [:m :r] :RR-single [:r]
    :RRE [:r :r] :RRE-single [:r]
@@ -458,20 +458,20 @@
 
 
 (def ^{:static true :edit "2026-12-20"} bounds
-  "Datenbindung bounds für Operandenprüfung nach Befehlsformat."
+  "Defines bounds for operand verification by command format."
   {:r [0 15] :m [0 15] :d [0 4095] :l4 [1 16] :l8 [1 256]
    :u8 [0 255] :s16 [-32768 32767] :u16 [0 65535]
    :rel16 [-32768 32767] :rel32 [-2147483648 2147483647]})
 
 
 (def ^{:static true :edit "2026-12-20"} parts
-  "Datenbindung parts für Operandenprüfung nach Befehlsformat."
+  "Defines parts for operand verification by command format."
    {:drb [:d :r :r] :db [:d :r] :dxb [:d :r :r]
             :dl4b [:d :l4 :r] :dl8b [:d :l8 :r]})
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [kind value]
   (if-let [ks (parts kind)]
     (do (when-not (and (vector? value) (= (count ks) (count value)))
@@ -485,7 +485,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} operands
-  "Prüft Anzahl, Reihenfolge und Wertebereiche der Formatoperanden."
+  "Checks the number, order and value ranges of the format operands."
   [fmt xs]
   (let [ks (columns fmt)]
     (when-not (and ks (= (count ks) (count xs)))

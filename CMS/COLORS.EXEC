@@ -1,0 +1,5 @@
+/* REXX - show a compiled panel and keep the hidden field private. */
+address panel 'DISPLAY COLORS A'
+if rc <> 0 then exit rc
+if aid = 'ENTER' then say 'Customer' field.name 'Number' field.num
+exit 0

@@ -1,11 +1,11 @@
-;; opcodes.clj — numerische ESA-Operationscodes.
+;; opcodes.clj — ESA numerical operation codes.
 ;; MAINTENANCE.md
 (ns esa390.opcodes)
 
 
-;; Numerische Opcodes. Bei RI/RIL sind es 12 Bit.
+;; Numerical opcodes. RI/RIL is 12 bits.
 (def ^{:static true :edit "2026-12-20"} opcodes
-  "Ordnet Mnemonics die numerischen ein- oder zweiteiligen Opcodes des Encoders zu."
+  "Assigns mnemonics the numerical one- or two-part opcodes of the encoder."
   
   {
    :A 0x5A

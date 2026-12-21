@@ -1,4 +1,4 @@
-;; system_test.clj — Regressionstests für system.
+;; system_test.clj — Regression tests for system.
 ;; MAINTENANCE.md
 (ns esa390.system-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp-test :refer [sandbox]]
@@ -102,7 +102,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} await-screen
-  "Wartet auf den erwarteten Bildschirminhalt."
+  "Wait for the expected screen content."
   [h tok pred]
   (loop [left 250]
     (let [screen (cp/screen h tok)]

@@ -56,7 +56,7 @@ ROW      DS CL32
 | Addresses | ADDRESS COMMAREA(ptr), ADDRESS TWA(ptr), ADDRESS EIB(ptr), writing a fullword pointer |
 | Terminal | SEND FROM(stream) LENGTH(n), RECEIVE INTO(reply) LENGTH(n) using the raw local 3270 stream |
 
-Return codes are 0 success, 8 denied or unavailable, 12 ABEND, 13 missing, 14 duplicate, 16 busy and 22 invalid or full. Resource errors back out the current unit and end the task. SYNCPOINT publishes dirty resources and releases locks. A later rollback affects only the next unit. DEQ rejects dirty locks. Conflicts return immediately. No waits, deadlock graph, background scheduling or restart log are implemented.
+Return codes are 0 success, 8 denied or unavailable, 12 ABEND, 13 missing, 14 duplicate, 16 busy and 22 invalid or full. Unhandled resource errors back out the current unit and end the task. SYNCPOINT publishes dirty resources and releases locks. A later rollback affects only the next unit. DEQ rejects dirty locks. Pure readers of dirty pages use committed data. Other conflicts return immediately. No waits, deadlock graph, background scheduling or restart log are implemented.
 
 ## Memory and persistence
 
@@ -73,6 +73,6 @@ R8 maps the shared page at 8192. R9 and R11 point at the private page and EIB at
 | 2048 | TD page for 15 records |
 | 2560 | CWA, first 256 bytes usable |
 
-The example config has two terminal IDs. SIT limits task count and instructions. Priority, tracing, reentrancy and wait counters are descriptive fields. Geometry is deliberately fixed to one file and two queues. disk-region persists the FCT cluster DEMO.CLIENTS in a dedicated ESADASD volume and checks the old KSDS contents before replacing them. open-region keeps everything in memory. Only the KSDS survives a restart. Queues, common storage and journal are volatile. There is no crash-safe multi-volume recovery. Use a single live region per image. Do not mix external writers with region ownership.
+The example config has two terminal IDs. SIT limits task count and instructions. Priority, tracing, reentrancy and wait counters are descriptive fields. Geometry is deliberately fixed to one file and two queues. disk-region persists the FCT cluster DEMO.CLIENTS in a dedicated ESADASD volume and checks the old KSDS contents before replacing them. open-region keeps everything in memory. In disk-region, the KSDS, queues, CWA, file status and journal survive a restart. See [recovery](../STATE.md). There is no crash-safe multi-volume recovery. Use a single live region per image. Do not mix external writers with region ownership.
 
 Historical background: [IBM CICS/VS Resource Definition Guide, 1984](https://www.bitsavers.org/pdf/ibm/370/CICS_VS/SC33-0149-2_CICS_VS_Version_1_Release_6_Resource_Definition_Guide_Apr84.pdf) and [IBM control tables](https://www.ibm.com/docs/en/cics-ts/6.x?topic=macros-defining-control-tables-cics).

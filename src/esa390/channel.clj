@@ -1,4 +1,4 @@
-;; channel.clj — Kanalprogramme und Gerätezugriffe.
+;; channel.clj — Channel programs and device accesses.
 ;; MAINTENANCE.md
 (ns esa390.channel
   "Synchronous ECKD subset with format-0 CCW command chaining."
@@ -6,22 +6,22 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} u16
-  "Liest ein vorzeichenloses Halbwort."
+  "Read a half-word as an unsigned integer."
   [v i] (+ (* (v i) 256) (v (inc i))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} require!
-  "Prüft die notwendige Bedingung und signalisiert bei Verletzung einen Fehler."
+  "Raise an error if the required condition fails."
   [ok] (when-not ok (throw (ex-info "Unsupported or invalid CCW chain" {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} track
-  "Bestimmt die adressierte Spur."
+  "Determines the addressed track."
   [v i] (let [h (u16 v (+ 2 i))] (require! (< h 15)) (+ (* 15 (u16 v i)) h)))
 
 
 (defn ^{:static true :edit "2026-12-20"} start!
-  "Startet die Bearbeitung der Kanalbefehle für das virtuelle Gerät."
+  "Starts processing the channel commands for the virtual device."
   [host token device ccw]
   (locking host
     (require! (not (:busy (get @(:live host) token))))

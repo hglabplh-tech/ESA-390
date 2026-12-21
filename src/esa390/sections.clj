@@ -1,11 +1,11 @@
-;; sections.clj — CSECT- und DSECT-Verarbeitung.
+;; sections.clj — CSECT and DSECT processing.
 ;; MAINTENANCE.md
 (ns esa390.sections
   (:require [esa390.relocations :as rel] [esa390.directives :as d] [clojure.string :as s]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} counters
-  "Verwaltet die Zähler der Abschnitte."
+  "Manages the counters of the sections."
   [rows]
   (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
         [order groups _]
@@ -21,7 +21,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} split
-  "Trennt den Quelltext an Abschnittswechseln."
+  "Separates the source text at section changes."
   [rows]
   (let [[order groups _ end]
         (reduce (fn [[order groups k end] r]
@@ -41,7 +41,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} dummy
-  "Berechnet die Feldoffsets des DSECT."
+  "Calculates the field offsets of the DSECT."
   [st {:keys [label args directive]}]
   (d/check (and label (not (contains? (:externals st) label))) "Duplicate or missing dummy name" label)
   (let [[length alignment]
@@ -55,7 +55,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} assemble
-  "Verknüpft die Ergebnisse der einzelnen Assemblerabschnitte."
+  "Link the results of the individual assembler sections."
   [parts build]
   (let [names (set (keep :name parts))
         raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)

@@ -1,18 +1,18 @@
-;; translate.clj — Umsetzung von EXEC CICS in Assembler.
+;; translate.clj — Implementation of EXEC CICS in assembler.
 ;; CICS/COMMANDS.md
 (ns cics.translate
   (:require [esa390.host-io :as hio] [clojure.string :as s] [cics.tables :refer [check]]))
 
 
 (def ^{:static true :edit "2026-12-20"} forms
-  "Datenbindung forms für Umsetzung von EXEC CICS in Assembler."
+  "Defines forms for implementation of EXEC CICS in assembler."
    {"READ" 1 "WRITE" 2 "DELETE" 3 "WRITEQ TS" 4 "READQ TS" 5
             "WRITEQ TD" 6 "READQ TD" 7 "PUT CWA" 8 "GET CWA" 9
             "ENQ" 10 "DEQ" 11 "REWRITE" 12 "READ UPDATE" 13})
 
 
 (defn- ^{:static true :edit "2026-12-20"} emit
-  "Prüft Optionsnamen, Längen und Ressourcen und erzeugt Registeraufbau und Dienstaufruf für genau eine Anweisung. Siehe CICS/COMMANDS.md."
+  "Checks option names, lengths, and resources and generates register structure and service call for exactly one instruction."
   [body pool prefix]
   (let [raw (s/upper-case (s/trim body))
         pattern #"([A-Z]+)\(('[A-Z0-9@$#]{1,8}'|[A-Z0-9@$#]+)\)"
@@ -92,8 +92,41 @@
       :else (throw (ex-info "Unknown EXEC CICS" {:body raw})))))
 
 
+(def ^{:static true :edit "2026-12-20"} conditions
+  "Local EIBRESP codes. Occupation is documented in CICS/COMMANDS.md."
+  {"NOTAUTH" 8 "NOTFND" 13 "QZERO" 13 "DUPREC" 14 "DUPKEY" 14
+   "BUSY" 16 "LOCKED" 16 "NOTOPEN" 19 "INVREQ" 22 "ERROR" 0})
+
+
+(defn- ^{:static true :edit "2026-12-20"} checked-call
+  "Register dynamic jump targets or set a private jump for RESP and NOHANDLE."
+  [body pool prefix seqno]
+  (let [raw (-> body s/upper-case s/trim (s/replace #"\s+" " "))
+        [_ bindings] (re-matches #"(?:HANDLE CONDITION|ON(?: CONDITION)?) (.+)" raw)
+        [_ resp] (re-find #"\b(?:RESP|RC)\(([A-Z@$#][A-Z0-9@$#]*)\)" raw)
+        catch? (or resp (re-find #"\bNOHANDLE\b" raw))
+        core (-> raw (s/replace #"\b(?:RESP|RC)\([A-Z@$#][A-Z0-9@$#]*\)|\bNOHANDLE\b" "")
+                 s/trim (s/replace #"^SYNCH?POINT(?: COMMIT)?$" "SYNCPOINT")
+                 (s/replace "SYNCHPOINT ROLLBACK" "SYNCPOINT ROLLBACK"))
+        landing (str prefix "R" seqno)]
+    (cond
+      bindings
+      (vec (mapcat (fn [token]
+                     (let [[_ key label] (re-matches #"([A-Z]+)(?:\(([A-Z@$#][A-Z0-9@$#]*)\))?" token)
+                           code (check (conditions key) "Unknown CICS condition")]
+                       [(if label (str "LA 7," label) "LHI 7,0") (str "ST 7,ONVEC+" (* 4 code))]))
+                   (s/split bindings #" ")))
+      (re-find #"^(RETURN|ABEND)\b" core)
+      (do (check (not catch?) "No response after transaction end") (emit core pool prefix))
+      :else
+      (let [code (emit core pool prefix)
+            pre (if catch? [(str "LA 7," landing) "ST 7,ERRBACK"] [])
+            post (if catch? [(str "\n" landing " ST 15,20(11)") "XC ERRBACK(4),ERRBACK"] ["ST 15,20(11)"])]
+        (vec (concat pre code ["LHI 15,0"] post (when resp [(str "ST 15," resp)])))))))
+
+
 (defn ^{:static true :edit "2026-12-20"} translate
-  "Sammelt mehrzeilige EXEC-CICS-Anweisungen bis END-EXEC und hängt den Literalpool an. Siehe CICS/COMMANDS.md."
+  "Collects multiline EXEC-CICS statements up to END-EXEC and attaches the literal pool."
   ([src] (translate src "ZC"))
   ([src prefix]
    (let [pool (atom [])
@@ -106,7 +139,7 @@
                                         [b more]
                                         (do (check (seq more) "Missing END-EXEC")
                                             (recur (str a " " (s/trim (first more))) (next more)))))
-                         code (emit body pool prefix)]
+                         code (checked-call body pool prefix (count out))]
                      (recur tail (conj out (str (or label "") " " (s/join "\n " code)))))
                    (recur (next xs) (conj out line)))
                  out))]
@@ -114,5 +147,5 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Übersetzt eine Quelldatei und schreibt das Assemblerergebnis auf die Konsole. Siehe CICS/COMMANDS.md."
+  "Translates a source file and writes the assembly result to the console."
   [file] (println (translate (hio/read-text file))))

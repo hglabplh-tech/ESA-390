@@ -1,75 +1,85 @@
-;; subsystem3270.clj — 3270-Bildschirmpuffer, Felder und AID-Tasten.
+;; subsystem3270.clj — 3270 screen buffers, fields and AID keys.
 ;; MAINTENANCE.md
 (ns esa390.subsystem3270
   "3278 model 2 presentation space, CP037."
-  (:require [esa390.cms :as cms] [esa390.svc :as svc] [clojure.string :as s]))
+  (:require [esa390.attributes3270 :as xa] [esa390.cms :as cms] [esa390.svc :as svc] [clojure.string :as s]))
 
 
 (def ^{:static true :edit "2026-12-20"} size
-  "Verweist auf 1920."
+  "Alias for 1920."
    1920)
 
 
 (defn ^{:static true :edit "2026-12-20"} blank
-  "Erzeugt einen leeren 3270-Puffer."
+  "Creates an empty 3270 buffer."
   [] {:cells (vec (repeat size 0)) :fields (sorted-map) :cursor 0 :locked? true})
 
 
 (def ^{:static true :edit "2026-12-20"} codes
-  "Datenbindung codes für 3270-Bildschirmpuffer, Felder und AID-Tasten."
+  "Defines codes for 3270 screen buffers, fields and AID keys."
    (vec (concat [64] (range 193 202) (range 74 81) (range 209 218)
                         (range 90 98) (range 226 234) (range 106 112) (range 240 250) (range 122 128))))
 
 
 (defn ^{:static true :edit "2026-12-20"} address
-  "Codiert die Pufferadresse."
+  "Coded the buffer address."
   [p] [(codes (quot p 64)) (codes (mod p 64))])
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok] (when-not ok (throw (ex-info "Invalid 3270 address, order or field" {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} pos2
-  "Ermittelt die Position aus den beiden Adressbytes."
+  "Determines the position from the two address bytes."
   [x y]
   (let [p (if (< x 64) (+ (* x 256) y) (+ (* 64 (bit-and x 63)) (bit-and y 63)))]
     (check (< p size)) p))
 
 
 (defn- ^{:static true :edit "2026-12-20"} wrap
-  "Führt eine Position zyklisch in den Puffer zurück."
+  "Cyclically returns a position to the buffer."
   [i] (mod i size))
 
 
 (defn- ^{:static true :edit "2026-12-20"} owner
-  "Sucht das zuständige Feldattribut."
+  "Seek the relevant field attribute."
   [m i] (or (first (rsubseq m <= i)) (first (rseq m))))
 
 
 (defn ^{:static true :edit "2026-12-20"} attribute
-  "Bestimmt die Attribute des Feldes."
+  "Determines the attributes of the field."
   [t i] (or (second (owner (:fields t) i)) 0))
 
 
+(defn ^{:static true :edit "2026-12-20"} style
+  "Connects field and character attributes, with SA taking precedence over the character in question."
+  [t p]
+  (when-not (contains? (:fields t) p)
+    (merge (get (:extended t) (first (owner (:fields t) p))) (get (:characters t) p))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} editable?
-  "Prüft die Eingabeberechtigung an der Position."
+  "Checks the input permission at the position."
   [t p] (and (not (contains? (:fields t) p)) (not (bit-test (attribute t p) 5))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} put-byte
-  "Setzt ein Zeichen im Bildschirmpuffer."
-  [t p b] (-> t (assoc-in [:cells p] b) (update :fields dissoc p)))
+  "Sets a character in the screen buffer."
+  [t p b] (cond-> (-> t (assoc-in [:cells p] b) (update :fields dissoc p))
+              (:extended t) (update :extended dissoc p)
+              (:characters t) (update :characters dissoc p)
+              (seq (:sa t)) (assoc-in [:characters p] (:sa t))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} distance
-  "Berechnet die zyklische Entfernung."
+  "Calculates the cyclic distance."
   [a b] (let [v (wrap (- b a))] (if (zero? v) size v)))
 
 
 (defn ^{:static true :edit "2026-12-20"} tab
-  "Springt zum nächsten Eingabefeld."
+  "Jumps to the next input field."
   [t]
   (let [i (:cursor t) m (:fields t)
         p (first (filter #(editable? t (wrap (inc %))) (concat (keys (into (sorted-map) (subseq m >= i))) (keys m))))]
@@ -77,7 +87,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} write-stream
-  "Verarbeitet die 3270-Orders des Datenstroms."
+  "Processes the 3270 order of the data stream."
   [old data]
   (let [[cmd wcc & orders] (map #(bit-and 255 %) data)]
     (check (and wcc (#{1 5 13 241 245 126} cmd)))
@@ -89,7 +99,21 @@
         (let [[_ x y z] xs nextp (wrap (inc p))]
           (case b
             17 (recur t (pos2 x y) (drop 3 xs))
-            29 (do (check x) (recur (-> t (assoc-in [:fields p] (bit-and x 63)) (assoc-in [:cells p] 0))
+            40 (do (check (and x y))
+                   (recur (cond (zero? x) (dissoc t :sa)
+                                (zero? y) (update t :sa dissoc x)
+                                :else (assoc-in t [:sa x] y)) p (drop 3 xs)))
+            (41 44)
+            (let [modify? (= b 44) data (take (* 2 x) (drop 2 xs))
+                  pairs (into {} (map vec (partition 2 data)))
+                  _ (check (and (= x (count pairs)) (or (not modify?) (contains? (:fields t) p))))
+                  attr (bit-and 63 (get pairs 192 (if modify? (get-in t [:fields p]) 0)))
+                  extra (merge (when modify? (get-in t [:extended p])) (dissoc pairs 192))]
+              (recur (-> t (assoc-in [:fields p] attr) (assoc-in [:cells p] 0)
+                         (assoc-in [:extended p] extra) (update :characters dissoc p))
+                     nextp (drop (+ 2 (* 2 x)) xs)))
+            29 (do (check x) (recur (-> t (assoc-in [:fields p] (bit-and x 63)) (assoc-in [:cells p] 0)
+                                        (update :extended dissoc p) (update :characters dissoc p))
                                      nextp (drop 2 xs)))
             19 (recur (assoc t :cursor p) p (next xs))
             5 (recur t (:cursor (tab (assoc t :cursor p))) (next xs))
@@ -100,20 +124,22 @@
                                      t (range (distance p end))) end (drop (if fill? 4 3) xs)))
             (do (check (or (zero? b) (>= b 64)))
                 (recur (put-byte t p b) nextp (next xs)))))
-        t))))
+        (dissoc t :sa)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} ebcdic
-  "Wandelt Zeichen mit Cp037 in vorzeichenlose EBCDIC-Bytes um."
+  "Converts characters with Cp037 to signless EBCDIC bytes."
   [s] (mapv #(bit-and % 255) (.getBytes ^String s "Cp037")))
 
 
 (defn ^{:static true :edit "2026-12-20"} type-text
-  "Übernimmt Tastaturtext unter Beachtung des Feldschutzes."
+  "Takes over keyboard text while observing field protection."
   [t s]
   (check (not (:locked? t)))
   (reduce (fn [t b]
-            (let [p (:cursor t) [field attr] (owner (:fields t) p)]
+            (let [p (:cursor t) [field attr] (owner (:fields t) p)
+                  b (if (#{1 2} (get (style t p) 227))
+                      (first (ebcdic (s/upper-case (String. (byte-array [(unchecked-byte b)]) "Cp037")))) b)]
               (check (and (editable? t p) (or (not (bit-test (or attr 0) 4)) (<= 240 b 249))))
               (let [result (cond-> (-> t (assoc-in [:cells p] b) (assoc :cursor (wrap (inc p))))
                              field (assoc-in [:fields field] (bit-set attr 0)))]
@@ -122,7 +148,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} display
-  "Erzeugt die sichtbaren Bildschirmzeilen."
+  "Creates the visible screen lines."
   [t]
   (let [a (byte-array (map-indexed (fn [i b]
                                     (unchecked-byte (if (or (< b 64) (= 12 (bit-and 12 (attribute t i)))) 64 b)))
@@ -131,17 +157,24 @@
 
 
 (def ^{:static true :edit "2026-12-20"} aids
-  "Datenbindung aids für 3270-Bildschirmpuffer, Felder und AID-Tasten."
+  "Defines aids for 3270 screen buffers, fields and AID keys."
    (merge {:enter 125 :clear 109 :pa1 108 :pa2 110 :pa3 107}
                  (zipmap (map #(keyword (str "pf" %)) (range 1 25))
                          (concat (range 241 250) [122 123 124] (range 193 202) [74 75 76]))))
 
 
 (defn ^{:static true :edit "2026-12-20"} press
-  "Verarbeitet die AID-Taste."
+  "Process the AID button."
   [t key]
   (let [aid (aids key) m (:fields t)]
     (check (and aid (not (:locked? t))))
+    (when (= key :enter)
+      (doseq [[p attrs] (:extended t) :let [v (get attrs 193 0) a (m p)]
+              :when (and (pos? v) (not (bit-test a 5)))]
+        (when (bit-test v 1) (check (odd? a)))
+        (when (and (bit-test v 2) (odd? a))
+          (let [end (or (ffirst (subseq m > p)) (ffirst m))]
+            (check (every? #(pos? ((:cells t) (wrap (+ p %)))) (range 1 (distance p end))))))))
     (let [reply (if (#{:clear :pa1 :pa2 :pa3} key) [aid]
                   (vec (concat [aid] (address (:cursor t))
                          (if (empty? m) (remove zero? (:cells t))
@@ -157,7 +190,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} panel
-  "Erzeugt die Bildschirmmaske."
+  "Creates the screen mask."
   [user]
   (write-stream (blank)
     (concat [245 195 29 240] (ebcdic (str "VM/ESA    " user "     3278-2"))
@@ -167,12 +200,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} move
-  "Verschiebt den Cursor."
+  "Move the cursor."
   [t n] (check (not (:locked? t))) (update t :cursor #(wrap (+ % n))))
 
 
 (defn ^{:static true :edit "2026-12-20"} backspace
-  "Löscht das vorhergehende Eingabezeichen."
+  "Delete the previous input character."
   [t]
   (let [t (move t -1) p (:cursor t) field (first (owner (:fields t) p))]
     (check (editable? t p))
@@ -180,15 +213,19 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} read-buffer
-  "Liest den Terminalpuffer."
+  "Read the terminal buffer."
   [t]
   (vec (concat [(or (first (:reply t)) 96)] (address (:cursor t))
                (mapcat (fn [i] (if-let [a (get (:fields t) i)]
-                                 [29 (codes a)] [((:cells t) i)])) (range size)))))
+                                 (xa/field-order (codes a) (get-in t [:extended i]))
+                                 (let [current (get-in t [:characters i]) previous (get-in t [:characters (dec i)])]
+                                   (concat (when (not= current previous)
+                                             (concat [40 0 0] (mapcat (fn [[k v]] [40 k v]) (sort current))))
+                                           [((:cells t) i)])))) (range size)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} parse-reply
-  "Zerlegt die Antwort in AID, Cursor und Feldinhalte."
+  "Breaks down the response into AID, cursor, and field content."
   [[aid x y & xs]]
   (let [key (some (fn [[k v]] (when (= aid v) k)) aids)]
     (check key)
@@ -201,12 +238,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} require-buffer!
-  "Prüft die verfügbare Puffergröße."
+  "Check the available buffer size."
   [v msg] (when-not v (throw (ex-info msg {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} display-service
-  "Überträgt die Anzeige zum Terminal."
+  "Transfers the display to the terminal."
   [cp screen terminal! state ir]
   (let [p (bit-and (cms/reg state 1) (if (= 1 (:amode31 @(:psw state))) 0x7fffffff 0xffffff))
         n (cms/reg state 0)]
@@ -224,7 +261,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} wait-input
-  "Wartet auf eine Terminalantwort."
+  "Wait for a terminal response."
   [cp screen terminal! state ir]
   (locking cp
     (loop []
@@ -234,7 +271,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} install
-  "Installiert die Terminaldienste in der CPU."
+  "Install terminal services in the CPU dispatch table."
   [cpu host screen terminal!]
   (-> cpu
       (svc/install 244 (fn [s i] (display-service host screen terminal! s i)))
@@ -251,22 +288,24 @@
     {:stream
      (into [245 195]
            (mapcat
-            (fn [{:keys [id row col width text input hidden numeric bright cursor] :or {text ""}}]
+            (fn [{:keys [id row col width text input hidden numeric bright cursor xa mdt skip selectable] :or {text ""}}]
               (let [p (+ (* (dec row) 80) (dec col)) start (wrap (dec p)) end (wrap (+ p width))
                     cells (map wrap (range (dec p) (inc (+ p width))))
-                    a (+ (if input 0 32) (if numeric 16 0) (cond hidden 12 bright 8 :else 0))]
+                    text (if (#{1 3} (get xa 227)) (s/upper-case text) text)
+                    a (+ (if input 0 32) (if (or numeric skip) 16 0) (if mdt 1 0)
+                         (cond hidden 12 bright 8 selectable 4 :else 0))]
                 (check (and (<= 1 row 24) (<= 1 col 80) (<= 1 width (- 81 col))
                             (<= (count text) width) (not-any? @used cells)
                             (or (not cursor) input) (or (not input) (and id (not (@ids id))))))
                 (swap! used into cells)
                 (when input (swap! ids assoc id p))
-                (concat [17] (address start) [29 (codes a)] (when cursor [19]) (ebcdic text)
+                (concat [17] (address start) (xa/field-order (codes a) xa) (when cursor [19]) (ebcdic text)
                         [17] (address end) [29 240]))) fields))
      :inputs @ids}))
 
 
 (defn ^{:static true :edit "2026-12-20"} panel-result
-  "Ordnet die zurückgegebenen Werte den Panel-Feldern zu."
+  "Assigns the returned values to the panel fields."
   [panel bytes]
   (let [{:keys [key cursor fields]} (parse-reply bytes)]
     {:key key :cursor cursor

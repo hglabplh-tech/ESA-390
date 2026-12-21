@@ -1,4 +1,4 @@
-;; dasd_test.clj — Regressionstests für dasd.
+;; dasd_test.clj — Regression tests for dasd.
 ;; MAINTENANCE.md
 (ns esa390.dasd-test
   (:require [clojure.test :refer :all] [esa390.dasd :as d] [esa390.jcl :as j]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} images
-  "Bereitet temporäre Plattenabbilder vor."
+  "Prepares temporary disk images."
   [f]
   (let [dir (Files/createTempDirectory "esatest" (make-array java.nio.file.attribute.FileAttribute 0))
         m (str (.resolve dir "m.img")) v (str (.resolve dir "v.img"))]

@@ -1,4 +1,4 @@
-;; emit.clj — Ausgabe binärer Objektkarten.
+;; emit.clj — Output of binary object cards.
 ;; docs/OBJECT-DECK.md
 (ns esa390.emit
   (:require [esa390.host-io :as hio] [esa390.linkage :as link] [esa390.assembly :as asm]
@@ -7,14 +7,14 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} emit
-  "Quelltext oder IR -> binäres Object Deck als byte[]. Siehe docs/OBJECT-DECK.md."
+  "Source code or IR -> binary object deck as byte[]."
   ([section input] (emit section input {}))
   ([section input opts]
    (obj/raw (mapcat identity (link/deck section (asm/assemble input opts))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} emit!
-  "Schreibt das vollständige Deck in einen binären Ausgabestrom und meldet Abschnitt, Karten- und Bytezahl. Siehe docs/OBJECT-DECK.md."
+  "Writes the full deck into a binary output stream and reports section, card and byte count."
   ([path section input] (emit! path section input {}))
   ([path section input opts]
   (let [^bytes data (emit section input opts)]
@@ -23,7 +23,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Prüft die drei Aufrufparameter und verhindert das Überschreiben des Quelltexts. Siehe docs/OBJECT-DECK.md."
+  "Checks the three call parameters and prevents overwriting of the source text. See docs/OBJECT-DECK.md."
   [& args]
   (when-not (= 3 (count args))
     (throw (ex-info "Aufruf: esa390.emit quelle.asm CSECT ziel.obj" {})))

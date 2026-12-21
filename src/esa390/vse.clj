@@ -1,28 +1,28 @@
-;; vse.clj — VSE-Gastlaufzeit.
+;; vse.clj — DOS/VSE guest runtime.
 ;; MAINTENANCE.md
 (ns esa390.vse
   (:require [esa390.cms.decode :as decode] [esa390.interpreter :as vm] [esa390.dasd :as d] [esa390.svc :as svc]))
 
 
 (defn ^{:static true :edit "2026-12-20"} eoj
-  "Beendet den Gastjob."
+  "Quit the guest job."
   [cpu _] (assoc cpu :halted? true :termination :eoj))
 
 
 (defn ^{:static true :edit "2026-12-20"} unsupported
-  "Meldet den nicht verfügbaren Dienst."
+  "Reports the unavailable service."
   [cpu ir]
   (throw (ex-info "DOS/VSE SVC not implemented" {:ir ir :pc (:pc cpu)})))
 
 
 (def ^{:static true :edit "2026-12-20"} catalog
-  "Datenbindung catalog für VSE-Gastlaufzeit."
+  "Defines catalog for VSE guest runtime."
   (into {} (for [n (range 256)]
              [n {:profile :vse :code n :names [(get {0 :EXCP 14 :EOJ 240 :GET 241 :PUT 242 :PRINT 247 :VSAM} n :unmapped)]}])))
 
 
 (defn ^{:static true :edit "2026-12-20"} install
-  "Bindet die VSE-Dienste an die virtuelle CPU."
+  "Connects the VSE services to the virtual CPU."
   [cpu devices]
   (assoc cpu :devices devices :svc-catalog catalog
          :svc-table (assoc (zipmap (range 256) (repeat #'unsupported)) 14 #'eoj)))
@@ -51,7 +51,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} run
-  "Führt das VSE-Gastprogramm aus."
+  "Executes the VSE host program."
   [program devices opts]
   (let [guest (install (merge (vm/initial-state) (:cpu opts)) devices)
         ready (reduce-kv svc/install guest (get opts :services {}))]

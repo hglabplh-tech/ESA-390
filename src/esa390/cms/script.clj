@@ -1,4 +1,4 @@
-;; script.clj — CMS-Sprachwahl und EXEC-2-Laufzeit.
+;; script.clj — CMS language selection and EXEC-2 runtime.
 ;; MAINTENANCE.md
 (ns esa390.cms.script
   (:require [esa390.host-io :as hio] [esa390.rexx.runtime :as rx] [clojure.string :as s] [clojure.java.io :as io] [esa390.assembly :as asm]
@@ -6,37 +6,37 @@
 
 
 (def ^{:static true :edit "2026-12-20"} engine
-  "Datenbindung engine für CMS-Sprachwahl und EXEC-2-Laufzeit."
+  "Defines engine for CMS language selection and EXEC-2 runtime."
    (delay (asm/assemble (hio/read-text (io/resource "esa390/cms/interpreter.asm")))))
 
 
 (def ^{:static true :edit "2026-12-20"} masks
-  "Datenbindung masks für CMS-Sprachwahl und EXEC-2-Laufzeit."
+  "Defines masks for CMS language selection and EXEC-2 runtime."
    {"=" 8 "==" 8 "<" 4 ">" 2 "<=" 12 ">=" 10 "<>" 6 "/=" 6 "\\=" 6 "NE" 6 "EQ" 8 "LT" 4 "GT" 2 "LE" 12 "GE" 10})
 
 
 (def ^{:static true :edit "2026-12-20"} arithmetic
-  "Datenbindung arithmetic für CMS-Sprachwahl und EXEC-2-Laufzeit."
+  "Defines arithmetic for CMS language selection and EXEC-2 runtime."
    {"+" 2 "-" 3 "*" 4 "/" 5 "%" 5})
 
 
 (defn- ^{:static true :edit "2026-12-20"} tokens
-  "Zerlegt eine Skriptzeile in Operanden."
+  "Decomposes a script line into operands."
   [x] (re-seq #"'[^']*'|\"[^\"]*\"|\S+" (or x "")))
 
 
 (defn- ^{:static true :edit "2026-12-20"} quoted
-  "Verarbeitet in Anführungszeichen gesetzte Werte."
+  "Processes quote values."
   [x] (and (> (count x) 1) (#{\' \"} (first x)) (= (first x) (last x))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} keyname
-  "Normalisiert den Variablenschlüssel."
+  "Normalizes the variable key."
   [x] (s/upper-case (s/replace-first x #"^&" "")))
 
 
 (defn ^{:static true :edit "2026-12-20"} compile-script
-  "Erzeugt die Befehlsfolge für die Skriptmaschine."
+  "Creates the command sequence for the scripting machine."
   [language source]
   (let [rx (= language :rexx) code (atom []) labels (atom {}) loops (atom []) err (atom nil)
         pos #(count @code) emit #(swap! code conj %) mark #(do (when (contains? @labels %) (throw (ex-info "Duplicate label" {:label %}))) (swap! labels assoc % (pos)))
@@ -117,12 +117,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} int32
-  "Begrenzt einen Zahlenwert auf das 32-Bit-Format."
+  "Limits a numerical value to the 32-bit format."
   [v] (Integer/parseInt (str v)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} execute-legacy
-  "Führt das ältere Skript über die Assemblerlaufzeit aus."
+  "Runs the older script over the assembly runtime."
   [language source argv command]
   (let [{:keys [code error]} (compile-script language source)
         rx (= language :rexx)
@@ -163,7 +163,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Wählt den Ausführungspfad für REXX oder EXEC."
+  "Select the execution path for REXX or EXEC."
   [language source argv command]
   (if (= language :rexx) (rx/execute @engine source argv command)
     (execute-legacy language source argv command)))

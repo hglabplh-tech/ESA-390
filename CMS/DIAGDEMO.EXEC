@@ -1,0 +1,7 @@
+/* REXX - console request, response prefix and storage size */
+reply = diagrc('08','QUERY USERID')
+parse var reply ret 10 . 11 cond 12 . 17 answer
+say 'USER' answer 'RC' strip(ret) 'CC' cond
+say 'STORAGE' c2d(diag(60))
+say 'CPU' c2x(diag(218))
+exit 0

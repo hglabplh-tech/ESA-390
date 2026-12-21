@@ -1,4 +1,4 @@
-;; expressions.clj — relative und absolute Assemblerausdrücke.
+;; expressions.clj — relative and absolute assembly expressions.
 ;; MAINTENANCE.md
 (ns esa390.expressions
   (:require [clojure.string :as s] [esa390.directives :refer [check]]))
@@ -6,18 +6,18 @@
 
 ;; A constant and a sparse map of signed relocation coefficients.
 (defn- ^{:static true :edit "2026-12-20"} scale
-  "Skaliert die Terme des Ausdrucks."
+  "Scales the terms of the expression."
   [[v m] k] [(* v k) (update-vals m #(* k %))])
 
 
 (defn- ^{:static true :edit "2026-12-20"} combine
-  "Verknüpft Werte und Relokationsanteile."
+  "Link values and relocation components."
   [[x a] [y b]]
   [(+ x y) (into {} (remove (comp zero? val) (merge-with + a b)))])
 
 
 (defn ^{:static true :edit "2026-12-20"} evaluate
-  "Berechnet den Ausdruck mit den verfügbaren Symbolen."
+  "Calculate the expression with the available symbols."
   [st text]
   (let [source (s/upper-case (s/trim text))
         ts (vec (re-seq #"[A-Z@#$][A-Z0-9@#$]*|\d+|\S" source))
@@ -56,7 +56,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} absolute
-  "Fordert ein Ergebnis ohne verbleibende Relokation."
+  "Requests a result without remaining relocation."
   [text]
   (let [[n terms] (evaluate {} text)]
     (check (empty? terms) "Absolute expression required" text) n))

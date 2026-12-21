@@ -1,33 +1,33 @@
-;; cc.clj — Register, Hauptspeicher und Condition Codes.
+;; cc.clj — Register, main memory and condition codes.
 ;; MAINTENANCE.md
 (ns esa390.cc
   (:require [esa390.PSW :as psw] [esa390.floating-point :as fp]))
 
 
 (defn ^{:static true :edit "2026-12-20"} u
-  "Begrenzt einen Wert auf die unteren 32 Bits."
+  "Limits a value to the lower 32 bits."
   [x] (bit-and 0xffffffff x))
 
 
 (defn ^{:static true :edit "2026-12-20"} reg
-  "Liest das angegebene allgemeine Register."
+  "Read the general register indicated."
   [cpu r] (unchecked-int (nth (:gpr cpu) r)))
 
 
 (defn ^{:static true :edit "2026-12-20"} put-r
-  "Ersetzt das Zielregister im zurückgegebenen CPU-Zustand."
+  "Replaces the destination register in the returned CPU state."
   [cpu r n] (assoc-in cpu [:gpr r] (unchecked-int n)))
 
 
 (defn ^{:static true :edit "2026-12-20"} ea
-  "Berechnet die effektive Adresse aus Verschiebung und beteiligten Registern."
+  "Calculates the effective address from shift and participating registers."
   [cpu [d & rs]]
   (bit-and (if (= 1 (:amode31 (psw/snapshot cpu))) 0x7fffffff 0xffffff)
            (reduce + d (map #(reg cpu %) (remove zero? rs)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} read-b
-  "Liest einen begrenzten Bytebereich aus dem Gastspeicher."
+  "Reads a limited byte range from the guest memory."
   [cpu a n]
   (let [mem (:memory cpu)]
     (when (> (+ a n) (count mem))
@@ -36,45 +36,45 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} write-b
-  "Ersetzt die adressierten Gastbytes und liefert den neuen CPU-Zustand."
+  "Replaces the addressed guest bytes and delivers the new CPU state."
   [cpu a data]
   (read-b cpu a (count data))
-  (assoc cpu :memory (reduce-kv #(assoc %1 (+ a %2) %3) (vec (:memory cpu)) (vec data))))
+  (assoc cpu :memory (reduce-kv #(assoc %1 (+ a %2) %3) (if (vector? (:memory cpu)) (:memory cpu) (vec (:memory cpu))) (vec data))))
 
 
 (defn ^{:static true :edit "2026-12-20"} number-of
-  "Fasst Bytes in Big-Endian-Reihenfolge zu einer Zahl zusammen."
+  "Summarizes bytes in big-endian order to a number."
   [bs] (reduce #(+ (* 256 %1) %2) 0 bs))
 
 
 (defn ^{:static true :edit "2026-12-20"} octets
-  "Zerlegt ein Vollwort in vier Bytes in Speicherreihenfolge."
+  "Decomposes a full word into four bytes in memory order."
   [v] (mapv #(bit-and 255 (bit-shift-right v %)) [24 16 8 0]))
 
 
 (defn ^{:static true :edit "2026-12-20"} sign
-  "Ordnet Null, negativ und positiv den CC-Werten 0, 1 und 2 zu."
+  "Assigns zero, negative and positive to the CC values 0, 1 and 2."
   [v] (cond (zero? v) 0 (neg? v) 1 :else 2))
 
 
 (defn ^{:static true :edit "2026-12-20"} cmp
-  "Setzt den CC nach dem Vergleich beider Operanden."
+  "Sets the CC after comparing both operands."
   [cpu a b] (psw/set-cc! cpu (sign (compare a b))))
 
 
 (defn ^{:static true :edit "2026-12-20"} logic
-  "Wertet das Ergebnis einer logischen Operation aus."
+  "Evaluates the result of a logical operation."
   [cpu data] (psw/set-cc! cpu (if (every? zero? data) 0 1)))
 
 
 (defn ^{:static true :edit "2026-12-20"} fixed
-  "Verarbeitet das Festkommaergebnis einschließlich Überlauf."
+  "Processes the fixed point result including overflow."
   [cpu r v]
   (psw/set-cc! (put-r cpu r v) (if (<= -2147483648 v 2147483647) (sign v) 3)))
 
 
 (defn ^{:static true :edit "2026-12-20"} integer-op
-  "Verarbeitet ganzzahlige Operanden und aktualisiert das PSW nach dem Befehl."
+  "Processes integer operands and updates the PSW according to the command."
   [cpu [op fmt _ r operand]]
   (let [a (long (reg cpu r))
         b (long (case fmt
@@ -110,7 +110,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} storage
-  "Verarbeitet Speicheroperanden und setzt den Condition Code der jeweiligen Operation."
+  "Processes memory operands and sets the condition code of the respective operation."
   [cpu [op fmt _ x y]]
   (let [[d len base] x
         si (= fmt :SI)
@@ -134,7 +134,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} masked
-  "Verarbeitet nur die per Maske ausgewählten Registerbytes."
+  "Processes only the register bytes selected by mask."
   [cpu [op _ _ r m addr]]
   (let [idx (filterv #(bit-test m (- 3 %)) (range 4))
         bs (octets (reg cpu r))
@@ -146,7 +146,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} branch
-  "Wertet die Sprungbedingung aus und bestimmt die Fortsetzung."
+  "Evaluate the jump condition and determine the continuation."
   [cpu [op _ _ mask target]]
   (when (and (psw/matches? cpu mask) (not (and (= op :BCR) (zero? target))))
     (let [addr (case op :BC (ea cpu target) :BCR (ea cpu [0 target])
@@ -157,12 +157,12 @@
 
 
 (def ^{:static true :edit "2026-12-20"} flags
-  "Datenbindung flags für Register, Hauptspeicher und Condition Codes."
+  "Defines flags for registers, main memory and condition codes."
    [:fixed-overflow :decimal-overflow :exponent-underflow :significance])
 
 
 (defn ^{:static true :edit "2026-12-20"} program-mask
-  "Überträgt Maskenfelder zwischen PSW und Register."
+  "Transfers mask fields between PSW and register."
   [cpu [op _ _ r]]
   (let [v (reg cpu r)]
     (if (= op :SPM)
@@ -175,7 +175,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} shifts
-  "Verschiebt Bits unter Berücksichtigung der Zielbreite."
+  "Shifts bits taking into account the target width."
   [cpu [op _ _ r addr]]
   (let [n (bit-and 63 (ea cpu addr))
         pair (#{:SLDA :SRDA} op)
@@ -193,7 +193,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} packed
-  "Verarbeitet gepackte Dezimalziffern."
+  "Processed packed decimal digits."
   [data]
   (let [digits (mapcat #(vector (quot % 16) (mod % 16)) data)
         s (last digits)]
@@ -203,7 +203,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} decimal-op
-  "Verarbeitet gepackte Dezimalwerte und setzt den Ergebnisstatus."
+  "Processes packed decimal values and sets the result status."
   [cpu [op _ _ [d n b] [e m c]]]
   (let [a (ea cpu [d b])
         x (if (= op :ZAP) 0N (packed (read-b cpu a n)))
@@ -220,7 +220,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} fp-compare
-  "Vergleicht Gleitkommaoperanden und setzt den CC."
+  "Compares floating point operands and sets the CC."
   [cpu [op fmt _ r operand]]
   (let [a (nth (:fpr cpu) r)
         b (if (= fmt :RX)
@@ -231,7 +231,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} test-mask
-  "Prüft die durch die Bitmaske ausgewählten Stellen."
+  "Checks the positions selected by the bit mask."
   [cpu [op _ _ r mask]]
   (let [v (bit-and mask (bit-shift-right (reg cpu r) (if (= op :TMH) 16 0)))]
     (psw/set-cc! cpu (cond (zero? v) 0 (= v mask) 3
@@ -239,21 +239,21 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} test-set
-  "Prüft das Speicherbyte und markiert es als belegt."
+  "Checks the memory byte and marks it as occupied."
   [cpu [_ _ _ addr]]
   (let [a (ea cpu addr) b (first (read-b cpu a 1))]
     (psw/set-cc! (write-b cpu a [255]) (quot b 128))))
 
 
 (defn ^{:static true :edit "2026-12-20"} check-pairs
-  "Prüft die zulässige Paarung der Register."
+  "Checks the permitted pairing of the registers."
   [r s]
   (when (or (odd? r) (odd? s))
     (throw (ex-info "Even register pair required" {:registers [r s]}))))
 
 
 (defn ^{:static true :edit "2026-12-20"} compare-swap
-  "Vergleicht den Speicherwert mit dem Register und führt den bedingten Austausch aus."
+  "Compares the memory value with the register and executes the conditional exchange."
   [cpu [op _ _ r s addr]]
   (let [a (ea cpu addr) n (if (= op :CS) 4 8)
         _ (when (= n 8) (check-pairs r s))
@@ -267,7 +267,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} compare-long
-  "Vergleicht lange Speicherbereiche über Registerpaare."
+  "Compares long memory areas over register pairs."
   [cpu [op _ _ r s addr]]
   (check-pairs r s)
   (let [classic (= op :CLCL)
@@ -288,7 +288,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} translate-test
-  "Sucht das erste durch die Übersetzungstabelle markierte Byte."
+  "Find the first byte marked by the translation table."
   [cpu [_ _ _ [d n b] table]]
   (let [a (ea cpu [d b]) t (ea cpu table)]
     (loop [i 0]
@@ -304,7 +304,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} fp-sign
-  "Behandelt Vorzeichen und CC des Gleitkommawerts."
+  "Treats sign and CC of floating point value."
   [cpu [op _ _ r s]]
   (let [x (nth (:fpr cpu) s)
         v (case (subs (name op) 0 2)

@@ -1,4 +1,4 @@
-;; eprop_test.clj — Empfangsschalter, Rundruf, EXEC-Auswahl und getrennte Rechte.
+;; eprop_test.clj — Receiving desk, broadcast, EXEC selection and separate privileges.
 (ns esa390.eprop-test
   (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.lab :as lab]
             [esa390.rights :as rights] [esa390.cp-test :refer [sandbox]]))

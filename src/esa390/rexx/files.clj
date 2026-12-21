@@ -1,11 +1,11 @@
-;; files.clj — REXX-Dateizugriffe.
+;; files.clj — REXX file accesses.
 ;; MAINTENANCE.md
 (ns esa390.rexx.files
   (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
 
 
 (defn ^{:static true :edit "2026-12-20"} file-id
-  "Normalisiert die CMS-Dateiangabe."
+  "Normalizes the CMS file specification."
   [name]
   (let [[fnm ft fm & extra] (s/split (s/upper-case (s/trim name)) #"[.\s]+")]
     (p/check (and (nil? extra) (every? #(and % (re-matches #"[A-Z0-9$#@]{1,8}" %)) [fnm ft])
@@ -14,18 +14,18 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} records
-  "Liest die Satzfolge."
+  "Read the record sequence."
   [read id]
   (if-let [v (read id)] (vec (s/split v #"\n" -1)) []))
 
 
 (defn- ^{:static true :edit "2026-12-20"} number
-  "Prüft eine numerische Dateiangabe."
+  "Checks a numeric file."
   [x default] (if (s/blank? x) default (Integer/parseInt x)))
 
 
 (defn ^{:static true :edit "2026-12-20"} stream
-  "Verarbeitet die REXX-Streamoperation."
+  "Processes the REXX stream operation."
   [{:keys [read-file write-file positions say pull]} op [name data start]]
   (if (s/blank? name)
     (case op ("LINEOUT" "CHAROUT") (do (say (or data "")) "0")
@@ -66,7 +66,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execio
-  "Überträgt Sätze zwischen Gastdatei und REXX-Variablen."
+  "Transfers records between guest file and REXX variables."
   [{:keys [read-file write-file vars positions queue]} line]
   (let [[_ amount op fnm ft fm first-row options]
         (re-matches #"(?i)EXECIO\s+(\*|\d+)\s+(DISKR|DISKW)\s+(\S+)\s+(\S+)(?:\s+([A-Z]))?(?:\s+(\d+))?\s*(?:\(\s*([^)]*)\)?)?" (s/trim line))

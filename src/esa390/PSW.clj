@@ -1,11 +1,11 @@
-;; PSW.clj — Programmstatuswort und Condition Code.
+;; PSW.clj — Program status word and condition code.
 ;; MAINTENANCE.md
 (ns esa390.PSW)
 
 
-;; IBM-Bitnummern, höchstwertiges Bit zuerst. Reservierte Bits implizit 0.
+;; IBM bit numbers, highest value bit first. Reserved bits implicitly 0.
 (def ^{:static true :edit "2026-12-20"} reset-psw
-  "Unveränderliche Resetwerte. Jede CPU erhält daraus ein eigenes PSW-Atom."
+  "Immutable reset values. Each CPU gets its own PSW atom from it."
   {:per 0 :dat 0 :io 0 :external 0 ; 1,5,6,7
    :key 0 :ec 0 :machine-check 0 :wait 0 :problem 0 ; 8..15
    :asc 0 :cc 0 ; 16..19
@@ -14,12 +14,12 @@
 
 
 (def ^{:static true :edit "2026-12-20"} initial-psw
-  "Verweist auf reset-psw."
+  "Alias for reset-psw."
    reset-psw)
 
 
 (defn ^{:static true :edit "2026-12-20"} load-ipl
-  "Acht Bytes ab Realadresse 0. Prüft Format, keine Facility-Prüfung."
+  "Eight bytes from real address 0. Checks format, no facility check."
   [octets]
   (when-not (and (= 8 (count octets))
                  (every? #(and (integer? %) (<= -128 % 255)) octets))
@@ -38,19 +38,19 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} valid?
-  "Prüft die Gültigkeit der Eingabe."
+  "Checks the validity of the input."
   [p]
   (and (map? p) (integer? (:cc p)) (<= 0 (:cc p) 3)))
 
 
 (defn ^{:static true :edit "2026-12-20"} new-psw
-  "Legt ein unabhängiges Programmstatuswort für eine CPU an."
+  "Creates an independent program status word for a CPU."
   ([] (new-psw initial-psw))
   ([p] (atom (merge initial-psw p) :validator valid?)))
 
 
 (defn ^{:static true :edit "2026-12-20"} snapshot
-  "Liest eine konsistente PSW-Kopie aus dem Atom oder dem älteren CPU-Format."
+  "Read a consistent PSW copy from the Atom or older CPU format."
   [{:keys [psw cc]}]
   (cond (instance? clojure.lang.IDeref psw) @psw
         (map? psw) psw
@@ -58,7 +58,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} ensure-atom
-  "Normalisiert das Programmstatuswort auf ein Atom."
+  "Normalizes the program status word to one atom."
   [cpu]
   (let [p (:psw cpu)
         a (if (instance? clojure.lang.Atom p) p (new-psw (snapshot cpu)))]
@@ -69,12 +69,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} cc
-  "Liest den Condition Code aus dem aktuellen PSW."
+  "Read the condition code from the current PSW."
   [cpu] (:cc (snapshot cpu)))
 
 
 (defn ^{:static true :edit "2026-12-20"} set-cc!
-  "Aktualisiert den Condition Code im Programmstatuswort."
+  "Update the condition code in the program status word."
   [cpu value]
   (when-not (valid? {:cc value}) (throw (ex-info "Invalid CC" {:cc value})))
   (swap! (:psw cpu) assoc :cc value)
@@ -82,7 +82,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} matches?
-  "Prüft das zur CC-Position gehörende Bit der Verzweigungsmaske."
+  "Checks the bit of the branch mask belonging to the CC position."
   [cpu mask]
   (let [c (cc cpu)]
     (when-not (and (integer? c) (<= 0 c 3) (integer? mask) (<= 0 mask 15))

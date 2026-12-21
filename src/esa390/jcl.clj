@@ -1,4 +1,4 @@
-;; jcl.clj — Dateizuordnungen und Jobschritte.
+;; jcl.clj — File assignments and job steps.
 ;; MAINTENANCE.md
 (ns esa390.jcl
   "Restricted MVS JCL and DOS/VSE Job Control. No shell or host path evaluation."
@@ -7,22 +7,22 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok msg data] (when-not ok (throw (ex-info msg {:input data}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} num
-  "Liest einen numerischen JCL-Operanden."
+  "Read a numerical JCL operand."
   [s] (Integer/parseInt s))
 
 
 (defn- ^{:static true :edit "2026-12-20"} fields
-  "Zerlegt die Parameter der Steuerkarte."
+  "Decomposes the parameters of the control card."
   [s] (s/split s #"," -1))
 
 
 (defn- ^{:static true :edit "2026-12-20"} cards
-  "Bildet die Folge der Jobkarten."
+  "Makes up the sequence of job cards."
   [source]
   (loop [[line & more] (s/split-lines source) out []]
     (cond
@@ -44,7 +44,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} dd-spec
-  "Analysiert die Dateidefinition."
+  "Analyses the file definition."
   [arg data]
   (cond
     data {:data data}
@@ -73,7 +73,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} mvs
-  "Verarbeitet die MVS-Kartensyntax."
+  "Processes the MVS card syntax."
   [rows]
   (let [[_ job] (re-matches #"//(\S+)\s+JOB(?:\s+.*)?" (ffirst rows))]
     (check job "Expected MVS JOB" (first rows))
@@ -92,7 +92,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} dos
-  "Verarbeitet die DOS/VSE-Kartensyntax."
+  "Processes the DOS/VSE card syntax."
   [rows]
   (let [[_ job] (re-matches #"//\s+JOB\s+([A-Z0-9@$#]{1,8})(?:[ ,].*)?" (ffirst rows))]
     (check job "Expected DOS/VSE JOB" (first rows))
@@ -131,10 +131,11 @@
                            (recur (next rows) units {} nil
                                   (conj steps {:step (str "STEP" (inc (count steps))) :pgm "LNKEDT"
                                                :link true :phase target})))
-                       (if-let [[_ name phase cics] (re-matches #"ASSEMBLY,SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
-                       (do (check (empty? files) "Unexpected file bindings on compile step" line)
+                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
+                       (do (check (or (= language "ASSEMBLY") (and (nil? phase) (nil? cics))) "Use CC followed by LNKEDT" line)
+                           (check (empty? files) "Unexpected file bindings on compile step" line)
                            (recur (next rows) units {} nil
-                                  (conj steps {:step (str "STEP" (inc (count steps))) :pgm "ASSEMBLY"
+                                  (conj steps {:step (str "STEP" (inc (count steps))) :pgm language
                                                :compile name :phase phase :cics (boolean cics)})))
                        (let [[_ pgm] (re-matches #"(?:PGM=)?([A-Z0-9@$#]+)(?:,SIZE=AUTO)?" arg)]
                        (check pgm "Bad EXEC" line)
@@ -144,7 +145,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} parse
-  "Wählt die JCL-Syntax und erstellt den Ausführungsplan."
+  "Select the JCL syntax and create the execution plan."
   [system source]
   (let [rows (cards source)
         job (case system :mvs (mvs rows) :vse (dos rows))]
@@ -152,7 +153,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} bind-file
-  "Verknüpft logischen Dateinamen und Datenträger."
+  "Linkes logical filenames and data carriers."
   [env spec]
   (if-not (:name spec) spec
     (let [{:keys [serial name status tracks lrecl track device]} spec
@@ -182,7 +183,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} input
-  "Liest die zugeordneten Eingabesätze."
+  "Read the assigned input sets."
   [{:keys [volume name data dummy]}]
   (cond dummy [] data (mapv #(d/encode % 80) data) volume (do (check (not-any? #(= name (:name %)) (vsam/listcat volume)) "Use VSAM for input" name)
                          (d/records volume name))
@@ -190,7 +191,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} output!
-  "Schreibt die Sätze an das Ausgabeziel."
+  "Write the records to the output target."
   [{:keys [volume name spool dummy status]} rows]
   (cond dummy {} spool {:spool (mapv #(String. ^bytes % "Cp037") rows)}
         volume (do (check (not-any? #(= name (:name %)) (vsam/listcat volume)) "Use VSAM for output" name)
@@ -199,7 +200,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} copy!
-  "Übernimmt die Eingabesätze in die Ausgabedatei."
+  "Applies the input sets to the output file."
   [{:keys [files]}]
   (let [src (or (files "SYSUT1") (files "INFILE"))
         dst (or (files "SYSUT2") (files "OUTFILE"))]
@@ -208,14 +209,14 @@
 
 
 (def ^{:static true :edit "2026-12-20"} programs
-  "Datenbindung programs für Dateizuordnungen und Jobschritte."
+  "Defines programs for file assignments and job steps."
    {"IEFBR14" (constantly {}) "IEBGENER" copy!
                "VMCOPY" copy! "VMALLOC" (constantly {})
                "VMPRINT" #(output! {:spool true} (input (get-in % [:files "INFILE"])))})
 
 
 (defn ^{:static true :edit "2026-12-20"} step!
-  "Führt einen einzelnen Jobschritt aus."
+  "Performs a single job step."
   [env {:keys [pgm step files] :as spec}]
   (let [run (or (when (= pgm "IDCAMS") (partial vsam/idcams env)) (get-in env [:programs pgm]) (programs pgm))
         bound (atom {})]
@@ -236,7 +237,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} run!
-  "Bindet die Dateizuordnungen und führt die Jobschritte in Reihenfolge aus."
+  "Binds the file assignments and performs the job steps in order."
   [env source]
   (let [job (parse (:system env) source)]
     (doseq [[id v] (:volumes env)] (check (= id (:serial (d/label v))) "Serial mismatch" id))
@@ -244,7 +245,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} vse-program
-  "Bestimmt das aufzurufende VSE-Programm."
+  "Determines the VSE program to be called."
   [program opts]
   (fn [{:keys [system files]}]
     (check (= system :vse) "Requires DOS/VSE" system)

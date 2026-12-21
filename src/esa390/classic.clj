@@ -1,4 +1,4 @@
-;; classic.clj — CKD-, ECKD- und FBA-Abbilder.
+;; classic.clj — CKD, ECKD and FBA images.
 ;; MAINTENANCE.md
 (ns esa390.classic
   (:require [clojure.java.io :as io])
@@ -6,29 +6,29 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} ckd?
-  "Unterscheidet spurorientierte Geräte von FBA."
+  "Differentiates track-oriented devices from FBA."
   [kind] (case kind (:ckd :eckd) true :fba false))
 
 
 (defn ^{:static true :edit "2026-12-20"} format!
-  "Initialisiert ein Plattenabbild mit Geräteart und Seriennummer."
+  "Initializes a disk image with device type and serial number."
   [path kind serial units]
   (ClassicDisk/format (.toPath (io/file path)) (ckd? kind) serial (int units)))
 
 
 (defn ^{:static true :edit "2026-12-20"} mount
-  "Öffnet das Abbild mit dem gewählten Schreibschutz."
+  "Opens the image with the selected write protection."
   ^ClassicDisk [path kind writable?]
   (ClassicDisk. (.toPath (io/file path)) (ckd? kind) writable?))
 
 
 (defn ^{:static true :edit "2026-12-20"} units
-  "Liest die Anzahl der Geräteeinheiten."
+  "Read the number of unit units."
   [^ClassicDisk d] (.-units d))
 
 
 (defn- ^{:static true :edit "2026-12-20"} bytes-of
-  "Wandelt die Daten in ein Java-Bytefeld um."
+  "Converts the data into a Java byte field."
   [v]
   (when-not (and (some? v) (every? #(and (integer? %) (<= -128 % 255)) v))
     (throw (ex-info "Invalid bytes" {})))
@@ -36,36 +36,36 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} unsigned
-  "Normalisiert Bytes auf 0 bis 255."
+  "Normalizes bytes to 0 to 255."
   [v] (mapv #(bit-and 255 %) v))
 
 
 (defn ^{:static true :edit "2026-12-20"} block
-  "Liest einen FBA-Block."
+  "Read an FBA block."
   [^ClassicDisk d index] (unsigned (.block d (int index))))
 
 
 (defn ^{:static true :edit "2026-12-20"} block!
-  "Schreibt einen FBA-Block."
+  "Writes an FBA block."
   [^ClassicDisk d index data] (.block d (int index) (bytes-of data)))
 
 
 (defn ^{:static true :edit "2026-12-20"} records
-  "Liest die Sätze der ausgewählten Spur."
+  "Read the records of the selected track."
   [^ClassicDisk d c h]
   (mapv (fn [^ClassicDisk$Record r] {:id (.id r) :key (unsigned (.key r)) :data (unsigned (.data r))})
         (.records d (int c) (int h))))
 
 
 (defn ^{:static true :edit "2026-12-20"} record!
-  "Schreibt den adressierten CKD-Satz."
+  "Write the addressed CKD set."
   [^ClassicDisk d c h r k data]
   (.store d (int c) (int h) (int r) (bytes-of k) (bytes-of data)))
 
 
 ;; Logical ECKD subset. Extent bounds are inclusive relative track numbers.
 (defn ^{:static true :edit "2026-12-20"} define-extent
-  "Legt die Grenzen des zugelassenen Plattenbereichs fest."
+  "Sets the limits of the permitted disk range."
   [tracks first-track last-track access]
   (when-not (and (every? integer? [tracks first-track last-track])
                  (<= 0 first-track last-track) (< last-track tracks) (#{:r :rw} access))
@@ -74,7 +74,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} locate-record
-  "Positioniert innerhalb des definierten Bereichs."
+  "Positioned within the defined range."
   [extent c h r op]
   (let [t (+ (* 15 c) h)]
     (when-not (and (every? integer? [c h r]) (<= 0 h 14) (<= 0 r 255)

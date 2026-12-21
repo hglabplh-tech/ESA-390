@@ -1,4 +1,4 @@
-;; parser.clj — Zerlegung von Assemblerzeilen.
+;; parser.clj — Decomposition of assembler lines.
 ;; MAINTENANCE.md
 (ns esa390.parser
   (:require [esa390.directives :as dir] [clojure.string :as str]
@@ -7,7 +7,7 @@
 
 
 (def ^{:static true :edit "2026-12-20"} aliases
-  "Datenbindung aliases für Zerlegung von Assemblerzeilen."
+  "Defines aliases for assembly line breakdown."
   {
    :B [:BC 15]
    :BE [:BC 8]
@@ -83,7 +83,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} number
-  "Liest den numerischen Operanden."
+  "Read the numerical operand."
   [s]
   (cond
     (re-matches #"X'[0-9A-F]+'" s) (Long/parseLong (subs s 2 (dec (count s))) 16)
@@ -93,7 +93,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} scalar
-  "Interpretiert einen einzelnen Operandenwert."
+  "Interprets a single operand value."
   [k s]
   (cond
     (and (= k :r) (re-matches #"R[0-9]+" s)) (number (subs s 1))
@@ -108,7 +108,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} address
-  "Zerlegt die Speicheradressierung."
+  "Decomposes the memory addressing."
   [kind s]
   (let [[_ disp inner] (re-matches #"([^(),]+)(?:\(([^()]*)\))?" s)
         xs (when inner (mapv str/trim (str/split inner #"," -1)))
@@ -124,7 +124,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} machine-line
-  "Eine freie HLASM-Zeile -> [Mnemonic Format Opcode & Operanden]."
+  "A free HLASM line -> [Mnemonic Format Opcode & Operands]."
   [line]
   (let [s (-> line (str/replace #";.*$" "") str/trim str/upper-case)
         [name args] (str/split s #"\s+" 2)
@@ -144,17 +144,17 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} op-key
-  "Normalisiert das Befehlswort zum Schlüssel des Instruktionskatalogs."
+  "Normalizes the command word to the instruction catalog key."
   [x] (when x (keyword (str/upper-case x))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} known?
-  "Prüft das Mnemonic gegen den Befehlskatalog."
+  "Check the Mnemonic against the command catalog."
   [m] (or (dir/directives m) (op/opcodes m) (aliases m)))
 
 
 (defn ^{:static true :edit "2026-12-20"} parse-line
-  "Überführt eine Befehlszeile in die Zwischendarstellung."
+  "Transfers a command line to the intermediate representation."
   [line]
   (let [s (str/trim line)
         [a b c] (str/split s #"\s+" 3)
@@ -170,7 +170,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} source-row
-  "Ermittelt Label, Operation und Operanden einer Quellzeile."
+  "Determines label, operation and operands of a source line."
   [line]
   (let [s (str/trim line)
         [a b c] (str/split s #"\s+" 3)
@@ -191,7 +191,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} parse-source
-  "Bildet die Folge analysierter Quellzeilen."
+  "Forms the sequence of analyzed source lines."
   [source]
   (->> (str/split-lines source)
        (remove #(re-find #"^\s*(?:$|[;*])" %))

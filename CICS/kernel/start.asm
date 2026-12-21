@@ -96,6 +96,9 @@ ADVANCE  LA 5,80(5)
          MVC 56(4,13),8(8)
          MVC 64(8,13),RUNNING
          SVC 239
+         MVC 3072(256,9),128(9)
+         MVC 3328(256,9),384(9)
+         MVC 3584(4,9),28(9)
          B DISPATCH
 FULL     SVC 239
          LHI 15,16
@@ -112,7 +115,7 @@ DENIED   LHI 15,8
          ST 15,20(11)
          L 4,0(11)
          LTR 4,4
-         BNZ CANCEL
+         BNZ CERROR
          SVC 246
 ROLE     DS CL8
 CLASS    DS CL8

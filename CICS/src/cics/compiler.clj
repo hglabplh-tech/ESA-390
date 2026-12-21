@@ -1,4 +1,4 @@
-;; compiler.clj — CICS-Übersetzung und Bindung installierter Phasen.
+;; compiler.clj — CICS translation and binding of installed phases.
 ;; CICS/COMMANDS.md
 (ns cics.compiler
   (:require [esa390.assets :as assets] [cics.tables :as t :refer [check]]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} build
-  "Übersetzt PPT-Mitglieder und verknüpft Kernel, Dispatch und Tabellen im 8-KiB-Codefenster. Siehe CICS/COMMANDS.md."
+  "Translates PPT members and links kernels, dispatch and tables in the 8-KiB code window."
   ([] (build {}))
   ([overrides] (build overrides (assets/text "CICS/tables.asm")))
   ([overrides source]
@@ -35,7 +35,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} application
-  "Verknüpft ein Assemblerfragment mit dem Kernel und bettet referenzierte Panel-Streams in die Phase ein. Siehe CICS/COMMANDS.md."
+  "Link an assembly fragment to the kernel and embed referenced panel streams into the phase."
   [uid phase source read-member]
   (let [member (->> (str/split-lines source) (remove #(or (str/blank? %) (str/starts-with? % "*"))) (str/join "\n"))
         _ (check (re-find #"(?i)^[A-Z][A-Z0-9]*\s+" member) "CICS member needs entry label")
@@ -59,7 +59,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} bind-transaction
-  "Setzt die Transaktionskennung in PCT und RCT ein und stellt IR-Metadaten wieder her. Siehe CICS/COMMANDS.md."
+  "Uses the transaction identifier in PCT and RCT and restores IR metadata."
   [image tx]
   (let [symbols (:symbols image)
         ir (mapv (fn [v op] (if op (with-meta v {:mnemonic op}) v)) (:instructions image) (:mnemonics image))

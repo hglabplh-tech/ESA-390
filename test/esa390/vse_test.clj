@@ -1,4 +1,4 @@
-;; vse_test.clj — Regressionstests für vse.
+;; vse_test.clj — Regression tests for vse.
 ;; MAINTENANCE.md
 (ns esa390.vse-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp :as cp] [esa390.lab :as lab]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} credential
-  "Erzeugt den zu speichernden Prüfwert für ein Passwort."
+  "Generates the check value to be stored for a password."
   [] (char-array "Lab Test 19!"))
 
 

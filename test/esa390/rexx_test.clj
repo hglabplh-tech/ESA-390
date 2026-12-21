@@ -1,4 +1,4 @@
-;; rexx_test.clj — Regressionstests für rexx.
+;; rexx_test.clj — Regression tests for rexx.
 ;; MAINTENANCE.md
 (ns esa390.rexx-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp :as cp] [esa390.classic :as d]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} run-rx
-  "Führt REXX mit dem Testadapter aus."
+  "Run REXX with the test adapter."
   [src] (script/execute :rexx src [] identity))
 
 
@@ -87,3 +87,56 @@
            (cmd "LOGOFF"))
          (is (= {:language :exec2 :rc 3 :output ["EXEC2 START"]}
                 (cp/command! h (accounts/login h "USER") "QUERY PROFILE"))))))))
+
+
+(deftest cms-diagnose
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [path (str root "/data")]
+         (d/format! path :fba "SCR001" 128)
+         (cp/register! host "SCR" :fba path)
+         (cp/admin! host "CREATE USER USER 64K")
+         (cp/admin! host "ASSIGN DISK USER 191 SCR 2 122 RW")
+         (let [tok (accounts/login host "USER")
+               cmd #(cp/command! host tok %)
+               rx (fn [expr] (cmd (str "WRITE VERIFY EXEC A /* REXX */\nsay " expr))
+                    (first (:output (cmd "EXEC VERIFY"))))]
+           (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
+           (is (= ["USER USER RC 0 CC 0" "STORAGE 65536" "CPU 0000000000000000"]
+                  (:output (cmd "EXEC DIAGDEMO"))))
+           (is (= "USER" (rx "diag(08,'QUERY USERID')")))
+           (is (= "        0 1     US" (rx "diagrc(8,'QUERY USERID',2)")))
+           (is (= "        1 0     " (rx "diagrc(8,'query userid')")))
+           (is (= "" (rx "diag(8,'SET SMSG ON',0)")))
+           (is (false? (cmd "QUERY SMSG")))
+           (is (= "8" (rx "strip(left(diagrc('008','FORCE USER MAIN'),9))")))
+           (is (= "USER" (rx "strip(substr(diag(0),17,8))")))
+           (is (= "32 64 6" (rx "length(diag('C')) length(diag(270)) length(diag('8C'))")))
+           (is (= "USER" (rx "diag(8,?,'QUERY USERID')")))
+           (is (= "13 02 03" (rx "length(diag(24,-1)) c2x(right(diag(210,191),1)) c2x(right(diag(24,777),1))")))
+           (cmd "SMSG SYSLOG LOG 1")
+           (is (= "4104" (rx "length(diag(14,'RNSB','00C'))")))
+           (is (= "1" (rx "left(diag(14,'RNSB','00C'),1)")))
+           (is (= "0" (rx "left(diag(14,'RSF','00C'),1)")))
+           (cmd "SET EMSG TEXT")
+           (is (= "Test" (rx "diag('5C','ABC Test',4)")))
+           (is (thrown? Exception (rx "diag('FFF')")))
+           (is (thrown? Exception (rx "diag(8,'QUERY USERID',-1)")))))))))
+
+
+(deftest regina-expressions
+  (is (= ["ab a b ab" "C1 15" "64 5 1" "1 0 1 1 1" "1 0 1"]
+         (:output (run-rx "v='b'; say 'a'v 'a' v 'a'||v
+           say c2x('11000001'b) c2x('15'x)
+           say 2**3**2 11%2 11//2
+           say ('01'=1) ('01'==1) ('01'\\==1) (2><1) ('b'>>'a')
+           say (1&&0) (1&&1) (^0)"))))
+  (is (thrown? Exception (run-rx "say 1 & 2")))
+  (is (thrown? Exception (run-rx "say 'unfinished"))))
+
+
+(deftest nested-comments
+  (is (= ["AB" "/*fine*/"] (:output (run-rx "say 'A' || /* outer /* inner */ tail */ 'B'; say '/*fine*/'"))))
+  (is (thrown? Exception (run-rx "say 1 /* open")))
+  (is (thrown? Exception (run-rx "if 2 then say 1"))))

@@ -1,27 +1,27 @@
-;; region.clj — CICS-Taskausführung und gemeinsame Ressourcenseiten.
+;; region.clj — CICS task guidance and common resource pages.
 ;; CICS/COMMANDS.md
 (ns cics.region
   (:refer-clojure :exclude [run!])
-  (:require [cics.compiler :as compiler] [esa390.panel-stream :as ps] [esa390.subsystem3270 :as term] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.dasd :as dasd] [clojure.java.io :as io] [cics.tables :as t :refer [check]] [clojure.string :as str]
+  (:require [esa390.state :as store] [esa390.host-io :as hio] [cics.compiler :as compiler] [esa390.panel-stream :as ps] [esa390.subsystem3270 :as term] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.dasd :as dasd] [clojure.java.io :as io] [cics.tables :as t :refer [check]] [clojure.string :as str]
             [cics.translate :as tr] [esa390.assembly :as asm] [esa390.cp :as cp]
             [esa390.interpreter :as vm] [esa390.cc :as cc] [esa390.svc :as svc])
-  (:import [java.util.concurrent.locks ReentrantLock]))
+  (:import [java.nio.file Files StandardCopyOption] [java.util.concurrent.locks ReentrantLock]))
 
 
 (def ^{:static true :edit "2026-12-20"} build
-  "Verweist auf compiler/build."
+  "Alias for compiler/build."
    compiler/build)
 
 
 (defn ^{:static true :edit "2026-12-20"} open-region
-  "Initialisiert eine Region mit eigener fairer Sperre und 4096 gemeinsam genutzten Bytes. Siehe CICS/COMMANDS.md."
+  "Initialises a region with its own fair block and 4096 shared bytes."
   ([host] (open-region host (build)))
   ([host image]
    {:host host :image image :lock (ReentrantLock. true) :page (atom (vec (repeat 4096 0)))}))
 
 
 (defn ^{:static true :edit "2026-12-20"} snapshot
-  "Liest eine Version der Region und dekodiert aktive Tasks, Sperren, Journal und Nutzdaten. Siehe CICS/COMMANDS.md."
+  "Read a version of the region and decode active tasks, locks, journals and payloads."
   [{:keys [page]}]
   (let [p @page rows (fn [k offset step n] (mapv #(t/unpack k p (+ offset (* % step))) (range n)))]
     {:file-state {:open? (zero? (p 20)) :enabled? (zero? (p 21))}
@@ -37,14 +37,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} rows
-  "Extrahiert nur belegte 32-Byte-Sätze für die Veröffentlichung im KSDS. Siehe CICS/COMMANDS.md."
+  "Extracts only occupied 32-byte sets for publication in the KSDS. See CICS/COMMANDS.md."
   [p]
   (mapv (fn [a] (byte-array (map unchecked-byte (subvec p (+ a 4) (+ a 36)))))
         (filter #(= 1 (p (+ % 3))) (range 1024 1528 36))))
 
 
 (defn ^{:static true :edit "2026-12-20"} disk-region
-  "Prüft den KSDS gegen die FCT, lädt Datensätze und installiert den Vergleich vor Veröffentlichung. Siehe CICS/COMMANDS.md."
+  "Checks FCT and KSDS, loads the common page and publishes data sets and CICS.STATE in a single image replacement."
   [host path & [system]]
   (let [r (open-region host)
         file (:dsname (first (get-in r [:image :tables :FCT])))
@@ -60,14 +60,40 @@
           (doseq [[idx row] (map-indexed vector records)]
             (swap! (:page r) (fn [p] (:memory (cc/write-b {:memory p} (+ 1024 (* idx 36))
                                             (concat [0 0 0 1] (:data row))))))))))
-    (assoc r :publish (fn [old new]
-                        (when-not (= (subvec old 1024 1536) (subvec new 1024 1536))
-                          (with-open [v (dasd/mount path) h (vs/open v file)]
-                            (.publish h (rows old) (rows new))))))))
+    (let [target (.toPath (.getAbsoluteFile (io/file path)))
+          rt (:runtime host)
+          present? (fn [v] (some #(= "CICS.STATE" (:name %)) (dasd/directory v)))]
+      (with-open [v (dasd/mount path)]
+        (when (present? v)
+          (let [p (mapv #(bit-and 255 %) (first (dasd/records v "CICS.STATE")))]
+            (check (= 4096 (count p)) "Invalid CICS checkpoint")
+            (check (= (set (map vec (rows p))) (set (map vec (rows @(:page r))))) "KSDS checkpoint mismatch")
+            (reset! (:page r) p))))
+      (assoc r :publish
+        (fn [old new]
+          (when (or (not= (subvec old 8 24) (subvec new 8 24))
+                    (not= (subvec old 800 3072) (subvec new 800 3072)))
+            (locking (:gate rt)
+              (check (not @(:closing rt)) "CP stopping")
+              ;; Keep committed resources and journal. Discard task slots and locks.
+              (let [clean (concat (repeat 4 0) (subvec new 4 32) (repeat 768 0)
+                                  (subvec new 800 3072) (repeat 1024 0))
+                    tmp (hio/call! #(Files/createTempFile (.getParent target) ".cics-" ".tmp"
+                                                   (make-array java.nio.file.attribute.FileAttribute 0)))]
+                (try
+                  (hio/call! #(Files/copy target tmp (into-array StandardCopyOption [StandardCopyOption/REPLACE_EXISTING])))
+                  (with-open [v (dasd/mount (str tmp))]
+                    (when-not (= (subvec old 1024 1536) (subvec new 1024 1536))
+                      (with-open [h (vs/open v file)] (.publish h (rows old) (rows new))))
+                    (when-not (present? v) (dasd/create! v "CICS.STATE" {:lrecl 4096}))
+                    (dasd/store! v "CICS.STATE" [(byte-array (map unchecked-byte clean))] false))
+                  (hio/call! #(store/replace! tmp target))
+                  (store/mark! rt)
+                  (finally (hio/call! #(Files/deleteIfExists tmp))))))))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} run!
-  "Führt eine Task mit privatem Speicher aus und gibt bei Abbruch belegte Ressourcen frei. Siehe CICS/COMMANDS.md."
+  "Runs a task with private memory and releases occupied resources when cancelled."
   ([r tok term tx] (run! r tok term tx []))
   ([{:keys [host image page lock publish]} tok term tx comm]
    (let [uid (cp/command! host tok "QUERY USERID")

@@ -1,4 +1,4 @@
-;; machine.clj — externe Ausführung über Maschinenadapter.
+;; machine.clj — external version via machine adapters.
 ;; MAINTENANCE.md
 (ns esa390.machine
   "Optional isolated Hercules 3.13 transfer for straight-line instructions."
@@ -8,12 +8,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} hex
-  "Formatiert Bytes als zweistellige Hexwerte."
+  "Formats bytes as two-digit hex values."
   [val] (Long/parseLong val 16))
 
 
 (defn- ^{:static true :edit "2026-12-20"} transfer
-  "Überträgt die Daten an den Maschinenadapter."
+  "Transfers the data to the machine adapter."
   [cpu ir image-range]
   (let [p (psw/snapshot cpu)
         code (when ir (deck/encode ir))
@@ -66,12 +66,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} hercules
-  "Führt den vorbereiteten Maschinenzustand über Hercules aus."
+  "Runs the prepared machine state via Hercules."
   [cpu ir] (transfer cpu ir nil))
 
 
 (defn ^{:static true :edit "2026-12-20"} step
-  "Delegiert die Instruktion an den konfigurierten Maschinenadapter und meldet fehlende Unterstützung als Unterbrechung."
+  "Delegate the instruction to the configured machine adapter and report missing support as an interruption."
   [cpu ir]
   (if-let [handler (or (:machine-handler cpu) (when (:hercules cpu) hercules))]
     (or (handler cpu ir) (throw (ex-info "Machine returned no state" {:ir ir})))

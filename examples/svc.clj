@@ -1,22 +1,22 @@
-;; svc.clj — Beispiel für SVC-Katalog und austauschbare Supervisor-Routinen.
+;; svc.clj — Example of SVC catalogue and interchangeable supervisor routines.
 ;; MAINTENANCE.md
 (require '[esa390.interpreter :as vm] '[esa390.parser :as p] '[esa390.svc :as svc])
 
 
-;; Demonstration only. No WTO parameter list is decoded here.
+;; No WTO parameter list is decoded here.
 (defn ^{:static true :edit "2026-12-20"} demo-wto
-  "Veranschaulicht die Ausgabe einer Operatornachricht über einen Gastdienst."
+  "Shows the output of an operator message via a guest service."
   [cpu ir]
   (update cpu :console (fnil conj []) "WTO received"))
 
 
 (def ^{:static true :edit "2026-12-20"} guest
-  "Datenbindung guest für Beispiel für SVC-Katalog und austauschbare Supervisor-Routinen."
+  "Defines guest for example for SVC catalogue and interchangeable supervisor routines."
    (svc/install (vm/initial-state) 35 demo-wto))
 
 
 (def ^{:static true :edit "2026-12-20"} result
-  "Datenbindung result für Beispiel für SVC-Katalog und austauschbare Supervisor-Routinen."
+  "Defines result for example for SVC catalogue and interchangeable supervisor routines."
    (vm/run (p/parse-source "SVC 35") {:cpu guest}))
 (assert (= ["WTO received"] (:console result)))
 (println (:last-svc result) (:console result))

@@ -1,4 +1,4 @@
-;; boot_test.clj — Regressionstests für boot.
+;; boot_test.clj — Regression tests for boot.
 ;; MAINTENANCE.md
 (ns esa390.boot-test
   (:require [clojure.test :refer :all] [esa390.es9000 :as es] [esa390.cp :as cp]

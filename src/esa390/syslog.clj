@@ -1,4 +1,4 @@
-;; syslog.clj — Geschützter CP-Dienst für Systemereignisse und Reader-Auszüge.
+;; syslog.clj — Protected CP service for system events and reader extracts.
 (ns esa390.syslog
   (:require [esa390.rights :as rights] [esa390.host-io :as io] [clojure.string :as s])
   (:import [java.nio.file Files Path StandardOpenOption StandardCopyOption]
@@ -6,17 +6,17 @@
 
 
 (def ^{:static true :edit "2026-12-20"} account
-  "Reserviertes Dienstkonto ohne Kennwort, interaktive VM oder Programmplatte."
+  "Reserved service account without password, interactive VM or program disk."
   {:role "SERVICE" :system :syslog :protected true :disks {}})
 
 
 (defn- ^{:static true :edit "2026-12-20"} paths
-  "Liefert das aktuelle Protokoll und die letzte Generation im CP-Verzeichnis."
+  "Delivers the current protocol and the last generation in the CP directory."
   [cp] (mapv #(.resolveSibling ^Path (:path cp) ^String %) ["SYSLOG.LOG" "SYSLOG.1.LOG"]))
 
 
 (defn ^{:static true :edit "2026-12-20"} record!
-  "Schreibt nur feste Ereigniscodes und geprüfte IDs. Keine Eingaben, Passwörter oder Fehlertexte übernehmen."
+  "Writes only fixed event codes and verified IDs. Do not accept inputs, passwords or error texts."
   [cp uid level event]
   (let [[cur old] (paths cp)
         id (if (re-matches #"[A-Z0-9@$#]{1,8}" (or uid "")) uid "SYSTEM")
@@ -33,7 +33,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} report
-  "Liest beide Generationen in Zeitfolge. Benutzer erhalten nur ihre eigenen Ereignisse."
+  "Read both generations in time, and users only get their own events."
   [cp uid request]
   (let [[_ kind n] (re-matches #"(?:GET )?(LOG|ERRORS|ALL|MINE)(?: ([0-9]{1,4}))?"
                                 (s/upper-case (s/trim request)))

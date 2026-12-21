@@ -1,12 +1,19 @@
 #!/bin/sh
-# Prefer the packaged AOT build. Forward console options to either launch path.
+# Stage 3. Prefer a local build. Build automatically when both candidates are missing.
 set -eu
+origin=$PWD
 cd "$(dirname "$0")"
-for path in ESA390-0.32.0.jar target/ESA390-0.32.0.jar; do
-  if [ -f "$path" ]; then exec java -jar "$path" "$@"; fi
-done
-if command -v clojure >/dev/null 2>&1; then
-  sh build-java.sh
-  exec clojure -M -m esa390.es9000 "$@"
-fi
-exec lein run -m esa390.es9000 "$@"
+if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
+name=$(awk -F'"' '/^  :uberjar-name / {print $2; exit}' project.clj)
+test -n "$name"
+case "${1:-}" in
+  --build) shift; sh build.sh ;;
+  --offline|--lein) mode=$1; shift; sh build.sh "$mode" ;;
+esac
+if [ ! -s "target/$name" ] && [ ! -s "$name" ]; then sh build.sh; fi
+file="target/$name"
+if [ ! -s "$file" ]; then file="$name"; fi
+echo "[3/3] $file"
+file="$PWD/$file"
+cd "$origin"
+exec java -jar "$file" "$@"

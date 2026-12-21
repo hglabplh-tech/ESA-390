@@ -1,12 +1,12 @@
-;; dispatch.clj — Sprungtabelle der Maschinenbefehle.
+;; dispatch.clj — jump table of the machine commands.
 ;; MAINTENANCE.md
 (ns esa390.dispatch
   (:require [esa390.handlers :as h]))
 
 
-;; Vars erlauben Änderungen im REPL ohne Neuaufbau der Sprungtabelle.
+;; Vars allow changes in the REPL without rebuilding the jump table.
 (def ^{:static true :edit "2026-12-20"} jump-table
-  "Ordnet jedem Mnemonic eine Var zu, damit eine neu geladene Funktion sofort wirksam wird."
+  "Assigns a Var to each Mnemonic so that a newly loaded function takes effect immediately."
   
   {
    :A #'h/op-a
@@ -514,9 +514,9 @@
    :ZAP #'h/op-zap})
 
 
-;; Arbeitsprofil für 1993, einschließlich optionaler Einrichtungen.
+;; Work profile for 1993, including optional facilities.
 (def ^{:static true :edit "2026-12-20"} esa93
-  "Datenbindung esa93 für Sprungtabelle der Maschinenbefehle."
+  "Defines esa93 for jump table of the machine commands."
   (select-keys jump-table
     [
      :A :AD :ADR :AE :AER :AH :AL :ALR :AP :AR

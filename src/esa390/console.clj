@@ -1,4 +1,4 @@
-;; console.clj — CP-Textkonsole.
+;; console.clj — CP text console.
 ;; MAINTENANCE.md
 (ns esa390.console
   "Trusted local operator console with explicit CP and guest modes."
@@ -6,7 +6,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} secret
-  "Reicht die verdeckte Eingabe an die Prüffunktion weiter."
+  "Relays the hidden input to the test function."
   [f]
   (let [console (or (System/console) (throw (ex-info "A real terminal is required" {})))
         chars (.readPassword console "Password: " (object-array 0))]
@@ -14,7 +14,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} run-console
-  "Liest und verarbeitet CP-Befehle bis zum Sitzungsende."
+  "Read and process CP commands until the end of the session."
   [& [dir]]
   (with-open [host (cp/open! (or dir "cp-home"))]
     (let [sessions (atom {}) current (atom nil)]
@@ -70,6 +70,6 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Startet die Textkonsole mit den Kommandozeilenargumenten."
+  "Start the text console with the command line arguments."
   [& args]
   (binding [rx/*io* {:echo rx/print-line}] (apply run-console args)))

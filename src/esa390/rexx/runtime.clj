@@ -1,20 +1,36 @@
-;; runtime.clj — REXX-Steuerfluss und ADDRESS.
+;; runtime.clj — REXX control flow and ADDRESS.
 ;; MAINTENANCE.md
 (ns esa390.rexx.runtime
-  (:require [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
+  (:require [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
             [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
             [esa390.interpreter :as vm]))
 
 
 (def ^{:dynamic true :static false :edit "2026-12-20"} *io*
-  "Dynamisch gebundener Ein-/Ausgabekontext."
+  "Dynamically bound input/output context."
   {})
 
 
-(defn ^{:static true :edit "2026-12-20"} clauses
-  "Trennt das Programm in ausführbare Klauseln."
+(defn- ^{:static true :edit "2026-12-20"} remove-comments
+  "Removes nested comments without evaluating limiters in strings."
   [source]
-  (let [pieces (re-seq #"(?s)/\*.*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[^'\";/\n]+|." source)]
+  (let [out (StringBuilder.)]
+    (loop [xs (seq (re-seq #"(?s)/\*|\*/|['\"]|[^/*'\"]+|." source)) depth 0 quote nil]
+      (if-let [x (first xs)]
+        (cond
+          quote (do (.append out x) (recur (next xs) depth (when-not (= x quote) quote)))
+          (= x "/*") (do (.append out " ") (recur (next xs) (inc depth) nil))
+          (= x "*/") (do (p/check (pos? depth) "Unexpected comment end") (recur (next xs) (dec depth) nil))
+          (pos? depth) (recur (next xs) depth nil)
+          :else (do (.append out x) (recur (next xs) depth (when (#{"'" "\""} x) x))))
+        (do (p/check (and (zero? depth) (nil? quote)) "Unclosed REXX comment or quote")
+            (str out))))))
+
+
+(defn ^{:static true :edit "2026-12-20"} clauses
+  "Separates the program into executable clauses."
+  [source]
+  (let [pieces (re-seq #"(?s)/\*.*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[^'\";/\n]+|." (remove-comments source))]
     (loop [xs pieces line "" out []]
       (if-let [x (first xs)]
         (cond (s/starts-with? x "/*") (recur (next xs) (str line " ") out)
@@ -26,11 +42,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} issue
-  "Leitet den Text an die gewählte ADDRESS-Umgebung."
+  "Directs the text to the selected ADDRESS environment."
   [{:keys [command vars say] :as ctx} env line]
   (let [result (try
-                 (cond (#{"PANEL" "3270"} env) (panel/issue ctx line)
+                 (cond (= "GRAPHICS" env) (graphics/issue ctx line)
+                       (#{"PANEL" "3270"} env) (panel/issue ctx line)
                        (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
+                       (and (#{"MVS" "TSO" "ISPF" "ISPEXEC"} env) (:route-command ctx) (= "MVS" (:initial-env ctx))) ((:route-command ctx) env line vars)
                        (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3}
                        (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx line)}
                        (:route-command ctx) ((:route-command ctx) env line vars)
@@ -43,7 +61,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} loop-end
-  "Sucht das zugehörige Schleifenende."
+  "Seek the associated loop end."
   [ls]
   (loop [more ls depth 0 out []]
     (let [x (p/check (first more) "DO without END") op (first (p/tokens x))]
@@ -52,7 +70,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} perform
-  "Verarbeitet die aktuelle Klausel."
+  "Processes the current clause."
   [{:keys [vars queue say env prior pending stop labels] :as ctx} line]
   (let [[op a & more :as ts] (p/tokens line) tail (next ts) evalx #(e/evaluate ctx %)
         insert #(swap! pending (fn [xs] (concat % xs)))]
@@ -74,7 +92,7 @@
         "IF" (let [[test action] (split-with #(not= "THEN" %) tail)
                    _ (p/check (seq action) "IF requires THEN")
                    [yes no] (split-with #(not= "ELSE" %) (next action))
-                   selected (if (= "1" (evalx test)) yes (next no))]
+                   selected (if (= "1" (p/check (#{"0" "1"} (evalx test)) "Logical expression required")) yes (next no))]
                (when (seq selected) (insert [(s/join " " selected)])))
         "DO" (let [[body after] (loop-end @pending)
                    _ (reset! pending after)]
@@ -105,13 +123,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Führt die Klauseln im REXX-Laufzeitkontext aus."
+  "Executes the clauses in the REXX runtime context."
   [image source argv command]
   (let [output (atom []) queue (or (:queue *io*) (atom []))
         vars (atom {"RC" "0"}) program (clauses source)
         stop (atom nil) pending (atom program)
         io *io*
-        ctx (merge io {:panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+        ctx (merge io {:drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:initial-env io) "CMS")) :prior (atom "CMS") :positions (atom {})
@@ -136,10 +154,10 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} print-line
-  "Gibt eine Zeile über den aktiven Ausgabekanal aus."
+  "Outputs a line over the active output channel."
   [x] (println x) (flush))
 
 
 (defn ^{:static true :edit "2026-12-20"} summary
-  "Fasst das Ausführungsergebnis zusammen."
+  "Summarizes the result of execution."
   [r] (if (:language r) (str "RC " (:rc r)) r))

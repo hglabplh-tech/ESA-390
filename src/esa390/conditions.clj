@@ -1,4 +1,4 @@
-;; conditions.clj — bedingte Assemblierung.
+;; conditions.clj — conditional assembly.
 ;; MAINTENANCE.md
 (ns esa390.conditions
   (:require [esa390.expressions :as expr] [clojure.string :as s]
@@ -6,7 +6,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} top
-  "Bestimmt den Operator außerhalb geschachtelter Ausdrücke."
+  "Determines the operator outside of nested expressions."
   [x op]
   (loop [i 0 depth 0 q false]
     (when (< i (count x))
@@ -22,7 +22,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} term
-  "Wertet einen einzelnen Bedingungsterm aus."
+  "Evaluates a single condition term."
   [x]
   (let [v (s/trim x)]
     (if (re-matches #"'(?:[^']|'')*'" v)
@@ -31,7 +31,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} test-value
-  "Ermittelt den Wahrheitswert der Assemblerbedingung."
+  "Determines the truth value of the assembly condition."
   [text]
   (let [x (s/trim text)
         _ (check (< 0 (count x) 2048) "Invalid condition size" x)
@@ -51,7 +51,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} branch
-  "Wertet die Sprungbedingung aus und bestimmt die Fortsetzung."
+  "Evaluate the jump condition and determine the continuation."
   [arg jump fallback]
   (if-let [[_ x targets] (re-matches #"\((.+)\)\s*(\..+)" arg)]
     (let [i (dec (expr/absolute x)) names (s/split targets #"\s*,\s*")]

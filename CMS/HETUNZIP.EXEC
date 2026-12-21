@@ -1,0 +1,15 @@
+/* REXX - concatenate records per tape file and preserve binary bytes. */
+parse upper arg disk
+if disk = '' then disk = 'A'
+address CMS
+'TAPE REWIND'
+if rc <> 0 then exit rc
+i = 1
+do forever
+  member = 'T' || i
+  'TAPE EXTRACT' member 'BIN' disk
+  if rc = 4 then exit 0
+  if rc <> 0 then exit rc
+  say member 'BIN' disk
+  i = i + 1
+end

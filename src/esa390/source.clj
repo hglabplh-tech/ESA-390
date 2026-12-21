@@ -1,10 +1,10 @@
-;; source.clj — OPSYN-Ersetzungen im Quelltext.
+;; source.clj — OPSYN replacements in the source text.
 ;; MAINTENANCE.md
 (ns esa390.source (:require [clojure.string :as s] [esa390.directives :as d]))
 
 
 (defn ^{:static true :edit "2026-12-20"} synonyms
-  "Ersetzt Synonyme in der Reihenfolge ihrer OPSYN-Definitionen."
+  "Replaces synonyms in the order of their OPSYN definitions."
   [source]
   (loop [[line & more] (s/split-lines source) table {} out []]
     (if-not line (s/join "\n" out)

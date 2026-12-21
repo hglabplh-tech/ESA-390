@@ -1,4 +1,4 @@
-;; object_deck.clj — Maschinenbytes und 80-Byte-Objektkarten.
+;; object_deck.clj — Machine bytes and 80-byte object cards.
 ;; docs/OBJECT-DECK.md
 (ns esa390.object-deck
   (:require [esa390.host-io :as hio] [esa390.formats :as f] [esa390.opcodes :as op]
@@ -6,29 +6,29 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} pair4
-  "Packt zwei Vierbitfelder in ein Byte, das erste in die obere Hälfte. Siehe docs/OBJECT-DECK.md."
+  "Pack two four-bit fields into one byte, the first into the top half."
   [x y] (+ (* 16 x) y))
 
 
 (defn- ^{:static true :edit "2026-12-20"} be
-  "Zerlegt eine Zahl in Bytes, höchstwertiges Byte zuerst. Siehe docs/OBJECT-DECK.md."
+  "Breaks down a number into bytes, highest-ordered byte first."
   [n x]
   (mapv #(bit-and 255 (unsigned-bit-shift-right (long x) (* 8 %)))
         (reverse (range n))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} bd
-  "Kombiniert Basisregisternummer und 12-Bit-Verschiebung im Adressfeld. Siehe docs/OBJECT-DECK.md."
+  "Combines base register number and 12-bit shift in address field. See docs/OBJECT-DECK.md."
   [[d & more]] (be 2 (+ (* 4096 (last more)) d)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} opcode
-  "Teilt den Operationscode in zwei Bytes. Siehe docs/OBJECT-DECK.md."
+  "Divides the operation code into two bytes. See docs/OBJECT-DECK.md."
   [o] (be 2 o))
 
 
 (defn ^{:static true :edit "2026-12-20"} encode
-  "Geprüfter Zwischenvektor -> Vektor von 2, 4 oder 6 unsigned Bytes. Siehe docs/OBJECT-DECK.md."
+  "Tested intermediate vector -> vector of 2, 4 or 6 unsigned bytes."
   [[m fmt o & args :as row]]
   (when-not (and (op/opcodes m) (= o (op/opcodes m)) (= fmt (f/formats m)))
     (throw (ex-info "Mnemonic, Format oder Opcode inkonsistent" {:row row})))
@@ -71,34 +71,34 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} hex
-  "Formatiert Bytes als zweistellige Hexwerte. Siehe docs/OBJECT-DECK.md."
+  "Formats bytes as two-digit hex values. See docs/OBJECT-DECK.md."
   [xs] (str/join " " (map #(format "%02X" %) xs)))
 
 
 (defn ^{:static true :edit "2026-12-20"} binary
-  "Formatiert jedes Byte als acht Binärziffern mit führenden Nullen. Siehe docs/OBJECT-DECK.md."
+  "Formats each byte as eight binary digits with leading zeros."
   [xs]
   (str/join " " (map #(subs (Integer/toBinaryString (+ 256 %)) 1) xs)))
 
 
 (defn ^{:static true :edit "2026-12-20"} raw
-  "Kopiert die unteren acht Bits jedes Wertes in ein Java-byte[] für binäre Ausgabe. Siehe docs/OBJECT-DECK.md."
+  "Copies the lower eight bits of each value into a Java byte[] for binary output."
   [xs] (byte-array (map unchecked-byte xs)))
 
 
 (defn ^{:static true :edit "2026-12-20"} machine-code
-  "Verkettet die codierten Instruktionen in Programmreihenfolge. Siehe docs/OBJECT-DECK.md."
+  "Link the coded instructions in program order. See docs/OBJECT-DECK.md."
   [rows] (vec (mapcat encode rows)))
 
 
-;; Klassisches OBJ, ein SD-Eintrag, ESDID 1, AMODE 31, RMODE 24.
+;; Classic OBJ, an SD entry, ESDID 1, AMODE 31, RMODE 24
 (defn ^{:static true :edit "2026-12-20"} ebcdic
-  "Wandelt Zeichen mit Cp037 in vorzeichenlose EBCDIC-Bytes um. Siehe docs/OBJECT-DECK.md."
+  "Converts characters with Cp037 to unsigned EBCDIC bytes. See docs/OBJECT-DECK.md."
   [^String s] (mapv #(bit-and 255 %) (.getBytes s "Cp037")))
 
 
 (defn ^{:static true :edit "2026-12-20"} card
-  "Setzt Felder ab eins gezählten Spalten in eine mit X'40' gefüllte 80-Byte-Karte ein. Siehe docs/OBJECT-DECK.md."
+  "Place fields from one counted columns into an 80-byte card filled with X'40'."
   [kind seqno fields]
   (reduce (fn [v [col values]]
             (reduce-kv #(assoc %1 (+ (dec col) %2) %3) v (vec values)))
@@ -109,7 +109,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} deck-bytes
-  "Erzeugt für einen einzelnen benannten Abschnitt ESD, TXT-Blöcke zu höchstens 56 Bytes und die END-Karte. Siehe docs/OBJECT-DECK.md."
+  "Generated for a single named section ESD, TXT blocks of up to 56 bytes and the END card."
   [section code]
   (when-not (re-matches #"[A-Z@#$][A-Z0-9@#$]{0,7}" section)
     (throw (ex-info "Ungültiger CSECT-Name" {:section section})))
@@ -127,12 +127,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} deck
-  "Codiert die IR-Zeilen und verpackt den resultierenden Einzelabschnitt in Objektkarten. Siehe docs/OBJECT-DECK.md."
+  "Codifies the IR lines and packs the resulting section into object maps."
   [section rows] (deck-bytes section (machine-code rows)))
 
 
 (defn ^{:static true :edit "2026-12-20"} write-deck!
-  "Schreibt die Karten ohne Zeilentrenner und liefert ihre Anzahl. Siehe docs/OBJECT-DECK.md."
+  "Write the cards without a line separator and provide their number."
   [path section rows]
   (let [cards (deck section rows)]
     (hio/call! (fn [] (with-open [out (io/output-stream path)]

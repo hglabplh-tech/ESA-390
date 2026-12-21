@@ -1,6 +1,6 @@
-# ESA390 0.26 · Host-I/O und SYSLOG
+# ESA390 0.26 · Host-I/O and SYSLOG
 
-Der virtuelle Operator startet mit CP den Dienst SYSLOG. Dieses Konto hat keine interaktive Anmeldung und keine CMS-Platten. Bei einem vorhandenen gleichnamigen Benutzer bricht der Start ab, um dessen Daten zu bewahren. In diesem Fall vor dem Upgrade das Konto im alten System sichern und auf eine andere Kennung migrieren. Verzeichnisse nur bei geschlossenem CP kopieren.
+The virtual operator starts the service SYSLOG with CP. This account does not have an interactive login and no CMS disks. For an existing user of the same name, the start stops in order to preserve his data. In this case, before upgrading, secure the account in the old system and migrate to another identifier. Copy directories only when the CP is closed.
 
     QUERY IO
     SMSG SYSLOG LOG 100
@@ -9,18 +9,18 @@ Der virtuelle Operator startet mit CP den Dienst SYSLOG. Dieses Konto hat keine 
     CP SMSG SYSLOG ERRORS 20
     READ RDR L
 
-LOG liefert die neuesten Einträge in Zeitfolge. ERRORS schränkt die Auswahl auf Fehler ein. MINE zeigt eigene Einträge, auch für Administratoren. ALL erfordert MAIN oder die Rolle OPERATOR. GET vor dem Auswahlwort ist optional. Die Obergrenze beträgt 1000 Einträge je Abfrage, Standard 100. READ RDR L verbraucht die älteste freie Reader-Datei der Klasse L. Die Rückgabe ist ein Schnappschuss. Der Dienst liest niemals einen vom Absender vorgegebenen Pfad.
+LOG provides the latest entries in time sequence. ERRORS restricts the selection to errors. MINE shows its own entries, even for administrators. ALL requires full rights or SYSLOG ALL. GET before the selection word is optional. The upper limit is 1000 entries per query, standard 100. READ RDR L consumes the oldest free reader file of the L class. The return is a snapshot. The service never reads a path given by the sender.
 
-SYSLOG.LOG liegt neben cp.edn. Ab 1 MiB wird beim nächsten Eintrag die Datei als SYSLOG.1.LOG gesichert und die vorherige Generation ersetzt. Die beiden Generationen überstehen einen Neustart. UTC, Schweregrad, Benutzerkennung und Ereigniscode bleiben erhalten. Befehlsargumente, Fehlertexte, Dateiinhalte und Kennwörter werden nicht übernommen. Protokolliert werden CP-Start und -Ende, Anmeldung, Abmeldung, FORCE, ausgewählte Änderungen, Aufträge mit RC und Fehler der Kommando- und Gastverarbeitung. Der Dienst ist kein lückenloses Audit. Scheitert das Protokollieren selbst, erscheint eine Meldung auf stderr.
+SYSLOG.LOG is next to cp.edn. From 1 MiB onwards, the file is backed up as SYSLOG.1.LOG and replaced the previous generation. The two generations are making a new start. UTC, severity, user identification and event code are retained. For direct MSG, recipients and delivery status are logged. Message texts, error texts, file contents and passwords are not adopted. Logged are CP start and end, login, log-out, FORCE, selected changes, orders with RC and errors of command and guest processing. The service is not a seamless audit. If the log fails itself, a message appears on stderr.
 
-## Physischer Pfad
+## Physical Path
 
-CMS-Dateisystem und SVC 250/251 erreichen ClassicDisk für FBA, CKD und ECKD. VSE-SVC 0, 240 und 241 sowie VSAM 247 und CICS-Publikation nutzen die Plattenadapter. Volume und ClassicDisk öffnen die eigentlichen Java-Kanäle über [HostIO.java](java/esa390/dasd/HostIO.java). CP-Verzeichnis, Reader, Transfers und Objektkarten nutzen denselben Kanal über [host_io.clj](src/esa390/host_io.clj). Das Terminal hat seinen eigenen Ereignispfad.
+CMS file system and SVC 250/251 achieve ClassicDisk for FBA, CKD and ECKD. VSE-SVC 0, 240 and 241 as well as VSAM 247 and CICS publication use the disk adapters. Volume and ClassicDisk open the actual Java channels via [HostIO.java](java/esa390/dasd/HostIO.java). CP directories, readers, transfers and object cards use the same channel through [host_io.clj](src/esa390/host_io.clj). The terminal has its own event path.
 
-Ab 0.29 erhält jede Anforderung einen eigenen kurzlebigen Thread ESA390-IO-<Nummer>. Java 21 und neuer verwenden virtuelle Threads, Java 17 bis 20 jeweils einen Daemon-Plattformthread. QUERY IO zeigt mit :virtual die tatsächlich gewählte Betriebsart. Der Host begrenzt die Zahl offener externer Aufträge auf 512.
+From 0.29 onwards, each request will receive its own short-lived thread ESA390-IO-<number>. Java 21 and later use virtual threads, Java 17 to 20 each use a daemon platform thread. QUERY IO shows the actual selected operating mode with :virtual. The host limits the number of open external orders to 512.
 
-Jeder geöffnete Gerätekanal besitzt eine eigene FIFO. Eine zweite Operation am selben Kanal beginnt erst nach Abschluss der vorherigen, auch bei Fehler oder Abbruch. Verschiedene Geräte können unabhängig arbeiten. Allgemeine Dateidienste einschließlich CP-Metadaten und SYSLOG verwenden eine gemeinsame FIFO. Die logischen CP- und Dateisperren bleiben erhalten.
+Each open device channel has its own FIFO. A second operation on the same channel begins only after the previous one has been completed, even in the event of error or abort. Various devices can work independently. General file services including CP metadata and SYSLOG use a common FIFO. The logical CP and file locks are maintained.
 
-submit! liefert ein Future. call! wartet auf den Abschluss und reicht die Ausnahme weiter. Der aufrufende Gast behält seinen Puffer bis zur Fertigmeldung. Unterbrechungen schließen keinen fremden Kanal. Geschachtelte physische Aufträge verwenden einen eigenen Thread im laufenden Auftrag und warten nicht erneut auf dessen FIFO. Ein solcher Auftrag darf keine CP-, Geräte- oder Swing-Sperre anfordern. Bei geschachtelten Aufträgen immer auf die Fertigmeldung warten. Logische Transaktionen, SYNCPOINT und die Registerkonventionen bleiben beim Aufrufer.
+submit! delivers a Future. call! waits for the conclusion and passes on the exception. The calling guest keeps his buffer until the finished message. Interruptions do not close a foreign channel. Nested physical orders use their own thread in the current order and do not wait for its FIFO again. Such an order may not request a CP, device or swing lock. For nested orders, always wait for the finished message. Logical transactions, SYNCPOINT and the register conventions remain with the caller.
 
-QUERY IO zeigt abgeschlossene und fehlgeschlagene Anforderungen sowie mit :queued die Anzahl offener externer Aufträge einschließlich laufender Operationen für diese JVM. Der Controller betrifft die emulierten Dateioperationen. Plattforminterne Zugriffe wie Klassenladen, Dateiauswahl, Pfadprüfungen und externe Hercules-Prozesse bleiben außerhalb.
+QUERY IO shows completed and failed requests and :queued the number of open external orders including ongoing operations for this JVM. The controller affects the emulated file operations. Platform-internal accesses such as class loading, file selection, path checks and external Hercules processes remain outside.

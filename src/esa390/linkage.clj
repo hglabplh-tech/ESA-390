@@ -1,4 +1,4 @@
-;; linkage.clj — Symbolverzeichnis, Text- und Relokationskarten.
+;; linkage.clj — List of symbols, text and relocation cards.
 ;; docs/OBJECT-DECK.md
 (ns esa390.linkage
   (:require [esa390.object-deck :as obj] [esa390.relocations :refer [be]]
@@ -6,7 +6,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} esd
-  "Packt Name, Symbolart, Adresse und optionale Länge in einen 16-Byte-ESD-Eintrag. Siehe docs/OBJECT-DECK.md."
+  "Packs name, icon type, address and optional length into a 16-byte ESD entry."
   [id k kind addr flags length]
   (d/check (re-matches #"[A-Z@#$][A-Z0-9@#$]{0,7}" (name k)) "Invalid OBJ name" k)
   (let [data (concat (obj/ebcdic (format "%-8s" (name k)))
@@ -16,7 +16,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} rld
-  "Verknüpft Ziel- und Abschnitts-ID mit Korrekturart, Feldbreite und Offset. Siehe docs/OBJECT-DECK.md."
+  "Linkes target and section ID with correction type, field width and offset."
   [ids owner items]
   (let [data (mapcat (fn [{:keys [target width type offset negative?]}]
                        (let [id (if (= target :code) owner (ids target))]
@@ -29,7 +29,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} deck
-  "Vergibt ESD-IDs in Abschnittsreihenfolge und nummeriert ESD, TXT, RLD und END erst nach dem Zusammenfügen. Siehe docs/OBJECT-DECK.md."
+  "Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging."
   [section result]
   (let [parts (or (:sections result) [result])
         names (mapv #(or (:section %) (keyword section)) parts)

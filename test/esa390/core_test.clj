@@ -1,14 +1,14 @@
-;; core_test.clj — Regressionstests für core.
+;; core_test.clj — Regression tests for core.
 ;; MAINTENANCE.md
 (ns esa390.core-test
-  (:require [esa390.eprop-test] [esa390.rights-test] [esa390.windows-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
+  (:require [esa390.eprop-test] [esa390.rights-test] [esa390.extensions-test] [esa390.state-test] [esa390.desktop-test] [esa390.windows-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.tso-test] [esa390.ispf-test] [esa390.mvs-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
             [clojure.java.io :as io] [clojure.string :as str]
             [esa390.dispatch :as j] [esa390.interpreter :as vm] [esa390.handlers :as h] [esa390.parser :as p] [esa390.object-deck :as d]
             [esa390.opcodes :as op] [esa390.formats :as f]))
 
 
 (defn ^{:static true :edit "2026-12-20"} assemble
-  "Codiert eine Testinstruktion."
+  "Coded a test instruction."
   [s] (d/encode (p/parse-line s)))
 
 
@@ -50,15 +50,15 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Führt die registrierten Tests aus."
+  "Performs the registered tests."
   [& _]
-  (let [{:keys [fail error]} (run-tests 'esa390.eprop-test 'esa390.rights-test 'esa390.windows-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
+  (let [{:keys [fail error]} (run-tests 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
     (shutdown-agents)
     (when (pos? (+ fail error)) (System/exit 1))))
 
 
 (defn ^{:static true :edit "2026-12-20"} alias-source
-  "Erzeugt eine Zeile für den Sprungalias."
+  "Creates a line for the jump alias."
   [[m [base mask]]]
   (str (name m) " " (case base
                       :BCR "14" :BC "0(12)" :BRC (if mask "*+2" "15,*+2")
@@ -80,13 +80,13 @@
             calls (atom [])]
         (is (= (str "op-" (str/lower-case (name m))) (str (:name (meta handler)))))
         (with-redefs-fn {handler (fn [cpu ir] (swap! calls conj ir) cpu)}
-          #(vm/execute (vm/initial-state) row))
+          #(vm/execute (assoc (vm/initial-state) :operator-check (constantly true)) row))
         (is (= [row] @calls))
         (is (#{2 4 6} (count (d/encode row))))))
     (let [dry (fn [table] (zipmap (keys table) (repeat (constantly nil))))]
-      (is (= 503 (:steps (vm/run rows {:table (dry j/jump-table)}))))
+      (is (= 503 (:steps (vm/run rows {:cpu {:operator-check (constantly true)} :table (dry j/jump-table)}))))
     (is (= 284 (:steps (vm/run (filterv #(contains? j/esa93 (vm/mnemonic %)) rows)
-                                {:table (dry j/esa93)})))))))
+                                {:cpu {:operator-check (constantly true)} :table (dry j/esa93)})))))))
 
 
 (deftest control
@@ -227,7 +227,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} cards-of
-  "Extrahiert die Objektkarten einer Testquelle."
+  "Extracts the object maps of a test source."
   [src]
   (mapv vec (partition 80 (map #(bit-and 255 %) (emit/emit "MAIN" src)))))
 
@@ -275,7 +275,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute-cc
-  "Führt die Testoperation mit vorbereiteten Registern aus."
+  "Performs the test operation with prepared registers."
   [line a b & [extra]]
   (vm/execute (merge (vm/initial-state) {:gpr (assoc (vec (repeat 16 0)) 1 a 2 b)} extra)
               (p/parse-line line)))
@@ -370,13 +370,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} cms-put
-  "Schreibt Testdaten in den Gastspeicher."
+  "Writes test data to the guest memory."
   [cpu a data]
   (update cpu :memory #(reduce-kv (fn [m i x] (assoc m (+ a i) x)) % (vec data))))
 
 
 (defn ^{:static true :edit "2026-12-20"} cms-base
-  "Erzeugt die CMS-Test-CPU."
+  "Creates the CMS test CPU."
   []
   (-> (vm/initial-state) cms/install
       (assoc :memory (vec (repeat 512 0)))
@@ -385,7 +385,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} cms-call
-  "Führt einen CMS-SVC aus und liefert den protokollierten Aufruf."
+  "Runs a CMS-SVC and delivers the logged call."
   [cpu n] (:last-svc (vm/execute cpu (p/parse-line (str "SVC " n)))))
 
 
@@ -450,8 +450,13 @@
       (is (= 1 (get-in c [:gpr 1])))
       (is (= 2 (:cc @(:psw c)))))
     (is (thrown? clojure.lang.ExceptionInfo (run ["SSCH 0(0)"] (repeat 8 0))))
+    (let [seen (atom false)]
+      (is (thrown-with-msg? Exception #"Privileged operation"
+             (vm/run [(p/parse-line "SSCH 0(0)")]
+                     {:cpu {:machine-handler (fn [c _] (reset! seen true) c)}})))
+      (is (false? @seen)))
     (is (= :SSCH (:seen (vm/run [(p/parse-line "SSCH 0(0)")]
-                              {:cpu {:machine-handler (fn [c ir] (assoc c :seen (first ir)))}}))))))
+                              {:cpu {:operator-check (constantly true) :machine-handler (fn [c ir] (assoc c :seen (first ir)))}}))))))
 
 
 (deftest hfp-exact

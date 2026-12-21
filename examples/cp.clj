@@ -1,27 +1,27 @@
-;; cp.clj — Beispiel für Benutzer, Sitzungen und virtuelle Geräte.
+;; cp.clj — Example of users, sessions and virtual devices.
 ;; MAINTENANCE.md
 (require '[esa390.cp :as cp] '[esa390.classic :as disk] '[esa390.parser :as p])
 
 
 (def ^{:static true :edit "2026-12-20"} demo-pw
-  "Datenbindung demo-pw für Beispiel für Benutzer, Sitzungen und virtuelle Geräte."
+  "Defines demo-pw for example for users, sessions and virtual devices."
    (char-array (str (random-uuid))))
 
 
 (defn ^{:static true :edit "2026-12-20"} demo-login
-  "Meldet das Beispielkonto an."
+  "Logs in to the sample account."
   [h u]
   (when-not (get-in @(:state h) [:users u :credential]) (cp/password! h u demo-pw))
   (cp/logon! h u demo-pw))
 
 
 (def ^{:static true :edit "2026-12-20"} root
-  "Datenbindung root für Beispiel für Benutzer, Sitzungen und virtuelle Geräte."
+  "Defines root for example for users, sessions and virtual devices."
    (str (java.nio.file.Files/createTempDirectory "cp-" (make-array java.nio.file.attribute.FileAttribute 0))))
 
 
 (def ^{:static true :edit "2026-12-20"} img
-  "Datenbindung img für Beispiel für Benutzer, Sitzungen und virtuelle Geräte."
+  "Defines img for example for users, sessions and virtual devices."
    (str root "/pack.3390"))
 (disk/format! img :eckd "PACK01" 4)
 (with-open [host (cp/open! root)]

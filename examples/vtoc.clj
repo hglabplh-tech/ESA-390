@@ -1,4 +1,4 @@
-;; vtoc.clj — Beispiel für Inhaltsverzeichnis der CKD-Platte.
+;; vtoc.clj — Example of table of contents of the CKD disk.
 ;; MAINTENANCE.md
 (require '[esa390.vtoc :as vtoc] '[esa390.classic :as d])
 (let [dir (java.nio.file.Files/createTempDirectory "vtoc-" (make-array java.nio.file.attribute.FileAttribute 0))

@@ -1,4 +1,4 @@
-;; module.clj — CMS-Linker und Modulformat.
+;; module.clj — CMS linker and module format.
 ;; docs/OBJECT-DECK.md
 (ns esa390.cms.module
   "Classic FB80 TEXT and the VM's own relocatable input and absolute MODULE formats."
@@ -8,37 +8,37 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab. Siehe docs/OBJECT-DECK.md."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn- ^{:static true :edit "2026-12-20"} number
-  "Liest ein numerisches Kartenfeld. Siehe docs/OBJECT-DECK.md."
+  "Read a numeric field of cards. See docs/OBJECT-DECK.md."
   [v p n] (cc/number-of (subvec v p (+ p n))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} text
-  "Dekodiert das Zeichenfeld einer Objektkarte. Siehe docs/OBJECT-DECK.md."
+  "Decodes the character field of an object map. See docs/OBJECT-DECK.md."
   [v] (s/trim (String. (d/raw v) "Cp037")))
 
 
 (defn- ^{:static true :edit "2026-12-20"} binary
-  "Codiert die Bytefolge als Base64 für das CMS-Textformat. Siehe docs/OBJECT-DECK.md."
+  "Code the byte sequence as base64 for the CMS text format."
   [v] (.encodeToString (Base64/getEncoder) (d/raw v)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} unbinary
-  "Rekonstruiert Bytes aus Base64. Siehe docs/OBJECT-DECK.md."
+  "Reconstructed bytes from Base64. See docs/OBJECT-DECK.md."
   [s] (mapv #(bit-and 255 %) (.decode (Base64/getDecoder) ^String s)))
 
 
 (defn ^{:static true :edit "2026-12-20"} text-file
-  "Verpackt binäre 80-Byte-Karten als Base64 hinter der Kennung ESATEXT1. Siehe docs/OBJECT-DECK.md."
+  "Packages 80-byte binary cards as base64 behind ESATEXT1."
   [bs] (str "ESATEXT1 " (binary bs)))
 
 
 (defn ^{:static true :edit "2026-12-20"} cards
-  "Zerlegt das Deck in einzelne Objektkarten. Siehe docs/OBJECT-DECK.md."
+  "Break down the deck into individual object cards. See docs/OBJECT-DECK.md."
   [s]
   (check (s/starts-with? s "ESATEXT1 ") "Not a CMS binary TEXT file")
   (let [data (unbinary (subs s 9))]
@@ -55,7 +55,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} symbols
-  "Erfasst die externen Symbole des Decks. Siehe docs/OBJECT-DECK.md."
+  "Captures the external symbols of the deck. See docs/OBJECT-DECK.md."
   [idx {:keys [id data]}]
   (check (zero? (mod (count data) 16)) "Short ESD")
   (loop [xs (partition 16 data) next-id id out []]
@@ -68,14 +68,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} patch
-  "Wendet die Adresskorrekturen am geladenen Text an. Siehe docs/OBJECT-DECK.md."
+  "Apply the address corrections to the loaded text. See docs/OBJECT-DECK.md."
   [mem addr values]
   (check (<= 0 addr (- (count mem) (count values))) "Patch outside load area")
   (reduce-kv #(assoc %1 (+ addr %2) %3) mem values))
 
 
 (defn ^{:static true :edit "2026-12-20"} link
-  "Bindet Textabschnitte und bestimmt die Einsprungadresse. Siehe docs/OBJECT-DECK.md."
+  "Binds text sections and determines the entry address. See docs/OBJECT-DECK.md."
   [sources capacity]
   (let [decks (mapv cards sources)
         all (for [[idx rows] (map-indexed vector decks) row rows] (assoc row :deck idx))
@@ -125,7 +125,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} validate
-  "Prüft das geladene Modul vor Ausführung. Siehe docs/OBJECT-DECK.md."
+  "Checks the charged module before running. See docs/OBJECT-DECK.md."
   [image capacity]
   (let [{:keys [entry bytes]} image]
     (check (and (integer? entry) (even? entry) (<= 0 entry (- (count bytes) 2))
@@ -137,14 +137,14 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} encode
-  "Serialisiert das gebundene Modul. Siehe docs/OBJECT-DECK.md."
+  "Serializes the bound module. See docs/OBJECT-DECK.md."
   [{:keys [entry bytes symbols]}]
   (str "ESAMOD1 " entry " " (binary bytes) "\n"
        (s/join "\n" (map (fn [[k v]] (str k " " v)) (sort symbols)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} read-module
-  "Liest und prüft das persistierte Modul. Siehe docs/OBJECT-DECK.md."
+  "Read and check the persisted module. See docs/OBJECT-DECK.md."
   [payload capacity]
   (let [[head & rows] (s/split-lines payload) [tag start b] (s/split head #" ")]
     (check (= "ESAMOD1" tag) "Invalid module header")
@@ -155,13 +155,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} object-file
-  "Erzeugt ein FB80-Deck für CMS und den VSE-Linkage-Editor. Siehe docs/OBJECT-DECK.md."
+  "Creates an FB80 deck for CMS and VSE linkage editor."
   [member image]
   (text-file (mapcat identity (linkage/deck member image))))
 
 
 (defn ^{:static true :edit "2026-12-20"} ir-file
-  "Speichert ausführbare IR samt Objektdeck für die spätere Bindung mit GENMOD."
+  "Stores executable IR including object deck for later binding with GENMOD."
   [image deck]
   (check (and (nil? (:sections image)) (seq (:instructions image))
               (empty? (:externals image))) "IR requires a single self-contained section")
@@ -169,7 +169,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} read-ir
-  "Prüft die IR gegen die Maschinenbytes und legt einen Index nach Befehlsadresse an."
+  "Checks the IR against the machine bytes and creates an index by command address."
   [payload capacity]
   (check (s/starts-with? payload "ESAIR1 ") "Invalid IR header")
   (let [[deck offsets rows] (edn/read-string (subs payload 7))

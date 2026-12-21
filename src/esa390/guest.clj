@@ -1,11 +1,11 @@
-;; guest.clj — Gastkonsole mit CP-Anmeldung.
+;; guest.clj — Guest console with CP registration.
 ;; MAINTENANCE.md
 (ns esa390.guest
   (:require [esa390.rexx.runtime :as rx] [esa390.cp :as cp] [esa390.console :as c] [esa390.display :as display]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} run-console
-  "Führt die Textsitzung des Gastbenutzers bis LOGOFF."
+  "Leads the guest user's text session to LOGOFF."
   [dir uid]
   (with-open [host (cp/open! dir)]
     (when-let [tok (c/secret #(cp/logon! host uid %))]
@@ -20,6 +20,6 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Startet die Gastkonsole."
+  "Start the guest console."
   [& args]
   (binding [rx/*io* {:echo rx/print-line}] (apply run-console args)))

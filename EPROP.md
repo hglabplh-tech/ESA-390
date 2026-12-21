@@ -1,43 +1,43 @@
-# ESA390 0.30 · EPROP und Operatornachrichten
+# ESA390 0.30 · EPROP and operator messages
 
-## Anmeldung und Migration
+## Registration and migration
 
-Vor dem Update das ausgeschaltete CP-Verzeichnis sichern. Die Kennung EPROP ist ab dieser Version reserviert. CP lehnt eine vorhandene fremde Kennung gleichen Namens ab, damit sie keine Administratorrechte erbt. In diesem Fall Daten und Zuordnungen zunächst im alten System auf eine neue Kennung übertragen. Alte Regeln für SMSG an OPERATOR sowie VIA SMSG werden beim Laden entfernt. Es gibt keine automatische Umwandlung in MSG-Rechte.
+Save the CP directory that has been turned off before the update. The identifier EPROP is reserved from this version. CP rejects an existing third-party identifier of the same name so that it does not inherit any administrator rights. In this case, data and assignments are first transferred to a new identifier in the old system. Old rules for SMSG to OPERATOR and VIA SMSG are removed when loading. There is no automatic conversion into MSG rights.
 
-EPROP ist ein voll privilegierter CMS-Benutzer. Nur einem vertrauenswürdigen Verwalter das Kennwort geben. Für einen neuen Laboraufbau sind die Platten und Beispielprogramme bereits eingerichtet. Für ein bestehendes CP-Verzeichnis als MAIN zunächst den Installationsbefehl ausführen. Er ergänzt fehlende Beispiele, vorhandene Programme bleiben erhalten.
+EPROP is a fully privileged CMS user. Give only a trusted administrator the password. The disks and sample programs have already been set up for a new laboratory setup. For an existing CP directory as MAIN, first execute the installation command. It adds missing examples, existing programs are preserved.
 
     MSG OPERATOR INSTALL CMS EPROP AB
     MSG OPERATOR PASSWORD EPROP
 
-Das Passwort nur im separaten Dialog eingeben. EPROP in einem eigenen Fenster anmelden und zum Empfang freischalten.
+Enter the password only in a separate dialog. Sign in to EPROP in its own window and unlock for reception.
 
     LOGON EPROP
     SET SMSG ON
     QUERY SMSG
     FILELIST A
 
-EPROP bleibt für den Dienst angemeldet. Im Textmodus mit nur einer Sitzung können EPROP und ein anderer Absender nicht gleichzeitig angemeldet sein. Für mehrere Textsitzungen eignet sich die vertrauenswürdige lokale CP-Konsole mit LOGIN und SWITCH. Das grafische JAR verwaltet die Fenster am selben CP.
+EPROP remains logged in for the service. In text mode with only one session, EPROP and another sender cannot be logged in at the same time. For multiple text sessions, the trusted local CP console with LOGIN and SWITCH is suitable. The graphical JAR manages the windows on the same CP.
 
-## Freigabe eines ungefährlichen Auftrags
+## Release of a non-hazardous order
 
-Die folgenden Freigaben als MAIN für ein vorhandenes Konto DEV einrichten. Für EPROP sind **drei getrennte Prüfungen** vorgesehen. Die erste öffnet den Eingang. Die zweite benennt das EXEC. Die dritte erlaubt die tatsächlich erzeugte Operation.
+Set up the following shares as MAIN for an existing DEV account. For EPROP, **three separate tests** are planned. The first one opens the entrance. The second one is called the EXEC. The third allows the actually generated operation.
 
     MSG OPERATOR GRANT DEV SMSG EPROP
     MSG OPERATOR GRANT DEV EXEC EPROP ONLINE
     MSG OPERATOR GRANT DEV QUERY NAMES VIA EPROP
     QUERY RIGHTS DEV
 
-Als DEV ausführen.
+As a DEV.
 
     SET SMSG ON
     SMSG EPROP ONLINE
     RECEIVE SMSG
 
-Gleichwertig ist SMSG EPROP EXEC ONLINE. Das Resultat des Aufrufs enthält den Namen und RC. Bei eingeschaltetem Empfang liegt zusätzlich die Ausgabe in der SMSG-Warteschlange. Der Absender benötigt keine Freigabe für MSG OPERATOR und keine direkte QUERY-NAMES-Berechtigung. Schon erteilte Direktrechte bleiben separat bestehen. Für eine strikt vermittelte Rolle diese mit QUERY RIGHTS prüfen und bei Bedarf explizit entziehen.
+The same is SMSG EPROP EXEC ONLINE. The result of the call contains the name and RC. When the reception is switched on, the output is additionally in the SMSG queue. The sender does not need a release for MSG OPERATOR and no direct QUERY-NAMES permission. Direct rights already granted will remain separate. For a strictly mediated role, check them with QUERY RIGHTS and explicitly withdraw them if necessary.
 
-## Eigenes REXX-EXEC
+## Own REXX-EXEC
 
-Als EPROP mit XEDIT WHO EXEC A eine Datei auf der eigenen 191 erstellen. Das erste Beispiel gibt die Operatoridentität zurück.
+As an EPROP with XEDIT WHO EXEC A create a file on your own 191. The first example returns the operator identity.
 
 ```rexx
 /* REXX */
@@ -45,42 +45,42 @@ address CP 'MSG OPERATOR QUERY USERID'
 exit rc
 ```
 
-Als MAIN freigeben.
+Released as MAIN.
 
     GRANT DEV EXEC EPROP WHO
     GRANT DEV QUERY USERID VIA EPROP
 
-Danach kann DEV bei freigeschaltetem Eingang SMSG EPROP WHO senden. Die Quelldatei wird bei jeder Anfrage neu von EPROPs privater 191/A gelesen. Weder die P-Platte noch die A-Platte des Antragstellers liefert den Code. Das EXEC wird synchron mit eigener Variablenumgebung ausgeführt. Es kann Argumente mit PARSE ARG verarbeiten. Es erhält keinen interaktiven Eingabekanal und keine CMS-Datei- oder Paneldienste. Der zulässige Hostbefehl lautet ADDRESS CP 'MSG OPERATOR ...'. Der ursprüngliche Benutzer wird für jeden erzeugten Auftrag erneut geprüft. Rückgabecode 8 signalisiert einen abgewiesenen Operatorauftrag. Nur vertrauenswürdige, kurze EXECs einsetzen, da ihre Ausführung unter der CP-Sperre erfolgt.
+After that, DEV can send SMSG EPROP WHO when the input is activated. The source file is read anew by EPROPs private 191/A each time it is requested. Neither the applicant’s P disk nor the applicant’s A disk provides the code. The EXEC is executed synchronously with its own variable environment. It can process arguments with PARSE ARG. It does not receive an interactive input channel and does not receive CMS file or panel services. The allowed host command is ADDRESS CP 'MSG OPERATOR ...'. The original user is re-checked for each job created. Return code 8 signals a rejected operator order. Only use trustworthy, short EXECs, as their execution is under the CP lock.
 
-Das zweite Beispiel OFFUSER EXEC A beendet eine angemeldete Testsitzung. Ungespeicherte Eingaben können verloren gehen. Die beiden Freigaben begrenzen den Auftrag auf TEST.
+The second example OFFUSER EXEC A ends a registered test session. Unstored inputs can be lost. The two releases limit the order to TEST.
 
     GRANT DEV EXEC EPROP OFFUSER
     GRANT DEV FORCE USER TEST VIA EPROP
 
-Aufruf als DEV mit SMSG EPROP OFFUSER TEST. Ein anderes Ziel scheitert, solange keine weitere passende Regel vorliegt. REVOKE DEV EXEC EPROP OFFUSER entzieht das Programm sofort. Ein Stern anstelle des Programmnamens erfasst auch zukünftige EXECs. VIA EPROP muss für die zugelassene Operation ausdrücklich angegeben werden. Passwortänderungen sind über den EXEC-Dienst ausgeschlossen.
+Call as DEV with SMSG EPROP OFFUSER TEST. Another goal fails as long as no other suitable rule is present. REVOKE DEV EXEC EPROP OFFUSER immediately withdraws the program. A star instead of the program name also captures future EXECs. VIA EPROP must be explicitly indicated for the approved operation. Password changes are excluded via the EXEC service.
 
-## Nachrichten und Empfang
+## Messages and reception
 
-| Eingabe | Wirkung |
+| Entry | Effects |
 |---|---|
-| SET SMSG ON bzw. Z SMSG ON oder Z ON | Empfang für die aktuelle Sitzung aktivieren |
-| SET SMSG OFF bzw. Z SMSG OFF oder Z OFF | Neue SMSG-Eingänge ausschalten, Versand bleibt möglich |
-| QUERY SMSG | true bei aktivem Empfang, sonst false |
-| RECEIVE SMSG | Bereits gespeicherte SMSG abholen und die Warteschlange leeren |
-| MSG OPERATOR QUERY USERS | Direkte Operatoranfrage mit entsprechender Freigabe |
-| SMSG SYSLOG LOG 50 | Logauszug in den Reader der Klasse L stellen |
-| MSG ALL Wartung um 22 Uhr | Nachricht an alle aktuell angemeldeten Sitzungen einschließlich Absender |
-| MSG OPERATOR MSG ALL Wartung um 22 Uhr | Rundruf über OPERATOR |
-| RECEIVE MSG | Normale Nachrichten und Rundrufe abholen |
+| SET SMSG ON or Z SMSG ON or Z ON | Activate reception for the current session |
+| SET SMSG OFF or Z SMSG OFF or Z OFF | Turn off new SMSG inputs, shipping remains possible |
+| QUERY SMSG | true with active reception, otherwise false |
+| RECEIVE SMSG | Pick up already saved SMSG and empty the queue |
+| MSG OPERATOR QUERY USERS | Direct operator request with appropriate approval |
+| SMSG SYSLOG LOG 50 | Place the log extract in the L-class reader |
+| MSG ALL maintenance at 10 pm | Message to all currently registered sessions including sender |
+| MSG OPERATOR MSG ALL Maintenance at 10 pm | Calling from OPERATOR |
+| RECEIVE MSG | Retrieve operator responses, operator post and broadcasts |
 
-Jede neue Sitzung beginnt mit SMSG OFF. Ein eigenes PROFILE EXEC darf danach den Empfang aktivieren. CP erkennt das unveränderte alte MAIN-Laborprofil und ersetzt beim Ausführen dessen automatisches ON durch OFF. Benutzerdateien bleiben erhalten. Auch bei OFF bleiben MSG und der virtuelle Reader verfügbar. OPERATOR lehnt SMSG als Befehlsweg unabhängig vom Empfangsschalter ab. Eine SMSG-Anfrage an EPROP setzt dessen aktiven Empfang voraus.
+Each new session starts with SMSG OFF. A PROFILE EXEC may then activate the reception. CP recognizes the unchanged old MAIN laboratory profile and replaces its automatic ON with OFF when executed. User files are retained. Also at OFF MSG and the virtual reader remain available. Operator rejects SMSG as a command path independently of the receiving switch. An SMSG request to EPROP requires its active reception.
 
-Ein Rundruf ist reiner Text und fährt das System nicht herunter. Die grafischen Sitzungsfenster zeigen neue Rundrufe sofort zusätzlich zur normalen MSG-Warteschlange. Im Textmodus RECEIVE MSG verwenden. Für die eingeschränkte Freigabe eines direkten Rundrufs genügt GRANT DEV MSG ALL VIA DIRECT. Volladministratoren besitzen sie bereits.
+A broadcast is pure text and does not shut down the system. The graphic session windows show new broadcasts immediately in addition to the normal MSG queue. Use RECEIVE MSG in text mode. For the limited release of a direct broadcast, GRANT DEV MSG ALL VIA DIRECT is sufficient. Full administrators already own them.
 
-## Einstieg in die Quellen
+## Entry into the Sources
 
-- [EPROP](src/esa390/eprop.clj) prüft den Programmaufruf und schränkt die REXX-Umgebung ein.
-- [CP](src/esa390/cp.clj) prüft die Sitzung, liest den Quelltext und stellt Nachrichten zu.
-- [Rechte](src/esa390/rights.clj) trennt direkte, vermittelte und per MSG eingehende Aufträge.
-- [ONLINE.EXEC](CMS/ONLINE.EXEC) und [OFFUSER.EXEC](CMS/OFFUSER.EXEC) sind die mitgelieferten Beispiele.
-- [Tests](test/esa390/eprop_test.clj) decken auch verweigerte Aufrufe, Profilvorgaben und die Migration ab.
+- [EPROP](src/esa390/eprop.clj) checks the program call and restricts the REXX environment.
+- [CP](src/esa390/cp.clj) Checks the session, reads the source code and delivers messages.
+- [Privileges](src/esa390/rights.clj) separates direct, mediated and MSG incoming orders.
+- [ONLINE.EXEC](CMS/ONLINE.EXEC) and [OFFUSER.EXEC](CMS/OFFUSER.EXEC) are the included examples.
+- [Tests](test/esa390/eprop_test.clj) also cover denied calls, profile requirements and migration.

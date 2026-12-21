@@ -1,5 +1,7 @@
 # XEDIT for ESA/390 0.17.0
 Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
+[Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
+
 See [Launcher and REXX panels](REXX-3270.md) for java -jar startup and A-disk macros.
 
 A CMS record editor for the local CPFS minidisk and 3278-2 display. It uses Clojure and the existing REXX interpreter. This independent implementation follows classic XEDIT conventions. It has no certified VM/ESA 1992 compatibility.
@@ -26,7 +28,7 @@ LOGIN MAIN
 XEDIT DEMO DATA A
 ~~~
 
-The desktop console opens a 3270 window on editor entry. You can also use SCREEN and type XEDIT on the terminal. Closing the window keeps the buffer alive. Use SCREEN to reconnect. For text-only operation run sh start.sh --text cms-lab and enter the same commands. The text console prints the screen after each editor command. Use PFX for its prefix area. Use one front end at a time and press Enter before switching. Operator power-off or killing the process can discard edits.
+The Swing guest switches to XEDIT in place. See CMS-GRID.md. Use PFX in text mode.
 
 XEDIT fn ft fm or X fn ft fm opens a file or creates a new buffer. File type defaults to DATA and mode to A. Mode is an accessed single letter. Use ACCESS 191 A if necessary. Names and types are limited to eight CMS characters. Avoid editing binary TEXT and MODULE files. XEDIT fn ft fm (NOPROF skips PROFILE XEDIT. Only open trusted profiles and macros as they can run CMS commands with your session privileges.
 
@@ -55,7 +57,7 @@ FILE
 
 ## Keyboard and prefixes
 
-Rows 3 through 21 show 19 records with five prefix cells and 73 data cells. Tab advances between fields. Arrows move the cursor. Home returns to the command field. Insert inserts one blank, Delete shifts a field left and End clears to the field end. Backspace blanks one cell. Enter submits changed fields, prefixes and then the command. Escape abandons unsubmitted fields and resets pending prefixes. Start prefix input at the first cell to replace a displayed marker or number. A slash in the prefix makes that record current.
+Rows 3 through 21 provide editable records. See CMS-GRID.md for current keyboard controls.
 
 | Prefix | Action |
 |---|---|
@@ -70,7 +72,7 @@ Rows 3 through 21 show 19 records with five prefix cells and 73 data cells. Tab 
 
 CCCC at each endpoint is an alias for CC at each endpoint. DDDD and MMMM work the same way. A single block marker waits for its partner. Resolve one block operation at a time. RESET clears pending marks. Invalid combinations keep the fields available for correction. PFX 2 DDDD 4 DDDD deletes records 2 through 4. Prefix counts and block endpoints are different operations.
 
-PF1 help, PF2 add, PF3 quit, PF4 top, PF5 repeat change, PF6 repeat locate, PF7/8 page, PF9 repeat last command, PF10/11 horizontal scroll and PF12 file. Shift plus F1 through F12 selects PF13 through PF24. The lab profile assigns PF9 to MACRO STAMP.
+PF2 Edit, PF3 Quit, PF4 Command, PF6 Save, PF7 and PF8 scroll, PF12 File.
 
 ## Command field
 

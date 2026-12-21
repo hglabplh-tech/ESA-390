@@ -1,4 +1,4 @@
-# CICS 0.24 | Task lifecycle and storage
+# CICS 0.34 | Task lifecycle and storage
 
 Recompile installed CICS phases with CICBUILD after upgrading. The assembler kernel is linked into each image. Mixing old and new phases would let old code ignore the new file state.
 
@@ -9,9 +9,9 @@ Recompile installed CICS phases with CICBUILD after upgrading. The assembler ker
     EXEC CICS SET FILE('CUSTOMER') DISABLED END-EXEC
     EXEC CICS SET FILE('CUSTOMER') ENABLED END-EXEC
 
-These operations require the FILE WRITE grant and a known active FCT entry. The region starts open and enabled. CLOSED blocks acquisition, DISABLED is an independent flag. OPEN alone preserves that flag. Use CLOSED DISABLED or OPEN ENABLED to set both. These administrative changes take immediate effect across new tasks in this region and survive rollback until the region is destroyed. They control logical access. The VSAM adapter opens host handles only during load and publication.
+These operations require the FILE WRITE grant and a known active FCT entry. The region starts open and enabled. CLOSED blocks acquisition, DISABLED is an independent flag. OPEN alone preserves that flag. Use CLOSED DISABLED or OPEN ENABLED to set both. These changes are private until commit and are discarded on rollback. They control logical access. The VSAM adapter opens host handles only during load and publication.
 
-File acquisition and SET share the region latch. RC 16 means a task owns the file. Issue SYNCPOINT before closing your own dirty file. RC 19 indicates closed or disabled, RC 22 an invalid resource and RC 8 denied access. Failed requests end the task and back out its current unit.
+File acquisition and SET share the region latch. RC 16 means a task owns the file. Issue SYNCPOINT before closing your own dirty file. RC 19 indicates closed or disabled, RC 22 an invalid resource and RC 8 denied access. Unhandled failed requests end the task and back out its current unit.
 
 ## Task handoff
 
@@ -38,3 +38,15 @@ WRITE and READ also work as local aliases on all five paths. PUT and GET accept 
 ## Implementation map
 
 The translator emits service numbers 14–19 for SET. R3 points to the padded filename. The assembler checks rights and changes shared bytes 20 and 21 under SVC 238/239. The private page holds EIB at 0, next ID at 36, handoff mode at 40 (0 stop, 1 deferred, 2 immediate), COMMAREA at 128 and TWA at 384. The session rebinds the installed phase and rechecks authorization on each hop. See kernel/resources.asm, kernel/sync.asm and test/cics/region_test.clj.
+
+## Task-local conditions and atomic changes
+
+    EXEC CICS HANDLE CONDITION NOTFND(MISS) DUPREC(DUP) END-EXEC
+    EXEC CICS ON BUSY(RETRY) ERROR(OTHER) END-EXEC
+    EXEC CICS READ FILE('CUSTOMER') RIDFLD(KEY) INTO(ROW) LENGTH(32) RESP(RCVAL) END-EXEC
+    EXEC CICS SYNCPOINT COMMIT END-EXEC
+    EXEC CICS SYNCPOINT ROLLBACK END-EXEC
+
+Reserve a fullword with RCVAL DS F. RESP or RC stores the local code and suppresses handlers for that request. NOHANDLE leaves it in R15 and EIB+20. A handler receives the same values. HANDLE CONDITION NOTFND without a label removes the binding. ON is an emulator alias. Local codes are NOTAUTH 8, NOTFND/QZERO 13, DUPREC/DUPKEY 14, BUSY/LOCKED 16, NOTOPEN 19, INVREQ 22. ERROR catches unbound service errors. Translation errors and JVM exceptions are outside this table.
+
+SYNCPOINT, SYNCPOINT COMMIT and SYNCHPOINT COMMIT publish all staged file, TS, TD, file status and CWA changes as one unit. Normal RETURN commits. ABEND and unhandled errors back out the current unit. ROLLBACK also restores private COMMAREA and TWA to their last boundary. Pure readers of a dirty page receive its last committed image. Writers, destructive TD reads and explicit clean reservations can report BUSY. Locks cover whole resources. Screen output cannot be undone. Disk regions retain CUSTOMER, file status, TS, TD, CWA and journal in the same image. Active tasks and locks end on restart. See [shutdown and recovery](../STATE.md). This is the emulator's fixed resource set, not a distributed recovery protocol.

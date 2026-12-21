@@ -12,7 +12,7 @@ Use the latest package alone. Each release includes the previous milestones.
 
 ## First start
 
-Run `java -jar ESA390-0.23.0.jar` with Java 17 or newer. Add `--text` for terminal use. The default CP directory is ~/.esa390/cp-home. Keep it private. Back up the entire stopped system before upgrading. Keep disk paths unchanged and avoid downgrading an existing directory.
+Run `java -jar ESA390-0.50.0.jar` with Java 17 or newer. Add `--text` for terminal use. The default CP directory is ~/.esa390/cp-home. Keep it private. Back up the entire stopped system before upgrading. Keep disk paths unchanged and avoid downgrading an existing directory.
 
 Enter one line at a time. At each password prompt enter at least 12 characters. Keep passwords out of command lines and messages. The LOGIN button opens the masked 3270 dialog (up to 54 CP037 characters). LOGIN with a user ID prompts separately.
 
@@ -21,7 +21,7 @@ Enter one line at a time. At each password prompt enter at least 12 characters. 
     PASSWORD MAIN
     LOGIN MAIN
 
-![VM/CMS sign-on](VM-CMS-Login.png)
+![VM/CMS sign-on](VMLOGIN.png)
 
 On a fresh system, as MAIN, provision a CMS developer and a dedicated batch user. Skip creation for existing accounts. For earlier labs see [installation](INSTALL.md) and [disk options](VSE/README.md).
 

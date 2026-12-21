@@ -29,3 +29,7 @@ RC 0 indicates success. RC 4 means a mark was crossed, including by FSF. RC 8 in
 The host I/O controller opens the image read-only for each operation and checks size and timestamp. Keep the image unchanged until unload. Six-byte headers carry little-endian lengths. The reader assembles segments and supports plain and zlib data, including the Bus-Tech compression flag. BZIP2 requires /usr/bin/bzip2. Both compressed and expanded records are limited to 2 MiB. No tape writes or physical channel emulation are provided.
 
 Format reference: Hercules hetlib.h, https://fossies.org/linux/hyperion/hetlib.h
+
+## HETUNZIP EXEC (0.33.0)
+
+After TAPE MOUNT run EXEC HETUNZIP A. The EXEC rewinds and calls TAPE EXTRACT T1 BIN A, then T2, T3 and so on. EXTRACT concatenates the raw blocks up to the next mark. A second consecutive mark or physical end without data returns RC 4 to the EXEC, which exits successfully. Labels remain separate tape files. The EXEC does not parse CMS DUMP metadata or restore record boundaries. Existing files are protected. On error earlier files remain, and the drive stays at the start of the failed file. Use TAPE EXTRACT NEW BIN B to retry. The per-file upper bound is 3145719 bytes before Base64 and available disk capacity may be smaller.

@@ -1,53 +1,53 @@
-;; execute.clj — Ausführung von ESA-Maschinenbefehlen.
+;; execute.clj — Execution of ESA machine commands.
 ;; MAINTENANCE.md
 (ns esa390.execute
-  (:require [esa390.cc :refer [u reg put-r ea read-b write-b octets number-of sign cmp packed check-pairs]]
+  (:require [esa390.privileged :as privilege] [esa390.cc :refer [u reg put-r ea read-b write-b octets number-of sign cmp packed check-pairs]]
             [esa390.PSW :as psw] [esa390.floating-point :as fp]
             [esa390.object-deck :as deck]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} require!
-  "Prüft die notwendige Bedingung und signalisiert bei Verletzung einen Fehler."
+  "Raise an error if the required condition fails."
   [ok msg] (when-not ok (throw (ex-info msg {:interrupt :program}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} pair
-  "Liest ein Registerpaar."
+  "Read a register pair."
   [cpu r]
   (check-pairs r r)
   (bit-or (bit-shift-left (reg cpu r) 32) (u (reg cpu (inc r)))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} put-pair
-  "Verteilt das Ergebnis auf zwei Register."
+  "Distributes the result to two registers."
   [cpu r v]
   (check-pairs r r)
   (-> cpu (put-r r (bit-shift-right v 32)) (put-r (inc r) v)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} word
-  "Liest ein Vollwort."
+  "Read a full word."
   [cpu a] (unchecked-int (number-of (read-b cpu a 4))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} index-of
-  "Ordnet eine Maschinenadresse dem IR-Index zu."
+  "Assigns a machine address to the IR index."
   [cpu a]
   (or (get (:address-index cpu) a) (throw (ex-info "Not an instruction boundary" {:address a}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} here
-  "Bestimmt die aktuelle Instruktionsadresse."
+  "Determines the current instruction address."
   [cpu] (nth (:locations cpu) (:pc cpu)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} jump
-  "Setzt die Ausführungsposition auf das aufgelöste Sprungziel."
+  "Sets the execution position to the released jump target."
   [cpu a] (assoc cpu :next-pc (index-of cpu (ea cpu [a]))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} link
-  "Sichert die Rückkehrinformation für den Sprung."
+  "Secures the return information for the jump."
   [cpu op ret length]
   (let [p (psw/snapshot cpu)]
     (cond (= 1 (:amode31 p)) (bit-or 0x80000000 ret)
@@ -58,7 +58,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} control
-  "Verarbeitet den Kontrollfluss und gegebenenfalls das Rückkehrregister."
+  "Process the control flow and, where applicable, the return register."
   [cpu [op fmt _ r s x :as ir]]
   (let [length (count (deck/encode ir)) ret (+ (here cpu) length)
         rel #(+ (here cpu) (* 2 %))
@@ -90,7 +90,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} load-store
-  "Überträgt Operanden zwischen Speicher und Registern."
+  "Transfers operands between memory and registers."
   [cpu [op _ _ r x]]
   (let [v (reg cpu r) a (if (vector? x) (ea cpu x) 0)]
     (case op
@@ -110,12 +110,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} supervisor
-  "Übergibt die Gastanforderung an den Supervisor."
+  "Passes the guest request to the supervisor."
   [cpu] (require! (zero? (:problem (psw/snapshot cpu))) "Privileged operation"))
 
 
 (defn ^{:static true :edit "2026-12-20"} multiple
-  "Überträgt eine Folge von Registern."
+  "Transfers a sequence of registers."
   [cpu [op _ _ r s addr]]
   (let [a (ea cpu addr) regs (mapv #(mod (+ r %) 16) (range (inc (mod (- s r) 16))))
         bank (case op (:LM :STM :STCM) :gpr (:LAM :STAM) :ar (:LCTL :STCTL) :cr)]
@@ -127,7 +127,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} arithmetic
-  "Berechnet das arithmetische Registerergebnis."
+  "Calculates the arithmetic register result."
   [cpu [op fmt _ r x]]
   (let [b (long (case fmt (:RR :RRE) (reg cpu x) :RI x
                       (:RX :RXE) (let [a (ea cpu x)]
@@ -148,7 +148,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} shift
-  "Verschiebt den Registerinhalt um die berechnete Stellenzahl."
+  "Shifts the register contents by the calculated number of digits."
   [cpu [op _ _ r x y]]
   (let [n (bit-and 63 (ea cpu (or y x)))]
     (case op
@@ -160,16 +160,16 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} value-at
-  "Liest den Operanden an der effektiven Adresse."
+  "Read the operand at the effective address."
   [mem a]
   (require! (< -1 a (count mem)) "Addressing exception")
   (bit-and 255 (nth mem a)))
 
 
 (defn ^{:static true :edit "2026-12-20"} string-op
-  "Führt die adressierte Zeichenoperation aus."
+  "Performs the addressed drawing operation."
   [cpu [op _ _ [d n b] y]]
-  (let [a (ea cpu [d b]) src (ea cpu y) mem (vec (:memory cpu))]
+  (let [a (ea cpu [d b]) src (ea cpu y) mem (if (vector? (:memory cpu)) (:memory cpu) (vec (:memory cpu)))]
     (read-b cpu a n)
     (assoc cpu :memory
            (reduce (fn [m i]
@@ -182,7 +182,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} move-long
-  "Kopiert lange Bereiche gemäß Registerpaaren."
+  "Copies long areas according to register pairs."
   [cpu [op _ _ r s addr]]
   (check-pairs r s)
   (let [classic (= op :MVCL) mask (if classic 0xffffff 0xffffffff)
@@ -201,7 +201,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} strings
-  "Verarbeitet die Speicherbereiche einer Zeichenkettenanweisung."
+  "Processes the memory areas of a string instruction."
   [cpu [op _ _ r s]]
   (let [a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
         end (bit-and (reg cpu 0) 255)]
@@ -224,29 +224,29 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} fit
-  "Passt den Wert an die Zielfeldbreite an."
+  "Adjusts the value to the target field width."
   [n xs] (take-last n (concat (repeat n 0) xs)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} nibbles
-  "Zerlegt Bytes in Halbbytes."
+  "Decompose bytes into half-bytes."
   [xs] (mapcat #(vector (quot % 16) (mod % 16)) xs))
 
 
 (defn- ^{:static true :edit "2026-12-20"} combine-digits
-  "Packt zwei Ziffern pro Byte."
+  "Packs two digits per byte."
   [ds] (map (fn [[a b]] (+ (* 16 a) b)) (partition 2 ds)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} decimal-bytes
-  "Bildet die Bytefolge des Dezimalfeldes."
+  "Forms the byte sequence of the decimal field."
   [n x]
   (combine-digits (concat (fit (dec (* n 2)) (map #(Character/digit ^char % 10) (str (abs x))))
                           [(if (neg? x) 13 12)])))
 
 
 (defn ^{:static true :edit "2026-12-20"} conversion
-  "Konvertiert zwischen den vom Opcode festgelegten Formaten."
+  "Converts between the formats set by the opcode."
   [cpu [op _ _ r addr]]
   (let [a (ea cpu addr)]
     (if (= op :CVD) (write-b cpu a (decimal-bytes 8 (long (reg cpu r))))
@@ -256,7 +256,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} decimal
-  "Verarbeitet die Dezimalfelder des Befehls."
+  "Processes the decimal fields of the command."
   [cpu [op _ _ [d n b] [e m c] rnd]]
   (let [a (ea cpu [d b]) dest (read-b cpu a n)
         src (when c (read-b cpu (ea cpu [e c]) m))
@@ -288,14 +288,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} binary-number
-  "Rekonstruiert die Binärzahl."
+  "Reconstruct the binary number."
   [bs]
   (let [buf (java.nio.ByteBuffer/wrap (byte-array (map unchecked-byte bs)))]
     (if (= 4 (count bs)) (.getFloat buf) (.getDouble buf))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} jvm-floating
-  "Nutzt die Gleitkommadarstellung der JVM."
+  "Uses the floating point representation of the JVM."
   [cpu [op fmt _ r s t]]
   (let [id (name op) f #(double (nth (:fpr cpu) %))
         size (if (re-find #"^(?:SQ|M[AS]|L[DX]|M[DX]|C)[E]|^[A-Z]E|^[SU]TE|^[AS]U" id) 4 8)
@@ -335,7 +335,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} checksum
-  "Aktualisiert die Prüfsumme über den Speicherbereich."
+  "Update the checksum over the memory area."
   [cpu [_ _ _ r s]]
   (check-pairs s s)
   (let [a (ea cpu [(reg cpu s)]) n (u (reg cpu (inc s)))
@@ -346,7 +346,7 @@
 
 
 (def ^{:static true :edit "2026-12-20"} hfp-ops
-  "Datenbindung hfp-ops für Ausführung von ESA-Maschinenbefehlen."
+  "Defines hfp-ops for executing ESA machine commands."
   #{:LE :LER :LD :LDR :LXR :STE :STD :LDE :LDER :LXE :LXER :LXD :LXDR
     :LRER :LRDR :LEDR :LDXR :LEXR :AE :AER :AD :ADR :AXR :SE :SER :SD :SDR :SXR
     :ME :MER :MEE :MEER :MD :MDR :MXD :MXDR :MXR :DE :DER :DD :DDR :DXR
@@ -355,18 +355,18 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} hfp-format
-  "Wählt das hexadezimale Gleitkommaformat."
+  "Select the hexadecimal floating point format."
   [kind x rounded]
   (fp/encode (case kind 4 :EH 8 :DH 16 :LH) (str x (if rounded "R1" "R5"))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} hfp-number
-  "Dekodiert die hexadezimale Gleitkommazahl."
+  "Decodes the hexadecimal floating point number."
   [width x] (fp/decode (hfp-format width x false)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} guard-add
-  "Addiert die Mantissen mit Schutzstelle."
+  "Add the mantissas with protection site."
   [width a b]
   ;; Align at the larger characteristic, keeping one hexadecimal guard digit.
   (let [characteristic #(if (zero? %) -64 (- (mod (first (hfp-format width % false)) 128) 64))
@@ -378,7 +378,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} hfp
-  "Verarbeitet hexadezimale Gleitkommabefehle."
+  "Processes hexadecimal floating point commands."
   [cpu [op fmt _ r s t]]
   (let [id (name op)
         width (cond (#{:LDE :LDER :LXE :LXER :ME :MER :MEER :MEE :SQE :SQER :MAE :MAER :MSE :MSER :HER :STE} op) 4
@@ -416,23 +416,23 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} floating
-  "Verarbeitet Gleitkommaoperanden nach der ausgewählten Befehlsfamilie."
+  "Processes floating point operands according to the selected command family."
   [cpu ir]
   (if (hfp-ops (first ir)) (hfp cpu ir) (jvm-floating cpu ir)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} wide
-  "Behandelt Operanden erweiterter Breite."
+  "Treats operands of extended width."
   [x] (concat (octets (bit-shift-right x 32)) (octets x)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} tod
-  "Ermittelt den Wert der emulierten Tageszeituhr."
+  "Determines the value of the emulated time of day."
   [] (unchecked-multiply (long (+ 2208988800000 (System/currentTimeMillis))) 4096000))
 
 
 (defn ^{:static true :edit "2026-12-20"} system
-  "Bearbeitet die maschinenspezifische Systemanweisung."
+  "Processes the machine-specific system instruction."
   [cpu [op _ _ r s :as ir]]
   (let [p (psw/snapshot cpu)
         a (when (vector? r) (ea cpu r))
@@ -486,11 +486,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute-target
-  "Führt den von EX bezeichneten Zielbefehl aus."
+  "Executes the destination command designated by EX."
   [cpu [_ _ _ r addr]]
   (let [i (index-of cpu (ea cpu addr))
         [op fmt _ :as ir] (get (:esa390.interpreter/program cpu) i)
         _ (require! (and op (not= op :EX)) "Invalid EX target")
+        _ (privilege/authorize! cpu op)
         bits (if (zero? r) 0 (bit-and 255 (reg cpu r)))
         b (bit-or bits (second (deck/encode ir)))
         target (if (zero? bits) ir
@@ -505,7 +506,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} float-extra
-  "Verarbeitet weitere Gleitkommaoperationen."
+  "Processes further floating point operations."
   [cpu [op _ _ r s t mode]]
   (let [f #(double (nth (:fpr cpu) %))
         small #(double (float %))
@@ -535,7 +536,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} unicode-compare
-  "Vergleicht Unicode-Zeichen im Gastspeicher."
+  "Compares Unicode characters in guest memory."
   [cpu [_ _ _ r s addr]]
   (check-pairs r s)
   (let [a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
@@ -553,7 +554,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} edit
-  "Formatiert Dezimaldaten anhand des Editiermusters."
+  "Formats decimal data based on the editing pattern."
   [cpu [op _ _ [disp n base] src]]
   (let [a (ea cpu [disp base]) b (ea cpu src)
         pat (read-b cpu a n) fill (first pat)]

@@ -1,4 +1,4 @@
-;; assembly.clj — Assemblerdurchläufe und Adresszähler.
+;; assembly.clj — Assembly runs and address counters.
 ;; docs/OBJECT-DECK.md
 (ns esa390.assembly
   (:require [esa390.sections :as sections] [esa390.source :as source] [esa390.controls :as ctrl] [esa390.macros :as macros] [esa390.address-resolution :as addr] [esa390.literal-pools :as pools]
@@ -7,7 +7,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} advance
-  "Erhöht den Adresszähler um die belegte Länge. Siehe docs/OBJECT-DECK.md."
+  "Increases the address counter by the occupied length. See docs/OBJECT-DECK.md."
   [{:keys [offset dummy] :as st} n bytes]
   (let [end (+ offset n)]
     (d/check (<= 0 end 0xffffff) "Abschnitt zu groß" end)
@@ -17,14 +17,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} align
-  "Rückt den Adresszähler an die nächste geforderte Grenze. Siehe docs/OBJECT-DECK.md."
+  "Move the address counter to the next required limit. See docs/OBJECT-DECK.md."
   [st a]
   (let [n (mod (- (:offset st)) a)]
     (advance st n (repeat n 0))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} define-symbol
-  "Trägt ein Symbol mit seiner aktuellen Adresse ein. Siehe docs/OBJECT-DECK.md."
+  "Enter an icon with its current address. See docs/OBJECT-DECK.md."
   [st label value]
   (if-not label st
     (do (d/check (not (contains? (:symbols st) label)) "Doppeltes Symbol" label)
@@ -32,7 +32,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} data-handler
-  "Verarbeitet DC- und DS-Definitionen. Siehe docs/OBJECT-DECK.md."
+  "Processes DC and DS definitions. See docs/OBJECT-DECK.md."
   [st {:keys [label data directive]}]
   (d/check (seq data) "Datenfeld erwartet" directive)
   (reduce
@@ -52,7 +52,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} section-handler
-  "Schaltet den aktiven Abschnitt um. Siehe docs/OBJECT-DECK.md."
+  "Switches the active section. See docs/OBJECT-DECK.md."
   [st {:keys [label directive args]}]
   (d/check (if (= directive :START) (or (empty? args) (= ["0"] args)) (empty? args))
            "Nur Startadresse 0 unterstützt" args)
@@ -67,13 +67,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} integer-value
-  "Ermittelt einen ganzzahligen Operanden. Siehe docs/OBJECT-DECK.md."
+  "Determines an integer operand. See docs/OBJECT-DECK.md."
   [st x]
   (first (addr/expression st x)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} equ
-  "Bindet ein Symbol an den Wert eines EQU-Ausdrucks. Siehe docs/OBJECT-DECK.md."
+  "Binds an icon to the value of an EQU expression. See docs/OBJECT-DECK.md."
   [st {:keys [label args]}]
   (d/check (and label (= 1 (count args))) "EQU braucht Name und Wert" args)
   (let [[v domain] (addr/expression st (first args))]
@@ -81,7 +81,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} base-registers
-  "Aktualisiert die verfügbaren Basisregister. Siehe docs/OBJECT-DECK.md."
+  "Update the basic registers available. See docs/OBJECT-DECK.md."
   [st {:keys [directive args]}]
   (let [using (= directive :USING)
         regs (if using (rest args) args)
@@ -97,7 +97,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} finish
-  "Schließt den laufenden Assemblierdurchgang ab. Siehe docs/OBJECT-DECK.md."
+  "Closes the current assembly run. See docs/OBJECT-DECK.md."
   [st {:keys [args]}]
   (d/check (<= (count args) 1) "END erwartet maximal ein Ziel" args)
   (let [entry (if (seq args) (integer-value st (first args)) 0)]
@@ -106,24 +106,24 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} unsupported
-  "Meldet eine nicht unterstützte Anweisung mit Kontext. Siehe docs/OBJECT-DECK.md."
+  "Reports an unsupported statement with context. See docs/OBJECT-DECK.md."
   [_ row] (throw (ex-info "Direktive erfordert eigenen Hook" row)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} listing
-  "Verarbeitet die Steuerung der Assemblerliste. Siehe docs/OBJECT-DECK.md."
+  "Processes the control of the assembler list. See docs/OBJECT-DECK.md."
   [st row] (update st :listing conj row))
 
 
 (defn- ^{:static true :edit "2026-12-20"} mode
-  "Verarbeitet die Adressierungs- und Residenzvorgaben. Siehe docs/OBJECT-DECK.md."
+  "Processes addressing and residence specifications. See docs/OBJECT-DECK.md."
   [st {:keys [directive args]}]
   (d/check (= args [(if (= directive :AMODE) "31" "24")]) "Modus nicht unterstützt" args)
   st)
 
 
 (defn- ^{:static true :edit "2026-12-20"} origin
-  "Setzt den Adresszähler für ORG. Siehe docs/OBJECT-DECK.md."
+  "Sets the address counter for ORG. See docs/OBJECT-DECK.md."
   [st {:keys [args]}]
   (d/check (= 1 (count args)) "ORG braucht eine Adresse" args)
   (let [n (- (integer-value st (first args)) (:offset st))]
@@ -132,7 +132,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} cnop
-  "Berechnet die Auffüllung zum geforderten CNOP-Offset. Siehe docs/OBJECT-DECK.md."
+  "Calculates the replenishment to the required CNOP offset. See docs/OBJECT-DECK.md."
   [st {:keys [args]}]
   (d/check (= 2 (count args)) "CNOP braucht Offset und Grenze" args)
   (let [[k boundary] (mapv #(integer-value st %) args)
@@ -143,14 +143,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} channel-word
-  "Erzeugt ein Kanalbefehlswort. Siehe docs/OBJECT-DECK.md."
+  "Creates a channel command word. See docs/OBJECT-DECK.md."
   [st row]
   (let [a (align st 8)]
     (ctrl/ccw (define-symbol a (:label row) (:offset a)) row)))
 
 
 (def ^{:static true :edit "2026-12-20"} directive-hooks
-  "Datenbindung directive-hooks für Assemblerdurchläufe und Adresszähler."
+  "Defines directive-hooks for assembly runs and address counters."
   (merge (zipmap (keys d/directives) (repeat #'unsupported))
          (zipmap [:TITLE :SPACE :EJECT :PRINT :LTORG :ANOP] (repeat #'listing))
          {:RSECT (fn [st row] (assoc (section-handler st row) :read-only true))
@@ -165,7 +165,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} build
-  "Baut Abschnittsdaten und Symbolinformationen aus den Eingabezeilen auf. Siehe docs/OBJECT-DECK.md."
+  "Builds section data and icon information from the input lines."
   [input opts other]
    (let [table (merge directive-hooks (:directive-hooks opts))
          rows (pools/expand input)]
@@ -190,7 +190,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} assemble
-  "Übersetzt Quelltext oder IR in ein Abbild mit Symbolen, Positionen, Maschinenbytes und Einstiegspunkt. Siehe docs/OBJECT-DECK.md."
+  "Translates source code or IR into a map with icons, positions, machine bytes and entry point."
   ([input] (assemble input {}))
   ([input opts]
    (let [rows (if (string? input)

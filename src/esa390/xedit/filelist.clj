@@ -1,4 +1,4 @@
-;; filelist.clj — XEDIT-Dateiliste und Präfixaktionen.
+;; filelist.clj — XEDIT file list and prefix actions.
 ;; MAINTENANCE.md
 (ns esa390.xedit.filelist
   (:require [clojure.string :as s] [esa390.subsystem3270 :as t]
@@ -6,14 +6,14 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} view
-  "Erzeugt die Verzeichnisansicht für die gewählte Platte."
+  "Creates the directory view for the selected disk."
   [old mode ids]
   (let [e (x/init (str "FILE LIST " mode) (s/join "\n" ids))]
     (assoc e :directory mode :lines ids :ring (if old (conj (:ring old []) (dissoc old :ring)) []))))
 
 
 (defn ^{:static true :edit "2026-12-20"} render
-  "Zeichnet Dateinamen und beschreibbare Präfixfelder."
+  "Draws file names and writable prefix fields."
   [e]
   (let [start (x/first-row e)]
     (t/write-stream (t/blank)
@@ -31,7 +31,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} actions
-  "Ermittelt die eingegebenen Dateiaktionen."
+  "Determines the entered file actions."
   [e screen]
   (let [rows (t/display screen)]
     (vec (for [r (range 2 21) :when (odd? (get (:fields screen) (* 80 r) 0))
@@ -40,7 +40,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} issue!
-  "Bindet die Präfixaktion an den Dateinamen der ausgewählten Verzeichniszeile."
+  "Binds the prefix action to the filename of the selected directory line."
   [{:keys [putbuf getbuf macro list-files copy-file erase-file readfile]} line]
   (let [e (getbuf) mode (:directory e)
         [op arg] (s/split (s/upper-case (s/trim line)) #"\s+" 2)

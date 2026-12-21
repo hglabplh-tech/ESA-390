@@ -1,4 +1,4 @@
-;; vtoc.clj — Inhaltsverzeichnis der CKD-Platte.
+;; vtoc.clj — Table of contents of the CKD disk.
 ;; MAINTENANCE.md
 (ns esa390.vtoc
   "Classic unindexed 3390 VTOC. Raw DSCBs retained for unsupported formats."
@@ -7,32 +7,32 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} u16
-  "Liest ein vorzeichenloses Halbwort."
+  "Read a half-word as an unsigned integer."
   [b p] (+ (* 256 (b p)) (b (inc p))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} trk
-  "Berechnet die Spurnummer."
+  "Calculates the track number."
   [b p] (+ (* 15 (u16 b p)) (u16 b (+ p 2))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} text
-  "Dekodiert das Zeichenfeld."
+  "Decodes the character field."
   [b] (s/trim (String. (byte-array (map unchecked-byte b)) "Cp037")))
 
 
 (defn- ^{:static true :edit "2026-12-20"} track
-  "Liest die angesprochene Spur."
+  "Read the mentioned track."
   [disk t] (rest (d/records disk (quot t 15) (mod t 15))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} extent
-  "Ermittelt die Grenzen des Dateibereichs."
+  "Determines the limits of the file area."
   [b p] {:first (trk b (+ p 2)) :last (trk b (+ p 6))})
 
 
 (defn ^{:static true :edit "2026-12-20"} catalog
-  "Liest die Datenträgereinträge."
+  "Read the data carrier entries."
   [disk]
   (let [label (:data (first (filter #(= "VOL1" (text (:key %))) (track disk 0))))
         start (trk label 11) id (label 15)
@@ -50,12 +50,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} datasets
-  "Listet die definierten Dateien auf."
+  "Lists the defined files."
   [disk] (filterv :name (:dscbs (catalog disk))))
 
 
 (defn ^{:static true :edit "2026-12-20"} create!
-  "Legt den Dateieintrag im VTOC an."
+  "Creates the file entry in the VTOC."
   [path serial cylinders specs]
   ;; Rebuild only into a new file, using the original Hercules allocation utility.
   (when-not (and (re-matches #"[A-Z0-9]{1,6}" serial) (<= 1 cylinders 65535)

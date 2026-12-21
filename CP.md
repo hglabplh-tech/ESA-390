@@ -1,20 +1,20 @@
 # ESA/390 0.13.0 · Control Program
 
-[EPROP, SMSG und MSG ALL](EPROP.md) · [Berechtigungen](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+[EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
 
 
-Das lokale CP verwaltet Benutzer, Gastzustände und Minidisks. Die Befehlssprache ist an VM/CMS angelehnt. CREATE, CHANGE, DROP und die vereinfachten Zuweisungen sind eigene Verwaltungsbefehle. Die Konsole ist ausschließlich für den lokalen Betreiber vorgesehen. PASSWORD und LOGIN schützen einzelne Konten. Die lokale Betreiberkonsole selbst bleibt privilegiert. Für den eingeschränkten Zugang siehe SYSTEM.md. Wer die Konsole bedienen kann, darf mit OPERATOR die Verwaltung aufrufen und mit SWITCH jede aktive Sitzung auswählen. Das Verfahren eignet sich für einen Simulator mit vertrauenswürdigem Bediener.
+The local CP manages users, guest states and minidisks. The command language is based on VM/CMS. CREATE, CHANGE, DROP and the simplified assignments are separate management commands. The console is exclusively for the local operator. Password and LOGIN protect individual accounts. The local operator console itself remains privileged. For restricted access see SYSTEM.md. Anyone who can operate the console can call up the administration with OPERATOR and select any active session with SWITCH. The method is suitable for a simulator with a trustworthy operator.
 
-## Start
+## Starting
 
-Das entpackte Projektverzeichnis ist das Arbeitsverzeichnis. JDK 17 oder neuer und Clojure CLI beziehungsweise Leiningen werden benötigt. Bei Leiningen werden die Java-Klassen automatisch kompiliert.
+The unpacked project directory is the working directory. JDK 17 or later and Clojure CLI or Leiningen are required. With Leiningen, the Java classes are automatically compiled.
 
 ```sh
 lein test
 lein run -m esa390.console cp-home
 ```
 
-Alternativ mit Clojure CLI auf macOS oder Linux
+Alternatively with Clojure CLI on macOS or Linux
 
 ```sh
 sh build-java.sh
@@ -23,7 +23,7 @@ clojure -M examples/cp.clj
 clojure -M -m esa390.console cp-home
 ```
 
-Das Beispiel erzeugt ein eigenes temporäres Verzeichnis. Ein Konsolenlauf speichert die Benutzer und Zuordnungen in cp-home/cp.edn. Bereits existierende Platten werden nicht überschrieben. Das folgende Beispiel einmal in einem leeren Arbeitsverzeichnis ausführen. Nach einem Neustart genügen LOGON und QUERY.
+The example creates its own temporary directory. A console run stores the users and assignments in cp-home/cp.edn. Existing disks are not overwritten. Run the following example once in an empty working directory. After a restart, LOGON and QUERY are sufficient.
 
 ```text
 FORMAT PACK01 ECKD 4 pack.3390
@@ -55,7 +55,7 @@ LOGOFF
 EXIT
 ```
 
-Nach dem erneuten Start mit demselben CP-Verzeichnis
+After restarting with the same CP directory
 
 ```text
 LOGON MARIA
@@ -65,55 +65,55 @@ QUERY USER MARIA
 EXIT
 ```
 
-## Verzeichnis und Gerätezuteilung
+## List and equipment allocation
 
-| Operatorbefehl | Wirkung |
+| Operator command | Effects |
 |---|---|
-| CREATE USER id size [max] | Benutzer anlegen. Ohne max gilt size als Obergrenze |
-| CHANGE USER id STORAGE size [max] | Standard und optional Maximum ändern. Der Benutzer muss abgemeldet sein |
-| DROP USER id | Abgemeldeten Benutzer, dessen Notizen im Eingang, Zuweisungen und abhängige Links entfernen. Images und Daten bleiben erhalten |
-| QUERY USERS bzw. QUERY USER id | Benutzerliste oder Verzeichniseintrag abfragen |
-| FORMAT volser CKD/ECKD/FBA units path | Neue Platte anlegen. Einen der drei Typnamen einsetzen |
-| REGISTER id typ path | Vorhandenes Image unter einem internen Namen eintragen. Typ CKD, ECKD, FBA oder JCL |
-| ASSIGN DISK id vdev pack start length R/RW | Bereich exklusiv zuordnen. R oder RW angeben |
-| LINK DISK owner src target dst R | Direktes Nur-Lese-Mapping auf die Minidisk des Eigentümers einrichten |
-| DETACH DISK id vdev | Nur-Lese-Link entfernen |
-| DROP DISK id vdev | Zuweisung und alle abhängigen Links entfernen |
-| LOGON id, SWITCH id, OPERATOR | Neue Sitzung starten, aktive auswählen oder Verwaltung aufrufen |
-| EXIT | Alle Sitzungen und das CP schließen |
+| CREATE USER id size [max] | Create the user. Without max, size is considered an upper limit |
+| CHANGE USER id STORAGE size [max] | Change the standard and optional maximum. The user must be logged out |
+| DROP USER id | Logged-out users whose notes in the input, assignments and dependent links are removed. Images and data are preserved |
+| The QUERY USERS or QUERY USER id | Request user list or directory entry |
+| FORMAT volser CKD/ECKD/FBA units path | Create a new record. Use one of the three type names |
+| REGISTER id type path | Enter the existing image under an internal name. Type CKD, ECKD, FBA or JCL |
+| ASSIGN DISK id vdev pack start length R/RW | Exclusively assigning area. Specify R or RW |
+| LINK DISK owner src target dst R | Set up direct read-only mapping on the owner’s mini-disk |
+| DETACH DISK id vdev | Remove the read-only link |
+| DROP DISK id vdev’ | Remove all dependent links and assignment |
+| LOGON id, SWITCH id, OPERATOR | Start a new session, select active session or call administration |
+| EXIT | All sessions and the CP close |
 
-Geräteadressen sind hexadezimal, Start und Länge dezimal. Die Einheiten sind Zylinder für CKD und ECKD, Blöcke für FBA. Start 0 ist zulässig und enthält dann je nach Bereich die Volumekennung. Für Datenbereiche auf neu formatierten Images empfiehlt sich mindestens Zylinder 1 beziehungsweise Block 2. Die Zuordnung übersetzt relative Adressen. Sie erzeugt keine separaten VOL1-Kennungen pro Teilbereich. Bei einer Neuzuweisung eines alten Bereichs sieht der nächste Benutzer die vorhandenen Daten. DROP löscht sie nicht sicher.
+Device addresses are hexadecimal, start and length decimal. The units are cylinders for CKD and ECKD, blocks for FBA. Start 0 is allowed and then contains the volume identifier depending on the range. For data areas on newly formatted images, at least cylinder 1 or block 2 is recommended. The assignment translates relative addresses. It does not generate separate VOL1 identifiers per sub-area. When reassigning an old area, the next user sees the existing data. DROP does not delete them safely.
 
-Das Verzeichnis speichert absolute Imagepfade und Notizen im Klartext. Das CP-Verzeichnis und die Images müssen unter der Kontrolle des Betreibers bleiben. Ein Dateilock verhindert einen zweiten CP-Prozess auf demselben Verzeichnis. Innerhalb des Prozesses werden die Operationen serialisiert. Keine Images während des Betriebs austauschen oder extern beschreiben.
+The directory stores absolute image paths and notes in plain text. The CP directory and images must remain under the control of the operator. A filelock prevents a second CP process on the same directory. Within the process, the operations are serialized. Do not exchange images during operation or describe them externally.
 
-## Gastbefehle
+## Guest orders
 
-| Befehl | Verhalten |
+| Commander | Behaviour |
 |---|---|
-| QUERY USERID, QUERY STORAGE, QUERY DISK, QUERY SMSG | Eigene Identität, Speicher, Geräte oder SMSG-Status abfragen |
-| DEFINE STORAGE 4M | Gast-CPU und Speicher zurücksetzen. Gilt bis LOGOFF. Werte 64K bis 64M, begrenzt durch das Benutzermaximum |
-| MSG id Text | Live-Nachricht für angemeldeten Empfänger |
-| SET SMSG ON oder SET SMSG OFF | Empfang besonderer Programmnachrichten schalten. Standard ist OFF |
-| SMSG id Text | Separate Programmwarteschlange des angemeldeten Empfängers |
-| NOTE id Text | Einzeilige CMS-ähnliche Notiz, auch an abgemeldete Benutzer. Kein Editor oder RSCS-Versand |
-| RECEIVE MSG, RECEIVE SMSG, RECEIVE NOTE | Jeweilige Warteschlange anzeigen und leeren |
-| LOGOFF | Sitzung, CPU, Gast-RAM und Live-Nachrichten verwerfen |
+| QUERY USERID, QUERY STORAGE, QUERY DISK, QUERY SMSG | Retrieve your own identity, memory, devices or SMSG status |
+| DEFINE STORAGE 4M | Reset guest CPU and memory. Applies to LOGOFF. Values 64K to 64M, limited by the user maximum |
+| MSG id Text | Direct [screen message](COMMANDS.md) for a logged-in user with an active 3270 window |
+| SET SMSG ON or SET SMSG OFF | Receive special program messages. Standard is OFF |
+| SMSG id Text | Separate program queue of the registered recipient |
+| NOTE id Text | Single-line CMS-like note, even to logged-out users. No editor or RSCS shipping |
+| RECEIVE MSG, RECEIVE SMSG, RECEIVE NOTE | Empty each queue. Direct screen messages are acknowledged with Enter |
+| LOGOFF | Discard session, CPU, guest RAM and live messages |
 
-Notizen überstehen einen Neustart. Live-Nachrichten werden nicht dauerhaft gespeichert. Die Textlänge ist auf 4096 Zeichen begrenzt. Die lokale Konsole verarbeitet Benutzernamen ohne Unterscheidung der Groß- und Kleinschreibung. Jeder Benutzer hat höchstens eine aktive Sitzung. Ausreichend JVM-Heap für alle aktiven Gäste und temporäre Speicherkopien vorsehen.
+Notes will survive a restart. Live messages are not stored permanently. The text length is limited to 4096 characters. The local console processes user names without distinction of upper case and lower case. Each user has at most one active session. Sufficient JVM-Heap for all active guests and temporary storage copies.
 
-## Java-Platten und Interoperabilität
+## Java disks and interoperability
 
-Die unkomprimierte 3390-Datei hat einen 512-Byte-Header CKD_P370, 15 Köpfe und 56832 Imagebytes je Spur. Java liest und schreibt Home Address, R0, Count, Key und Data. Größere Sätze müssen in das Spurabbild passen. Es gibt keine exakte physische Berechnung aller gerätespezifischen Abstände. Einzeldateien mit normalen CCHH-Adressen werden unterstützt. Die 3370-Datei ist ein lineares Abbild mit 512 Byte je Block. Bei den hier erzeugten FBA-Images liegt VOL1 im zweiten Block. Der Typ FBA ist bei fremden Raw-Dateien nicht zuverlässig automatisch erkennbar.
+The uncompressed 3390 file has a 512-byte header CKD_P370, 15 heads and 56832 imagebytes per track. Java reads and writes Home Address, R0, Count, Key and Data. Larger records must fit into the track image. There is no exact physical calculation of all device-specific distances. Individual files with normal CCHH addresses are supported. The 3370 file is a linear image with 512 bytes per block. In the FBA images generated here, VOL 1 is in the second block. The type FBA is not reliably automatically recognizable in foreign Raw files.
 
-ECKD verwendet dieselbe 3390-Datei. esa390.classic/define-extent und locate-record modellieren die logische Bereichsauswahl mit Zugriffskontrolle. Es gibt keine vollständige Ausführung binärer CCW-Ketten, keine Controller- oder Sense-Emulation, kein IPL und keine Unterstützung für CCKD, CFBA, Shadow Files oder geteilte Images. Weder FORMAT noch ASSIGN erzeugt ein bootfähiges Gastbetriebssystem oder einen vollständigen IBM-VTOC.
+ECKD uses the same 3390 file. esa390.classic/define-extent and locate-record model the logical range selection with access control. There is no full execution of binary CCW chains, no controller or sense emulation, no IPL of an original IBM system, and no support for CCKD, CFBA, shadow files, or shared images. Neither FORMAT nor ASSIGN generates a bootable guest operating system or a full IBM VTOC.
 
-Der Test tools/check-hercules.sh benötigt das separate Hercules-Paket mit dasdinit und dasdcopy im Suchpfad. Er vergleicht neue 3390-Images mit zwei Zylindern und 3370-Images mit 128 Blöcken direkt mit den Hercules-Ausgaben. Danach werden ein Schlüsselsatz beziehungsweise ein Block verändert, die Medien durch Hercules kopiert und die Kopien byteweise verglichen. Getestet mit Hercules 3.13. Die Images im temporären Testordner werden vom Skript entfernt.
+The test tools/check-hercules.sh requires the separate Hercules package with dasdinit and dasdcopy in the search path. He compares new 3,390 images with two cylinders and 3,370 images with 128 blocks directly with the Hercules outputs. After that, a key set or block is changed, the media is copied by Hercules and the copies are compared byte-by-byte. Tested with Hercules 3.13. The images in the temporary test folder are removed from the script.
 
-## Clojure und Gastzugriff
+## Clojure and Guest Access
 
 ```clojure
 (require '[esa390.cp :as cp])
-;; Nach dem Konsolenbeispiel, bei geschlossener Konsole
+;; According to the console example, with the console closed
 (with-open [host (cp/open! "cp-home")]
   (let [a (cp/logon! host "HARRY")
         b (cp/logon! host "MARIA")]
@@ -123,13 +123,13 @@ Der Test tools/check-hercules.sh benötigt das separate Hercules-Paket mit dasdi
     (prn (take 8 (cp/io! host b "191" :read-block 0)))))
 ```
 
-Die Funktionen admin!, logon! und register! sind nur für den Host vorgesehen. Gastcode erhält über cp/run! die CPU seiner Sitzung. cp/load! und cp/peek-memory übertragen Bytes. SVC 202 akzeptiert eine eingezäunte EBCDIC-Tokenliste für MSG, SMSG, NOTE, RECEIVE, SET und QUERY. Rückgaben stehen unter :response. Das ist eine lokale Brücke, keine vollständige CMS-Linkage.
+The functions admin!, logon! and register! are only intended for the host. Guest code receives the CPU of its session via cp/run!. cp/load! and cp/peek-memory transmit bytes. SVC 202 accepts a fenced EBCDIC token list for MSG, SMSG, NOTE, RECEIVE, SET and QUERY. Returns are available under :response. This is a local bridge, not a complete CMS linkage.
 
-| Privater Aufruf | Register |
+| Private call | Registered registers |
 |---|---|
-| SVC 250 lesen | R0 Pufferkapazität, R1 Zieladresse, R2 Geräteadresse, R3 relativer Block oder Zylinder, bei CKD zusätzlich R4 Kopf und R5 Satznummer |
-| SVC 251 schreiben | Wie beim Lesen, R0 Nutzlänge und R1 Quelladresse |
+| Read SVC 250 | R0 buffer capacity, R1 destination address, R2 device address, R3 relative block or cylinder, additionally R4 head and R5 set number for CKD |
+| SVC 251 Write | As in reading, R0 useful length and R1 source address |
 
-Bei Erfolg steht 0 in R15, beim Lesen die Länge in R0. Ein FBA-Schreibzugriff benötigt 512 Byte. Der private CKD-Schreibaufruf setzt einen leeren Schlüssel. Für Schlüssel die Funktion cp/io! verwenden. Fehler werden als Exceptions gemeldet. Die privaten SVC-Nummern sind keine IBM-CP-Befehle.
+If successful, 0 is in R15, while reading the length is in R0. An FBA write access requires 512 bytes. The private CKD write call sets an empty key. For keys, use the function cp/io!. Errors are reported as exceptions. The private SVC numbers are not IBM CP commands.
 
-Die bestehende JCL-Schicht nutzt weiter ESADASD. Ein solches Image unter REGISTER WORK JCL arbeit.img registrieren und mit ASSIGN DISK HARRY 200 WORK 0 1 RW vollständig zuordnen. Danach über (cp/job! host a "200" :mvs source) oder :vse aufrufen. Rohe CKD/FBA-Medien und IBM-Datenbestände auf diesen Medien sind unterschiedliche Ebenen. Der JCL-Interpreter verwaltet keine echten IBM-DSCBs.
+The existing JCL layer continues to use ESADASD. Register such an image under REGISTER WORK JCLarbeit.img and assign it completely with ASSIGN DISK HARRY 200 WORK 0 1 RW. After that, call via (CP/job! host a "200" :MVS source) or :VSE. Raw CKD/FBA media and IBM data stocks on these media are different levels. The JCL interpreter does not manage real IBM DSCBs.

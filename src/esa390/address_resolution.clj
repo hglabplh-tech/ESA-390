@@ -1,4 +1,4 @@
-;; address_resolution.clj — Symbolauflösung und Basisregisterwahl.
+;; address_resolution.clj — Symbol resolution and base register selection.
 ;; MAINTENANCE.md
 (ns esa390.address-resolution
   (:require [esa390.expressions :as expr] [clojure.string :as s] [esa390.parser :as p]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} expression
-  "Löst einen Ausdruck im Symbolkontext auf."
+  "Solve an expression in the symbol context."
   [st x]
   (let [[v m] (expr/evaluate st x)]
     (d/check (or (empty? m) (= [1] (vec (vals m)))) "Not simply relocatable" x)
@@ -15,7 +15,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} choose-base
-  "Wählt eine erreichbare Basis mit zulässiger Verschiebung."
+  "Selects an accessible base with permissible displacement."
   [st target domain]
   (if (nil? domain) [target 0]
     (or (first (sort-by (fn [[disp reg]] [disp (- reg)])
@@ -27,7 +27,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} operand
-  "Setzt Symbolwerte in einen Operanden ein."
+  "Puts symbol values into an operand."
   [st kind x]
   (let [[_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?" x)]
     (if (or (nil? expr) (and (= kind :r) (re-matches #"(?i)R\d+" x))) x
@@ -50,7 +50,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} instruction
-  "Löst die Adressfelder der Instruktion auf."
+  "Resolves the address fields of the instruction."
   [st {:keys [op operands label]}]
   (let [[base mask] (get p/aliases op [op])
         kinds (cond-> (f/columns (f/formats base)) mask rest)]
@@ -60,7 +60,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} size
-  "Bestimmt den Platzbedarf in Bytes."
+  "Determines the space requirement in bytes."
   [op]
   (let [base (first (get p/aliases op [op]))
         fmt (f/formats base)]
@@ -71,7 +71,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} patch
-  "Ersetzt noch offene Adressfelder nach der Symbolauflösung."
+  "Replaces still open address fields after the icon resolution."
   [st]
   (reduce (fn [state {:keys [offset index row bases base-domains]}]
             (let [ir (instruction (assoc st :offset offset :bases bases :base-domains base-domains) row)

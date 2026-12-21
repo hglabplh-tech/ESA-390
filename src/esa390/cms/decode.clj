@@ -1,13 +1,13 @@
-;; decode.clj — Decodierung geladener CMS-Module.
+;; decode.clj — Decoding of charged CMS modules.
 ;; MAINTENANCE.md
 (ns esa390.cms.decode
-  "Inverse of object-deck/encode. Decode on instruction fetch, never by scanning data."
+  "Decode on instruction fetch, never by scanning data."
   (:require [esa390.formats :as f] [esa390.opcodes :as ops] [esa390.object-deck :as d]
             [esa390.cc :as cc] [esa390.interpreter :as vm]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} family
-  "Gruppiert Formate nach Lage der Opcode-Felder."
+  "Groups formats by location of the opcode fields."
   [fmt]
   (case fmt
     (:RI :RI-mask :RI-rel :RI-branch :RIL :RIL-branch) :half
@@ -17,12 +17,12 @@
 
 
 (def ^{:static true :edit "2026-12-20"} lookup
-  "Datenbindung lookup für Decodierung geladener CMS-Module."
+  "Defines lookup for decoding loaded CMS modules."
    (group-by (fn [[m op]] [(family (f/formats m)) op]) (sort-by #(if (#{:ME :MER :LRER :LRDR} (first %)) 0 1) ops/opcodes)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} operands
-  "Zerlegt die Maschinenbytes in Register und Adressfelder."
+  "Decomposes the machine bytes into registers and address fields."
   [fmt [_ pair u v w z :as bs]]
   (let [hi #(quot % 16) lo #(mod % 16)
         a (hi pair) b (lo pair)
@@ -63,12 +63,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} size
-  "Bestimmt aus dem ersten Byte die Länge 2, 4 oder 6."
+  "Determines the length 2, 4 or 6 from the first byte."
   [op] (cond (< op 64) 2 (< op 192) 4 :else 6))
 
 
 (defn ^{:static true :edit "2026-12-20"} decode
-  "Rekonstruiert eine ausführbare IR-Zeile aus dem Maschinenbefehl."
+  "Reconstructs an executable IR line from the machine command."
   [[op b :as bytes]]
   (or (when (and op b (= (count bytes) (size op)))
         (some (fn [[m opcode]]
@@ -81,14 +81,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} index-by
-  "Erstellt die Zuordnung für den schnellen Decoderzugriff."
+  "Creates the association for fast decoder access."
   [f]
   (reify clojure.lang.ILookup
     (valAt [_ k] (f k)) (valAt [_ k default] (or (f k) default))))
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Beginnt am Moduleinstieg und führt decodierte Instruktionen aus."
+  "Starts at the module entry and executes decoded instructions."
   [guest {:keys [entry bytes ir]}]
   (let [limit (count bytes) end (+ limit (mod limit 2))
         address #(when (and (integer? %) (even? %) (<= 0 % end)) %)

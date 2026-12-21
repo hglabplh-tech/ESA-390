@@ -1,4 +1,4 @@
-;; stream_test.clj — Regressionstests für stream.
+;; stream_test.clj — Regression tests for stream.
 ;; MAINTENANCE.md
 (ns esa390.stream-test
   (:require [clojure.test :refer :all] [clojure.string :as s]
@@ -56,3 +56,36 @@
                (is (= 3 (get-in result [:gpr 5])))
                (is (= 4 (get-in result [:gpr 0])))
                (is (= 0 (get-in result [:gpr 15])))))))))))
+
+
+(deftest extended-attributes
+  (let [model (ps/parse-source (slurp "CMS/COLORS.PANEL"))
+        stream (ps/encode model)
+        screen (t/write-stream (t/blank) (:stream (ps/build (:fields model))))
+        p (:cursor screen)]
+    (is (= stream (ps/encode (ps/decode stream))))
+    (is (= 244 (get (t/style screen p) 65)))
+    (is (= 255 (get (t/style screen p) 66)))
+    (is (thrown? Exception (t/press screen :enter)))
+    (is (:reply (t/press screen :pf3)))
+    (is (= "ABC" (get-in (t/panel-result (ps/build (:fields model))
+                           (:reply (t/press (t/type-text screen "abc") :enter))) [:values "NAME"]))))
+  (doseq [idx (range 256)]
+    (let [source (str "OUTPUT SAMPLE 4 2 10 COLOR(" idx "),BGCOLOR(" (- 255 idx) ") Text")
+          stream (ps/encode (ps/parse-source source))]
+      (is (= stream (ps/encode (ps/parse-source (ps/source (ps/decode stream))))))))
+  (doseq [flag ["COLOR(256)" "BGCOLOR(-1)" "HILITE(BLINK),REVERSE" "COLOR(1),COLOR(RED)"]]
+    (is (thrown? Exception (ps/parse-source (str "FIELD X 1 1 8 " flag)))))
+  (let [a (t/write-stream (t/blank) [245 195 41 2 192 64 66 242 40 65 241 193 40 0 0 194])
+        b (t/write-stream a [241 194 17 64 64 44 1 66 244])]
+    (is (= {66 242 65 241} (t/style a 1)))
+    (is (= {66 244} (t/style b 2)))))
+
+
+(deftest color-names
+  (doseq [[name k v] [["Blue" 66 241] ["YELLOW" 66 246] ["Pink" 66 243]
+                      ["Ext-Olive" 225 100] ["EXT-PINK" 225 218]]]
+    (let [field (ps/field "OUTPUT" (str "F 4 5 10 COLOR(" name ") BGCOLOR(ext-olive) OK"))]
+      (is (= {k v 226 100} (:xa field)))))
+  (is (thrown? Exception (ps/field "FIELD" "A 1 1 4 COLOR(OLIVE)")))
+  (is (thrown? Exception (ps/field "FIELD" "A 1 1 4 COLOR(EXT-UNKNOWN)"))))

@@ -1,0 +1,27 @@
+* Two TCBs share the same ECB. See MVS/README.md for the guest ABI.
+MULTI    CSECT
+         USING MULTI,12
+         LA 1,CHILD
+         SVC 42
+         LR 6,1
+         LA 1,ECB
+         SVC 1
+         LR 1,6
+         SVC 62
+         LA 1,MSG
+         LA 0,12
+         SVC 35
+         SR 15,15
+         SVC 3
+CHILD    LA 1,NOTICE
+         LA 0,10
+         SVC 35
+         LA 1,ECB
+         LA 0,7
+         SVC 2
+         SR 15,15
+         SVC 3
+ECB      DC F'0'
+NOTICE   DC CL10'CHILD POST'
+MSG      DC CL12'PARENT READY'
+         END MULTI

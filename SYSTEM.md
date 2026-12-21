@@ -1,15 +1,15 @@
-# ESA/390 0.13.0 · Bildschirm und Systemdienste
+# ESA/390 0.13.0 · Screen and system services
 
-[EPROP, SMSG und MSG ALL](EPROP.md) · [Berechtigungen](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+[EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
 
 
-## Zwei getrennte Betriebsarten
+## Two separate modes of operation
 
-Die Clojure-VM interpretiert den eigenen Intermediate Code. Sie hat einen lokalen Bildschirm und eigene Systemdienste. Für einen echten IPL startet das separate Python-Werkzeug Hercules mit vier historischen VM/370-Platten und einem TN3270-Client. Die beiden Systeme teilen weder Benutzer noch Hauptspeicher noch laufende Sitzungen. VM/370 läuft im S/370-Modus. Der Test ist kein Nachweis für das Booten von z/OS oder VM/ESA.
+The Clojure VM interprets its own intermediate code. It has a local screen and its own system services. For a real IPL, the separate Python tool Hercules launches with four historic VM/370 disks and a TN3270 client. The two systems do not share users, main memory, or ongoing sessions. VM/370 runs in S/370 mode. The test is not proof of booting z/OS or VM/ESA.
 
-## Lokalen 3270 starten
+## Starting Local 3270
 
-JDK 17 oder neuer mit Desktop-Unterstützung, Clojure CLI und ein Projektverzeichnis mit Schreibzugriff werden benötigt. Bei Leiningen führt `lein test` die Java-Kompilierung mit aus. Die passwortgeschützte Anmeldung braucht ein echtes Terminal mit Java System.console().
+JDK 17 or later with desktop support, Clojure CLI and a project directory with write access are required. Then, the ensuing ensuing `lein test` Java compilation. The password-protected login needs a real terminal with Java System.console().
 
 ```sh
 sh build-java.sh
@@ -19,7 +19,7 @@ clojure -M examples/services.clj
 clojure -M -m esa390.console cp-home
 ```
 
-Einmalig in der Betreiberkonsole ausführen. PASSWORD und LOGIN fragen das Passwort separat ohne Echo ab.
+Perform once in the operator console. PASSWORD and LOGIN request the password separately without echo.
 
 ```text
 CREATE USER HARRY 1M 8M
@@ -28,30 +28,30 @@ LOGIN HARRY
 SCREEN
 ```
 
-In das grüne Fenster `QUERY STORAGE` schreiben und Enter drücken. PF3 schließt das Fenster. SCREEN initialisiert die lokale Kommandomaske. SCREEN GUEST zeigt stattdessen den Datenstrom des Gastes an. ESC bedeutet dort CLEAR. F1 bis F12 entsprechen PF1 bis PF12. Umschalt zusammen mit F1 bis F12 liefert PF13 bis PF24. Tab sucht ein ungeschütztes Feld. Die Anzeige zeigt jeweils einen Auszug langer Antworten. RECEIVE und READ entnehmen Nachrichten und Dateien vollständig. Bei langen Inhalten die Textkonsole verwenden.
+Into the green window `QUERY STORAGE` Write and press Enter. PF3 closes the window. SCREEN initializes the local command mask. SCREEN GUEST instead shows the guest’s data stream. ESC means CLEAR. F1 to F12 correspond to PF1 to PF12. Switching together with F1 to F12 delivers PF13 to PF24. Tab searches for an unprotected field. The display shows an excerpt of long answers. RECEIVE and READ take messages and files completely. For long content, use the text console.
 
-### 3278 Modell 2
+### 3278 Model 2
 
-24 Zeilen, 80 Spalten, EBCDIC Cp037. Die Implementierung verarbeitet Write, Erase/Write, Erase/Write Alternate mit gleicher Geometrie, WCC für Tastaturfreigabe und MDT-Reset sowie SBA, SF, IC, PT, RA und EUA in Grundformen. Die Feldattribute berücksichtigen Eingabeschutz, numerische Eingaben, Helligkeit, ausgeblendete Zeichen und MDT. Die Read-Modified-Antwort enthält AID, Cursoradresse und geänderte Felder mit SBA. Einfache PA- und CLEAR-Antworten sind kurz. Die API arbeitet auf Datenstromebene. Sie ist kein eigener TN3270E-Server. Es fehlen insbesondere erweiterte Attribute, vollständige Fehler- und Tastaturzustände sowie Partitionen.
+24 rows, 80 columns, EBCDIC Cp037. The implementation processes write, erase/write, erase/write alternate with the same geometry, WCC for keyboard sharing and MDT reset, as well as SBA, SF, IC, PT, RA and EUA in basic forms. The field attributes shall take into account input protection, numerical input, brightness, hidden characters and MDT. The Read Modified response contains AID, cursor address, and modified fields with SBA. Simple PA and CLEAR answers are short. The API operates at the data stream level. It is not a separate TN3270E server. In particular, extended attributes, complete error and keyboard states, and partitions are missing.
 
-| Privater VM-Aufruf | Verhalten |
+| Private VM call | Behaviour |
 |---|---|
-| SVC 248 | R1 zeigt auf den Ausgabestrom einschließlich Befehl und WCC, R0 enthält die Byteanzahl |
-| SVC 249 | R1 zeigt auf den Antwortpuffer, R0 enthält die Kapazität. Erfolg liefert Länge in R0 und 0 in R15. R15 = 4 bedeutet noch keine Eingabe |
+| SVC 248 | R1 indicates the output stream including command and WCC, R0 contains the byte number |
+| SVC 249 | R1 points to the response buffer, R0 contains the capacitance. Success delivers length in R0 and 0 in R15. R15 = 4 does not mean an input |
 
-`examples/terminal.clj` schreibt eine Maske, gibt HARRY ein und prüft den Datenweg. `examples/preview.clj` rendert eine Auswahl aus dem echten Startprotokoll mit dem eigenen Renderer. 3270-IPL.png ist diese Rekonstruktion. Die Live-Konsole des historischen Gastes benutzt x3270 oder s3270.
+`examples/terminal.clj` writes a mask, enters HARRY and checks the data path. `examples/preview.clj` renders a selection from the real start protocol with your own renderer. 3270-IPL.png is this reconstruction. The historical guest's live console uses x3270 or s3270.
 
-## Zugang und Berechtigungen
+## Access and permissions
 
-Die Betreiberkonsole und der gesamte Hostprozess sind vertrauenswürdig. Sie haben Zugriff auf alle Sitzungen. Für einen einzelnen eingeschränkten Benutzer nach Beenden dieser Konsole im selben Verzeichnis `clojure -M -m esa390.guest cp-home HARRY` starten. Ein Benutzer ohne Passwort kann dieses Frontend nicht verwenden. Bestehende Konten ohne Passwort bleiben nur über LOGON im Betreiberkontext verfügbar. Angemeldete Benutzer vor einem Passwortwechsel abmelden.
+The operator console and the entire hosting process are trustworthy. You have access to all sessions. For a single restricted user after quitting this console in the same directory `clojure -M -m esa390.guest cp-home HARRY` start. A user without a password cannot use this frontend. Existing accounts without a password remain available only via LOGON in the operator context. Logged-in users before a password change.
 
-Kennwörter mit 12 bis 512 Zeichen werden mit PBKDF2-HMAC-SHA256, 600000 Iterationen und je 16 zufälligen Salt-Bytes verarbeitet. Verzeichnis, Notizen und Spoolinhalte sind unverschlüsselt. Zugriff auf den Arbeitsordner und die Host-Shell muss der Betreiber außerhalb der Simulation schützen. Die Implementierung ist keine Mehrmandanten-Sicherheitsgrenze.
+Passwords with 12 to 512 characters are processed with PBKDF2-HMAC-SHA256, 600,000 iterations and 16 random salt bytes each. Directory, notes and spool content are unencrypted. Access to the work folder and the host shell must protect the operator outside the simulation. The implementation is not a multi-tenant security boundary.
 
-`SET PRIVILEGE HARRY OPERATOR` erlaubt Befehle wie `ADMIN QUERY USERS`. `SET PRIVILEGE HARRY USER` entzieht die Berechtigung. USER ist Standard. Die zwei Rollen ersetzen keine IBM-Berechtigungsklassen. Der lokale Betreiber kann weiterhin direkt verwalten.
+`SET PRIVILEGE HARRY OPERATOR` Allows commands such as `ADMIN QUERY USERS`. `SET PRIVILEGE HARRY USER` Remove the entitlement. The user is standard. The two roles do not replace IBM privilege classes. The local operator can still manage directly.
 
-## FBA und CMS-Dateibefehle
+## FBA and CMS file commands
 
-Die folgenden Befehle setzen einen abgemeldeten, bereits angelegten Benutzer HARRY voraus. FORMAT erstellt eine neue Datei. Für das Beispiel einen freien Gerätenamen verwenden.
+The following commands require a logged-out, already created user HARRY. FORMAT creates a new file. For the example, use a free device name.
 
 ```text
 FORMAT DATA01 FBA 2048 cms.3370
@@ -66,9 +66,9 @@ TYPE TEST TEXT A
 RELEASE A
 ```
 
-CMSFORMAT funktioniert nur auf unbeschriebenen FBA-Bereichen ab Block 2. Beim nächsten Login reicht ACCESS. ERASE TEST TEXT A entfernt eine Datei. CPFS ist ein eigenes Textdateisystem mit zwei abwechselnden Generationen und CRC32, maximal 4 MiB je Generation. Das Kapazitätslimit umfasst den EDN-Verwaltungsanteil. Die lokalen Befehle unterstützen keine originalen CMS-FST- und ADT-Strukturen. Dateimodi und Zugriffsrechte werden bei jedem Zugriff geprüft. Rohzugriffe auf dieselbe Minidisk können das Dateisystem zerstören.
+CMSFORMAT only works on unwritten FBA areas from block 2. At the next login, ACCESS is enough. ERASE TEST TEXT A removes a file. CPFS is a separate text file system with two alternating generations and CRC32, maximum 4 MiB per generation. The capacity limit includes the EDN management share. The local commands do not support original CMS-FST and ADT structures. File modes and access rights are checked on each access. Raw accesses to the same minidisk can destroy the file system.
 
-## Reader, Punch und Printer
+## Reader, Punch and Printer
 
 ```text
 SPOOL PUNCH TO HARRY
@@ -83,34 +83,34 @@ QUERY PRT
 READ PRT
 ```
 
-RDR, PUN und PRT haben getrennte persistente Warteschlangen. Ein senkrechter Strich trennt Sätze. Die Programme akzeptieren maximal 80 Zeichen pro Karte und 132 pro Druckzeile. SPOOL PUN HOLD oder NOHOLD beeinflusst neue Dateien. HOLD, FREE und PURGE erwarten eine Dateinummer. TRANSFER gefolgt von Nummer und Benutzer leitet an dessen Reader weiter. DRAIN RDR und START RDR sperren bzw. aktivieren die Entnahme. READ liefert die nächste freigegebene Kopie und verbraucht sie. Grenzen sind 1000 Dateien insgesamt und 10000 Sätze pro Datei.
+RDR, PUN and PRT have separate persistent queues. A vertical line separates records. The programs accept a maximum of 80 characters per card and 132 per print line. SPOOL PUN HOLD or NOHOLD affects new files. HOLD, FREE and PURGE expect a file number. TRANSFER followed by number and user forwards to its reader. DRAIN RDR and START RDR block or activate the extraction. READ delivers the next shared copy and consumes it. Limits are 1000 files in total and 10000 sets per file.
 
-Ein Eingabedeck vom Reader kann mit `SUBMIT 200 MVS` oder `SUBMIT 200 VSE` auf einer unter 200 zugeordneten ESADASD-Platte laufen. Der Job wird nur nach erfolgreicher Verarbeitung aus der Reader-Warteschlange genommen. Jede SYSOUT-Ausgabe erscheint als Printer-Datei. Testbeispiel unter test/esa390/system_test.clj, reader-job. Keine vollständige Emulation von JES, RSCS, POWER, Gerätestörungen, Remote-Spooling oder absturzsicherer Transaktion zwischen Job und Warteschlange.
+An input deck from the reader can be used with `SUBMIT 200 MVS` or `SUBMIT 200 VSE` on an ESADASD disk under 200 assigned. The job is only taken from the reader queue after successful processing. Each SYSOUT output appears as a printer file. Test example at test/esa390/system_test.clj, reader-job. No complete emulation of JES, RSCS, POWER, device glitches, remote spooling, or crash-proof transaction between job and queue.
 
-## CPU-Planung
+## CPU planning
 
-`cp/submit!` liefert ein Java Future. Vier Worker führen unabhängige Gastläufe parallel aus. Ein zweiter gleichzeitig laufender Job derselben Sitzung wird abgewiesen. Gerätezugriffe und Verzeichnisänderungen sind serialisiert. Der Test verwendet eine gemeinsame CyclicBarrier für zwei tatsächlich gleichzeitig aktive Gäste. Der Pool arbeitet auf Programmebene ohne präemptive VM-Zeitscheiben. Es gelten weiterhin die Schrittgrenzen des Interpreters.
+`cp/submit!` It is a Java future. Four workers run independent guest runs in parallel. A second simultaneously running job of the same session is rejected. Device access and directory changes are serialized. The test uses a common CyclicBarrier for two actually simultaneously active guests. The pool operates at program level without preemptive VM time slices. The step limits of the interpreter still apply.
 
-## CCW und VTOC
+## CCW and VTOC
 
-`esa390.channel/start!` erhält CP, Session, Geräteadresse als Zeichenkette und die Adresse des ersten 8-Byte-CCW im Gast. Unterstützt sind synchrone Format-0-Befehlsketten mit DEFINE EXTENT 63, LOCATE RECORD 47 und READ DATA 06/86 bzw. WRITE DATA 05/85 (hex). Die Gastadressen sind 24 Bit breit. Jeder Locate betrifft genau einen vorhandenen Satz mit passender Länge. Das Beispiel in system_test.clj prüft Lesen, Schreiben und Schreibverbote. Nicht implementiert sind u. a. komplette Sense-Daten, IDA, TIC, Datenverkettung, Unterbrechungen und echte Multitrack-Fortsetzung. Die lokale Implementierung ist kein vollständiger ECKD-Controller.
+`esa390.channel/start!` receives CP, session, device address as a string and the address of the first 8-byte CCW in the guest. Support is provided for synchronous format-0 command chains with DEFINE EXTENT 63, LOCATE RECORD 47 and READ DATA 06/86 and DEFINE EXTENT 63, respectively. WRITE DATA 05/85 (hex). The guest addresses are 24 bits wide. Each locate concerns exactly one existing set with a suitable length. The example in system_test.clj checks reading, writing and writing prohibitions. Not implemented are complete sense data, IDA, TIC, data chaining, interruptions and real multitrack continuation. The local implementation is not a complete ECKD controller.
 
-`clojure -M examples/vtoc.clj` benötigt das externe Hercules-Programm dasdload im PATH. Es erzeugt eine neue 3390-Platte mit echtem VTOC und überprüft das Ergebnis über den Java-Reader. Die Clojure-Funktion vtoc/catalog verfolgt VOL1 zum Format-4-DSCB und liest das Verzeichnis. Format 1 liefert Dateinamen, Primärextents, Satzformat, Satz- und Blocklänge. Andere DSCBs bleiben als Rohdaten erhalten. vtoc/create! erzeugt neue leere sequenzielle FB-Dateien über das externe Werkzeug. Keine In-place-Freiplatzverwaltung, keine beliebige Erweiterung bestehender VTOCs, kein vollständiger Index- oder Format-3-Support.
+`clojure -M examples/vtoc.clj` requires the external Hercules program dasdload in the PATH. It creates a new 3390 disk with real VTOC and checks the result via the Java reader. The clojure function vtoc/catalog tracks VOL1 to the format 4-DSCB and reads the directory. Format 1 provides file names, primary extents, set format, set and block length. Other DSCBs are retained as raw data. vtoc/create! generates new empty sequenced FB files via the external tool. No in-place free space management, no extension of existing VTOCs, no full index or format 3 support.
 
-## VM/370 unter Hercules starten
+## VM/370 to start with Hercules
 
-Benötigt werden Python 3, Hercules 3.13 mit den 3270- und CKD-Modulen und s3270 für den automatischen Test oder x3270 für ein Desktopfenster. Der lokale TCP-Port 33270 muss frei sein. Die Konsolen sind nur an 127.0.0.1 gebunden. Auf gemeinsam genutzten Rechnern können andere lokale Prozesse sie erreichen. Das Testsystem in einer isolierten Umgebung verwenden.
+Python 3, Hercules 3.13 with the 3270 and CKD modules and s3270 for automatic testing or x3270 for a desktop window are required. The local TCP port 33270 must be free. The consoles are only tied to 127.0.0.1. On shared computers, other local processes can reach them. Use the test system in an isolated environment.
 
 ```sh
 python3 native/vm370.py ./vm370-archives --fetch --test
 python3 native/vm370.py ./vm370-archives
 ```
 
-Die Option --fetch lädt die vier historischen Archive aus [Andy Norries VM/370 Four Pack bei ibiblio](https://www.ibiblio.org/jmaynard/) und prüft die in native/volumes.sha256 festgehaltenen SHA-256-Werte. Die Archive sind nicht Teil dieses ZIP. Alternativ die vier ZIPs manuell in das angegebene Verzeichnis legen. Falls nötig --modules mit dem Hercules-Modulverzeichnis ergänzen. Das mitgelieferte VM/370-Profil verwendet S/370, 16 MiB, vier 3350-Platten, 3270, Reader, Punch und zwei Drucker. Der Gast startet vom Gerät 0249. Im interaktiven Betrieb die Uhrzeitfrage mit NO und die Startfrage mit COLD beantworten. Nach HOLDING die CLEAR-Taste betätigen. Zum Beenden SHUTDOWN eingeben und erst nach Bestätigung das Fenster schließen.
+The --fetch option unloads the four historical archives [Andy Norries VM/370 Four Pack on ibiblio](https://www.ibiblio.org/jmaynard/) and checks the SHA-256 values recorded in native/volumes.sha256. The archives are not part of this ZIP. Alternatively, place the four ZIPs manually in the specified directory. If necessary --modules with the Hercules module directory supplement. The included VM/370 profile uses S/370, 16 MiB, four 3350 disks, 3270, reader, punch and two printers. The guest starts from the device 0249. In interactive operation, answer the time question with NO and the start question with COLD. After HOLDING, press the CLEAR button. Enter SHUTDOWN to exit and close the window only after confirmation.
 
-Jeder Start entpackt frische, temporäre Plattenkopien. Alle Änderungen am historischen Gast gehen nach Beenden verloren. Der Test automatisiert die Bedienung, fragt QUERY USERS ab und wartet auf SHUTDOWN COMPLETE. native/IPL.txt enthält die aufeinanderfolgenden Terminalausgaben des Tests. Das Backend nutzt Hercules für Kanalprogramme und die klassische VM/370-Systemsoftware. Der Boot der 3350-Platten prüft keine 3390-ECKD-Sonderfunktionen. Der eigene CP bleibt davon getrennt.
+Each start unpacks fresh, temporary disk copies. All changes to the historical guest are lost after finishing. The test automates the operation, queries QUERY USERS and waits for SHUTDOWN COMPLETE. native/IPL.txt contains the consecutive terminal outputs of the test. The backend uses Hercules for channel programs and the classic VM/370 system software. The boot of the 3350 disks does not check 3390 ECKD special functions. Your own CP remains separate from it.
 
-## Referenzen
+## References
 
 - [IBM 3270 Data Stream Programmer’s Reference](https://www.bitsavers.org/pdf/ibm/3270/GA23-0059-0_3270_Data_Stream_Programmers_Reference_Jan1981.pdf)
 - [IBM CMS User’s Guide](https://www.ibm.com/support/pages/zvm/library/720pdfs/72626604.pdf)

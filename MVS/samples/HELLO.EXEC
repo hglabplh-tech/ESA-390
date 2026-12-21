@@ -1,0 +1,6 @@
+/* REXX */
+address CP 'QUERY USERID'
+address MVS 'LISTDS'
+address ISPF 'DISPLAY PANEL(HELLO)'
+if rc = 0 then say 'Hello' name
+exit rc

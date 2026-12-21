@@ -1,4 +1,4 @@
-;; panel.clj — REXX-Paneldialog.
+;; panel.clj — REXX Panel Dialogue.
 ;; MAINTENANCE.md
 (ns esa390.rexx.panel
   "REXX host environment using the same 3270 field builder and AID decoder as guest panels."
@@ -6,8 +6,8 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} issue
-  "Führt das ADDRESS-PANEL-Kommando aus."
-  [{:keys [panel-fields panel-keys vars panel-io read-file write-file]} line]
+  "Executes the ADDRESS-PANEL command."
+  [{:keys [panel-styles panel-fields panel-keys vars panel-io read-file write-file]} line]
   (let [[op arg] (s/split (s/triml line) #"\s+" 2)
         cmd (s/upper-case op)
         load! (fn [spec]
@@ -15,7 +15,7 @@
                       panel (ps/decode (p/check (read-file id) (str "Missing " id)))]
                   (reset! panel-fields (:fields panel)) (reset! panel-keys (:bindings panel))))]
     (case cmd
-      ("CLEAR" "RESET") (do (reset! panel-fields []) (reset! panel-keys {}))
+      ("CLEAR" "RESET") (do (reset! panel-styles {}) (reset! panel-fields []) (reset! panel-keys {}))
       ("COMPILE" "DECODE") (ps/convert! read-file write-file cmd arg)
       ("LOAD" "STREAM") (load! arg)
       "SAVE" (write-file (ps/file-spec arg "STREAM") (ps/encode {:fields @panel-fields :bindings @panel-keys}))
@@ -25,8 +25,9 @@
                   fs (mapv #(if (= id (:id %)) (assoc % :text (ps/printable (or value ""))) %) @panel-fields)]
               (p/check (some #(and (= id (:id %)) (not (:input %))) fs) "Unknown OUTPUT")
               (ps/build fs) (reset! panel-fields fs))
+      "ATTR" (swap! panel-styles ps/define-style arg)
       ("FIELD" "TEXT" "TITLE" "OUTPUT")
-      (let [v (conj @panel-fields (ps/field cmd arg))]
+      (let [v (conj @panel-fields (ps/styled @panel-styles cmd arg))]
         (ps/build v)
         (reset! panel-fields v))
       ("SHOW" "DISPLAY")
@@ -49,7 +50,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} text-dialog
-  "Simuliert die Feldeingabe und AID-Taste im Textbetrieb."
+  "Simulates field input and AID key in text operation."
   [screen terminal fields]
   (doseq [row (t/display (screen))] (println row))
   (doseq [{:keys [input id row col width hidden]} fields :when input]

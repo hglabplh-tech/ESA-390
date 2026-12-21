@@ -1,0 +1,25 @@
+         COPY TASK
+SHARED   CSECT
+         USING SHARED,12
+         ATTACH CHILD
+         ENQ LOCK
+         L 4,TOTAL
+         LA 4,1(,4)
+         ST 4,TOTAL
+         DEQ LOCK
+         WAIT DONE
+         L 15,TOTAL
+         SVC 3
+CHILD    CHAP 180
+         ENQ LOCK
+         L 4,TOTAL
+         LA 4,1(,4)
+         ST 4,TOTAL
+         DEQ LOCK
+         POST DONE
+         SR 15,15
+         SVC 3
+TOTAL    DC F'0'
+LOCK     DC F'0'
+DONE     DC F'0'
+         END SHARED

@@ -1,4 +1,4 @@
-;; session.clj — CICS-Anmeldung und Folgetransaktionen.
+;; session.clj — CICS application and subsequent transactions.
 ;; CICS/COMMANDS.md
 (ns cics.session
   (:require [cics.region :as region] [cics.compiler :as compiler] [esa390.cp :as cp]
@@ -6,7 +6,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} enter!
-  "Prüft die CICS-Installation und übernimmt die VSE-Sitzung oder authentifiziert den Zielbenutzer. Siehe CICS/COMMANDS.md."
+  "Checks CICS installation and performs the VSE session or authenticates the target user."
   [m target secret]
   (let [{:keys [cp tok dir uid]} @m
         user (or target (when (= :vse (:system @m)) uid) "VSE")
@@ -16,9 +16,11 @@
     (when t
       (try
         (let [cache (or (:region-cache @m) (atom (:regions @m)))
-              r (or (get @cache user)
-                    (region/disk-region cp (str (io/file dir (str user "-CICS.img"))) :vse))]
-          (swap! cache assoc user r)
+              r (locking cache
+                  (or (get @cache user)
+                      (let [created (region/disk-region cp (str (io/file dir (str user "-CICS.img"))) :vse)]
+                        (swap! cache assoc user created)
+                        created)))]
           (swap! m #(-> % (assoc-in [:regions user] r)
                         (assoc :transaction {:tok t :own? own? :user user})))
           (str "CICS " user " READY   LIST | CREATE txid phase | CHANGE txid phase | DROP txid | START txid | QUIT"))
@@ -26,7 +28,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} command!
-  "Verarbeitet das CICS-Verzeichnis und startet frische oder vorgemerkte Tasks. Begrenzt unmittelbare Ketten auf 32 Tasks. Siehe CICS/COMMANDS.md."
+  "Processes the CICS directory and starts fresh or pre-registered tasks; limits immediate chains to 32 tasks; see CICS/COMMANDS.md."
   [m cmd]
   (let [{:keys [cp transaction regions]} @m
         {:keys [tok user own?]} transaction

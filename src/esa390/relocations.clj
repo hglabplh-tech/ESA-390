@@ -1,4 +1,4 @@
-;; relocations.clj — externe Symbole und Adresskorrekturen.
+;; relocations.clj — external symbols and address corrections.
 ;; docs/OBJECT-DECK.md
 (ns esa390.relocations
   (:require [esa390.expressions :as expr] [esa390.address-resolution :as addr] [esa390.directives :as d]
@@ -6,7 +6,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} declare-names
-  "Registriert externe Namen. Siehe docs/OBJECT-DECK.md."
+  "Registers external names. See docs/OBJECT-DECK.md."
   [st {:keys [directive args]}]
   (d/check (seq args) "Symbol fehlt" directive)
   (reduce (fn [a x]
@@ -17,7 +17,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} reserve
-  "Reserviert den benötigten Bereich. Siehe docs/OBJECT-DECK.md."
+  "Reserve the required area. See docs/OBJECT-DECK.md."
   [st spec]
   (let [{:keys [type length value]} spec
         width (or length (d/widths type))
@@ -34,12 +34,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} be
-  "Zerlegt eine Zahl in Bytes, höchstwertiges Byte zuerst. Siehe docs/OBJECT-DECK.md."
+  "Breaks down a number into bytes, highest-ordered byte first."
   [n v] (mapv #(bit-and 255 (bit-shift-right v (* 8 %))) (reverse (range n))))
 
 
 (defn ^{:static true :edit "2026-12-20"} patch
-  "Setzt die Adresskorrektur an der vorgesehenen Stelle ein. Siehe docs/OBJECT-DECK.md."
+  "Sets the address correction at the intended location. See docs/OBJECT-DECK.md."
   [st]
   (doseq [x (:entries st)] (d/check (= :code (get-in st [:domains x])) "ENTRY fehlt" x))
   (doseq [x (keys (:externals st))] (d/check (not (contains? (:symbols st) x)) "Extern und lokal" x))

@@ -1,11 +1,11 @@
-;; console_preview.clj — Beispiel für console preview.
+;; console_preview.clj — Example of Console Preview.
 ;; MAINTENANCE.md
 (require '[esa390.es9000 :as es] '[esa390.display :as display] '[esa390.cp :as cp])
 (import '[javax.swing SwingUtilities] '[java.awt.image BufferedImage] '[javax.imageio ImageIO])
 
 
 (defn ^{:static true :edit "2026-12-20"} save-screen
-  "Speichert die gezeichnete Oberfläche als Bild."
+  "Saves the drawn surface as an image."
   [w h paint file]
   (let [img (BufferedImage. w h BufferedImage/TYPE_INT_RGB) g (.createGraphics img)]
     (try (paint g) (finally (.dispose g)))
@@ -13,7 +13,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} layout!
-  "Berechnet die Komponentenpositionen vor dem Zeichnen."
+  "Calculates the component positions before drawing."
   [c]
   (when (instance? java.awt.Container c) (.doLayout c) (doseq [x (.getComponents c)] (layout! x))))
 (let [m (es/machine (str (java.nio.file.Files/createTempDirectory "esgui" (make-array java.nio.file.attribute.FileAttribute 0))))]

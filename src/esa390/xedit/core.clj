@@ -1,100 +1,100 @@
-;; core.clj — XEDIT-Zeilenpuffer und Kommandos.
+;; core.clj — XEDIT line buffers and commands.
 ;; MAINTENANCE.md
 (ns esa390.xedit.core
-  "Record editor. File positions start at 1. Zero and size+1 are sentinels."
+  "File positions start at 1. Zero and size+1 are sentinels."
   (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
 
 
 (defn ^{:static true :edit "2026-12-20"} fail
-  "Beendet den aktuellen Verarbeitungspfad mit einer Diagnose."
+  "Ends the current processing path with a diagnosis."
   [rc msg] (throw (ex-info msg {:rc rc})))
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok msg] (when-not ok (fail 5 msg)))
 
 
 (defn ^{:static true :edit "2026-12-20"} number
-  "Liest die Zeilennummer."
+  "Read the line number."
   [v]
   (let [n (parse-long v)] (check (and n (<= -9999999 n 9999999)) "Invalid number") n))
 
 
 (defn ^{:static true :edit "2026-12-20"} amount
-  "Bestimmt die Anzahl betroffener Zeilen."
+  "Determines the number of affected lines."
   [x n] (let [v (if (= x "*") n (number (or x "1")))]
                      (check (<= 1 v 100000) "Invalid count") v))
 
 
 (defn ^{:static true :edit "2026-12-20"} records
-  "Zerlegt den Inhalt in Editorzeilen."
+  "Decomposes the content into editor lines."
   [text]
     (if (empty? text) [] (vec (s/split (s/replace text #"\n\z" "") #"\n" -1))))
 
 
 (defn ^{:static true :edit "2026-12-20"} contents
-  "Fügt die Editorzeilen zum Dateiinhalt zusammen."
+  "Adds the editor lines to the file contents."
   [{:keys [lines newline]}]
   (str (s/join "\n" lines) (when (and (seq lines) (or newline (= "" (peek lines)))) "\n")))
 
 
 (defn ^{:static true :edit "2026-12-20"} dirty?
-  "Prüft auf ungesicherte Änderungen."
+  "Check for unsecured changes."
   [e] (not= (contents e) (or (:original e) "")))
 
 
 (defn ^{:static true :edit "2026-12-20"} init
-  "Initialisiert den Puffer."
+  "Initialize the buffer."
   [id text]
   (let [v (records text)]
     {:id id :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
      :pos (min 1 (count v)) :undo [] :redo [] :col 1 :alter 0 :marks {}
      :settings {:case "MIXED" :respect false :prefix true :number false :wrap false
-                :pf {1 "HELP" 2 "ADD" 3 "QUIT" 4 "TOP" 5 "RCHANGE" 6 "RLOCATE"
+                :pf {1 "HELP" 2 "EDIT" 3 "QUIT" 4 "CMDLINE" 5 "RCHANGE" 6 "SAVE"
                      7 "BACKWARD" 8 "FORWARD" 9 "=" 10 "LEFT 40" 11 "RIGHT 40" 12 "FILE"}}
      :message (if text "Ready" "New file")}))
 
 
 (defn ^{:static true :edit "2026-12-20"} size
-  "Liefert die Zeilenzahl."
+  "Provides the number of lines."
   [e] (count (:lines e)))
 
 
 (defn ^{:static true :edit "2026-12-20"} current
-  "Bestimmt die aktuelle Zeile."
+  "Determines the current line."
   [e] (get (:lines e) (dec (:pos e)) ""))
 
 
 (defn ^{:static true :edit "2026-12-20"} real!
-  "Fordert eine echte Datenzeile."
+  "Request a real data line."
   [e] (check (<= 1 (:pos e) (size e)) "At file boundary"))
 
 
 (defn ^{:static true :edit "2026-12-20"} first-row
-  "Bestimmt die erste angezeigte Zeile."
+  "Determines the first line displayed."
   [e] (max 1 (- (:pos e) 8)))
 
 
 (defn ^{:static true :edit "2026-12-20"} position
-  "Setzt die aktuelle Position."
+  "Sets the current position."
   [e n] (assoc e :pos (min (inc (size e)) (max 0 n))))
 
 
 (defn ^{:static true :edit "2026-12-20"} snapshot
-  "Sichert Zeilen, Position, Marken und Zeilenende für Undo."
+  "Secures lines, position, marks and line end for Undo."
   [e] (select-keys e [:lines :pos :marks :newline]))
 
 
 (defn ^{:static true :edit "2026-12-20"} history
-  "Verwaltet die Folge der Bearbeitungsstände."
+  "Manages the sequence of processing statuses."
   [e from to]
   (let [v (from e)] (check (seq v) "History empty")
     (-> (merge e (peek v)) (update from pop) (update to conj (snapshot e)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} edited
-  "Kennzeichnet den geänderten Puffer."
+  "Indicates the changed buffer."
   [old new]
   (if (= (:lines old) (:lines new)) new
     (do (check (and (<= (size new) 100000) (<= (count (contents new)) 4194304)) "Buffer limit")
@@ -103,7 +103,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} splice
-  "Ersetzt einen zusammenhängenden Zeilenbereich."
+  "Replaces a continuous row range."
   [e at n rows]
   (let [v (:lines e) end (+ at n) delta (- (count rows) n)]
     (check (<= 0 at end (count v)) "Invalid range")
@@ -114,19 +114,19 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} insert
-  "Fügt neue Zeilen ein."
+  "Add new lines."
   [e rows] (splice e (min (:pos e) (size e)) 0 rows))
 
 
 (defn ^{:static true :edit "2026-12-20"} pattern
-  "Erzeugt das Suchmuster."
+  "Creates the search pattern."
   [e x]
   (java.util.regex.Pattern/compile (java.util.regex.Pattern/quote x)
     (if (get-in e [:settings :respect]) 0 66)))
 
 
 (defn ^{:static true :edit "2026-12-20"} locate
-  "Positioniert auf einen Treffer."
+  "Positioned on a hit."
   [e target]
   (let [n (:pos e) end (inc (size e)) k (s/upper-case target)]
     (cond
@@ -148,7 +148,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} change-text
-  "Ersetzt den gefundenen Text."
+  "Replaces the found text."
   [e arg]
   (check (seq arg) "CHANGE /old/new/ [count] [G]")
   (let [[old new opts] (s/split (subs arg 1) (pattern e (subs arg 0 1)) 3)
@@ -163,7 +163,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} item
-  "Liest eine einzelne Editoreigenschaft."
+  "Read a single editor property."
   [e key]
   (let [[fnm ft fm] (s/split (:id e) #" ") cfg (:settings e) on #(if % "ON" "OFF")]
     (case key
@@ -178,7 +178,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} extract
-  "Stellt die angeforderten EXTRACT-Werte bereit."
+  "Provides the requested EXTRACT values."
   [e arg vars]
   (check (and vars (seq arg)) "EXTRACT requires a REXX caller and delimiter")
   (let [keys (remove empty? (map #(s/upper-case (s/trim %))
@@ -189,7 +189,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} settings
-  "Verarbeitet die Editoroptionen."
+  "Processes the editor options."
   [e arg]
   (let [[k v w] (s/split (s/upper-case arg) #"\s+" 3)]
     (case k
@@ -205,12 +205,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} text-case
-  "Wendet die Groß- oder Kleinschreibung an."
+  "Apply the uppercase or lowercase."
   [e x] (if (= "UPPER" (get-in e [:settings :case])) (s/upper-case x) x))
 
 
 (defn ^{:static true :edit "2026-12-20"} command
-  "Verarbeitet eine XEDIT-Kommandozeile."
+  "Processes an XEDIT command line."
   [e op arg vars]
   (let [i (dec (:pos e)) n (size e) line (current e) x (text-case e arg)
         qty #(amount (not-empty arg) (- n i))

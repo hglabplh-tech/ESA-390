@@ -1,4 +1,4 @@
-;; cp_test.clj — Regressionstests für cp.
+;; cp_test.clj — Regression tests for cp.
 ;; MAINTENANCE.md
 (ns esa390.cp-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.classic :as d] [esa390.cp :as cp]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} sandbox
-  "Isoliert die Testdaten in einem temporären Verzeichnis."
+  "Isolates the test data in a temporary directory."
   [f]
   (let [root (str (Files/createTempDirectory "cp-test" (make-array java.nio.file.attribute.FileAttribute 0)))]
     (try (f root)
@@ -80,9 +80,11 @@
            (cp/command! h b "SET SMSG ON")
            (cp/command! h a "SMSG B Hello")
            (is (= "Hello" (:text (first (cp/command! h b "RECEIVE SMSG")))))
+           (let [received (atom nil)]
+             (cp/attach-display! h b (fn [msg] (reset! received msg) :ok))
            (cp/load! h a 256 (concat (.getBytes "MSG     B       Hello   " "Cp037") (repeat 8 255)))
            (cp/run! h a (p/parse-source "LHI 1,256\nSVC 202"))
-           (is (= "Hello" (:text (first (cp/command! h b "RECEIVE MSG")))))
+           (is (= "Hello" (:text @received))))
            (cp/command! h b "LOGOFF")
            (is (thrown? Exception (cp/command! h b "QUERY DISK")))
            (is (thrown? Exception (cp/command! h a "MSG B Hi")))

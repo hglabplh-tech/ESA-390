@@ -1,27 +1,27 @@
-;; host.clj — CMS-Dateizugriff des Editors.
+;; host.clj — CMS file access of the editor.
 ;; MAINTENANCE.md
 (ns esa390.xedit.host
   (:require [esa390.xedit.filelist :as fl] [esa390.xedit.core :as x] [esa390.xedit.panel :as panel] [clojure.string :as s]))
 
 
 (defn ^{:static true :edit "2026-12-20"} file-id
-  "Bestimmt Name, Typ und Platte."
-  [arg]
+  "Determines name, type and disk."
+  [arg & [default]]
   (let [[a b c d] (s/split (s/upper-case (s/trim arg)) #"[ ,]+")
-        id (str a " " (or b "DATA") " " (or c "A"))]
+        id (str a " " (or b "DATA") " " (s/replace (or c default "A") #"^([A-Z])1$" "$1"))]
     (x/check (and (nil? d) (re-matches #"[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8} [A-Z]" id))
              "XEDIT filename filetype mode") id))
 
 
 (defn ^{:static true :edit "2026-12-20"} reply
-  "Formatiert die Rückmeldung des Editors."
+  "Formats the editor’s feedback."
   [e rc] {:rc rc :message (or (:message e) "CMS Ready")})
 
 
 (defn ^{:static true :edit "2026-12-20"} open!
-  "Lädt oder erzeugt den Dateipuffer und initialisiert Makros."
+  "Loads or creates the file buffer and initializes macros."
   [{:keys [getbuf putbuf readfile macro] :as host} arg]
-  (let [[spec options] (s/split arg #"\s+\(" 2) id (file-id spec) old (getbuf)
+  (let [[spec options] (s/split arg #"\s+\(" 2) id (file-id spec (:default-mode host)) old (getbuf)
         ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
     (x/check (not-any? #(= id (:id %)) ring) "Already open. Use NEXTFILE")
     (let [e (assoc (x/init id (readfile id)) :ring ring)]
@@ -32,13 +32,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} close!
-  "Schließt den aktiven Puffer."
+  "Close the active buffer."
   [{:keys [putbuf]} e]
   (let [ring (:ring e)] (putbuf (when (seq ring) (assoc (peek ring) :ring (pop ring))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} save!
-  "Schreibt den Puffer auf die CMS-Platte."
+  "Write the buffer on the CMS disk."
   [{:keys [putbuf readfile writefile] :as host} e arg quit]
   (let [id (if (empty? arg) (:id e) (file-id arg)) data (x/contents e)]
     (when (not= (readfile id) (when (= id (:id e)) (:original e)))
@@ -50,7 +50,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} split-command
-  "Trennt Befehlswort und Operanden."
+  "Separate command word and operand."
   [line]
   (let [v (s/triml line) [cmd arg] (s/split v #"\s" 2)]
     (cond (re-find #"^[-+/:.\d]" v) ["LOCATE" v]
@@ -59,7 +59,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} issue!
-  "Leitet das Kommando an Editor, Makro oder Dateidienst."
+  "Directs the command to the editor, macro, or file service."
   [{:keys [getbuf putbuf macro cms readfile] :as host} line vars]
   (try
     (let [e (assoc (or (getbuf) (x/fail -3 "XEDIT not active")) :message "")
@@ -76,6 +76,11 @@
         (fl/issue! host line)
         (case op
         "" (putbuf e)
+        ("C" "CC") (if (seq arg) (update-lines (x/command e op arg vars))
+                       (or (macro op nil true) (issue! host (str "PFX " (max 1 (:pos e)) " " op) vars)))
+        "LOAD" (open! host arg)
+        "CMDLINE" (putbuf e)
+        "EDIT" (putbuf (assoc e :message "Edit text directly. Home returns to command line."))
         "=" (do (x/check (seq (:last e)) "No previous command") (issue! host (:last e) vars))
         ("X" "XEDIT") (open! host arg)
         ("NEXTFILE" "F2") (let [r (:ring e)] (x/check (seq r) "Only one file")

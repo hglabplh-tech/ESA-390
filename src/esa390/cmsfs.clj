@@ -1,4 +1,4 @@
-;; cmsfs.clj — CMS-Dateisystem und persistente Plattenbelegung.
+;; cmsfs.clj — CMS file system and persistent disk occupation.
 ;; MAINTENANCE.md
 (ns esa390.cmsfs
   "Local small FBA file system, two alternating generations."
@@ -7,12 +7,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok msg] (when-not ok (throw (ex-info msg {}))))
 
 
 (defn ^{:static true :edit "2026-12-20"} transcode
-  "Konvertiert Text zwischen den angegebenen Zeichensätzen."
+  "Converts text between the specified character sets."
   [s charset]
   (try
     (let [cs (java.nio.charset.Charset/forName charset)
@@ -26,7 +26,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} encoded-member
-  "Erzeugt die gespeicherte Darstellung einer CMS-Datei."
+  "Creates the saved representation of a CMS file."
   [s charset]
   (check (#{"Cp037" "Cp273"} charset) "Invalid host encoding")
   {:cpfs-codepage charset
@@ -34,13 +34,13 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} member-bytes
-  "Liest den binären Dateiinhalt."
+  "Read the binary file content."
   [member]
   (.decode (java.util.Base64/getDecoder) ^String (:payload member)))
 
 
 (defn ^{:static true :edit "2026-12-20"} member-text
-  "Dekodiert den gespeicherten Dateiinhalt."
+  "Decodes the stored file content."
   [member]
   (if (map? member)
     (let [charset (:cpfs-codepage member)]
@@ -50,7 +50,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} replacement
-  "Ersetzt einen Dateieintrag unter Beibehaltung seiner Zuordnung."
+  "Replaces a file entry while maintaining its assignment."
   [old v]
   (cond (and (map? v) (contains? v :transfer)) (:transfer v)
         (and (map? old) (string? v)) (encoded-member v (:cpfs-codepage old))
@@ -58,17 +58,17 @@
 
 
 (def ^{:static true :edit "2026-12-20"} magic
-  "Verweist auf 0x43504653."
+  "Alias for 0x43504653."
    0x43504653)
 
 
 (defn- ^{:static true :edit "2026-12-20"} crc
-  "Berechnet die Prüfsumme der gespeicherten Daten."
+  "Calculates the checksum of the stored data."
   [b] (let [c (CRC32.)] (.update c ^bytes b) (.getValue c)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} read-slot
-  "Prüft und liest einen Speicherplatz des Dateisystems."
+  "Checks and reads a storage space of the file system."
   [v p capacity]
   (let [b (ByteBuffer/wrap (.block ^esa390.dasd.ClassicDisk v (int p)))]
     (when (= magic (.getInt b))
@@ -81,7 +81,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} save
-  "Schreibt einen neuen konsistenten Dateisystemstand."
+  "Writes a new consistent file system status."
   [v p cap generation files]
   (let [b (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str files)) "UTF-8")
         n (alength b)]
@@ -95,9 +95,9 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} operate
-  "Führt die gewählte Dateisystemoperation innerhalb des Minidisk-Ausschnitts aus."
+  "Runs the selected file system operation within the minidisk section."
   [{:keys [kind start length mode path]} op filename text]
-  (let [write? (#{:init :write :erase} op) stride (quot length 2)
+  (let [write? (#{:init :write :erase :rename} op) stride (quot length 2)
         cap (min 4194304 (* 512 (dec stride)))]
     (check (and (= kind :fba) (>= start 2) (>= length 4)) "CPFS requires FBA minidisk after label, at least four blocks")
     (check (or (not write?) (= mode "RW")) "Read-only")
@@ -112,5 +112,9 @@
             :list (vec (sort (keys fs)))
             (:read :stored) (let [member (or (fs filename) (throw (ex-info "File not found" {})))]
                               (if (= op :read) (member-text member) member))
+            :rename (do (check (and (fs filename) (not (fs text))
+                                    (re-matches #"[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}" text)) "Invalid rename, missing source or existing target")
+                        (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
+                              (assoc (dissoc fs filename) text (fs filename))) :ok)
             (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
                                        (if (= op :write) (assoc fs filename (replacement (fs filename) text)) (dissoc fs filename))) :ok)))))))

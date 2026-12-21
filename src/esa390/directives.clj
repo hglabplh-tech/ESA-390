@@ -1,12 +1,12 @@
-;; directives.clj — Konstanten und Speicherdefinitionen.
+;; directives.clj — Constants and memory definitions.
 ;; MAINTENANCE.md
 (ns esa390.directives
   (:require [esa390.floating-point :as fp] [clojure.string :as s]))
 
 
-;; Interne IDs im eigenen Namensraum, keine Maschinenopcodes.
+;; Internal IDs in your own namespace, no machine opcodes.
 (def ^{:static true :edit "2026-12-20"} directives
-  "Datenbindung directives für Konstanten und Speicherdefinitionen."
+  "Defines directives for constants and memory definitions."
   {:DSECT 0x0A :CSECT 0x0B :DC 0x0C :DS 0x0D :START 0x0E :END 0x0F
    :EQU 0x10 :ORG 0x11 :USING 0x12 :DROP 0x13 :LTORG 0x14 :CNOP 0x15
    :TITLE 0x16 :SPACE 0x17 :EJECT 0x18 :PRINT 0x19 :PUSH 0x1A :POP 0x1B
@@ -19,12 +19,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [ok msg x] (when-not ok (throw (ex-info msg {:value x}))))
 
 
 (defn ^{:static true :edit "2026-12-20"} split-fields
-  "Trennt Felder unter Beachtung der Konstantensyntax."
+  "Separates fields by observing the constant syntax."
   [line]
   (loop [xs (seq line) quoted false depth 0 field "" result []]
     (let [c (first xs)]
@@ -43,12 +43,12 @@
 
 
 (def ^{:static true :edit "2026-12-20"} widths
-  "Datenbindung widths für Konstanten und Speicherdefinitionen."
+  "Defines widths for constants and memory definitions."
    (merge fp/sizes {:H 2 :F 4 :D 8 :E 4 :A 4 :Y 2 :Q 4 :AD 8 :V 4 :FD 8}))
 
 
 (defn ^{:static true :edit "2026-12-20"} data-spec
-  "Analysiert Typ und Wiederholung einer Datendefinition."
+  "Analyses type and repetition of a data definition."
   [token]
   (let [[_ n t l val addr] (re-matches #"(?i)(\d*)(AD|FD|EH|DH|LH|[A-Z])(?:L(\d+))?(?:'(.*)'|\((.*)\))?" token)]
     (check t "Ungültige Datendefinition" token)
@@ -61,7 +61,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} parse
-  "Zerlegt die Direktive in ihre Bestandteile."
+  "Break down the directive into its components."
   [label op args]
   (let [fields (if (s/blank? args) [] (split-fields args))]
     (cond-> {:directive op :id (directives op) :label label :args fields}
@@ -69,7 +69,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} chars-data
-  "Codiert Zeichenkonstanten."
+  "Coded character constants."
   [{:keys [value length]}]
   (let [cs (java.nio.charset.Charset/forName "Cp037")
         _ (check (.canEncode (.newEncoder cs) ^String value) "Kein Cp037-Zeichen" value)
@@ -78,7 +78,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} digits
-  "Liest die Ziffernfolge der Konstante."
+  "Read the sequence of the digits of the constant."
   [x radix len]
   (let [n (java.math.BigInteger. ^String x (int radix))
         size (or len (max 1 (quot (+ 7 (* (count x) (if (= radix 16) 4 1))) 8)))]
@@ -87,7 +87,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} numeric
-  "Bestimmt den numerischen Konstantenwert."
+  "Determines the numerical constant value."
   [{:keys [type length value]}]
   (let [size (or length (widths type))]
     (check (<= 1 size 8) "Ungültige Ganzzahlbreite" size)
@@ -100,7 +100,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} decimal-data
-  "Codiert die Dezimalkonstante."
+  "Coded the decimal constant."
   [{:keys [type length value]}]
   (check (re-matches #"[+-]?\d+" value) "Dezimalzahl erwartet" value)
   (let [x (s/replace value #"^[+-]" "")
@@ -116,25 +116,25 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} bits
-  "Erzeugt die gewünschte Bitfolge."
+  "Creates the desired bit sequence."
   [{:keys [type value length]}]
   (check (re-matches (if (= type :X) #"[0-9a-fA-F]+" #"[01]+") value) "Ungültige Ziffer" value)
   (digits value (if (= type :X) 16 2) length))
 
 
 (def ^{:static true :edit "2026-12-20"} basic-hooks
-  "Datenbindung basic-hooks für Konstanten und Speicherdefinitionen."
+  "Defines basic-hooks for Data binding basic hooks for constants and memory definitions."
   {:C #'chars-data :X #'bits :B #'bits :H #'numeric :F #'numeric :FD #'numeric
    :P #'decimal-data :Z #'decimal-data})
 
 
 (def ^{:static true :edit "2026-12-20"} data-hooks
-  "Datenbindung data-hooks für Konstanten und Speicherdefinitionen."
+  "Defines data-hooks for constants and memory definitions."
    (merge basic-hooks (zipmap (keys fp/sizes) (repeat #'fp/constant))))
 
 
 (defn ^{:static true :edit "2026-12-20"} data-unit
-  "Ermittelt Länge und Inhalt einer einzelnen Dateneinheit."
+  "Determines the length and content of a single data unit."
   [hooks {:keys [type length value directive] :as spec}]
   (if (and (= directive :DS) (not (contains? hooks [:DS type])))
     (do (check (or (widths type) (data-hooks type)) "Unbekannter DS-Typ" spec)

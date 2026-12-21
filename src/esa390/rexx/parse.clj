@@ -1,53 +1,78 @@
-;; parse.clj — REXX-Schablonen und Variablenzuweisung.
+;; parse.clj — REXX templates and variable assignment.
 ;; MAINTENANCE.md
 (ns esa390.rexx.parse
   (:require [clojure.string :as s]))
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn ^{:static true :edit "2026-12-20"} quoted?
-  "Erkennt eine Zeichenkonstante."
+  "Recognizes a sign constant."
   [x] (#{\' \"} (first x)))
 
 
 (defn ^{:static true :edit "2026-12-20"} unquote-text
-  "Entfernt die äußeren Anführungszeichen."
+  "Remove the outer quotes."
   [x]
   (let [q (str (first x))] (s/replace (subs x 1 (dec (count x))) (str q q) q)))
 
 
+(defn- ^{:static true :edit "2026-12-20"} byte-literal
+  "Decodes X and B constants before expression evaluation and PARSE in the CMS character set."
+  [text]
+  (let [binary? (#{\b \B} (last text))
+        digits (s/replace (unquote-text (subs text 0 (dec (count text)))) " " "")
+        width (if binary? 8 2)
+        padded (str (apply str (repeat (mod (- (count digits)) width) "0")) digits)
+        data (byte-array (map #(unchecked-byte (Integer/parseInt (apply str %) (if binary? 2 16)))
+                              (partition width padded)))]
+    (str "'" (s/replace (String. data "Cp037") "'" "''") "'")))
+
+
 (defn ^{:static true :edit "2026-12-20"} tokens
-  "Zerlegt die PARSE-Schablone."
+  "Keeps distances for direct chaining and disconnects operators after the longest hit."
   [line]
-  (let [ts (re-seq #"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[A-Za-z0-9_@$#.!?]+|\|\||==|<>|>=|<=|\\=|//|\S" line)]
-    (mapv (fn [x] (if (quoted? x) (do (check (> (count x) 1) "Unclosed quote") x) (s/upper-case x))) ts)))
+  (let [m (re-matcher #"(?:'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\")(?:[xXbB](?![A-Za-z0-9_.]))?|[A-Za-z0-9_@$#.!?]+|\*\*|&&|\|\||[\\^~¬](?:==|<<|>>|[=<>])?|==|<>|><|>>=?|<<=?|>=|<=|//|\S" line)
+        term? #(and % (or (quoted? %) (re-matches #"[A-Z0-9_@$#.!?]+" %)))]
+    (loop [end 0 out []]
+      (if (.find m)
+        (let [raw (.group m)
+              x (cond (quoted? raw) (do (check (> (count raw) 1) "Unclosed quote")
+                                        (if (= (first raw) (last raw)) raw (byte-literal raw)))
+                      (#{\^ \~ \¬} (first raw)) (str "\\" (subs raw 1))
+                      :else (s/upper-case raw))
+              prev (peek out)
+              glue (and (= end (.start m))
+                        (or (and (or (term? prev) (= prev ")")) (term? x))
+                            (and (or (quoted? prev) (= prev ")")) (= x "("))))]
+          (recur (.end m) (cond-> out glue (conj "||") true (conj x))))
+        out))))
 
 
 (defn ^{:static true :edit "2026-12-20"} variable?
-  "Prüft den Variablennamen."
+  "Check the variable name."
   [v] (and v (re-matches #"[A-Z_@$#!?][A-Z0-9_@$#!?.]*" v)))
 
 
 (defn ^{:static true :edit "2026-12-20"} resolve-name
-  "Löst zusammengesetzte Namen und Stem-Indizes auf."
+  "Dissolves compound names and stem indices."
   [vars id]
   (let [[base & tail] (s/split id #"\." -1)]
     (if tail (str base "." (s/join "." (map #(get @vars % %) tail))) id)))
 
 
 (defn ^{:static true :edit "2026-12-20"} value
-  "Liest den Variablenwert."
+  "Read the variable value."
   [vars id]
   (let [key (resolve-name vars id) i (.indexOf key ".")]
     (get @vars key (if (neg? i) key (get @vars (subs key 0 (inc i)) key)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} assign
-  "Schreibt das Teilresultat in die Zielvariable."
+  "Writes the partial result into the target variable."
   [vars id x]
   (when-not (= id ".")
     (check (variable? id) (str "Invalid variable " id))
@@ -59,7 +84,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} distribute
-  "Verteilt ein Textstück auf die Ziele."
+  "Distribute a piece of text to the goals."
   [vars text targets]
   (loop [v text ts (seq targets)]
     (when ts
@@ -70,7 +95,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} pattern-token
-  "Erkennt die nächste Mustergrenze."
+  "Recognizes the next pattern boundary."
   [vars ts]
   (let [[t & tail] ts sign (#{"+" "-" "="} t)
         [a b c & more :as rest] (if sign tail ts)
@@ -85,7 +110,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} template!
-  "Verarbeitet die Schablone mit den ermittelten Positionen."
+  "Processes the template with the positions determined."
   [vars input ts caseless]
   (let [n (count input) clamp #(min n (max 0 %))]
     (loop [ts (seq ts) start 0 previous 0]
@@ -108,7 +133,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} parse!
-  "Bestimmt Eingabequelle und Großschreibung vor Anwendung der PARSE-Schablone."
+  "Determines input source and capitalization before applying the PARSE template."
   [{:keys [vars arguments source-id pull] :as ctx} evaluate tokens]
   (let [[opts rest] (split-with #{"UPPER" "LOWER" "CASELESS"} tokens)
         opts (set opts) [kind & tail] rest

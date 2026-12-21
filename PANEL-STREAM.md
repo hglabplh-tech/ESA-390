@@ -4,7 +4,7 @@ One CMS text source drives REXX and assembler. The emulator compiles a 3278-2 er
 
 ## Try it
 
-Run java -jar ESA390-0.32.0.jar with Java 17 or newer. Use POWER ON, IPL 249, PASSWORD MAIN (first time only) and LOGIN MAIN. New demo labs include all four CLIENT files. On an existing writable A disk, run PANELDEMO in the ES/9000 console to install missing examples. It leaves existing files alone.
+Run java -jar ESA390-0.50.0.jar with Java 17 or newer. Use POWER ON, IPL 249, PASSWORD MAIN (first time only) and LOGIN MAIN. New demo labs include all four CLIENT files. On an existing writable A disk, run PANELDEMO in the ES/9000 console to install missing examples. It leaves existing files alone.
 
 ~~~text
 XEDIT CLIENT PANEL A

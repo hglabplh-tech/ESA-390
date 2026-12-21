@@ -1,8 +1,8 @@
-;; es9000.clj — Startkonsole und Sitzungswechsel.
+;; es9000.clj — Start console and session change.
 ;; MAINTENANCE.md
 (ns esa390.es9000
   (:gen-class)
-  (:require [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
+  (:require [esa390.controller3270 :as ctrl] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
             [esa390.console :as console] [cics.region :as region] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel JTextField JTextArea JScrollPane JButton JLabel JPasswordField
             JOptionPane SwingUtilities WindowConstants BorderFactory]
@@ -11,31 +11,36 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} machine
-  "Erzeugt den Konsolenzustand vor POWER ON."
+  "Creates the console state before POWER ON."
   [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn ^{:static true :edit "2026-12-20"} stop!
-  "Schließt die laufende Instanz und ihre Geräte."
+  "Wait for the CP to finish writing shutdown.zip before switching off."
   [m]
   (locking m
+    (when-let [stop (get-in @m [:listener :stop])] (stop))
     (when-let [cp (:cp @m)] (.close cp))
     (swap! m #(assoc (select-keys % [:dir :image :worker]) :phase :off))
     "POWER OFF"))
 
 
 (def ^{:static true :edit "2026-12-20"} help-text
-  "Datenbindung help-text für Startkonsole und Sitzungswechsel."
-  (str "POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   POWER OFF\n"
+  "Defines help-text for start console and session change."
+  (str "NET3270 START 3270 / STATUS / STOP   |   START SCREEN 1-5   |   LOGON   |   TSO guest\n"
+       "POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   QUERY STATE   |   POWER OFF / SHUTDOWN\n"
+       "TSO guest  |  MVSINIT userid (MVS guest console)\n"
        "PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   LOGOFF\n"
+       "CC name A / CRUN name A  |  TSO CC src dst / CRUN dst  |  VSE CSOURCE name text / CC name / RUN name\n"
        "XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS SAVE / SHOW / DEMO / AREA / STATUS\n"
-       "SET SMSG ON|OFF   |   SMSG EPROP ONLINE   |   MSG ALL text   |   RECEIVE MSG\n"
+       "MSG userid text   |   MSG OPERATOR command   |   SET SMSG ON|OFF   |   SMSG EPROP ONLINE   |   MSG ALL text   |   RECEIVE MSG\n"
        "QUERY IO   |   SMSG SYSLOG LOG 50   |   READ RDR L   |   QUERY RIGHTS   |   LOGON\n"
+       "EXEC HETUNZIP A  |  NOTE [user]  |  EXECLOAD name EXEC A  |  EXECLIST  |  EXECDROP name\n"
        "TAPE MOUNT path  |  TAPE READ [name type mode]  |  TAPE FSF / FSR / REWIND / STATUS / UNLOAD\n"
        "UPLOAD / DOWNLOAD name type mode [AUTO|TEXT|TEXT273|ASCII|BINARY|DECK|RAW] path\n"
        "ASSEMBLE name (TEXT|TXT|IR|BOTH  |  LOAD name (IR START  |  GENMOD name\n"
@@ -43,17 +48,67 @@
        "EXEC CLIENT  |  PANEL CLIENT  |  PANELDEMO  |  EXEC RXPANEL   |   REXX COUNT 5   |   CP MSG OPERATOR QUERY NAMES"))
 
 
+(defn- ^{:static true :edit "2026-12-20"} tso-command!
+  "Holds the TSO input in the guest and requests passwords separately from the command text."
+  [m input secret]
+  (let [cmd (s/upper-case input) {:keys [cp tso]} @m {:keys [guest token]} tso
+        send #(cp/tso! cp guest :command token cmd %)]
+    (if (= cmd "LOGOFF")
+      (do (try (cp/tso! cp guest :logout token "" nil) (catch Exception _ nil))
+          (swap! m dissoc :tso) "TSO LOGOFF")
+      (let [r (if (re-matches #"(?:ADDUSER\s+\S+(?:\s+SPECIAL)?|ALTUSER\s+\S+\s+PASSWORD|PASSWORD)" cmd)
+                (secret send)
+                (ispf/command! #(cp/tso! cp guest :context token "" nil)
+                               #(cp/tso! cp guest :command token % nil)
+                               #(cp/tso! cp guest :spool token % nil) input))]
+        (when (and (= cmd "PASSWORD") r) (swap! m dissoc :tso))
+        (str r (when (:tso @m) "\nREADY"))))))
+
+
+(declare remote-session edt!)
+
+
 (defn ^{:static true :edit "2026-12-20"} issue!
-  "Verteilt die Eingabe anhand der Bootphase und des aktiven CMS-, VSE- oder CICS-Kontexts."
+  "Distributes the input based on the boot phase and the active CMS, VSE or CICS context."
   [m line secret]
   (locking m
     (let [{:keys [phase dir cp tok image cics]} @m
           input (s/trim line) cmd (s/upper-case input)
           [op a b] (s/split cmd #"\s+" 3)]
       (cond
-        (and (:guest? @m) (or (#{"POWER" "IPL" "SYSRESET" "SYSTEM"} op)
+        (and (not (:guest? @m)) (= op "NET3270"))
+        (do (check (and cp (nil? tok)) "Use the operator console after IPL")
+            (case a
+              "STOP" (do (when-let [f (get-in @m [:listener :stop])] (f))
+                         (swap! m dissoc :listener) "3270 OFFLINE")
+              "START" (let [[port host] (s/split (or (nth (s/split input #"\s+" 3) 2 nil) "3270") #"\s+")]
+                        (check (nil? (:listener @m)) "Already listening")
+                        (let [l (ctrl/listen (or host "127.0.0.1") (Integer/parseInt port) #(remote-session m))]
+                          (swap! m assoc :listener l)
+                          (str "3270 LISTENING " (:port l))))
+              (str "3270 " (or (get-in @m [:listener :port]) "OFFLINE"))))
+        (and (:remote @m) tok (#{"UPLOAD" "DOWNLOAD" "SCREEN" "TAPE" "LOGIN" "LOGON"} op))
+        (throw (ex-info "Local console required" {}))
+        (:tso @m) (tso-command! m input secret)
+        (and (= op "MVSINIT") tok (= :mvs (:system @m)) a (nil? b))
+        (secret #(cp/tso! cp (:uid @m) :init tok a %))
+        (= op "TSO")
+        (let [guest (or a (when (= :mvs (:system @m)) (:uid @m)))
+              _ (check (and cp guest) "TSO guest [userid]")
+              auth (fn [id chars]
+                     (let [session (cp/tso! cp guest :login nil id chars)]
+                       (swap! m assoc :tso (assoc session :guest guest))
+                       (str guest " TSO " (:id session) "\nREADY")))]
+          (cond (:tso-login rx/*io*) ((:tso-login rx/*io*) guest auth)
+                b (secret #(auth b %))
+                :else (do (print "Userid> ") (flush)
+                          (let [id (read-line)] (secret #(auth id %))))))
+        (and tok (= :mvs (:system @m)) (#{"IPL" "SETCPU" "SETSLICE"} op)) (cp/command! cp tok input)
+        (and (:guest? @m) (or (#{"POWER" "IPL" "SYSRESET" "SYSTEM" "SHUTDOWN"} op)
                                (and (not tok) (not (#{"LOGIN" "LOGON"} op)))))
         (throw (ex-info "Operator console required" {}))
+        (and tok (= op "CP") (= a "MSG") (not (re-find #"^CP\s+MSG\s+OPERATOR\s+PASSWORD\b" cmd)))
+        (cp/command! cp tok input)
         (:transaction @m) (session/command! m cmd)
         (and tok cp (= op "CICS") (or (nil? a) (get-in @(:state cp) [:users a :cics])))
         (session/enter! m a secret)
@@ -70,7 +125,9 @@
         (= "STATUS" cmd) (str "CPU 00    " (s/upper-case (name phase))
                               (when cp "\nDASD 0249  ONLINE    IPL COMPLETE    ENTRY 00000400\nCONTROL PROGRAM ACTIVE    3278-2 AVAILABLE")
                               (when tok (str "\nCMS USER  " (:uid @m))))
-        (= "POWER OFF" cmd) (stop! m)
+        (and (not (:guest? @m)) (nil? tok) (= "QUERY STATE" cmd))
+        (str dir (when cp (str "    Generation " @(:saved (:runtime cp)))))
+        (#{"SHUTDOWN" "POWER OFF"} cmd) (stop! m)
         (= "POWER ON" cmd) (do (check (= phase :off) "Already powered")
                                (swap! m assoc :phase :ready) "CHECKS COMPLETE  /  DEVICE 249 READY")
         (#{"SYSTEM RESET" "SYSRESET"} cmd)
@@ -80,6 +137,7 @@
         (do (check (= phase :ready) "Power on or reset first")
             (check (#{"249" "0249"} a) "Only 249 is configured")
             (let [boot (ipl/load! image) host (cp/open! dir)]
+              (reset! (:archive (:runtime host)) true)
               (swap! m assoc :cp host :region-cache (atom {}) :boot boot :phase :running :cics (delay (region/disk-region host (str dir "/cics.img"))))
               "IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE"))
         :else
@@ -96,7 +154,7 @@
                                      (let [t (cp/logon! cp uid chars)
                                            system (cp/command! cp t "QUERY SYSTEM")]
                                        (swap! m assoc :tok t :uid uid :system system)
-                                       (str uid (if (= :vse system) "  DOS/VSE READY" "  CMS READY"))))]
+                                       (str uid (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY"))))]
                           (if a (secret #(auth a %))
                             (cond (:login rx/*io*) ((:login rx/*io*) auth)
                               (SwingUtilities/isEventDispatchThread) (display/login! auth) :else
@@ -106,12 +164,15 @@
                 (case op
                   "LOGOFF" (do (try (cp/command! cp tok "LOGOFF")
                                     (finally (when-not (get @(:live cp) tok) (swap! m dissoc :tok :uid :system)))) "LOGOFF")
+                  "PRINT3270" (let [screen (if-let [f (get-in @m [:grid :model])] (edt! f) (cp/screen cp tok))
+                                    record (ctrl/stream screen)]
+                                (cp/print-stream! cp tok record))
                   "SCREEN" (do (display/open! cp tok (if (= a "GUEST") :guest :command)) "3270 ATTACHED")
                   "RUNASM" (cp/execute! cp tok (assets/text (case a "FORTRAN" "examples/fortran.asm"
                                                            "OPERATOR" "examples/operator.asm")))
                   "VSEDEMO" (lab/vse-demo! cp tok)
                   "PANELDEMO" (lab/install-demo! cp tok)
-                  "PANEL" (do (display/open! cp tok :guest)
+                  "PANEL" (do (when-not (:grid @m) (display/open! cp tok :guest))
                               (let [work (cp/launch! cp tok (if a (cp/command! cp tok (str "TYPE " a " ASSEMBLE A")) (assets/text "examples/panel.asm")))]
                                 (swap! m assoc :job work) "PANEL STARTED   /   PF3 TO RETURN"))
                   "RESULT" (when-let [job (:job @m)] (if (.isDone job) (.get job) "WAITING"))
@@ -122,13 +183,13 @@
                                       (swap! m assoc :job (future (region/run! @cics tok "T001" a)))
                                       "DEMO STARTED   /   PF3 TO RETURN")
                            (let [result (region/run! @cics tok "T001" a)]
-                             (when (and (= a "SHOW") (zero? (:rc result))) (display/open! cp tok :guest))
+                             (when (and (not (:remote @m)) (= a "SHOW") (zero? (:rc result))) (display/open! cp tok :guest))
                              result))
                   (cp/interactive! cp tok input)))))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} field-dialog!
-  "Hält nur das zugehörige Dokument an. Andere Gastfenster bleiben während der Eingabe bedienbar."
+  "Only holds the associated document. Other guest windows remain operable during input."
   [frame title field]
   (let [pane (JOptionPane. field JOptionPane/QUESTION_MESSAGE JOptionPane/OK_CANCEL_OPTION)
         dialog (.createDialog pane frame title)]
@@ -140,7 +201,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} password
-  "Erfasst das Passwort getrennt vom Kommandotext und löscht den Eingabepuffer auch bei Abbruch."
+  "Captures the password separately from the command text and deletes the input buffer even when it is canceled."
   [frame f]
   (let [field (JPasswordField. 24)]
     (try
@@ -151,14 +212,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} rexx-input
-  "Liefert eine Eingabe an das aufrufende REXX-Programm der Sitzung."
+  "Delivers an input to the calling REXX program of the session."
   [frame]
   (let [field (JTextField. 32)]
     (when (field-dialog! frame "REXX input" field) (.getText field))))
 
 
 (defn ^{:static true :edit "2026-12-20"} edt!
-  "Erzeugt Swing-Komponenten nur auf dem Event Dispatch Thread. Der Gast wartet auf das Dialogergebnis."
+  "Creates swing components only on the Event Dispatch Thread."
   [f]
   (if (SwingUtilities/isEventDispatchThread) (f)
     (let [task (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable f)]
@@ -167,7 +228,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} worker
-  "Ein serieller Befehlsstrom pro Fenster. Der CP-Prozessorpool bleibt für Gastprogramme verfügbar."
+  "One serial command stream per window. The CP processor pool remains available for guest programs."
   [label]
   (java.util.concurrent.Executors/newSingleThreadExecutor
    (reify java.util.concurrent.ThreadFactory
@@ -176,7 +237,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} guest-machine
-  "Teilt CP, IPL und Region mit der Hauptkonsole. Anmeldung, Tokens und Dialogzustand bleiben privat."
+  "Shares CP, IPL and region with the main console. login, tokens and dialog state remain private."
   [root]
   (let [state @root]
     (check (and (:cp state) (= :running (:phase state))) "IPL 249 first")
@@ -185,14 +246,16 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} disconnect!
-  "Trennt nur die zum Fenster gehörenden Sitzungen, auch bei wartender Terminaleingabe."
+  "Separates only the sessions belonging to the window, even with waiting terminal input."
   [m]
   (let [{:keys [cp tok transaction worker]} @m]
+    (when (:tso @m) (tso-command! m "LOGOFF" nil))
     (when cp
       (locking cp
         (doseq [t (distinct (remove nil? [tok (:tok transaction)]))]
           (when-let [uid (get-in @(:live cp) [t :uid])]
             (log/record! cp uid "INFO" "DISCONNECT")
+            (when-let [state (get-in @(:live cp) [t :mvs-state])] (swap! state assoc :ready false))
             (swap! (:live cp) dissoc t)))
         (.notifyAll cp)))
     (swap! m dissoc :tok :uid :system :transaction)
@@ -200,17 +263,17 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} secret!
-  "Liest das Passwort im Fenster und führt die teure Prüfung auf dem Sitzungsworker aus."
+  "Read the password in the window and perform the expensive check on the session worker."
   [frame f]
   (when-let [chars (edt! #(password frame aclone))]
     (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} login-dialog!
-  "Kopiert die verdeckte Eingabe nur bis zur Authentifizierung auf dem Sitzungsworker."
-  [frame auth]
+  "Copies the hidden input only until authentication on the session worker."
+  [frame auth & [panel]]
   (when-let [[uid chars] (edt! #(binding [display/*owner* frame]
-                                  (display/login! (fn [id value] [id (aclone value)]))))]
+                                  (display/login! (fn [id value] [id (aclone value)]) panel)))]
     (try (auth uid chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))
 
 
@@ -218,7 +281,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} console-panel
-  "Gibt Befehle an den Fensterworker. Nur die Oberfläche und die Dialoge laufen auf dem Swing-Thread."
+  "Gives commands to the windowworker, only the interface and the dialogs run on the swing thread."
   [m frame]
   (let [{:keys [guest? worker]} @m
         output (JTextArea. 23 84) input (JTextField.)
@@ -234,7 +297,16 @@
                  (let [cmd (s/upper-case (s/trim line)) login? (re-matches #"LOG(?:IN|ON)(?:\s+\S+)?" cmd)]
                    (.setText input "")
                    (cond
-                     login? (try (show-console! (guest-machine m) (s/replace-first cmd #"^LOGON" "LOGIN"))
+                     (and (not guest?) (re-matches #"(?:START +)?SCREEN(?: +[0-9]+)?" cmd))
+                     (try (let [n (or (some-> (re-find #"[0-9]+" cmd) parse-long) 1)]
+                            (check (<= 1 n 5) "START SCREEN [1-5]")
+                            (dotimes [_ n] (show-console! (guest-machine m) "LOGIN")))
+                          (catch Exception e (append (.getMessage e))))
+                     (and (not (:remote @m)) (not (:tso @m)) (re-matches #"TSO(?:\s+\S+)?" cmd))
+                     (try (show-console! (guest-machine m)
+                                         (if (and (= cmd "TSO") (= :mvs (:system @m))) (str "TSO " (:uid @m)) cmd))
+                          (catch Exception e (append (.getMessage e))))
+                     (and (not (:remote @m)) login? (not (:tso @m))) (try (show-console! (guest-machine m) (s/replace-first cmd #"^LOGON" "LOGIN"))
                                  (catch Exception e (append (.getMessage e))))
                      (or (s/blank? cmd) @busy) nil
                      :else
@@ -243,37 +315,50 @@
                        (.setEnabled input false)
                        (.execute worker
                         (fn []
-                          (let [old (:tok @m)
+                          (let [old (or (:tok @m) (:tso @m))
                                 before (and old (get-in @(:live (:cp @m)) [old :editor]))
                                 reply (try
                                         (binding [rx/*io*
                                                   {:echo (fn [x] (SwingUtilities/invokeLater #(append x)))
-                                                   :input (fn [] (edt! #(rexx-input frame)))
+                                                   :tso-login (when (:remote @m)
+                                                                (fn [guest auth]
+                                                                  (let [driver (fn [screen input _] ((get-in @m [:grid :panel]) screen input))]
+                                                                    (when-let [v (signin/ask! driver (display/tso-panel guest) nil)]
+                                                                      (let [chars (.toCharArray (get v :pass ""))]
+                                                                        (try (auth (s/upper-case (:user v)) chars)
+                                                                             (finally (java.util.Arrays/fill chars (char 0)))))))))
+                                                   :input (or (get-in @m [:grid :input]) (fn [] (edt! #(rexx-input frame))))
                                                    :panel-driver (fn [screen terminal _]
-                                                                   (edt! #(binding [display/*owner* frame]
-                                                                            (display/panel-dialog! screen terminal))))}]
+                                                                   (if-let [show (get-in @m [:grid :panel])]
+                                                                     (show screen terminal)
+                                                                     (edt! #(binding [display/*owner* frame]
+                                                                              (display/panel-dialog! screen terminal)))))}]
                                           (cond
-                                            (and guest? (#{"UPLOAD" "DOWNLOAD"} cmd))
+                                            (and guest? (not (:grid @m)) (not (:tso @m)) (#{"UPLOAD" "DOWNLOAD"} cmd))
                                             (when-let [params (edt! #(transfer/choose! frame (:cp @m) (:tok @m) cmd))]
                                               (apply transfer/transfer! params))
-                                            :else (issue! m line #(secret! frame %))))
+                                            :else (issue! m line (if-let [panel (get-in @m [:grid :panel])] #(signin/password! panel %) #(secret! frame %)))))
                                         (catch Exception e
                                           (when-let [host (:cp @m)]
                                             (log/record! host (:uid @m) "ERROR" (str "CONSOLE " (.getSimpleName (class e)))))
                                           (str "CHECK    " (.getMessage e))))
                                 {:keys [tok uid phase system cp transaction]} @m]
-                            (when (and tok (not before) (get-in @(:live cp) [tok :editor]))
+                            (when (and (not (:grid @m)) tok (not before) (get-in @(:live cp) [tok :editor]))
                               (display/open! cp tok :command))
                             (SwingUtilities/invokeLater
                              (fn []
                                (reset! busy false)
                                (.setEnabled input true)
-                               (append (str "\n==> " line "\n" (if (:language reply) (str "RC " (:rc reply)) reply)))
-                               (.setText header (str (if guest? "  SESSION   " "  OPERATOR   ") uid "   "
-                                                    (if transaction "CICS" (s/upper-case (name (or system phase))))))
-                               (.setVisible buttons (and (nil? transaction) (not= :vse system)))
-                               (when (and guest? old (nil? tok)) (.dispose frame))
-                               (.requestFocusInWindow input))))))))))
+                               (append (str "\n==> " line "\n" (cond (:language reply) (str "RC " (:rc reply))
+                                                             (and (:grid @m) (re-find #"^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)" cmd) (vector? reply))
+                                                             (if (seq reply) (s/join "\n" reply) "No files")
+                                                             (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) ""
+                                                             :else reply)))
+                               (.setText header (if-let [t (:tso @m)] (str "TSO  " (:guest t) "  " (:id t)) (str (if guest? "  SESSION   " "  OPERATOR   ") uid "   "
+                                                    (if transaction "CICS" (s/upper-case (name (or system phase)))))))
+                               (.setVisible buttons (and (not (:tso @m)) (nil? transaction) (not (#{:vse :mvs} system))))
+                               (when (and frame guest? old (nil? tok) (not (:tso @m))) (.dispose frame))
+                               (.requestFocusInWindow (or (get-in @m [:grid :view]) input)))))))))))
         listener (fn [f] (reify ActionListener (actionPerformed [_ _] (f))))]
     (doseq [p [body bottom buttons input output header]]
       (.setBackground p bg) (.setFont p font) (.setForeground p cyan))
@@ -283,23 +368,60 @@
     (.setBorder body (BorderFactory/createEmptyBorder 16 16 14 16))
     (.addActionListener input (listener #(submit (.getText input))))
     (doseq [label (if guest? ["SCREEN" "UPLOAD" "DOWNLOAD" "STATUS" "HELP" "LOGOFF"]
-                      ["POWER ON" "SYSTEM RESET" "IPL 249" "STATUS" "LOGON" "HELP" "POWER OFF"])]
+                      ["POWER ON" "SYSTEM RESET" "IPL 249" "STATUS" "LOGON" "SCREEN 5" "HELP" "POWER OFF"])]
       (let [b (JButton. label)] (.addActionListener b (listener #(submit label))) (.add buttons b)))
     (.add bottom buttons BorderLayout/NORTH) (.add bottom input BorderLayout/CENTER)
     (.add body header BorderLayout/NORTH) (.add body (JScrollPane. output) BorderLayout/CENTER)
     (.add body bottom BorderLayout/SOUTH)
-    {:body body :input input :output output :header header :buttons buttons :submit submit}))
+    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))
+
+
+(defn ^{:static true :edit "2026-12-21"} remote-session
+  "Bind one controller connection to an ordinary guest grid and the existing authentication route."
+  [root]
+  (let [m (guest-machine root) {:keys [worker cp]} @m
+        closed (atom false)
+        ui (edt! #(console-panel m nil))
+        make-grid (fn [] (grid/terminal m (:output ui) (:submit ui) (:busy ui)))
+        login (edt! make-grid)
+        driver (fn [screen input _] ((:panel login) screen input))
+        ask (fn [auth]
+              (loop []
+                (when-let [values (signin/ask! driver (signin/panel (:login-screen @(:state cp))) nil)]
+                  (let [chars (.toCharArray (get values :pass ""))
+                        result (try (auth (s/upper-case (s/trim (get values :user ""))) chars)
+                                    (catch Exception _ nil)
+                                    (finally (java.util.Arrays/fill chars (char 0))))]
+                    (or result (when-not @closed (recur)))))))]
+    (swap! m assoc :grid login :remote true)
+    (.execute worker
+      (fn []
+        (try
+          (let [reply (binding [rx/*io* {:login ask :panel-driver driver}] (issue! m "LOGIN" nil))]
+            (if-not (:tok @m) (reset! closed true)
+              (edt! (fn []
+                      (when-not @closed
+                        ((:close login))
+                        (let [v (make-grid)]
+                          (.append (:output ui) (str reply "\n"))
+                          (swap! m assoc :grid v :connected true)
+                          ((:start v))))))))
+          (catch Exception _ (reset! closed true)))))
+    {:model #(edt! (fn [] ((:model (:grid @m)))))
+     :handle (fn [& args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
+     :closed #(or @closed (and (:connected @m) (nil? (get @(:live cp) (:tok @m)))))
+     :close (fn [] (reset! closed true)
+              (edt! #((:close (:grid @m))))
+              (.execute worker #(disconnect! m)))}))
 
 
 (defn ^{:static true :edit "2026-12-20"} show-console!
-  "Öffnet ein unabhängiges Gastfenster oder die Operator-Konsole. FORCE und Reset schließen ungültige Sitzungen."
+  "Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions."
   [m login]
   (let [guest? (:guest? @m)
         frame (JFrame. (if guest? "VM / CMS  ·  Logon" "ES/9000  ·  Operator"))
-        {:keys [body input output header buttons]} (console-panel m frame)
+        {:keys [body input output header buttons submit busy]} (console-panel m frame)
         executor (:worker @m)
-        ;; Der Watch kopiert jeden Rundruf in die EDT-Queue, auch bei direkt aufeinanderfolgenden Meldungen.
-        live (when guest? (:live (:cp @m)))
         monitor (javax.swing.Timer. 250
                  (reify ActionListener
                    (actionPerformed [_ _]
@@ -307,22 +429,15 @@
                        (when (and guest? (or (not (.isOpen (:channel cp)))
                                              (and tok (not (get @(:live cp) tok)))))
                          (.dispose frame))))))]
-    (when live
-      (add-watch live frame
-        (fn [_ _ old new]
-          (when-let [tok (:tok @m)]
-            (let [alert (get-in new [tok :notice])]
-              (when (and alert (not (identical? alert (get-in old [tok :notice]))))
-                (SwingUtilities/invokeLater
-                 (fn []
-                   (.append output (str "\n*** " (:from alert) " / ALL *** " (:text alert) "\n"))
-                   (.setCaretPosition output (.getLength (.getDocument output)))))))))))
     (.setContentPane frame body)
     (.setDefaultCloseOperation frame WindowConstants/DISPOSE_ON_CLOSE)
     (.addWindowListener frame
       (proxy [WindowAdapter] []
+        (windowIconified [_] (when-let [v (get-in @m [:grid :visible])] (reset! v false)))
+        (windowDeiconified [_] (when-let [v (get-in @m [:grid :visible])] (reset! v true)))
         (windowClosed [_]
-          (when live (remove-watch live frame))
+          (when-let [close (get-in @m [:grid :close])] (close))
+
           (.stop monitor)
           (.execute executor (fn [] (if guest? (disconnect! m) (do (stop! m) (.shutdown executor))))))))
     (.pack frame) (.setLocationByPlatform frame true) (.setVisible frame true)
@@ -332,20 +447,42 @@
         (.execute executor
           (fn []
             (try
-              (let [reply (binding [rx/*io* {:login #(login-dialog! frame %)
-                                             :input #(edt! (fn [] (rexx-input frame)))
-                                             :panel-driver (fn [screen terminal _]
-                                                             (edt! #(binding [display/*owner* frame]
-                                                                      (display/panel-dialog! screen terminal))))}]
-                            (issue! m login #(secret! frame %)))]
+              (let [terminal (edt! (fn []
+                                      (let [v (grid/terminal m output submit busy)]
+                                        (swap! m assoc :grid v)
+                                        (.setContentPane frame (:view v)) (.pack frame) (if (.isDisplayable frame) ((:start v)) ((:close v))) v)))
+                    driver (fn [screen input _] ((:panel terminal) screen input))
+                    ask (fn [panel preset auth]
+                          (loop [error? false]
+                            (let [_ (when error? (edt! #(.setTitle frame "Logon failed  /  Retry or ESC")))]
+                              (when-let [values (signin/ask! driver panel (when-not error? preset))]
+                                (let [chars (.toCharArray (get values :pass ""))
+                                      result (try (auth (s/upper-case (s/trim (get values :user ""))) chars)
+                                                  (catch Exception _ nil)
+                                                  (finally (java.util.Arrays/fill chars (char 0))))]
+                                  (if result result (recur true)))))))
+                    tso? (s/starts-with? login "TSO")
+                    preset (when-not tso? (second (s/split login #"\s+")))
+                    reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state (:cp @m)))) preset %)
+                                             :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
+                                             :input (:input terminal) :panel-driver driver}]
+                            (issue! m (if tso? login "LOGIN") #(signin/password! driver %)))]
                 (SwingUtilities/invokeLater
                  (fn []
-                   (if-not (:tok @m) (.dispose frame)
-                     (let [title (str (if (= :vse (:system @m)) "DOS/VSE" "VM/CMS") "  ·  " (:uid @m))]
+                   (if-not (or (:tok @m) (:tso @m)) (.dispose frame)
+                     (let [title (if-let [t (:tso @m)] (str "TSO  " (:guest t) "  " (:id t)) (str (case (:system @m) :mvs "MVS" :vse "DOS/VSE" "VM/CMS") "  ·  " (:uid @m)))]
                        (.setTitle frame title) (.setText header (str "  " title))
                        (.append output (str reply "\n"))
-                       (.setVisible buttons (not= :vse (:system @m)))
-                       (.setEnabled input true) (.requestFocusInWindow input))))))
+                       (.setVisible buttons (and (not (:tso @m)) (not (#{:vse :mvs} (:system @m)))))
+                       (.setEnabled input true)
+                       (if (.isDisplayable frame)
+                         (let [_ ((:close terminal)) terminal (grid/terminal m output submit busy)]
+                           (swap! m assoc :grid terminal)
+                           (.setContentPane frame (:view terminal))
+                           (.pack frame)
+                           (reset! (:visible terminal) (zero? (bit-and JFrame/ICONIFIED (.getExtendedState frame))))
+                           ((:start terminal)))
+                         (.requestFocusInWindow input)))))))
               (catch Exception e
                 (SwingUtilities/invokeLater
                  (fn [] (when (.isDisplayable frame) (JOptionPane/showMessageDialog frame (.getMessage e)) (.dispose frame)))))))))
@@ -354,22 +491,31 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} desktop!
-  "Startet das eigenständige Operatorfenster mit einem eigenen Befehlsworker."
+  "Starts the standalone operator window with its own command worker."
   [m]
   (swap! m assoc :worker (worker "Operator"))
   (show-console! m nil))
 
 
 (defn ^{:static true :edit "2026-12-20"} -main
-  "Wählt grafische Konsole oder Textbetrieb und das CP-Verzeichnis."
+  "Selects graphical console or text operation and the CP directory."
   [& args]
-  (let [explicit (first (remove #{"--text"} args))
-        packaged (assets/resource "native/cp249.ckd")
-        dir (or explicit (if packaged (str (System/getProperty "user.home") "/.esa390/cp-home") "cp-home"))
-        _ (when (and packaged (not explicit) (not (.exists (java.io.File. dir))))
-            (.mkdirs (.getParentFile (java.io.File. dir)))
+  (if (= "--terminal" (first args))
+    (ctrl/client! (or (second args) "127.0.0.1") (Integer/parseInt (nth args 2 "3270")))
+    (let [dir (store/location args (if (assets/resource "native/cp249.ckd")
+                                    (str (System/getProperty "user.home") "/.esa390/cp-home") "cp-home"))
+        root (java.io.File. dir)
+        _ (when-not (.isFile (java.io.File. root "cp.edn"))
+            (.mkdirs (.getParentFile root))
             (lab/create! dir))
+        image (io/file root "cp249.ckd")
+        _ (check (not (.exists (io/file root ".initializing"))) "Incomplete state directory")
+        _ (when-not (.isFile image)
+            (hio/call! (fn [] (java.nio.file.Files/copy (.toPath (io/file @assets/ipl-file)) (.toPath image)
+                                                         (make-array java.nio.file.CopyOption 0)))))
         m (machine dir)]
+    (swap! m assoc :image (str image))
+    (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (when-let [host (:cp @m)] (.close host))) "CP-shutdown"))
     (if (or (some #{"--text"} args) (java.awt.GraphicsEnvironment/isHeadless))
       (try (println help-text)
            (loop [] (print "==> ") (flush)
@@ -378,4 +524,4 @@
                  (try (let [r (binding [rx/*io* {:echo rx/print-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
                  (recur))))
            (finally (stop! m) (shutdown-agents)))
-      (SwingUtilities/invokeLater #(desktop! m)))))
+      (SwingUtilities/invokeLater #(desktop! m))))))

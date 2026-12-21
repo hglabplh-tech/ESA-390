@@ -1,22 +1,22 @@
-;; terminal.clj — Beispiel für Kompatibilität zum 3270-Subsystem.
+;; terminal.clj — Example of compatibility with the 3270 subsystem.
 ;; MAINTENANCE.md
 (require '[esa390.cp :as cp] '[esa390.parser :as p] '[esa390.terminal :as t])
 
 
 (def ^{:static true :edit "2026-12-20"} demo-pw
-  "Datenbindung demo-pw für Beispiel für Kompatibilität zum 3270-Subsystem."
+  "Defines demo-pw for example for compatibility with the 3270 subsystem."
    (char-array (str (random-uuid))))
 
 
 (defn ^{:static true :edit "2026-12-20"} demo-login
-  "Meldet das Beispielkonto an."
+  "Logs in to the sample account."
   [h u]
   (when-not (get-in @(:state h) [:users u :credential]) (cp/password! h u demo-pw))
   (cp/logon! h u demo-pw))
 
 
 (def ^{:static true :edit "2026-12-20"} root
-  "Datenbindung root für Beispiel für Kompatibilität zum 3270-Subsystem."
+  "Defines root for example for compatibility with the 3270 subsystem."
    (str (java.nio.file.Files/createTempDirectory "term" (make-array java.nio.file.attribute.FileAttribute 0))))
 (with-open [host (cp/open! root)]
   (cp/admin! host "CREATE USER HARRY 1M")

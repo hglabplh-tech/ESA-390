@@ -1,7 +1,7 @@
-;; transfer.clj — Dateitransfer zwischen Hostrechner und CMS.
+;; transfer.clj — File transfer between host computer and CMS.
 ;; MAINTENANCE.md
 (ns esa390.transfer
-  "Trusted local consoles only. Guest code never receives a local pathname."
+  "Guest code never receives a local pathname."
   (:require [esa390.host-io :as hio] [esa390.cmsfs :as fs] [clojure.string :as s] [clojure.java.io :as io] [esa390.cp :as cp]
             [esa390.cms.module :as module])
   (:import [java.nio.file Files StandardOpenOption LinkOption FileAlreadyExistsException]
@@ -12,12 +12,12 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn- ^{:static true :edit "2026-12-20"} file-id
-  "Liest die Zieldateiangabe aus Name, Typ und Modus."
+  "Read the destination file specification from name, type and mode."
   [id]
   (let [v (s/upper-case (s/trim id)) [a b m extra] (s/split v #"\s+")
         id (str a " " b " " (or m "A"))]
@@ -27,7 +27,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} local
-  "Bestimmt den lokalen Dateipfad."
+  "Determines the local file path."
   [path]
   (check (not (s/blank? path)) "Missing local path")
   (.toPath (.getAbsoluteFile (io/file (if (s/starts-with? path "~/")
@@ -35,14 +35,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} utf8
-  "Dekodiert lokale Textbytes als UTF-8."
+  "Decodes local text bytes as UTF-8."
   [bs]
   (try (str (.decode (.newDecoder StandardCharsets/UTF_8) (ByteBuffer/wrap bs)))
        (catch CharacterCodingException _ nil)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} pack
-  "Verpackt lokale Bytes je nach Transfermodus als CMS-Datei."
+  "Packages local bytes as a CMS file depending on the transfer mode."
   [bs id mode]
   (let [text (when-not (= mode "BINARY") (utf8 bs))
         mode (if (= mode "AUTO")
@@ -62,7 +62,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} unpack
-  "Rekonstruiert aus den CMS-Sätzen den ausgewählten lokalen Bytestrom."
+  "Reconstructs the selected local byte stream from the CMS sets."
   [member mode]
   (let [data (fs/member-text member)
         kind (cond (map? member) "TEXT"
@@ -78,13 +78,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} exists?
-  "Prüft, ob die Zieldatei vorhanden ist."
+  "Checks if the destination file is present."
   [host tok id]
   (some #{id} (cp/command! host tok (str "FILELIST " (last id)))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} publish!
-  "Veröffentlicht die vorbereitete Datei."
+  "Publish the prepared file."
   [path bs]
   ;; Write first, then move without REPLACE_EXISTING. A failed transfer leaves no partial destination.
   (hio/call! (fn [] (let [tmp (Files/createTempFile (.getParent path) ".cms-" ".part"
@@ -97,7 +97,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} transfer!
-  "Überträgt die Datei im ausgewählten Text- oder Binärmodus."
+  "Transfers the file in the selected text or binary mode."
   [host tok op id path mode replace?]
   (check (and host tok) "LOGIN required")
   (check (#{"UPLOAD" "DOWNLOAD"} op) "Expected UPLOAD or DOWNLOAD")
@@ -122,7 +122,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} command!
-  "Zerlegt das Transferkommando und startet die Übertragung."
+  "Decompose the transfer command and start the transmission."
   [host tok line]
   (let [[_ op id mode replace path] (re-matches #"(?i)^\s*(UPLOAD|DOWNLOAD)\s+(\S+\s+\S+\s+\S+)\s+(?:(AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW)\s+)?(?:(REPLACE)\s+)?(.+)$" line)]
     (check path "UPLOAD or DOWNLOAD name type mode [AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW] [REPLACE] path")
@@ -132,7 +132,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} suggest
-  "Schlägt den lokalen Dateinamen vor."
+  "Suggests the local filename."
   [f]
   (let [[_ base ext] (re-matches #"(.+?)(?:\.([^.]+))?" (.getName f))
         clean #(apply str (take 8 (s/replace (s/upper-case %) #"[^A-Z0-9@$#]" "")))]
@@ -142,7 +142,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} choose!
-  "Ermittelt die Transferparameter im Dialog. Die Dateioperation folgt auf dem Gastworker."
+  "Determines the transfer parameters in the dialog. The file operation follows on the guest worker."
   [parent host tok op]
   (check (and host tok) "LOGIN required")
   (let [up (= op "UPLOAD") chooser (JFileChooser. (System/getProperty "user.home"))
@@ -169,6 +169,6 @@
 
  
 (defn ^{:static true :edit "2026-12-20"} dialog!
-  "Erhält die synchrone Schnittstelle für bestehende Dialogaufrufer."
+  "Gets the synchronous interface for existing dialog callers."
   [parent host tok op]
   (when-let [params (choose! parent host tok op)] (apply transfer! params)))

@@ -1,7 +1,7 @@
-;; interpreter.clj — Befehlszyklus des IR-Interpreters.
+;; interpreter.clj — command cycle of the IR interpreter.
 ;; MAINTENANCE.md
 (ns esa390.interpreter
-  (:require [esa390.object-deck :as deck] [esa390.floating-point :as fp] [esa390.PSW :as psw]
+  (:require [esa390.privileged :as privilege] [esa390.object-deck :as deck] [esa390.floating-point :as fp] [esa390.PSW :as psw]
              [esa390.dispatch :as dispatch]
             [esa390.parser :as parser]
             [esa390.formats :as f]
@@ -9,20 +9,20 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} initial-state
-  "Initialisiert Register, PSW und Ausführungszustand."
+  "Initializes Register, PSW and Execution State."
   []
   {:svc-table {} :pc 0 :steps 0 :halted? false :psw (psw/new-psw) :fpr (vec (repeat 16 0)) :gpr (vec (repeat 16 0))})
 
 
 (defn ^{:static true :edit "2026-12-20"} mnemonic
-  "Bestimmt das Mnemonic des IR-Eintrags."
+  "Determines the mnemonic of the IR entry."
   [ir]
   (or (:mnemonic (meta ir)) (first ir)))
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Ein Aufruf. :pc ist ein IR-Index. nil aus dem Handler bedeutet keine Änderung.
-   Der Handler kann :next-pc setzen oder mit :halted? true stoppen."
+  "Execute one IR instruction at :pc. A nil result leaves the state unchanged.
+   Handlers can set :next-pc or stop execution with :halted? true."
   ([cpu ir] (execute dispatch/jump-table cpu ir))
   ([table cpu [base fmt opcode & args :as ir]]
    (let [m (mnemonic ir)
@@ -32,6 +32,7 @@
                     (= fmt (f/formats base)) (= opcode (op/opcodes base))
                     (or (nil? mask) (= mask (first args))))
        (throw (ex-info "Inkonsistenter Zwischenvektor" {:ir ir :mnemonic m})))
+     (privilege/authorize! cpu base)
      (f/operands fmt args)
      (when-not handler
        (throw (ex-info "Mnemonic im Profil nicht verfügbar" {:mnemonic m :pc (:pc cpu)})))
@@ -48,7 +49,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} finished?
-  "Prüft die Abbruchbedingung des Befehlszyklus."
+  "Checks the termination condition of the command cycle."
   [program cpu]
   (let [pc (:pc cpu)]
     (when-not (and (integer? pc) (<= 0 pc (count program)))
@@ -57,7 +58,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} prepare
-  "Bereitet CPU und Programmadressen auf die Ausführung vor."
+  "Prepares CPU and program addresses for execution."
   [program cpu]
   (if (= program (::program cpu)) cpu
     (let [loc (or (:program-locations cpu)
@@ -66,7 +67,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} step
-  "Führt genau einen IR-Eintrag aus und berücksichtigt bei der Fortschaltung ein gesetztes Sprungziel."
+  "Exactly executes an IR entry and takes into account a set jump target during the advancement."
   ([program cpu] (step dispatch/jump-table program cpu))
   ([table program cpu]
    (if (finished? program cpu) cpu
@@ -74,7 +75,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} run
-  "Optionen: :table, :cpu, :max-steps und :trace (fn [vor ir nach])."
+  "Options: :table, :cpu, :max-steps and :trace (fn [before ir to])."
   ([program] (run program {}))
   ([program {:keys [table cpu max-steps trace]
              :or {table dispatch/jump-table max-steps 100000}}]
@@ -91,6 +92,6 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} read-floating
-  "Übernimmt eine bereits aufgelöste Byteadresse. Kein Registerseiteneffekt."
+  "Applies an already resolved byte address. No register side effect."
   [cpu address type]
   ((get cpu :read-hfp fp/read-number) (:memory cpu) address type))

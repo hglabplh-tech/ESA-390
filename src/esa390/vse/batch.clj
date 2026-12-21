@@ -1,14 +1,14 @@
-;; batch.clj — JCL-Jobausführung und Rücklieferung.
+;; batch.clj — JCL job tour and return delivery.
 ;; MAINTENANCE.md
 (ns esa390.vse.batch
   "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
-  (:require [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+  (:require [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
             [clojure.string :as s]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} write-cards
-  "Schreibt die Steuerkarten."
+  "Write the tax cards."
   [{:keys [files]}]
   (let [{:keys [volume name vsam]} (files "OUTFILE")
         rows (:data (files "SYSIN"))]
@@ -17,7 +17,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} list-cluster
-  "Erzeugt den Katalogauszug."
+  "Creates the catalogue extract."
   [{:keys [files]}]
   (let [{:keys [volume name vsam]} (files "INFILE")]
     (check vsam "VSLIST needs VSAM INFILE")
@@ -25,7 +25,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} route
-  "Leitet die Ausgabe in den Reader oder die CMS-Zieldatei."
+  "Redirects the output to the reader or the CMS destination file."
   [source]
   ;; RETURN is accepted immediately after JOB so it cannot be confused with SYSIN.
   (let [[head & more] (s/split-lines source)
@@ -36,14 +36,14 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} explain
-  "Formatiert die Jobdiagnose."
+  "Formats the job diagnosis."
   [ex]
   (s/join " / " (for [e (take-while some? (iterate ex-cause ex))]
                   (str (or (some-> (ex-data e) :step (str " ")) "") (.getMessage e)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Verarbeitet den Job mit seinen Dateibindungen und Schritten."
+  "Processes the job with its file bindings and steps."
   [spec path source read-phase]
   (let [{:keys [source target dataset]} (route source)
         {:keys [address serial]} (:vse spec)
@@ -56,10 +56,24 @@
               builtin {"VMWRITE" write-cards "VSLIST" list-cluster}
               library (atom (or (:phases spec) {}))
               objects (atom [])
+              members (atom (:c-library spec {}))
+              scripts (atom {})
               env {:system :vse :programs builtin :volumes {serial v} :default-volume serial
                    :devices {address serial "DISK" serial}}
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
+                          (= "CC" pgm)
+                          (let [source (read-phase compile "C")
+                                listing (c90/compile-source source false :vse)
+                                dependencies (map second (re-seq #"DC CL8'REXX'\n +DC CL8'([A-Z0-9@$#]+)'" listing))]
+                            (doseq [id (distinct dependencies)]
+                              (let [exec (read-phase id "EXEC")]
+                                (swap! members assoc [id "EXEC"] exec)
+                                (swap! scripts assoc id exec)))
+                            (swap! members assoc [compile "C"] source [compile "ASSEMBLE"] listing)
+                            (swap! objects conj [compile (sup/object-deck compile listing)])
+                            {:pgm pgm :rc 0 :spool [(str "C OBJECT " compile)]})
+
                           (and compile (nil? phase))
                           (do
                             (swap! objects conj [compile (sup/object-deck compile (read-phase compile))])
@@ -69,7 +83,7 @@
                           (let [phase (or phase (ffirst @objects))]
                             (check phase "LNKEDT requires object decks")
                             (check (not (or (builtin phase) (jcl/programs phase)
-                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT"} phase))) "Reserved phase name")
+                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC"} phase))) "Reserved phase name")
                             (when-not cics
                               (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
                                      "Phase is bound to a CICS transaction"))
@@ -77,12 +91,12 @@
                                    (if cics
                                      (compiler/application (check (get-in spec [:cics :owner]) "Install CICS first")
                                                            phase (read-phase compile) read-phase)
-                                     {:kind :batch
+                                     {:kind :batch :c-execs (if link @scripts {})
                                       :image (sup/link-edit
                                                (if link (mapv second @objects)
                                                  [(sup/object-deck compile (read-phase compile))])
                                                (:storage spec))}))
-                            (when link (reset! objects []))
+                            (when link (reset! objects []) (reset! scripts {}))
                             {:pgm pgm :rc 0 :spool (cond-> [] (and compile (not cics)) (conj "LNKEDT RC=0")
                                                            true (conj (str "INSTALLED " phase)))})
 
@@ -93,7 +107,7 @@
                             (check (not= :cics (:kind installed)) "Use CICS to start a CICS phase")
                             (jcl/step! (if built? env
                                          (assoc-in env [:programs pgm]
-                                                   (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec))))
+                                                   (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed))))
                                        step))))
               rc (reduce (fn [highest step]
                            (let [{:keys [rc pgm spool written]} (perform step)]
@@ -103,5 +117,5 @@
               data (when (and dataset (zero? rc))
                      (check (not-any? #(= dataset (:name %)) (vs/listcat v)) "Use VSLIST for VSAM")
                      (d/lines v dataset))]
-          {:job job :rc rc :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))
+          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))
       (catch Exception e {:rc 16 :lines (conj @log (str "VSE ERROR " (explain e)) "EOJ RC=16")}))))

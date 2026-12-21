@@ -1,4 +1,4 @@
-;; rights_test.clj — Rechteprüfung über CP, Operatornachrichten und Neustart.
+;; rights_test.clj — Rights checking via CP, operator messages and restart.
 (ns esa390.rights-test
   (:require [clojure.test :refer :all] [esa390.cp :as cp]
             [esa390.cp-test :refer [sandbox]] [esa390.rights :as rights]))
@@ -64,3 +64,33 @@
     (is (= "LINK DISK" (rights/authorize! db "DEV" "LINK DISK A 191 B 192 R" "DIRECT")))
     (is (thrown? Exception (rights/authorize! db "DEV" "LINK DISK A 191 C 192 R" "DIRECT")))
     (is (thrown? Exception (rights/authorize! db "DEV" "LINK DISK A 191 B 192 R" "MSG")))))
+
+
+(deftest operator-service-with-and-without-screen
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [pw (char-array "temporary-passphrase")
+             _ (cp/admin! host "CREATE USER DEV 1M")
+             _ (doseq [id ["MAIN" "DEV" "OPERATOR"]] (cp/password! host id pw))
+             main (cp/logon! host "MAIN" pw)
+             dev (cp/logon! host "DEV" pw)
+             command #(cp/command! host main %)
+             screen (atom [])]
+         (is (= {:rc 0 :result "OPERATOR"} (command "MSG OPERATOR QUERY USERID")))
+         (is (= :ok (:result (command "CP MSG OPERATOR CREATE USER DEMO 1M"))))
+         (is (get-in @(:state host) [:users "DEMO"]))
+         (is (= 8 (:rc (command "MSG OPERATOR CREATE USER DEMO 1M"))))
+         (is (= 3 (count (command "RECEIVE MSG"))))
+         (let [op (cp/logon! host "OPERATOR" pw)]
+           (cp/attach-display! host op (fn [m] (swap! screen conj m) :ok))
+           (is (= "DEV" (get-in (command "MSG OPERATOR FORCE USER DEV") [:result :forced])))
+           (is (nil? (get @(:live host) dev)))
+           (is (empty? @screen))
+           (let [again (cp/logon! host "DEV" pw)]
+             (cp/command! host again "MSG OPERATOR DROP USER DEMO")
+             (is (get-in @(:state host) [:users "DEMO"]))
+             (is (= "DROP USER DEMO" (:text (first (cp/command! host op "RECEIVE MSG"))))))
+           (cp/command! host op "LOGOFF")
+           (is (= :ok (:result (command "MSG OPERATOR DROP USER DEMO"))))
+           (is (nil? (get-in @(:state host) [:users "DEMO"])))))))))

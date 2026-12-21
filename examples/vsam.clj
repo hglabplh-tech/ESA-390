@@ -1,4 +1,4 @@
-;; vsam.clj — Beispiel für VSAM-Katalog und Datensatzoperationen.
+;; vsam.clj — Example of VSAM catalogue and data set operations.
 ;; MAINTENANCE.md
 (require '[esa390.vsam :as vs] '[esa390.jcl :as jcl] '[esa390.dasd :as d])
 (let [path (str (.resolve (java.nio.file.Files/createTempDirectory "vsam-" (make-array java.nio.file.attribute.FileAttribute 0)) "vsam.img"))]

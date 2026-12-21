@@ -1,4 +1,4 @@
-;; preview.clj — Beispiel für preview.
+;; preview.clj — Example of preview.
 ;; MAINTENANCE.md
 (require '[esa390.terminal :as t] '[esa390.display :as display] '[clojure.string :as s])
 (import '[java.awt.image BufferedImage] '[javax.imageio ImageIO])

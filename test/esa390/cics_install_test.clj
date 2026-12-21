@@ -1,4 +1,4 @@
-;; cics_install_test.clj — Regressionstests für cics install.
+;; cics_install_test.clj — Regression tests for cics install.
 ;; MAINTENANCE.md
 (ns esa390.cics-install-test
   (:require [clojure.test :refer :all] [esa390.lab :as lab] [esa390.es9000 :as es]

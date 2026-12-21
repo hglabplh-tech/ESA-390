@@ -1,28 +1,28 @@
-;; spool.clj — virtuelle Ein- und Ausgabewarteschlangen.
+;; spool.clj — virtual input and output queues.
 ;; MAINTENANCE.md
 (ns esa390.spool (:require [clojure.string :as s]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} require!
-  "Prüft die notwendige Bedingung und signalisiert bei Verletzung einen Fehler."
+  "Raise an error if the required condition fails."
   [ok] (when-not ok (throw (ex-info "Invalid spool request or access denied" {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} queue-name
-  "Bestimmt die Zielwarteschlange."
+  "Determines the destination queue."
   [x]
   (case x ("RDR" "READER") :reader ("PUN" "PUNCH") :punch ("PRT" "PRINTER") :printer
         (throw (ex-info "Use RDR, PUN or PRT" {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} listing
-  "Erzeugt die Liste der Spooldateien."
+  "Creates the list of spool files."
   [db uid q]
   (sort-by :id (filter #(and (= uid (:owner %)) (= q (:queue %))) (vals (:spool db)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} add
-  "Fügt einen Auftrag in die Warteschlange ein."
+  "Add a job to the queue."
   [db from to q lines class held copies]
   (let [id (inc (get db :seq 0)) limit (if (= q :printer) 132 80)
         f {:id id :owner to :from from :queue q :class class :held? held :copies copies
@@ -33,7 +33,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
-  "Verarbeitet das Spoolkommando der Sitzung."
+  "Processes the spool command of the session."
   [db uid line]
   (let [[op a b c] (s/split line #"\s+" 4)
         up #(s/upper-case (or % "")) q (when (#{"QUERY" "SPOOL" "READ" "DRAIN" "START"} (up op)) (queue-name (up a)))

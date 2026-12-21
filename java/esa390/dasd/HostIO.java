@@ -123,14 +123,25 @@ public final class HostIO implements Closeable {
     public static boolean virtualThreads() { return factory != null; }
 
     private final FileChannel file;
-    private HostIO(FileChannel file) { this.file = file; }
+    private final Path path;
+    private boolean dirty;
+    private static final ConcurrentMap<Path,AtomicLong> roots = new ConcurrentHashMap<>();
+    /** Register a dirty-close counter only while CP owns the state directory lock. */
+    public static void watch(Path root, AtomicLong counter) {
+        Path key = root.toAbsolutePath().normalize();
+        if (counter == null) roots.remove(key); else roots.put(key, counter);
+    }
+    private HostIO(FileChannel file, Path path) {
+        this.file = file;
+        this.path = path.toAbsolutePath().normalize();
+    }
     /** Opens a device on the metadata lane with explicit file access modes. */
     public static HostIO open(Path path, OpenOption... opts) throws IOException {
         return open(path, Set.of(opts));
     }
     /** Creates the underlying channel before publishing the device handle. */
     public static HostIO open(Path path, Set<? extends OpenOption> opts) throws IOException {
-        return call(() -> new HostIO(FileChannel.open(path,opts)));
+        return call(() -> new HostIO(FileChannel.open(path,opts), path));
     }
     /** Reads the local handle state without physical I/O. */
     public boolean isOpen() { return file.isOpen(); }
@@ -139,7 +150,7 @@ public final class HostIO implements Closeable {
     /** Reads at the absolute position and advances the caller buffer. */
     public int read(ByteBuffer b, long pos) throws IOException { return device(() -> file.read(b,pos)); }
     /** Writes from the borrowed buffer at the absolute device position. */
-    public int write(ByteBuffer b, long pos) throws IOException { return device(() -> file.write(b,pos)); }
+    public int write(ByteBuffer b, long pos) throws IOException { return device(() -> { int n=file.write(b,pos); dirty |= n>0; return n; }); }
     /** Requests an exclusive lock covering the whole image. */
     public FileLock tryLock() throws IOException { return tryLock(0,Long.MAX_VALUE,false); }
     /** Attempts a range lock on the device lane without blocking on other owners. */
@@ -149,5 +160,11 @@ public final class HostIO implements Closeable {
     /** Flushes prior writes and optionally filesystem metadata. */
     public void force(boolean metadata) throws IOException { device(() -> { file.force(metadata); return null; }); }
     /** Closes the image after earlier requests on this lane. */
-    @Override public void close() throws IOException { device(() -> { file.close(); return null; }); }
+    @Override public void close() throws IOException { device(() -> {
+        if (!file.isOpen()) return null;
+        try { if (dirty) file.force(true); }
+        finally { file.close(); }
+        if (dirty) roots.forEach((root,tick) -> { if (path.startsWith(root)) tick.incrementAndGet(); });
+        return null;
+    }); }
 }

@@ -1,0 +1,50 @@
+;; login.clj — Declarative sign-on panels. See CMS-GRID.md.
+(ns esa390.login
+  (:require [esa390.panel-stream :as ps] [esa390.subsystem3270 :as t]
+            [clojure.string :as s] [esa390.assets :as assets]))
+
+
+(defn ^{:static true :edit "2026-12-21"} template
+  "Reads the editable teaching-system login definition packaged with the VM."
+  [] (assets/text "CMS/VMLOGIN.PANEL"))
+
+
+(defn ^{:static true :edit "2026-12-21"} panel
+  "Accepts only two input fields and rejects executable bindings or password transformations."
+  [source]
+  (let [{:keys [fields bindings]} (ps/parse-source (or source (template)))
+        inputs (into {} (for [f fields :when (:input f)] [(:id f) f]))
+        u (inputs "USER") p (inputs "PASS")]
+    (ps/check (and (empty? bindings) (= #{"USER" "PASS"} (set (keys inputs)))
+                   (= 8 (:width u)) (:cursor u) (not (:hidden u)) (:hidden p)
+                   (<= 12 (:width p) 54) (not (get (:xa p) 227))
+                   (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
+              "Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN")
+    (let [built (ps/build fields)]
+      (update built :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
+
+
+(defn ^{:static true :edit "2026-12-21"} ask!
+  "Exchanges a local 3270 stream and its AID response. Clear cancels without submitting."
+  [driver panel preset]
+  (let [state (atom (t/write-stream (t/blank) (:stream panel)))
+        input (fn [action & args] (apply swap! state (case action :text t/type-text :move t/move
+                                                       :backspace t/backspace :press t/press :tab t/tab) args))]
+    (try
+      (when preset (input :text preset) (when (< (count preset) 8) (input :tab)))
+      (driver #(deref state) input nil)
+      (when-let [reply (:reply @state)]
+        (let [r (t/panel-result panel reply)]
+          (when (= :enter (:key r)) (:values r))))
+      (finally (reset! state nil)))))
+
+
+(defn ^{:static true :edit "2026-12-21"} password!
+  "Collects a non-display credential through a 3270 field, then clears the temporary array."
+  [driver f]
+  (let [panel (t/build-panel [{:row 8 :col 12 :width 40 :text "ES9000   /   Password"}
+                              {:row 11 :col 12 :width 54 :id :pass :cursor true :input true :hidden true :xa {194 15}}
+                              {:row 16 :col 12 :width 46 :text "ENTER Confirm    ESC Cancel"}])]
+    (when-let [values (ask! driver panel nil)]
+      (let [chars (.toCharArray (get values :pass ""))]
+        (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))

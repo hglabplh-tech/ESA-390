@@ -1,15 +1,15 @@
-;; services.clj — Beispiel für services.
+;; services.clj — Example of services.
 ;; MAINTENANCE.md
 (require '[esa390.cp :as cp] '[esa390.classic :as d] '[esa390.parser :as p])
 
 
 (def ^{:static true :edit "2026-12-20"} demo-pw
-  "Datenbindung demo-pw für Beispiel für services."
+  "Defines demo-pw for example for services."
    (char-array (str (random-uuid))))
 
 
 (defn ^{:static true :edit "2026-12-20"} demo-login
-  "Meldet das Beispielkonto an."
+  "Logs in to the sample account."
   [h u]
   (when-not (get-in @(:state h) [:users u :credential]) (cp/password! h u demo-pw))
   (cp/logon! h u demo-pw))

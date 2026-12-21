@@ -1,4 +1,4 @@
-;; panel_test.clj — Regressionstests für panel.
+;; panel_test.clj — Regression tests for panel.
 ;; MAINTENANCE.md
 (ns esa390.panel-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp :as cp] [esa390.classic :as d]
@@ -49,3 +49,38 @@
              (let [r (run "EXEC RXPANEL" (fn [_ term _] (term :press aid)))]
                (is (= 0 (:rc r))) (is (empty? (:output r)))))
            (is (= -3 (:rc (cmd "AUTO.XEDIT"))))))))))
+
+
+(deftest transient-and-note
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [file (str root "/data")]
+         (d/format! file :fba "SCR001" 128)
+         (cp/register! host "SCR" :fba file)
+         (cp/admin! host "CREATE USER USER 64K")
+         (cp/admin! host "ASSIGN DISK USER 191 SCR 2 122 RW")
+         (let [a (accounts/login host "USER") cmd #(cp/command! host a %)
+               note (fn [key] (binding [rx/*io* {:panel-driver (fn [_ term _]
+                                                (term :text "USER") (term :tab)
+                                                (term :text "Hello") (term :press key))}]
+                                (cmd "NOTE")))]
+           (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
+           (cmd "WRITE TEMP EXEC A /* REXX */\nexit 7")
+           (cmd "EXECLOAD TEMP EXEC A (TRANSIENT")
+           (cmd "ERASE TEMP EXEC A")
+           (is (= ["TEMP EXEC A"] (cmd "EXECLIST")))
+           (is (= 7 (:rc (cmd "TEMP"))))
+           (cmd "EXECDROP TEMP")
+           (is (empty? (cmd "EXECLIST")))
+           (is (thrown? Exception (cmd "EXEC TEMP")))
+           (is (= 0 (:rc (note :pf3))))
+           (is (empty? (cmd "RECEIVE NOTE")))
+           (is (= 0 (:rc (note :enter))))
+           (is (= "Hello" (:text (first (cmd "RECEIVE NOTE")))))
+           (cmd "XEDIT TEST DATA A")
+           (let [received (atom nil)]
+             (cp/attach-display! host a (fn [msg] (reset! received msg) :ok))
+           (cp/interactive! host a "CP MSG USER Direct")
+           (is (= "Direct" (:text @received))))
+           (is (cp/editing? host a))))))))

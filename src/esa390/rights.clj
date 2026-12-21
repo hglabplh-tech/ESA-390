@@ -1,19 +1,19 @@
-;; rights.clj — Explizite CP-Berechtigungen für Transport, Operation und Zielkonto.
+;; rights.clj — Explicit CP permissions for transport, operation and destination account.
 (ns esa390.rights
   (:require [clojure.string :as s]))
 
 
 (def ^{:static true :edit "2026-12-20"} operations
-  "Der Wert legt die Zahl der zu prüfenden Benutzerkennungen fest. LINK prüft Quelle und Empfänger."
+  "The value sets the number of user identifiers to be checked. LINK checks the source and the receiver."
   {"QUERY NAMES" 0 "QUERY USERS" 0 "QUERY TIME" 0 "QUERY USERID" 0 "QUERY USER" 1
    "CREATE USER" 1 "CHANGE USER" 1 "DROP USER" 1 "FORCE USER" 1 "PASSWORD" 1
-   "INSTALL CMS" 1 "INSTALL VSE" 1 "INSTALL CICS" 1
+   "INSTALL CMS" 1 "INSTALL VSE" 1 "INSTALL MVS" 1 "INSTALL CICS" 1
    "ASSIGN DISK" 1 "DROP DISK" 1 "LINK DISK" 2 "DETACH DISK" 1
    "SMSG EPROP" 0 "EXEC EPROP" 1 "MSG ALL" 0 "MSG OPERATOR" 0 "SYSLOG ALL" 0 "CICS STATUS" 0})
 
 
 (defn ^{:static true :edit "2026-12-20"} privileged?
-  "Ermittelt die volle Operatorrolle und die ausdrücklich konfigurierte MAIN-Delegation."
+  "Determines the full operator role and the explicitly configured MAIN delegation."
   [db uid]
   (let [u (get-in db [:users uid])]
     (or (= "OPERATOR" (:role u))
@@ -23,7 +23,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} parse-rule
-  "Normalisiert eine Regel. Fehlende Ziele werden als ausdrückliche Wildcards gespeichert."
+  "Normalizes a rule. Missing targets are stored as explicit wild cards."
   [tokens]
   (let [password? (= "PASSWORD" (first tokens))
         op (if password? "PASSWORD" (s/join " " (take 2 tokens)))
@@ -40,7 +40,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} change
-  "Wendet GRANT oder REVOKE auf den Verzeichnisstand an. Nur Volladministratoren dürfen hierher gelangen."
+  "Apply GRANT or REVOKE to the directory status."
   [db verb uid tokens]
   (when-not (and (get-in db [:users uid]) (not (#{"SYSLOG" "MAIN" "OPERATOR" "EPROP"} uid)))
     (throw (ex-info "Unknown or reserved account" {})))
@@ -53,7 +53,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} allowed?
-  "Prüft die aktuelle Rolle und exakte Regel unter dem CP-Monitor. Keine Präfix- oder Teilworttreffer."
+  "Check the current role and exact rule under the CP monitor. No prefix or partial word hits."
   [db uid op targets route]
   (boolean
    (or (privileged? db uid)
@@ -65,7 +65,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} authorize!
-  "Prüft das tatsächlich auszuführende CP-Kommando einschließlich optionalem USER nach FORCE."
+  "Checks the actual CP command to be executed, including optional USER, in accordance with FORCE."
   [db uid cmd route]
   (when (= route "SMSG") (throw (ex-info "Use MSG OPERATOR" {})))
   (let [[a b c d e :as words] (s/split cmd #"\s+")
@@ -87,7 +87,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} describe-user
-  "Listet die gültigen Regeln ohne Anmeldedaten oder private Gastinformationen auf."
+  "Lists the valid rules without login details or private guest information."
   [db uid]
   (when-not (get-in db [:users uid]) (throw (ex-info "Unknown user" {})))
   {:user uid :full (boolean (privileged? db uid))
@@ -96,7 +96,7 @@
 
  
 (defn ^{:static true :edit "2026-12-20"} retire-smsg
-  "Entfernt alte Operator-SMSG-Regeln beim Öffnen, ohne sie in neue Rechte umzudeuten."
+  "Removes old Operator SMSG rules when opened without re-interpreting them into new rights."
   [db]
   (reduce-kv (fn [state uid spec]
                (if (:grants spec)

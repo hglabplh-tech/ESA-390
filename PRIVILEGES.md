@@ -1,8 +1,8 @@
-# CP-Rechte · ESA390 0.31.0
+# CP privileges · ESA390 0.31.0
 
-## Kleinstes vollständiges Beispiel
+## Smallest complete example
 
-MAIN oder ein Volloperator kann Rechte auch dann ändern, wenn der Empfänger gerade angemeldet ist. Für das Beispiel müssen DEV und TEST bereits existieren. In einer frischen Installation lassen sie sich unter MAIN anlegen.
+MAIN or a full operator can change rights even if the recipient is currently logged in. For the example, DEV and TEST must already exist. In a fresh installation they can be created under MAIN.
 
     MSG OPERATOR CREATE USER DEV 1M
     MSG OPERATOR INSTALL CMS DEV AB
@@ -11,72 +11,72 @@ MAIN oder ein Volloperator kann Rechte auch dann ändern, wenn der Empfänger ge
     MSG OPERATOR INSTALL CMS TEST AB
     MSG OPERATOR PASSWORD TEST
 
-Das Passwort ausschließlich in der separaten Abfrage eingeben. Danach als MAIN die folgenden Regeln eintragen.
+Enter the password exclusively in the separate query. Then enter the following rules as MAIN.
 
     MSG OPERATOR GRANT DEV MSG OPERATOR
     MSG OPERATOR GRANT DEV QUERY USERS VIA MSG
     MSG OPERATOR GRANT DEV FORCE USER TEST VIA MSG
     QUERY RIGHTS DEV
 
-DEV in einem eigenen Fenster anmelden. QUERY RIGHTS zeigt die zugeteilten Regeln. TEST nur für den Abmeldetest anmelden und ungespeicherte Daten vorher sichern.
+Sign up DEV in its own window. QUERY RIGHTS shows the assigned rules. Sign up TEST for the log-out test only and save unstored data beforehand.
 
     QUERY RIGHTS
     CP MSG OPERATOR QUERY USERS
     RECEIVE MSG
     MSG OPERATOR FORCE USER TEST
 
-Der letzte Befehl trennt die Sitzung TEST. Eine Anfrage über MSG liefert direkt eine Antwort und legt sie zusätzlich in die MSG-Eingangsliste. RC 0 bestätigt den Operatorauftrag, RC 8 meldet eine Ablehnung oder einen Ausführungsfehler. Ein gewöhnliches MSG an einen angemeldeten OPERATOR bleibt ohne die entsprechende Befehlsfreigabe eine Textnachricht.
+The last command separates the session TEST. A request via MSG provides a direct answer and adds it to the MSG input list. RC 0 confirms the operator task, RC 8 reports a rejection or an execution error. A normal MSG to a logged-in operator remains a text message without the corresponding command release.
 
-## Entziehen und Prüfen
+## Withdrawal and testing
 
     REVOKE DEV FORCE USER TEST VIA MSG
     QUERY RIGHTS DEV
     REVOKE DEV MSG OPERATOR
 
-REVOKE entfernt genau die angegebene Regel. Andere passende Regeln bleiben wirksam. Die Entziehung des Nachrichtenwegs lässt die einzelnen Befehlsregeln im Verzeichnis stehen. Der Entzug wirkt bei der nächsten Autorisierung, auch ohne erneutes LOGON. Schon laufende Befehle werden nicht rückgängig gemacht.
+REVOKE removes exactly the specified rule. Other appropriate rules remain effective. The withdrawal of the message path leaves the individual command rules in the directory. The withdrawal takes effect at the next authorization, even without a new LOGON. Already running orders are not reversed.
 
-Für vollständige Verwaltung einschließlich Weitergabe von Rechten stehen diese beiden Alternativen zur Verfügung.
+For full management, including transfer of rights, these two alternatives are available.
 
     GRANT DEV ALL
     REVOKE DEV ALL
 
-GRANT ALL setzt die Operatorrolle. REVOKE ALL setzt die Rolle USER und löscht sämtliche Einzelregeln. Das ältere SET PRIVILEGE DEV USER ändert nur die Rolle und erhält Einzelregeln. MAIN, OPERATOR und EPROP sind die reservierten Verwalter. SYSLOG bleibt ein Dienstkonto ohne Anmeldung. Die Regelverwaltung selbst ist Volladministratoren vorbehalten. Für getrennte Zuständigkeiten gezielte Freigaben bevorzugen.
+GRANT ALL sets the operator role. REVOKE ALL sets the role of USER and deletes all individual rules. The older SET PRIVILEGE DEV USER only changes the role and receives individual rules. MAIN, OPERATOR and EPROP are the reserved administrators. SYSLOG remains a service account without logging in. The rule management itself is reserved for full administrators. For separate responsibilities, prefer targeted releases.
 
-## Welche Freigaben sind möglich?
+## What releases are possible?
 
-| Beispiel | Bedeutung |
+| Example | Significance |
 |---|---|
-| GRANT DEV MSG OPERATOR | Direkte Befehle per MSG an OPERATOR zulassen |
-| GRANT DEV SMSG EPROP | Programmaufträge an EPROP zulassen |
-| GRANT DEV EXEC EPROP ONLINE | Das benannte REXX-Programm zulassen |
-| GRANT DEV QUERY NAMES VIA EPROP | Abfrage durch ein freigegebenes EPROP-Programm erlauben |
-| GRANT DEV MSG ALL VIA DIRECT | Direkten Rundruf erlauben |
-| GRANT DEV QUERY USERS VIA DIRECT | Benutzerverzeichnis direkt über CP abfragen |
-| GRANT DEV QUERY USER TEST | Informationen zu TEST ohne Passwortprüfwert |
-| GRANT DEV QUERY NAMES | Angemeldete Kennungen auflisten |
-| GRANT DEV QUERY TIME | Systemzeit erfragen |
-| GRANT DEV QUERY USERID VIA MSG | Identität des ausführenden Operators abfragen |
-| GRANT DEV CREATE USER TEST | Konto TEST anlegen |
-| GRANT DEV CHANGE USER TEST | Speicherdefinition von TEST ändern |
-| GRANT DEV PASSWORD TEST VIA MSG | Kennwort über MSG OPERATOR PASSWORD TEST in der Startkonsole neu setzen |
-| GRANT DEV FORCE USER TEST | TEST abmelden |
-| GRANT DEV DROP USER TEST | TEST nach der Abmeldung löschen |
-| GRANT DEV INSTALL CMS TEST | CMS installieren |
-| GRANT DEV INSTALL VSE BATCH | VSE unter BATCH einrichten |
-| GRANT DEV INSTALL CICS BATCH | CICS unter BATCH einrichten |
-| GRANT DEV ASSIGN DISK TEST | Geprüfte Zuordnung einer Minidisk zu TEST |
-| GRANT DEV LINK DISK TEST DEV2 | Leseverknüpfung von TEST nach DEV2 einrichten |
-| GRANT DEV DETACH DISK DEV2 | Verknüpfung bei DEV2 lösen |
-| GRANT DEV DROP DISK TEST | Eigene Plattenzuordnung von TEST entfernen |
-| GRANT DEV SYSLOG ALL | Systemweite SYSLOG-Auszüge anfordern |
-| GRANT DEV CICS STATUS | Status der lokalen Beispielregion abfragen |
+| GRANT DEV MSG OPERATOR | Allow direct commands via MSG to OPERATOR |
+| GRANT DEV SMSG EPROP | Approval of programme contracts to EPROP |
+| GRANT DEV EXEC EPROP ONLINE | Allow the designated REXX program |
+| GRANT DEV QUERY NAMES VIA EPROP | Allow query by a released EPROP program |
+| GRANT DEV MSG ALL VIA DIRECT | Allow direct broadcasting |
+| GRANT DEV QUERY USERS VIA DIRECT | Query user directory directly via CP |
+| GRANT DEV QUERY USER TEST | Information about TEST without password check value |
+| GRANT DEV QUERY NAMES | List registered identifiers |
+| GRANT DEV QUERY TIME | Request system time |
+| GRANT DEV QUERY USERID VIA MSG | Requesting the identity of the executing operator |
+| GRANT DEV CREATE USER TEST | Create a TEST account |
+| GRANT DEV CHANGE USER TEST | Change memory definition of TEST |
+| GRANT DEV PASSWORD TEST VIA MSG | Reset password via MSG OPERATOR PASSWORD TEST in the start console |
+| GRANT DEV FORCE USER TEST | Deregister TEST |
+| GRANT DEV DROP USER TEST | Delete TEST after logging off |
+| GRANT DEV INSTALL CMS TEST | Installing CMS |
+| GRANT DEV INSTALL VSE BATCH | Setting up VSE under BATCH |
+| GRANT DEV INSTALL CICS BATCH | Setting up CICS under BATCH |
+| GRANT DEV ASSIGN DISK TEST | Tested assignment of a minidisk to TEST |
+| GRANT DEV LINK DISK TEST DEV2 | Set up read link from TEST to DEV2 |
+| GRANT DEV DETACH DISK DEV2 | Resolve linkage at DEV2 |
+| GRANT DEV DROP DISK TEST | Remove own disk assignment of TEST |
+| GRANT DEV SYSLOG ALL | Request system-wide SYSLOG extracts |
+| GRANT DEV CICS STATUS | Query status of the local sample region |
 
-VIA DIRECT erlaubt den direkten CP-Aufruf, VIA MSG die Nachricht an OPERATOR. Regeln ohne VIA gelten direkt sowie über ein separat freigegebenes MSG OPERATOR. VIA EPROP gilt nur für die vermittelte Ausführung und muss explizit erteilt werden. Die Kanalrechte, EXEC EPROP, SYSLOG ALL und CICS STATUS haben keinen VIA-Zusatz. Der [EPROP-Leitfaden](EPROP.md) erklärt die Umstellung und die drei Freigabestufen.
+VIA DIRECT allows direct CP call, VIA MSG the message to OPERATOR. Rules without VIA apply directly and via a separately released MSG OPERATOR. VIA EPROP applies only to the mediated execution and must be explicitly granted. The channel rights, EXEC EPROP, SYSLOG ALL and CICS STATUS do not have a VIA addition. The [EPROP-Leitfaden](EPROP.md) explains the conversion and the three release stages.
 
-Ein ausgelassenes Ziel bedeutet alle passenden Kennungen, ebenso ein Stern. Daher für begrenzte Zuständigkeiten den exakten Namen angeben. Bei LINK DISK sind beide Kennungen relevant. Die Prüfung umfasst die betroffenen Benutzer, keine Einzeladressen oder Dateinamen. Regeln sind namensgebunden und gelten auch bei späterer Wiederverwendung einer Kennung. Vor dem Löschen eines Kontos die zugehörigen Freigaben prüfen. Administrative Änderungen an bereits privilegierten Zielkonten, ihren Platten oder Passwörtern bleiben Volladministratoren vorbehalten. FORCE und Leseabfragen folgen dem zugeteilten Zielbereich.
+An omitted target means all appropriate identifiers, as well as a star. Therefore, for limited responsibilities, give the exact name. With LINK DISK, both identifiers are relevant. The check includes the affected users, not individual addresses or file names. Rules are name-bound and apply even when an identifier is later reused. Before deleting an account, check the associated shares. Administrative changes to already privileged target accounts, their disks or passwords are reserved for full administrators. FORCE and read queries follow the assigned target area.
 
-## Wartung
+## Maintenance
 
-[Policy](src/esa390/rights.clj) zerlegt die Regeln und prüft Ziel und Kanal. [CP](src/esa390/cp.clj) wertet sie vor dem Aufruf aus und speichert Änderungen zusammen mit dem Verzeichnis in cp.edn. Vergabe und Prüfung erfolgen unter der CP-Sperre. REXX ADDRESS CP und die CMS-SVC-Brücke benutzen dieselbe Kommandoschnittstelle. Die lokale API cp/admin! sowie die separate Entwicklerkonsole setzen einen vertrauenswürdigen Host voraus. Kein Gastprogramm darf diese Host-API direkt erhalten.
+[Policy](src/esa390/rights.clj) Breaks down the rules and checks destination and channel. [CP](src/esa390/cp.clj) evaluates it before the call and saves changes together with the directory in cp.edn. The award and examination are carried out under the CP ban. REXX ADDRESS CP and the CMS-SVC bridge use the same command interface. The local API cp/admin! and the separate developer console require a trusted host. No guest program may receive this host API directly.
 
-Für die Überprüfung siehe [Rechtetests](test/esa390/rights_test.clj), [Fenstertests](test/esa390/windows_test.clj) und [I/O-Tests](test/esa390/host_io_test.clj).
+For verification see [Rechtetests](test/esa390/rights_test.clj), [Fenstertests](test/esa390/windows_test.clj) and [I/O-Tests](test/esa390/host_io_test.clj).

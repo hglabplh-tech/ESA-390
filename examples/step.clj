@@ -1,4 +1,4 @@
-;; step.clj — Beispiel für step.
+;; step.clj — Example of step.
 ;; MAINTENANCE.md
 (require '[esa390.machine :as machine])
 (require '[esa390.interpreter :as vm] '[esa390.parser :as p])

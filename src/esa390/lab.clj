@@ -1,4 +1,4 @@
-;; lab.clj — Aufbau der Beispielinstallation.
+;; lab.clj — Setting up of the sample installation.
 ;; MAINTENANCE.md
 (ns esa390.lab
   (:require [esa390.host-io :as hio] [esa390.panel-stream :as ps] [esa390.cp :as cp] [esa390.classic :as disk] [esa390.cmsfs :as fs]
@@ -7,16 +7,19 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} demo-files
-  "Stellt die mitgelieferten Beispieldateien zusammen."
+  "Collects the supplied sample files."
   []
   (let [source (assets/text "CMS/CLIENT.PANEL")]
-    {"CLIENT PANEL" source "CLIENT STREAM" (ps/encode (ps/parse-source source))
+    {"COLORS PANEL" (assets/text "CMS/COLORS.PANEL")
+     "COLORS EXEC" (assets/text "CMS/COLORS.EXEC")
+     "COLORS STREAM" (ps/encode (ps/parse-source (assets/text "CMS/COLORS.PANEL")))
+     "CLIENT PANEL" source "CLIENT STREAM" (ps/encode (ps/parse-source source))
      "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
      "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}))
 
 
 (defn ^{:static true :edit "2026-12-20"} install-demo!
-  "Installiert die Demonstrationsdateien im Labor."
+  "Install sample files in the lab."
   [host tok]
   (locking host
     (let [existing (set (cp/command! host tok "FILELIST A"))]
@@ -26,10 +29,15 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} create!
-  "Legt das CP-Labor mit seinen Platten an."
+  "Create the CP laboratory with its disks."
   [dir]
   (let [root (.getAbsoluteFile (io/file dir))
-      _ (hio/call! (fn [] (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0))))
+      _ (hio/call! (fn []
+                      (when-not (.exists root)
+                        (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0)))
+                      (when (seq (remove #{".DS_Store"} (.list root)))
+                        (throw (ex-info "Expected empty state directory or existing cp.edn" {})))
+                      (Files/createFile (.toPath (io/file root ".initializing")) (make-array java.nio.file.attribute.FileAttribute 0))))
       file (str (io/file root "main191.fba"))
       mapping {:kind :fba :mode "RW" :path file :start 2 :length 1022}
       write #(fs/operate mapping :write %1 %2)]
@@ -38,10 +46,15 @@
   (with-open [host (cp/open! (str root))]
     (cp/register! host "LAB001" :fba file)
     (cp/admin! host "ASSIGN DISK MAIN 191 LAB001 2 1022 RW")
-    (doseq [member ["TOTAL" "HELLO" "RECORDS" "TEMPLATE" "RXPANEL"]]
+    (doseq [member ["GRAPH" "TOTAL" "HELLO" "RECORDS" "TEMPLATE" "RXPANEL"]]
       (write (str member " EXEC") (assets/text (str "CMS/" member ".EXEC"))))
     (doseq [m ["PROFILE" "STAMP"]] (write (str m " XEDIT") (assets/text (str "CMS/" m ".XEDIT"))))
     (doseq [[id value] (demo-files)] (write id value))
+    (write "CDEMO C" (assets/text "CMS/CDEMO.C"))
+    (write "CALLC C" (assets/text "CMS/CALLC.C"))
+    (write "CMSG EXEC" (assets/text "CMS/CMSG.EXEC"))
+    (write "CBUILD JCL" (assets/text "VSE/CBUILD.JCL"))
+    (write "CBATCH JCL" (assets/text "MVS/CBATCH.JCL"))
     (write "DEMO DATA" "Alpha\nBeta\nGamma\nDelta\nOmega")
     (write "BUILD EXEC" (assets/text "CMS/BUILD.EXEC"))
     (write "COUNT EXEC" (assets/text "CMS/COUNT.REXX"))
@@ -51,11 +64,12 @@
     (write "DOT ASSEMBLE" (assets/text "examples/fortran.asm"))
     (cp/admin! host "INSTALL CMS MAIN ABC")
     (cp/admin! host "INSTALL CMS EPROP AB"))
+    (hio/call! (fn [] (Files/delete (.toPath (io/file root ".initializing")))))
     (str root)))
 
 
 (defn ^{:static true :edit "2026-12-20"} vse-demo!
-  "Stellt die VSE-Beispieljobs auf der CMS-Platte bereit."
+  "Provides the VSE sample jobs on the CMS disk."
   [host tok]
   (locking host
     (let [existing (set (cp/command! host tok "FILELIST A"))]

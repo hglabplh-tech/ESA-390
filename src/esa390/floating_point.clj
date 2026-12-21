@@ -1,4 +1,4 @@
-;; floating_point.clj — Gleitkommakonstanten und Bitdarstellung.
+;; floating_point.clj — floating point constants and bit representation.
 ;; MAINTENANCE.md
 (ns esa390.floating-point
   (:require [clojure.string :as s])
@@ -6,24 +6,24 @@
 
 
 (def ^{:static true :edit "2026-12-20"} sizes
-  "Datenbindung sizes für Gleitkommakonstanten und Bitdarstellung."
+  "Defines sizes for floating point constants and bit representation."
    {:E 4 :EH 4 :D 8 :DH 8 :L 16 :LH 16})
 
 
 (defn- ^{:static true :edit "2026-12-20"} power
-  "Bildet den benötigten Skalierungsfaktor."
+  "Forms the required scaling factor."
   [n] (.shiftLeft BigInteger/ONE (int n)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} half-word
-  "Verarbeitet das Teilwort einer Gleitkommazahl."
+  "Processes the partial word of a floating point number."
   [head n width]
   (into [head] (for [i (reverse (range width))]
                  (bit-and 255 (.intValue (.shiftRight ^BigInteger n (* i 8)))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} encode
-  "Dezimaltext -> normalisiertes IBM HFP. Keine IEEE-Zwischenrundung."
+  "Decimal text -> normalized IBM HFP. No IEEE interrounding."
   [type value]
   (let [size (sizes type)
         _ (when-not size (throw (ex-info "HFP-Typ erwartet" {:type type})))
@@ -60,7 +60,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} decode
-  "IBM-HFP-Bytes -> exaktes BigDecimal. Akzeptiert auch Java byte[]."
+  "IBM HFP bytes -> exact BigDecimal. Also accepts Java byte[]."
   [bytes]
   (let [v (mapv #(bit-and % 255) bytes)
         n (count v)
@@ -76,7 +76,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} read-number
-  "Interpreter-Hook. Rückgabe Float, Double oder BigDecimal."
+  "Interpreter hook. Return float, double or bigdecimal."
   [memory address type]
   (let [n (sizes type)
         _ (when-not (and n (<= 0 address (- (count memory) n)))
@@ -86,7 +86,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} constant
-  "Erzeugt die darzustellende Gleitkommakonstante."
+  "Generates the floating point constant to be represented."
   [{:keys [type value length]}]
   (when (and length (not= length (sizes type)))
     (throw (ex-info "Nur natürliche HFP-Länge unterstützt" {:length length})))

@@ -1,4 +1,4 @@
-;; tables.clj — binäre CICS-Tabellen und Feldpositionen.
+;; tables.clj — binary CICS tables and field positions.
 ;; CICS/COMMANDS.md
 (ns cics.tables
   (:require [esa390.assets :as assets] [clojure.edn :as edn] [clojure.string :as str]
@@ -6,27 +6,27 @@
 
 
 (def ^{:static true :edit "2026-12-20"} layout
-  "Liest die zusammen mit den DSECTs generierten Feldoffsets aus CICS/layout.edn."
+  "Read the field offsets generated together with the DSECTs from CICS/layout.edn."
    (edn/read-string (assets/text "CICS/layout.edn")))
 
 
 (defn ^{:static true :edit "2026-12-20"} width
-  "Summiert die im Layout angegebenen Feldbreiten. Siehe CICS/COMMANDS.md."
+  "Summing the field widths specified in the layout."
   [table] (reduce + (map #(nth % 2) (layout table))))
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab. Siehe CICS/COMMANDS.md."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn ^{:static true :edit "2026-12-20"} text
-  "Dekodiert Cp037 und entfernt Randabstände. Siehe CICS/COMMANDS.md."
+  "Decodes Cp037 and removes edge distances. See CICS/COMMANDS.md."
   [bytes] (str/trim (String. (byte-array (map unchecked-byte bytes)) "Cp037")))
 
 
 (defn ^{:static true :edit "2026-12-20"} pack
-  "Schreibt Zahlen als Vollworte und füllt Zeichenfelder rechts mit EBCDIC-Leerzeichen. Siehe CICS/COMMANDS.md."
+  "Writes numbers as full words and fills character fields on the right with EBCDIC spaces."
   [table row]
   (vec (mapcat (fn [[k _ n kind]]
                  (if (= kind :f) (cc/octets (get row k 0))
@@ -36,7 +36,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} unpack
-  "Liest benannte Felder ab dem angegebenen Byteoffset nach Layout. Siehe CICS/COMMANDS.md."
+  "Read named fields from the specified byteoffset by layout."
   [table bytes offset]
   (into {} (for [[k p n kind] (layout table)
                  :let [v (subvec bytes (+ offset p) (+ offset p n))]]
@@ -44,12 +44,12 @@
 
 
 (def ^{:static true :edit "2026-12-20"} static
-  "Datenbindung static für binäre CICS-Tabellen und Feldpositionen."
+  "Defines static for binary CICS tables and field positions."
    [:SIT :PCT :PPT :TCT :SNT :RCT :FCT :TST :DCT])
 
 
 (defn ^{:static true :edit "2026-12-20"} load-tables
-  "Liest und prüft die statischen Tabellen des Regionsprogramms. Siehe CICS/COMMANDS.md."
+  "Read and check the static tables of the regional programme."
   [source]
   (let [{:keys [symbols bytes]} (asm/assemble source)
         addresses (mapv #(symbols (keyword (str (name %) "BASE"))) static)]
@@ -64,7 +64,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} entry
-  "Sucht eine aktive Zeile über das erste Schlüsselfeld und weist fehlende oder gesperrte Einträge ab. Siehe CICS/COMMANDS.md."
+  "Searches an active row over the first key field and rejects missing or blocked entries."
   [tables table id]
   (let [k (ffirst (layout table))]
     (check (some #(when (and (= id (k %)) (= 1 (:enable %))) %) (tables table))

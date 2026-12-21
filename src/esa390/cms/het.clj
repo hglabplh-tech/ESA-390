@@ -1,4 +1,4 @@
-;; het.clj — Sitzungsgebundenes, schreibgeschütztes Hercules-Bandgerät 181.
+;; het.clj — Session-bound, read-only Hercules tape device 181 .
 ;; HET.md
 (ns esa390.cms.het
   (:require [esa390.host-io :as io] [clojure.string :as s])
@@ -7,13 +7,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
-  "Verwirft fehlerhafte Banddaten vor der Fortschaltung."
+  "Rejects faulty band data before the advancement."
   [condition msg]
   (when-not condition (throw (ex-info msg {}))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} bunzip
-  "Verwendet bei BZIP2 den lokalen Decoder ohne Shell und begrenzt die Ausgabe."
+  "Uses the local decoder without shell for BZIP2 and limits output."
   [^bytes raw]
   (check (.canExecute (File. "/usr/bin/bzip2")) "HET BZIP2 requires /usr/bin/bzip2")
   (let [builder (ProcessBuilder. ^java.util.List ["/usr/bin/bzip2" "-dc"])
@@ -33,7 +33,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} expand-block
-  "Entpackt den ganzen Bandblock nach dem letzten Segment mit fester Ausgabegrenze."
+  "Unpacks the entire band block after the last segment with a fixed output limit."
   [method ^bytes raw]
   (case method
     0 raw
@@ -46,13 +46,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} little
-  "Liest eine vorzeichenlose 16-Bit-Länge in AWS-Bytefolge."
+  "Reads a 16-bit long signless in AWS byte sequence."
   [^RandomAccessFile f]
   (+ (.readUnsignedByte f) (* 256 (.readUnsignedByte f))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} record!
-  "Liest ab der aktuellen Position genau einen logischen Block oder eine Bandmarke."
+  "From the current position, read exactly one logical block or band mark."
   [^RandomAccessFile f state]
   (if (= (.getFilePointer f) (.length f))
     [state :eot nil]
@@ -77,20 +77,28 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} advance
-  "Öffnet nur für den Auftrag und positioniert auf die nächste Block- oder Dateigrenze."
+  "Opens only for the job and positions to the next block or file boundary."
   [{:keys [^File path offset size modified] :as state} op]
   (io/call!
    (fn []
      (check (and (= size (.length path)) (= modified (.lastModified path))) "Tape changed, remount")
      (with-open [f (RandomAccessFile. path "r")]
        (.seek f offset)
-       (loop [p state]
-         (let [[next kind :as result] (record! f p)]
-           (if (and (= op "FSF") (= kind :data)) (recur next) result)))))))
+       (loop [p state out (ByteArrayOutputStream.)]
+         (let [[next kind data :as result] (record! f p)]
+           (cond
+             (and (= op "FSF") (= kind :data)) (recur next out)
+             (= op "EXTRACT")
+             (if (= kind :data)
+               (do (check (<= (+ (.size out) (alength ^bytes data)) 3145719) "File exceeds CMS binary limit")
+                   (.write out ^bytes data 0 (alength ^bytes data))
+                   (recur next out))
+               (if (pos? (.size out)) [next :data (.toByteArray out)] [next :mark nil]))
+             :else result)))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} mount
-  "Prüft das lokale Band vor dem Einlegen. Nur die Hostkonsole darf Pfade auswählen."
+  "Check the local tape before inserting, and only the host console can select paths."
   [path]
   (let [state (io/call! (fn []
                           (let [f (.getCanonicalFile (File. ^String path))]
@@ -102,18 +110,18 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} command
-  "Gibt Folgezustand und Antwort zurück. Der Schreibcallback muss vor der Fortschaltung gelingen."
+  "Returns the following state and response, and the write callback must be successful before the advancement."
   [state line store!]
-  (let [[_ op id] (re-matches #"TAPE\s+(READ|FSF|FSR|REWIND|STATUS|UNLOAD)(?:\s+([A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]))?"
+  (let [[_ op id] (re-matches #"TAPE\s+(READ|EXTRACT|FSF|FSR|REWIND|STATUS|UNLOAD)(?:\s+([A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]))?"
                               (s/upper-case (s/trim line)))]
     (check state "No tape mounted on 181")
-    (check (and op (or (nil? id) (= op "READ"))) "TAPE READ [name type mode] | FSR | FSF | REWIND | STATUS | UNLOAD")
+    (check (and op (if (= op "EXTRACT") id (or (nil? id) (= op "READ")))) "TAPE READ [name type mode] | FSR | FSF | REWIND | STATUS | UNLOAD")
     (let [[p kind ^bytes data] (case op
                                  "STATUS" [state :ready]
                                  "UNLOAD" [nil :unloaded]
                                  "REWIND" [(assoc state :file 1 :block 0 :offset 0 :previous 0) :bot]
                                  (advance state op))
-          read? (and data (= op "READ"))]
+          read? (and data (#{"READ" "EXTRACT"} op))]
       (when (and read? id)
         (store! id (str "ESABIN1 " (.encodeToString (Base64/getEncoder) data))))
       [p (cond-> (assoc (select-keys p [:file :block :offset]) :device "181" :status kind

@@ -1,0 +1,24 @@
+/* REXX - compose an offline note, ENTER sends, PF3 cancels. */
+parse upper arg who
+address PANEL
+'CLEAR'
+'TITLE 2 5 VM/CMS    NOTE'
+'TEXT 5 5 To'
+if who = '' then 'FIELD DEST 5 16 8 CURSOR,BRIGHT'
+if who <> '' then 'TEXT 5 16' who
+'TEXT 7 5 Message'
+if who = '' then 'FIELD LINE1 9 5 70 BRIGHT'
+if who <> '' then 'FIELD LINE1 9 5 70 CURSOR,BRIGHT'
+'FIELD LINE2 10 5 70 BRIGHT'
+'FIELD LINE3 11 5 70 BRIGHT'
+'FIELD LINE4 12 5 70 BRIGHT'
+'TEXT 22 5 ENTER Send    PF3 Cancel'
+'DISPLAY'
+if rc <> 0 then exit rc
+if aid <> 'ENTER' then exit 0
+if who = '' then who = field.dest
+if who = '' then exit 8
+body = strip(field.line1 field.line2 field.line3 field.line4)
+if body = '' then exit 8
+address CP 'NOTE' who body
+exit rc

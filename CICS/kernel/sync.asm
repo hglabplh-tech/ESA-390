@@ -14,7 +14,16 @@ ACQUIRE  SVC 238
 * Shared bytes 20 and 21 mean closed and disabled. Zero starts open.
          LTR 6,6
          BNZ LOCKCHK
-         CLI 20(8),0
+         CLC 696(4,8),0(11)
+         BNE CHECKOLD
+         CLI 681(8),1
+         BNE CHECKOLD
+         CLI FCSTATE,0
+         BNE NOTOPEN
+         CLI FCSTATE+1,0
+         BNE NOTOPEN
+         B OWNED
+CHECKOLD CLI 20(8),0
          BNE NOTOPEN
          CLI 21(8),0
          BNE NOTOPEN
@@ -23,12 +32,24 @@ LOCKCHK  L 7,24(2)
          BZ NEWLOCK
          C 7,0(11)
          BE OWNED
-         SVC 239
+* A read may copy committed data while another task owns a dirty page.
+         CLI 8(2),1
+         BNE CONFLICT
+         CHI 0,1
+         BE OLDREAD
+         CHI 0,5
+         BE OLDREAD
+         CHI 0,9
+         BNE CONFLICT
+OLDREAD  MVC 0(256,3),0(4)
+         MVC 256(256,3),256(4)
+         B OWNED
+CONFLICT SVC 239
          LHI 15,16
-         B CANCEL
+         B CERROR
 NOTOPEN  SVC 239
          LHI 15,19
-         B CANCEL
+         B CERROR
 NEWLOCK  MVC 0(8,2),RESNAME
          MVC 24(4,2),0(11)
          MVC 0(256,3),0(4)
@@ -61,14 +82,28 @@ COMMIT   LHI 1,1
 BACKOUT  LHI 1,0
 SYNC     LHI 15,0
          LHI 0,0
-FINISH   SVC 238
+FINISH   LTR 1,1
+         BZ RESTAREA
+         MVC 3072(256,9),128(9)
+         MVC 3328(256,9),384(9)
+         MVC 3584(4,9),28(9)
+         B FINLOCK
+RESTAREA MVC 128(256,9),3072(9)
+         MVC 384(256,9),3328(9)
+         MVC 28(4,9),3584(9)
+FINLOCK  SVC 238
          LHI 6,0
 RELLOOP  BAS 5,PAGE
          CLC 24(4,2),0(11)
          BNE RELNEXT
          LTR 1,1
          BZ RELEASE
-         MVC 0(256,4),0(3)
+         LTR 6,6
+         BNZ COPYRES
+         CLI 9(2),1
+         BNE COPYRES
+         MVC 20(2,8),FCSTATE
+COPYRES  MVC 0(256,4),0(3)
          MVC 256(256,4),256(3)
 RELEASE  XC 0(32,2),0(2)
 RELNEXT  AHI 6,1

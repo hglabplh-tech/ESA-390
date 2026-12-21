@@ -1,11 +1,11 @@
-;; literal_pools.clj — Literale und LTORG.
+;; literal_pools.clj — Literals and LTORG.
 ;; MAINTENANCE.md
 (ns esa390.literal-pools
   (:require [esa390.directives :as d] [clojure.string :as s]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} emit-pool
-  "Gibt die vorgemerkten Literale am Sammelpunkt aus."
+  "Outputs the pre-marked literals at the collection point."
   [rows pending]
   (if (empty? pending) rows
     (into (conj rows (d/parse nil :DS "0D"))
@@ -13,7 +13,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} expand
-  "Ersetzt Literalreferenzen durch Symbole und fügt die Pools ein."
+  "Replaces literal references with symbols and inserts the pools."
   [rows]
   (loop [[row & more] rows out [] pool [] names {} id 0]
     (cond

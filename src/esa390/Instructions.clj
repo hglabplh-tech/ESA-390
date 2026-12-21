@@ -1,13 +1,13 @@
-;; Instructions.clj — Befehlskatalog und Mnemonics.
+;; Instructions.clj — Command Catalogue and Mnemonics.
 ;; MAINTENANCE.md
 (ns esa390.Instructions
   (:require [esa390.formats :as f] [esa390.opcodes :as op]
             [esa390.parser :as p] [clojure.string :as str]))
 
 
-;; [Text Mnemonic Formatfamilie]
+;; [Text Mnemonic format family]
 (def ^{:static true :edit "2026-12-20"} instructions
-  "Ordnet der Quellschreibweise das interne Mnemonic und die Operandenschablone zu."
+  "Assigns the source notation to the internal mnemonic and operand template."
   [
    ["A" :A :RX]
    ["AD" :AD :RX]
@@ -516,7 +516,7 @@
 
 
 (def ^{:static true :edit "2026-12-20"} by-key
-  "Indexiert die Instruktionsbeschreibungen über ihr internes Schlüsselwort."
+  "Indexes the instruction descriptions over their internal keyword."
   (into {} (for [[s m family] instructions
                  :let [[base mask] (get p/aliases m [m])]]
              [m {:name s :mnemonic m :format family :variant (f/formats base)
@@ -524,5 +524,5 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} lookup
-  "Sucht die Instruktionsbeschreibung zum angegebenen Schlüssel."
+  "Find the instruction description for the specified key."
   [m] (by-key (keyword (str/upper-case (name m)))))

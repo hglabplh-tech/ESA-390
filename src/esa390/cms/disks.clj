@@ -1,4 +1,4 @@
-;; disks.clj — private Minidisks und schreibgeschützte Programmlinks.
+;; disks.clj — private minidisks and read-only program links.
 ;; MAINTENANCE.md
 (ns esa390.cms.disks
   (:require [esa390.classic :as disk] [esa390.cmsfs :as fs]
@@ -6,12 +6,12 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} check
-  "Bricht bei verletzter Vorbedingung mit der angegebenen Diagnose ab."
+  "Raise the supplied error when a precondition fails."
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
 (defn- ^{:static true :edit "2026-12-20"} allocate
-  "Verwendet eine eigene FBA-Platte erneut oder formatiert ein neues Abbild."
+  "Reuse the assigned FBA volume or format a new image."
   [db root uid addr]
   (let [m (get-in db [:users uid :disks addr])]
     (if m
@@ -28,18 +28,18 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} link-programs
-  "Verknüpft MAIN 193 als schreibgeschütztes Programmvolume 195."
+  "Linkes MAIN 193 as a read-only program volume 195."
   [db uid]
   (let [m (get-in db [:users "MAIN" :disks "193"]) current (get-in db [:users uid :disks "195"])]
-    (if (or (= uid "SYSLOG") (= uid "MAIN") (= :vse (get-in db [:users uid :system]))) db
+    (if (or (= uid "SYSLOG") (= uid "MAIN") (#{:mvs :vse} (get-in db [:users uid :system]))) db
       (do (check (or (nil? current) (= ["MAIN" "193"] (:source current))) (str uid " has another 195 disk"))
           (assoc-in db [:users uid :disks "195"] (assoc m :mode "R"))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} install
-  "Richtet die angeforderten CMS-Platten und Programmlinks ein."
+  "Set up the requested CMS disks and program links."
   [db root uid layout]
-  (check (and (get-in db [:users uid]) (not= :vse (get-in db [:users uid :system]))
+  (check (and (get-in db [:users uid]) (not (#{:mvs :vse} (get-in db [:users uid :system])))
               (#{"AB" "ABC"} layout)) "INSTALL CMS user AB or ABC")
   (let [db (allocate db root "MAIN" "193")
         db (reduce #(allocate %1 root uid %2) db
@@ -48,7 +48,7 @@
         disk (merge (get-in db [:volumes (:volume m)]) m)
         existing (set (fs/operate disk :list nil nil))
         linked (reduce link-programs db (keys (:users db)))]
-    (doseq [member ["FILELIST.EXEC" "FLINIT.XEDIT" "FLACT.XEDIT" "XEDIT.EXEC" "PROFILE.XEDIT" "STAMP.XEDIT" "HELLO.EXEC" "RXPANEL.EXEC"]
+    (doseq [member ["GRAPH.EXEC" "DIAGDEMO.EXEC" "NOTE.EXEC" "HETUNZIP.EXEC" "FILELIST.EXEC" "FLINIT.XEDIT" "FLACT.XEDIT" "XEDIT.EXEC" "PROFILE.XEDIT" "STAMP.XEDIT" "HELLO.EXEC" "RXPANEL.EXEC"]
             :let [id (s/replace member "." " ")] :when (not (existing id))]
       (fs/operate disk :write id (assets/text (str "CMS/" member))))
     (when (= uid "EPROP")

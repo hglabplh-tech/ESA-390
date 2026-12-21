@@ -1,4 +1,4 @@
-;; station.clj — VSE-Installation und Jobübermittlung.
+;; station.clj — VSE installation and job transmission.
 ;; MAINTENANCE.md
 (ns esa390.vse.station
   (:require [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
@@ -7,7 +7,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} install
-  "Installiert die VSE-Station auf dem vorgesehenen Datenträger."
+  "Install the VSE station on the selected volume."
   [db root [uid addr serial cyl sender :as args]]
   (let [u (get-in db [:users uid]) n (parse-long (or cyl ""))
         path (str (io/file root (str serial ".vse")))]
@@ -23,7 +23,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} attach
-  "Bindet ein vorhandenes Volume an."
+  "Connects an existing volume."
   [db uid address sender]
   (let [u (get-in db [:users uid]) disk (get-in u [:disks address])
         id (:volume disk) volume (get-in db [:volumes id])]
@@ -39,7 +39,7 @@
 
 
 (defn ^{:static true :edit "2026-12-20"} directory
-  "Ermittelt das Stationsverzeichnis."
+  "Determines the station directory."
   [db actor target kind]
   (let [{:keys [volume serial senders]} (get-in db [:users target :vse])]
     (check (and serial (or (= actor target) (contains? senders actor))) "No VSE directory access")
@@ -48,13 +48,13 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} cards
-  "Erzeugt die Jobkarten aus der CMS-Datei."
+  "Creates the job cards from the CMS file."
   [rows]
   (vec (mapcat #(if (empty? %) [""] (map (partial apply str) (partition-all 80 %))) rows)))
 
 
 (defn ^{:static true :edit "2026-12-20"} submit
-  "Prüft die Absenderfreigabe und übermittelt das Jobdeck an die zugewiesene Partition."
+  "Checks sender sharing and submits the job deck to the assigned partition."
   [db uid target text phase]
   (let [user (get-in db [:users target]) {:keys [serial address senders]} (:vse user)
         id-vol (or (get-in user [:vse :volume]) serial)
@@ -73,13 +73,14 @@
         status (cond-> (assoc (select-keys result [:job :rc :target]) :job-id id :reader-id (:id meta) :vse target)
                  overflow (assoc :rc 16 :target nil))]
     [(cond-> (assoc-in out [:spool (:id meta) :vse-result] status)
+       (:c-library result) (assoc-in [:users target :c-library] (:c-library result))
        (:library result) (assoc-in [:users target :phases] (:library result))
        (and (:job result) (zero? (:rc result))) (assoc-in [:users target :decks (:job result)] text)
        (not overflow) (assoc-in [:spool (:id meta) :record-widths] (mapv count (:lines result)))) status]))
 
 
 (defn ^{:static true :edit "2026-12-20"} receive
-  "Ordnet die Reader-Ausgabe dem Empfänger zu und überträgt die ausgewählten Sätze."
+  "Assigns the reader output to the recipient and transmits the selected records."
   [db uid arg save!]
   (let [[selector & dest] (s/split (s/upper-case (or arg "")) #"\s+")
         id (when (re-matches #"\d+" selector) (parse-long selector))

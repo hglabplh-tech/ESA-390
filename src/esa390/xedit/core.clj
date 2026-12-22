@@ -178,6 +178,7 @@
       "CASE" [(:case cfg) (if (:respect cfg) "RESPECT" "IGNORE")]
       "WIDTH" [(or (:width e) (max 80 (:lrecl e)))]
       "RECFM" [(:recfm e)] "LRECL" [(:lrecl e)]
+      "CAPS" [(on (= "UPPER" (:case cfg)))]
       "INSERT" [(on (:ins? e))]
       "PREFIX" [(on (:prefix cfg))] "NUMBER" [(on (:number cfg))] "WRAP" [(on (:wrap cfg))]
       "RING" [(inc (count (:ring e)))] "POINT" [(s/join " " (for [[k i] (:marks e) :when (= i (:pos e))] k))]

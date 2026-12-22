@@ -28,6 +28,16 @@
           "="))))
 
 
+(defn- mode-legend
+  "Show current input and prefix modes in the footer without shortening user PF bindings."
+  [e insert?]
+  (let [{:keys [number prefix case]} (:settings e)]
+    (str "Insert/Alt+O " (if insert? "INS" "OVR")
+         "   Caps Lock/Alt+U " (if (= case "UPPER") "ON" "OFF")
+         "   Alt+P " (cond (not prefix) "OFF" number "00001" :else "=")
+         "   C/CC Copy  D/DD Delete")))
+
+
 (defn ^{:static true :edit "2026-12-20"} render
   "Draws prefix, text and command fields."
   [e]
@@ -40,7 +50,7 @@
               (field 0 0 40 79 (format "%s %-21.21s Line %d/%d  %s %d  Col %-5d %s %s"
                                        (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) n (:recfm e) (:lrecl e) (:col e) (if (:ins? e) "INS" "OVR") (if (x/dirty? e) "Changed" "Saved")))
               (field 1 0 32 79 (or (x/overflow e) (:message e) "")) (apply concat rows)
-              (field 21 0 32 79 "C/CC Copy    F After    P Before    I Insert    D/DD Delete    LOAD fn ft fm")
+              (field 21 0 32 79 (mode-legend e (:ins? e)))
               (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (max 0 (- (:pos e) start))))) [19]
               (field 23 0 32 79 (x/pf-legend e))))
       :ins? (:ins? e false) :buffer e :draft {})))
@@ -167,6 +177,7 @@
           (t/tab screen))
       8 (if (> c lo) (edit-key (go r (dec c)) :delete) screen)
       127 (edit-key screen :delete)
+      20 (update-in screen [:buffer :settings :case] #(if (= % "UPPER") "MIXED" "UPPER"))
       155 (update screen :ins? not)
       screen)))
 
@@ -236,4 +247,5 @@
                           (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) (x/size e)
                           (:recfm e) (:lrecl e) (+ (:col e) (max 0 (- col 7)))
                           (if (:ins? out) "INS" "OVR") (if (or (seq (:draft out)) (x/dirty? e)) "Changed" "Saved")))
+          (#{20 155 :toggle-prefix} k) (paint-text 1681 79 (mode-legend e (:ins? out)))
           (seq (:draft out)) (paint-text 81 79 (or err "")))))))

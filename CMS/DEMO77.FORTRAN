@@ -1,0 +1,19 @@
+C     Formatted sequential CMS output and list-directed input.
+      PROGRAM DEMO77
+      INTEGER I,N,TOTAL
+      OPEN(UNIT=10,FILE='SQUARES DATA A',STATUS='NEW')
+      DO 10 I=1,5
+      WRITE(10,*) I**2
+   10 CONTINUE
+      REWIND 10
+      TOTAL=0
+   20 READ(10,*,END=30) N
+      TOTAL=TOTAL+N
+      GO TO 20
+   30 CLOSE(10)
+      IF (TOTAL.EQ.55) THEN
+      PRINT *, 'SUM',TOTAL
+      ELSE
+      STOP 8
+      END IF
+      END

@@ -175,9 +175,9 @@
     (when-not (or (.isMetaDown e) (.isControlDown e))
       (cond
         (= (.getID e) KeyEvent/KEY_PRESSED)
-        (when (or (and (not alt) (or (#{8 9 10 27 33 34 35 36 37 38 39 40 127 155} code)
+        (when (or (and (not alt) (or (#{8 9 10 20 27 33 34 35 36 37 38 39 40 127 155} code)
                                     (<= 112 code 123)))
-                  (and alt (#{49 50 51 79 80} code)))
+                  (and alt (#{49 50 51 79 80 85} code)))
           [code c shift alt])
         (= (.getID e) KeyEvent/KEY_TYPED)
         (when-not (or alt (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c))

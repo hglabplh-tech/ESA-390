@@ -97,14 +97,14 @@
                                       (not (Character/isISOControl (.getKeyChar e))))
                              (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
              (keyPressed [e]
-               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix raw) raw)]
+               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
                  (cond
                    (and (= mode :command) (cp/editing? host tok)
-                        (or (= k 10) (= k 27) (<= 112 k 123)))
+                        (or (= k 10) (= k 27) (and (number? k) (<= 112 k 123))))
                    (do (if (= k 27) (cp/xedit! host tok "RESET" nil)
                          (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
                        (refresh))
-                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 33 34 35 36 37 38 39 40 127 155 :toggle-prefix} k))
+                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 20 33 34 35 36 37 38 39 40 127 155 :toggle-prefix} k))
                    (edit :stroke k nil (.isShiftDown e))
                    (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
                    (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))
@@ -119,7 +119,7 @@
                    (cond (and (.isAltDown e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
                          (= k 10) (edit :press :enter)
                          (= k 27) (edit :press :clear)
-                         (<= 112 k 123) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
+                         (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
          (.addWindowFocusListener frame (proxy [WindowAdapter] [] (windowGainedFocus [_] (focus!))))
          (.addMouseListener panel (proxy [java.awt.event.MouseAdapter] [] (mousePressed [_] (focus!))))
          (.addWindowListener frame (proxy [WindowAdapter] []
@@ -155,8 +155,8 @@
                         (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
                           (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
         (keyPressed [e]
-          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix raw) raw)]
-            (cond (and (:ispf-editor (screen)) (#{8 9 35 36 37 38 39 40 127 155 :toggle-prefix} k))
+          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
+            (cond (and (:ispf-editor (screen)) (#{8 9 20 35 36 37 38 39 40 127 155 :toggle-prefix} k))
                   (edit :stroke k nil (.isShiftDown e))
                   (= k 9) (edit :tab)
                   (= k 8) (edit :backspace)
@@ -164,7 +164,7 @@
                   (and (.isAltDown e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
                   (= k 10) (edit :press :enter)
                   (= k 27) (edit :press :clear)
-                  (<= 112 k 123) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))
+                  (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))
     (.add d view) (.pack d) (.setResizable d false) (.setLocationRelativeTo d *owner*)
     (let [timer (Timer. 250 (reify ActionListener (actionPerformed [_ _] (.repaint view))))]
       (.start timer)

@@ -1,4 +1,4 @@
-# XEDIT for ESA/390 0.17.0
+# XEDIT for ESA/390 0.66.1
 Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
 [Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
 
@@ -102,6 +102,20 @@ Rows 3 through 21 provide editable records. See CMS-GRID.md for current keyboard
 CCCC at each endpoint is an alias for CC at each endpoint. DDDD and MMMM work the same way. A single block marker waits for its partner. Resolve one block operation at a time. RESET clears pending marks. Invalid combinations keep the fields available for correction. PFX 2 DDDD 4 DDDD deletes records 2 through 4. Prefix counts and block endpoints are different operations.
 
 PF2 Edit, PF3 Quit, PF4 Command, PF6 Save, PF7 and PF8 scroll, PF12 File.
+
+### Keyboard modes and PF footer
+
+The mode strip immediately above the command line shows the active settings. The last row shows your actual PF assignments. Use QUERY PF for the complete list.
+
+| Keyboard | Mac alternative | Initial display | Action |
+|---|---|---|---|
+| Insert or Alt+O | Option+O | INS | Switch between insert and overwrite |
+| Caps Lock or Alt+U | Option+U | OFF | Switch between mixed and uppercase data entry |
+| Alt+P | Option+P | = | Switch between a marker and five-digit line numbers |
+
+Caps Lock toggles SET CASE UPPER and SET CASE MIXED for the current editor buffer while preserving the search setting. QUERY CAPS returns ON or OFF. QUERY CASE also shows RESPECT or IGNORE. A toggle leaves the cursor, existing text, unsaved input and pending prefixes in place. It applies to subsequent text typed in the record area. The shortcut leaves the operating system lock state alone. If the desktop intercepts Caps Lock, use Alt+U. OFF preserves the characters delivered by the keyboard.
+
+For a new XEDIT buffer, QUERY INSERT reports ON unless a profile changes it. Use SET INSERT ON to restore insert mode. ISPF keeps its own initial overwrite setting. The prefix commands F (after), P (before), I (insert) and LOAD remain available.
 
 ### Prefix display
 

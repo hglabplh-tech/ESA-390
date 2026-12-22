@@ -14,7 +14,7 @@
 (deftest ^{:doc "Verify record length enforcement and overwrite mode."} records
   (let [row (str (apply str (repeat 79 "A")) "Z")
         e (x/init "A B A" row)
-        v (-> (p/render e) (p/stroke 155 nil false) (p/stroke :text "X" false))
+        v (-> (p/render e) (p/stroke :text "X" false))
         edit (first (p/receive e v))
         saved (atom nil)
         h {:readfile (constantly row) :writefile #(reset! saved %2) :putbuf identity}]
@@ -27,7 +27,7 @@
     (let [fixed (first (p/receive e (p/stroke v 8 nil false)))]
       (host/save! h fixed "" false)
       (is (= row @saved)))
-    (is (= (str "B" (subs row 1)) (first (:lines (first (p/receive e (p/stroke (p/render e) :text "B" false)))) ) ) "overwrite")))
+    (is (= (str "B" (subs row 1)) (first (:lines (first (p/receive e (p/stroke (p/stroke (p/render e) 155 nil false) :text "B" false)))) ) ) "overwrite")))
 
 
 (defn ^{:static true :edit "2026-12-21"} terminal

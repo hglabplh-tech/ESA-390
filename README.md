@@ -1,4 +1,6 @@
-# ESA/390 0.65.0
+# ESA/390 0.65.1
+
+[XEDIT insert mode and Alt+P](XEDIT.md) · [Named panel results, hidden fields and global logon](PANELS.md)
 
 [Release 0.65.0: PF profiles, TSO named IPC, DIAG, ISPF and DOS VSAM](RELEASE-0.65.0.md) · [PF profiles](PF-PROFILES.md) · [ISPF](ISPF.md) · [DIAG](DIAG.md) · [DOS VSAM](DOS-VSAM.md)
 

@@ -76,9 +76,13 @@ CCCC at each endpoint is an alias for CC at each endpoint. DDDD and MMMM work th
 
 PF2 Edit, PF3 Quit, PF4 Command, PF6 Save, PF7 and PF8 scroll, PF12 File.
 
+### Prefix display
+
+Press **Alt+P** (Mac **Option+P**) to switch between `=` and five-digit record numbers such as `00001`. The shortcut changes SET NUMBER for this buffer. Pending commands and typed prefixes stay visible. Line 100000 uses `#####` in the five-cell area. SET PREFIX OFF hides both styles.
+
 ### Insert and overwrite mode
 
-XEDIT starts each new buffer in **OVR** (overwrite). Press **Insert** to toggle between OVR and **INS** (insert). On a Mac or any keyboard without Insert, use **Option+O / Alt+O** instead. The mode is shown in the XEDIT header immediately; toggling does not change the document, consume a data cell or submit the screen. In OVR, each typed character replaces the character at the cursor. In INS, the text to the right shifts without truncating the underlying record. The selected mode survives Enter, SAVE, paging and switching terminal windows, and belongs to the individual editor buffer. Prefix marks retain their normal independent interpretation.
+XEDIT starts each new buffer in **INS** (insert). Press **Insert** to toggle between OVR and **INS** (insert). On a Mac or any keyboard without Insert, use **Option+O / Alt+O** instead. The mode is shown in the XEDIT header immediately; toggling does not change the document, consume a data cell or submit the screen. In OVR, each typed character replaces the character at the cursor. In INS, the text to the right shifts without truncating the underlying record. The selected mode survives Enter, SAVE, paging and switching terminal windows, and belongs to the individual editor buffer. Prefix marks retain their normal independent interpretation.
 
 A keyboard-independent alternative: press F4 (or Home), enter one of the following commands, press Enter, then F2 to return to the record.
 

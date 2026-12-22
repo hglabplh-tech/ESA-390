@@ -18,14 +18,21 @@
     (subs v j (min (count v) (+ j 73)))))
 
 
+(defn- prefix-label
+  "Keep pending commands visible and avoid truncating six-digit line numbers."
+  [e i]
+  (when (get-in e [:settings :prefix])
+    (or (get (:pending e) i)
+        (if (get-in e [:settings :number])
+          (cond (> i (x/size e)) "" (> i 99999) "#####" :else (format "%05d" i))
+          "="))))
+
+
 (defn ^{:static true :edit "2026-12-20"} render
   "Draws prefix, text and command fields."
   [e]
   (let [n (x/size e) start (x/first-row e) cfg (:settings e)
-        rows (for [r (range 2 21) :let [i (+ start (- r 2)) valid (<= i n)
-                                        tag (or (get (:pending e) i)
-                                                (when (:number cfg) (format "%05d" i))
-                                                "=====")]]
+        rows (for [r (range 2 21) :let [i (+ start (- r 2)) tag (prefix-label e i)]]
                (concat (field r 0 (if (:prefix cfg) 0 32) 5 (if (:prefix cfg) tag ""))
                        (field r 6 (if (= i (:pos e)) 8 0) 73 (shown e i))))]
     (assoc (t/write-stream (t/blank)
@@ -102,7 +109,7 @@
         prefixes (for [r rows :when (modified r 0)]
                    [(idx r) (s/replace (subs (lines r) 1 6) #"^[.= ]+|[.= ]+$" "")])
         extent (apply max (x/size e) (concat (map first edits) (map first prefixes)))
-        padded (update (assoc e :col (get-in screen [:buffer :col] (:col e)) :ins? (:ins? screen false)) :lines into (repeat (- extent (x/size e)) ""))
+        padded (update (assoc e :settings (get-in screen [:buffer :settings] (:settings e)) :col (get-in screen [:buffer :col] (:col e)) :ins? (:ins? screen false)) :lines into (repeat (- extent (x/size e)) ""))
         changed (reduce (fn [buf [i v]]
                           (let [old ((:lines buf) (dec i)) j (dec (:col e))
                                 left (subs old 0 (min j (count old))) tail (subs old (min (+ j 73) (count old)))
@@ -204,7 +211,15 @@
                       (update-in [:fields f] bit-set 0)
                       (paint-text (inc f) 73 (subs row (min j (count row))))
                       (assoc :cursor (cond (= k 8) (dec p) (and typed (< c 79)) (inc p) :else p))))
-                (basic-stroke v k text shift))
+                (if (= k :toggle-prefix)
+                  (let [buf (update-in e [:settings :number] not)]
+                    (reduce (fn [view row]
+                              (let [base (* row 80)]
+                                (if (odd? (get-in view [:fields base])) view
+                                  (paint-text view (inc base) 5
+                                              (prefix-label buf (+ (x/first-row buf) (- row 2)))))))
+                            (assoc v :buffer buf) (range 2 21)))
+                  (basic-stroke v k text shift)))
           out (cond
                 (and data (= c 79) (#{:text 39} k) (< (:col e) 99960)) (scroll-data out 40)
                 (and data (= c 7) (= k 37) (> (:col e) 1))

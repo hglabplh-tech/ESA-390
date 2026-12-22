@@ -57,8 +57,9 @@
                        "PANEL.COL" (if cursor (inc (mod cursor 80)) 0)}]
           (p/assign vars k v))
         (doseq [{:keys [id text input]} fields :when input]
-          (p/assign vars (str "FIELD." id) (get values id text))
-          (p/assign vars (str "MODIFIED." id) (if (contains? values id) 1 0)))
+          ;; Panel IDs are literal keys even when a REXX variable has the same name.
+          (swap! vars assoc (str "FIELD." id) (str (get values id text))
+                            (str "MODIFIED." id) (if (contains? values id) "1" "0")))
         (when-let [stem (some-> panel-return deref)]
           (p/collect! vars stem (filled fields values true) false)))
       (throw (ex-info "Unknown panel operation" {})))

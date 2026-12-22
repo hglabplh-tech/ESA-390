@@ -110,7 +110,7 @@
                        ispf? (and screen (:ispf-editor (screen)))
                        directory? (and (editor?) (not screen) (get-in @(:live cp) [tok :editor :directory]))
                        record-editor? (or ispf? (and (editor?) (not screen) (not directory?)))
-                       k (if (and record-editor? alt (= k 79)) 155 k)
+                       k (if (and record-editor? alt) (case k 79 155 80 :toggle-prefix k) k)
                        k (if (or ispf? record-editor?) (get {33 118 34 119} k k) k)
                        pf (when (and (number? k) (<= 112 k 123)) (+ (- k 111) (if shift 12 0)))
                        aid (cond (and alt (#{49 50 51} k)) (keyword (str "pa" (- k 48)))

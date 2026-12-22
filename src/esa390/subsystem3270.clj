@@ -147,11 +147,17 @@
           t (ebcdic s)))
 
 
+(defn masked-byte
+  "Mask occupied hidden cells with CP037 asterisks without changing host input."
+  [t i b]
+  (if (= 12 (bit-and 12 (attribute t i))) (if (zero? b) 0 0x5c) b))
+
+
 (defn ^{:static true :edit "2026-12-20"} display
   "Creates the visible screen lines."
   [t]
   (let [a (byte-array (map-indexed (fn [i b]
-                                    (unchecked-byte (if (or (< b 64) (= 12 (bit-and 12 (attribute t i)))) 64 b)))
+                                    (unchecked-byte (if (< b 64) 64 (masked-byte t i b))))
                                    (:cells t)))]
     (mapv #(String. a (* % 80) 80 "Cp037") (range 24))))
 

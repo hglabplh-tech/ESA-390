@@ -48,7 +48,10 @@
               glue (and (= end (.start m))
                         (or (and (or (term? prev) (= prev ")")) (term? x))
                             (and (or (quoted? prev) (= prev ")")) (= x "("))))]
-          (recur (.end m) (cond-> out glue (conj "||") true (conj x))))
+          (if (and glue (#{"FIELD." "MODIFIED."} prev) (quoted? x)
+                   (re-matches #"(?i)[A-Z][A-Z0-9_]{0,30}" (unquote-text x)))
+            (recur (.end m) (conj (pop out) (str prev "'" (s/upper-case (unquote-text x)) "'")))
+            (recur (.end m) (cond-> out glue (conj "||") true (conj x)))))
         out))))
 
 

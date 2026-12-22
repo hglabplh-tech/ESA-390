@@ -13,7 +13,7 @@
   "Build an Erase/Write record. Replace non-display bytes before the record leaves the controller."
   [screen]
   (let [safe (assoc screen :reply nil :cells
-                    (mapv (fn [i b] (if (= 12 (bit-and 12 (t/attribute screen i))) 0 b))
+                    (mapv (fn [i b] (t/masked-byte screen i b))
                           (range) (:cells screen)))]
     (into [245 (if (:locked? screen) 192 194)]
           (concat (drop 3 (t/read-buffer safe)) [17] (t/address (:cursor screen)) [19]))))
@@ -177,7 +177,7 @@
         (= (.getID e) KeyEvent/KEY_PRESSED)
         (when (or (and (not alt) (or (#{8 9 10 27 33 34 35 36 37 38 39 40 127 155} code)
                                     (<= 112 code 123)))
-                  (and alt (#{49 50 51 79} code)))
+                  (and alt (#{49 50 51 79 80} code)))
           [code c shift alt])
         (= (.getID e) KeyEvent/KEY_TYPED)
         (when-not (or alt (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c))

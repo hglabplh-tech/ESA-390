@@ -1,0 +1,7 @@
+/* REXX - persistent personal XEDIT keys */
+address XEDIT
+'SET PF7 TOP'
+'SET PF9 MSG Personal key'
+'EXTRACT /PF/'
+say pf.0 pf.7 pf.9
+exit rc

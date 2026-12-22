@@ -3,7 +3,7 @@
 (ns esa390.panel-test
   (:require [esa390.accounts :as accounts] [clojure.test :refer :all] [esa390.cp :as cp] [esa390.classic :as d]
             [esa390.cp-test :refer [sandbox]] [esa390.subsystem3270 :as t]
-            [esa390.rexx.runtime :as rx]))
+            [esa390.rexx.runtime :as rx] [esa390.cms.script :as script]))
 
 
 (deftest ^{:doc "Exercise editor macros and panel interactions."} macros-and-panels
@@ -84,3 +84,15 @@
            (cp/interactive! host a "CP MSG USER Direct")
            (is (= "Direct" (:text @received))))
            (is (cp/editing? host a))))))))
+
+
+(deftest ^{:doc "Check literal panel IDs with a conflicting variable and optional numbered results."} literal-panel-fields
+  (let [source (str "address panel\nname='CITY'\n'FIELD NAME 3 3 20 CURSOR Ada'\n"
+                    "'FIELD CITY 3 30 20 - Berlin'\n'SET RETURN DATA ANSWER.'\n'SHOW'\n"
+                    "say field.'name'\nsay field.name\nsay answer.0\nsay answer.1\n"
+                    "'SET RETURN DATA OFF'\n'SHOW'\nsay field.'NAME'\nsay modified.'NAME'")
+        io (fn [panel _] (:reply (-> (t/blank) (t/write-stream (:stream panel))
+                                      (t/type-text "Eve") (t/press :enter))))]
+    (binding [rx/*io* {:panel-io io}]
+      (is (= ["Eve" "Berlin" "2" "Berlin" "Eve" "1"]
+             (:output (script/execute :rexx source [] nil)))))))

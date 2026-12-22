@@ -54,7 +54,7 @@
   [id original attrs write!]
   (let [driver (check (:panel-driver rx/*io*) "EDIT requires a 3270 terminal")]
     (loop [e (-> (x/init id (when original (s/join "\n" original)))
-                (assoc :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs))
+                (assoc :ins? false :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs))
                 (assoc-in [:settings :pf] {3 "QUIT" 6 "SAVE" 7 "BACKWARD" 8 "FORWARD" 12 "FILE"}))
            base original]
       (let [screen (atom (assoc (xp/render e) :ispf-editor true))

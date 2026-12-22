@@ -49,7 +49,7 @@
   [id text]
   (let [v (records text)]
     {:id id :recfm "F" :lrecl 80 :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
-     :pos (min 1 (count v)) :ins? false :undo [] :redo [] :col 1 :alter 0 :marks {}
+     :pos (min 1 (count v)) :ins? true :undo [] :redo [] :col 1 :alter 0 :marks {}
      :settings {:case "MIXED" :respect false :prefix true :number false :wrap false
                 :pf {1 "HELP" 2 "EDIT" 3 "QUIT" 4 "CMDLINE" 5 "RCHANGE" 6 "SAVE"
                      7 "BACKWARD" 8 "FORWARD" 9 "=" 10 "LEFT 40" 11 "RIGHT 40" 12 "FILE"}}

@@ -1,0 +1,6 @@
+/* REXX - show a local ISPEXEC panel */
+address CMS 'STATE ISPFDEMO PANEL A'
+if rc <> 0 then address CMS 'WRITE ISPFDEMO PANEL A FIELD ANSWER 4 5 20 CURSOR'
+address ISPEXEC 'DISPLAY PANEL(ISPFDEMO)'
+say 'AID' aid 'ANSWER' answer 'RC' rc
+exit rc

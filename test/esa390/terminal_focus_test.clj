@@ -151,6 +151,11 @@
              (let [main (clients 0) other (clients 1)]
                ((:type main) "XEDIT DEMO DATA A") ((:key main) 10)
                (poll-until! main #(contains-screen? main "XEDIT") "XEDIT did not open")
+               (is (contains-screen? main "INS"))
+               ((:key main) 80 true)
+               (is (contains-screen? main "00001"))
+               ((:key main) 80 true)
+               ((:key main) 155)
                (is (contains-screen? main "OVR"))
                ((:key main) 155)
                (is (:ins? ((:screen main))))
@@ -188,7 +193,7 @@
 (deftest ^{:doc "Exercise both insert/overwrite modes and command-driven toggling without committing or losing the draft."} insert-overwrite
   (let [e (x/init "FILE DATA A" "abcd")
         initial (assoc (p/render e) :cursor 168)
-        inserted (-> initial (p/stroke 155 nil false) (p/stroke :text "X" false))
+        inserted (-> initial (p/stroke :text "X" false))
         replaced (-> inserted (p/stroke 155 nil false) (p/stroke :text "Y" false))
         committed (first (p/receive e replaced))]
     (is (:ins? inserted))
@@ -287,7 +292,9 @@
                (activate! robot (:window main))
                (type! robot "xedit demo data a") (tap! robot KeyEvent/VK_ENTER)
                (await! #(contains-screen? main "XEDIT") "XEDIT did not open")
-               (await! #(contains-screen? main "OVR") "Initial overwrite mode missing")
+               (await! #(contains-screen? main "INS") "Initial insert mode missing")
+               (tap! robot KeyEvent/VK_INSERT)
+               (await! #(contains-screen? main "OVR") "Overwrite mode missing")
                (tap! robot KeyEvent/VK_INSERT)
                (await! #(:ins? ((:screen main))) "Insert key did not toggle mode")
                (type! robot "x")
@@ -358,3 +365,27 @@
              (poll-until! (clients 4) #(contains-screen? (clients 4) "LocalBackground") "Local background output missing")
              (is (= before (tokens host)))))
          (finally (doseq [sock @sockets] (.close sock)) (es/stop! m)))))))
+
+
+(deftest ^{:doc "Preserve draft records and prefix commands across Alt+P and Enter."} prefix-toggle
+  (let [e (x/init "FILE DATA A" "Alpha\nBeta")
+        draft (p/stroke (p/render e) :text "x" false)
+        numbered (p/stroke draft :toggle-prefix nil false)
+        prefixed (p/stroke (assoc numbered :cursor 241) :text "D" false)
+        back (p/stroke prefixed :toggle-prefix nil false)]
+    (is (= "=    " (subs ((t/display draft) 2) 1 6)))
+    (is (= "00001" (subs ((t/display numbered) 2) 1 6)))
+    (is (= "00002" (subs ((t/display numbered) 3) 1 6)))
+    (is (= (:cursor draft) (:cursor numbered)))
+    (is (get-in (first (p/receive e numbered)) [:settings :number]))
+    (is (= ["xAlpha"] (:lines (first (p/receive e back)))))))
+
+
+(deftest ^{:doc "Mask hidden input locally and on the wire while retaining the host value."} masked-input
+  (let [panel (t/build-panel [{:id :pin :input true :hidden true :cursor true :row 1 :col 2 :width 8}])
+        v (-> (t/blank) (t/write-stream (:stream panel)) (t/type-text "a B"))
+        remote (t/write-stream (t/blank) (ctl/stream v))]
+    (is (= "***     " (subs (first (t/display v)) 1 9) (subs (first (t/display remote)) 1 9)))
+    (is (= (t/ebcdic "***") (subvec (:cells remote) 1 4)))
+    (is (= "** " (subs (first (t/display (t/backspace v))) 1 4)))
+    (is (= "a B" (get-in (t/panel-result panel (:reply (t/press v :enter))) [:values :pin])))))

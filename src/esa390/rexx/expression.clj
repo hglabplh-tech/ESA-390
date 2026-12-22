@@ -154,7 +154,9 @@
                     (case (pop-token) "," (recur a) ")" a (throw (ex-info "Bad function arguments" {})))))))
             (primary []
               (let [x (p/check (pop-token) "Missing expression")]
-                (cond (p/quoted? x) (p/unquote-text x)
+                (cond (re-matches #"(FIELD|MODIFIED)\.'[A-Z][A-Z0-9_]*'" x)
+                      (let [id (s/replace x "'" "")] (get @(:vars ctx) id id))
+                      (p/quoted? x) (p/unquote-text x)
                       (= x "(") (let [v (expr 1)] (p/check (= ")" (pop-token)) "Missing )") v)
                       (= x "-") (calc "-" "0" (primary))
                       (= x "+") (primary)

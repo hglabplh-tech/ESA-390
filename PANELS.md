@@ -1,6 +1,6 @@
-# ESA/390 0.62.0 · 3270 panel definitions
+# ESA/390 0.65.1 · 3270 panel definitions
 
-[Example](#complete-example) · [Grammar](#source-grammar) · [Attributes](#field-attributes) · [HILITE](#hilite-and-outline) · [CAPS](#caps-and-mixed-case) · [NUMERIC](#numeric-and-validation) · [Keys](#key-bindings) · [All 256 colors](#color-reference) · [Assembler](#panel-interface)
+[REXX stems](#rexx-panel-results) · [Global logon](#change-the-vm-logon-screen-for-all-users) · [Example](#complete-example) · [Grammar](#source-grammar) · [Attributes](#field-attributes) · [HILITE](#hilite-and-outline) · [CAPS](#caps-and-mixed-case) · [NUMERIC](#numeric-and-validation) · [Keys](#key-bindings) · [All 256 colors](#color-reference) · [Assembler](#panel-interface)
 
 ## Complete example
 
@@ -87,7 +87,7 @@ FIELD EMPTY 5 3 20
 | `MDT` | Preset the modified data tag for Read Modified. |
 | `INTENS(LOW)` | Normal intensity, the default. |
 | `INTENS(HIGH)`, `BRIGHT` | Increased intensity. |
-| `INTENS(NON)`, `HIDDEN` | Suppress display. Omit initial text. Incompatible with bright intensity. Input remains readable by the program. |
+| `INTENS(NON)`, `HIDDEN` | Display one `*` per occupied cell on the 3270 screen. Empty cells stay blank. The mask reveals input length. Text-only console password prompts retain no-echo input. Omit initial text. Incompatible with bright intensity. Input remains readable by the program. |
 | `SELECTABLE` | Selector metadata at normal intensity. No selector pen emulation. |
 | `HILITE(value)`, `BLINK`, `REVERSE`, `USCORE`, `UNDERSCORE` | Choose one highlight below. |
 | `OUTLINE(value)` | Choose a border name or mask 0–15. |
@@ -165,6 +165,72 @@ ENTER CLEAR PA1 PA2 PA3
 PF1 PF2 PF3 PF4 PF5 PF6 PF7 PF8 PF9 PF10 PF11 PF12
 PF13 PF14 PF15 PF16 PF17 PF18 PF19 PF20 PF21 PF22 PF23 PF24
 ```
+
+## REXX panel results
+
+Every successful `SHOW` or `DISPLAY` refreshes **FIELD.** and **MODIFIED.** for all editable fields. No SET command is required. Use `FIELD.'NAME'` to read the literal field ID even when NAME is itself a REXX variable. This quoted spelling is an ESA390 extension. Ordinary `FIELD.NAME` follows REXX compound-variable substitution. For a dynamic lookup use `id = 'NAME'` followed by `say field.id`.
+
+```rexx
+/* REXX */
+address panel
+'CLEAR'
+'FIELD NAME 3 3 20 CURSOR,CAPS(OFF) Ada'
+'FIELD CITY 3 30 20 CAPS(OFF) Berlin'
+'SET RETURN DATA ANSWER.'
+'SHOW'
+saved = rc
+say field.'NAME'
+say field.'CITY'
+say modified.'NAME'
+do i = 1 to answer.0
+  say answer.i
+end
+'SET RETURN DATA OFF'
+exit saved
+```
+
+- `FIELD.'NAME'` returns the submitted value or the initial value for an unmodified input. An empty field has an empty value. Hidden inputs are available to the caller. Never print or log a password.
+- `MODIFIED.'NAME'` is 1 when the reply contains the field and 0 otherwise. `AID`, `PANEL.KEY`, `PANEL.COMMAND`, `PANEL.ROW` and `PANEL.COL` describe the submission. Check the key separately from RC.
+- `SET RETURN DATA ANSWER.` adds a second, numbered stem. `ANSWER.0` counts nonblank, visible input values. Rows run from top to bottom and fields within each row from right to left. With the defaults above, ANSWER.1 is Berlin and ANSWER.2 is Ada. Hidden fields and protected labels are excluded.
+- Choose a simple stem name other than FIELD., MODIFIED. or PANEL. A new setting selects another numbered stem. OFF stops future numbered collection and leaves named access active. Copy values needed after the next display.
+
+See [GETPAIR.EXEC](CMS/GETPAIR.EXEC) and [panel returns](RETURNS.md).
+
+## Change the VM logon screen for all users
+
+Sign on as MAIN with operator delegation. Keep this session open while testing. Create a working copy on a writable CMS disk using an unused name.
+
+```text
+LOGINPANEL NEW SITE A1
+```
+
+Edit the template in XEDIT and issue `FILE` to save and close it. For later changes use `LOGINPANEL EDIT SITE A1`. A minimal complete replacement is shown below.
+
+```panel
+TITLE 2 4 ESA/390 VM Logon
+TEXT 6 4 User ID
+FIELD USER 6 18 8 CURSOR,COLOR(TURQ),OUTLINE(BOX)
+TEXT 9 4 Password
+FIELD PASS 9 18 54 HIDDEN,COLOR(WHITE),OUTLINE(BOX)
+TEXT 13 4 Press Enter to sign on
+```
+
+Keep exactly two editable fields. USER must be visible, eight cells wide and have CURSOR. PASS must be HIDDEN, 12–54 cells wide and have no CAPS attribute, even CAPS(OFF). Both inputs must start empty and cannot be NUMERIC. Omit all KEY bindings. Use protected labels for additional content.
+
+Preview with dummy input. After checking the layout, publish the validated source to CP.
+
+```text
+LOGINPANEL PREVIEW SITE A1
+MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1
+```
+
+Open a new VM guest window to verify the result. CP stores a snapshot across restarts for all subsequent VM guest windows. Existing windows keep their current screen. Repeat preview and publication after each edit. The separate second-stage TSO sign-on, password dialogs and host console are outside this setting. To restore the packaged [VMLOGIN.PANEL](CMS/VMLOGIN.PANEL), issue the following command.
+
+```text
+MSG OPERATOR SET LOGIN SCREEN TO DEFAULT
+```
+
+See [CMS grid](CMS-GRID.md), [logon validation](src/esa390/login.clj) and [XEDIT keyboard controls](XEDIT.md).
 
 ## Color reference
 
@@ -467,7 +533,7 @@ Use cp/execute! for synchronous source or cp/launch! for a Future. Programs are 
 | PBUFFER buffer,length | 244 | Read all cells with SF attributes, preserving pending input. Allow 3843 bytes |
 | SVC 246 | 246 | Stop program |
 
-Use WCC keyboard restore and reset MDT when redisplaying. The terminal supports SBA, SF, IC, PT, RA, EUA, protected, hidden and numeric fields, Tab, arrows, backspace, Enter, Escape for Clear, F1–F12, Shift for PF13–24 and Alt+1–3 for PA. Read Modified returns AID, cursor address and SBA-delimited modified fields. PA and Clear have short replies. See terminal/parse-reply and examples/panel.asm. This is a local model 2 subset. See [field attributes](#field-attributes) for the extended options available in 0.62.0. Each blocking panel occupies a worker of the four-thread pool.
+Use WCC keyboard restore and reset MDT when redisplaying. The terminal supports SBA, SF, IC, PT, RA, EUA, protected, hidden and numeric fields, Tab, arrows, backspace, Enter, Escape for Clear, F1–F12, Shift for PF13–24 and Alt+1–3 for PA. Read Modified returns AID, cursor address and SBA-delimited modified fields. PA and Clear have short replies. See terminal/parse-reply and examples/panel.asm. This is a local model 2 subset. See [field attributes](#field-attributes) for the extended options available in 0.65.1. Each blocking panel occupies a worker of the four-thread pool.
 
 ## Numerical changes
 

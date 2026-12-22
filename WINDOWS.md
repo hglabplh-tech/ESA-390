@@ -23,7 +23,7 @@ The [terminal regression tests](test/esa390/terminal_focus_test.clj) open five i
 
 From the extracted project directory, after building:
 
-    java -cp 'ESA390-0.61.0.jar:test:src:CICS/src:CICS/test' clojure.main -e "(require 'esa390.terminal-focus-test)(let [r (clojure.test/run-tests 'esa390.terminal-focus-test)] (shutdown-agents) (System/exit (if (zero? (+ (:fail r) (:error r))) 0 1)))"
+    java -cp 'ESA390-0.65.0.jar:test:src:CICS/src:CICS/test' clojure.main -e "(require 'esa390.terminal-focus-test)(let [r (clojure.test/run-tests 'esa390.terminal-focus-test)] (shutdown-agents) (System/exit (if (zero? (+ (:fail r) (:error r))) 0 1)))"
 
 The headless routing matrix verifies all active/source/target combinations across five frame identities, even without panel-focus ownership, plus typed vs pressed and OS shortcuts. The standard headless suite skips only the Robot test; the actual socket and CP tests still execute.
 

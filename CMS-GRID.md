@@ -28,7 +28,7 @@ See [VMLOGIN.PANEL](CMS/VMLOGIN.PANEL). Keep exactly two editable fields. USER i
     FILE LIST *
     FILE LIST P1
 
-A1, B1, C1 and P1 alias the corresponding mounted letters. The emulator has no separate file mode number storage. Before CD the unqualified lists cover all accessed disks. CD B1 changes the default disk for this session. PWD shows it. Use * for all disks. FILELIST returns plain data. FILE LIST opens the interactive directory. Use X *, TYPE *, COPY * (MYCOPY EXEC B) or ERASE * before a file. P is read-only for linked users. Files on it may be listed, opened and copied. Local REXX macros on A should be trusted.
+A1, B1, C1 and P1 alias the corresponding mounted letters. The emulator has no separate file mode number storage. Before CD the unqualified lists cover all accessed disks. CD B1 changes the default disk for this session. PWD shows it. Use * for all disks. Interactive FILELIST and FILE LIST open the full-screen directory. Programmatic FILELIST and LISTFILE return plain data. See [FILELIST](FILELIST.md) for scrolling, commands and configurable PF keys. Use X *, TYPE *, COPY * (MYCOPY EXEC B) or ERASE * before a file. P is read-only for linked users. Files on it may be listed, opened and copied. Local REXX macros on A should be trusted.
 
     CD B1
     WRITE EXAMPLE TEXT B1 Hello World

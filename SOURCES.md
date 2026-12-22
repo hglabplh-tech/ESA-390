@@ -103,7 +103,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [src/esa390/vse.clj](src/esa390/vse.clj) | DOS/VSE guest runtime. |
 | [src/esa390/vtoc.clj](src/esa390/vtoc.clj) | Table of contents of the CKD disk. |
 | [src/esa390/xedit/core.clj](src/esa390/xedit/core.clj) | XEDIT line buffers and commands. |
-| [src/esa390/xedit/filelist.clj](src/esa390/xedit/filelist.clj) | XEDIT file list and prefix actions. |
+| [src/esa390/xedit/filelist.clj](src/esa390/xedit/filelist.clj) | Interactive CMS directory, selection, drafts and configurable keys. |
 | [src/esa390/xedit/host.clj](src/esa390/xedit/host.clj) | CMS file access of the editor. |
 | [src/esa390/xedit/panel.clj](src/esa390/xedit/panel.clj) | XEDIT screen and input fields. |
 
@@ -123,8 +123,10 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | Source | Summary or type |
 |---|---|
 | [java/esa390/c/GuestC.java](java/esa390/c/GuestC.java) | /** Parse a bounded integer C dialect into closures over a private guest address space. */ |
+| [java/esa390/c/GuestIpc.java](java/esa390/c/GuestIpc.java) | /** One IPC namespace for an MVS C invocation, shared by its guest address spaces. */ |
 | [java/esa390/c/GuestTasks.java](java/esa390/c/GuestTasks.java) | /** Owns every real Java worker of one C invocation, including nested workers. */ |
 | [java/esa390/c/Heap.java](java/esa390/c/Heap.java) | /** Checked big-endian C objects. Addresses are guest offsets, never JVM pointers. */ |
+| [java/esa390/c/NamedIpc.java](java/esa390/c/NamedIpc.java) | /** Station-owned named IPC registry. Its object identity is an IPL generation. */ |
 | [java/esa390/c/Streams.java](java/esa390/c/Streams.java) | /** Buffered FILE library. All external operations pass through the current guest driver. */ |
 | [java/esa390/dasd/ClassicDisk.java](java/esa390/dasd/ClassicDisk.java) | /** Uncompressed single-file Hercules 3390 and 512-byte 3370 images. */ |
 | [java/esa390/dasd/Het.java](java/esa390/dasd/Het.java) | /** HET physical chunks. The existing tape layer handles decompression. */ |
@@ -156,6 +158,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [test/esa390/mvs_test.clj](test/esa390/mvs_test.clj) | Installation, IPL and task switching through CP. |
 | [test/esa390/panel_test.clj](test/esa390/panel_test.clj) | Regression tests for panel. |
 | [test/esa390/release51_test.clj](test/esa390/release51_test.clj) | See RELEASE-0.51.md in the project root. |
+| [test/esa390/release65_test.clj](test/esa390/release65_test.clj) | Tests for durable terminal profiles, TSO IPC, DIAG and DOS VSAM. |
 | [test/esa390/rexx_test.clj](test/esa390/rexx_test.clj) | Regression tests for rexx. |
 | [test/esa390/rights_test.clj](test/esa390/rights_test.clj) | See PRIVILEGES.md in the project root. |
 | [test/esa390/state_test.clj](test/esa390/state_test.clj) | Cold Boot and Portable State Regression. |
@@ -220,15 +223,19 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/COLORS.PANEL](CMS/COLORS.PANEL) | PANEL |
 | [CMS/COUNT.REXX](CMS/COUNT.REXX) | /* REXX - Sum the integers from one to the argument. */ |
 | [CMS/DDFILE.C](CMS/DDFILE.C) | /* C-DEVICES.md: bind OUT with FILEDEF or ALLOC before running. */ |
+| [CMS/DIAGALL.EXEC](CMS/DIAGALL.EXEC) | /* REXX - local DIAG code discovery and payloads */ |
 | [CMS/DIAGDEMO.EXEC](CMS/DIAGDEMO.EXEC) | /* REXX - console request, response prefix and storage size */ |
-| [CMS/FILELIST.EXEC](CMS/FILELIST.EXEC) | /* FILE LIST A — open a transient XEDIT directory */ |
+| [CMS/FILELIST.EXEC](CMS/FILELIST.EXEC) | /* FILELIST — open a transient directory, accepting the complete file filter */ |
 | [CMS/FLACT.XEDIT](CMS/FLACT.XEDIT) | /* Invoked for the prefix of a selected file */ |
-| [CMS/FLINIT.XEDIT](CMS/FLINIT.XEDIT) | /* Directory profile */ |
+| [CMS/FLINIT.XEDIT](CMS/FLINIT.XEDIT) | /* DIRECTORY profile: FILELIST default keys */ |
 | [CMS/GETPAIR.EXEC](CMS/GETPAIR.EXEC) | /* REXX - right to left within each row, then the next row. */ |
 | [CMS/GRAPH.EXEC](CMS/GRAPH.EXEC) | /* REXX */ |
 | [CMS/HELLO.EXEC](CMS/HELLO.EXEC) | /* REXX - Write a greeting from the CMS command environment. */ |
 | [CMS/HETUNZIP.EXEC](CMS/HETUNZIP.EXEC) | /* REXX - concatenate records per tape file and preserve binary bytes. */ |
 | [CMS/HIGH.C](CMS/HIGH.C) | /* C-DEVICES.md: requires more than 16 MiB of configured storage. */ |
+| [CMS/ISPFDEMO.EXEC](CMS/ISPFDEMO.EXEC) | /* REXX - show a local ISPEXEC panel */ |
+| [CMS/ISPFVM.PANEL](CMS/ISPFVM.PANEL) | PANEL |
+| [CMS/KEYSET.XEDIT](CMS/KEYSET.XEDIT) | /* REXX - persistent personal XEDIT keys */ |
 | [CMS/NOTE.EXEC](CMS/NOTE.EXEC) | /* REXX - compose an offline note, ENTER sends, PF3 cancels. */ |
 | [CMS/OFFUSER.EXEC](CMS/OFFUSER.EXEC) | /* REXX - EPROP example. CP checks the target before forwarding. */ |
 | [CMS/ONLINE.EXEC](CMS/ONLINE.EXEC) | /* REXX - EPROP example. Return the logged-on user IDs. */ |
@@ -246,6 +253,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/VMLOGIN.PANEL](CMS/VMLOGIN.PANEL) | PANEL |
 | [CMS/XEDIT.EXEC](CMS/XEDIT.EXEC) | /* Shared CMS editor entry point */ |
 | [CMS/include/esa390.h](CMS/include/esa390.h) | /* Region selection is strict. A failed upper allocation returns NULL. */ |
+| [CMS/include/mvsipc.h](CMS/include/mvsipc.h) | /* MVS guest IPC: private and named. See MVS-IPC.md and MVS-NAMED-IPC.md. */ |
 | [CMS/include/pthread.h](CMS/include/pthread.h) | /* Parallel MVS guest subset. See MVS-PARALLEL.md. */ |
 | [CMS/include/semaphore.h](CMS/include/semaphore.h) | /* ESA390 MVS unnamed semaphore subset. Direct errno-style return codes. */ |
 | [CMS/include/stddef.h](CMS/include/stddef.h) | /* Reference declarations for the virtual ESA/390 C headers. See C-DEVICES.md. */ |
@@ -265,11 +273,21 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [MVS/CLOCK.JCL](MVS/CLOCK.JCL) | /* Use the integer compiler to request the MVS clock. Return R15. */ |
 | [MVS/HELLO.PANEL](MVS/HELLO.PANEL) | PANEL |
 | [MVS/ISPF.PANEL](MVS/ISPF.PANEL) | PANEL |
+| [MVS/MSGQUE.C](MVS/MSGQUE.C) | /* FIFO messages retain boundaries and embedded zero bytes. */ |
+| [MVS/MSGQUE.JCL](MVS/MSGQUE.JCL) | /* FIFO messages retain boundaries and embedded zero bytes. */ |
 | [MVS/MULTI.ASSEMBLE](MVS/MULTI.ASSEMBLE) | Two TCBs share the same ECB. See MVS/README.md for the guest ABI. |
 | [MVS/MVSBOOT.asm](MVS/MVSBOOT.asm) | ASM |
 | [MVS/MVSDEMO.JCL](MVS/MVSDEMO.JCL) | JCL |
 | [MVS/NATIVE.C](MVS/NATIVE.C) | /* Two native guest tasks, sharing globals and a native mutex. */ |
 | [MVS/NATIVE.JCL](MVS/NATIVE.JCL) | /* Two native guest tasks, sharing globals and a native mutex. */ |
+| [MVS/NIPCCLI.C](MVS/NIPCCLI.C) | /* Job 2: open Job 1's named IPC resources, exchange binary data. */ |
+| [MVS/NIPCCLI.JCL](MVS/NIPCCLI.JCL) | /* Job 2: open Job 1's named IPC resources, exchange binary data. */ |
+| [MVS/NIPCCLR.C](MVS/NIPCCLR.C) | /* Optional cleanup after failed/cancelled demo jobs. Stop them first. */ |
+| [MVS/NIPCCLR.JCL](MVS/NIPCCLR.JCL) | /* Optional cleanup after failed/cancelled demo jobs. Stop them first. */ |
+| [MVS/NIPCSRV.C](MVS/NIPCSRV.C) | /* Job 1: publish three named IPC objects and wait for Job 2. */ |
+| [MVS/NIPCSRV.JCL](MVS/NIPCSRV.JCL) | /* Job 1: publish three named IPC objects and wait for Job 2. */ |
+| [MVS/PIPEIPC.C](MVS/PIPEIPC.C) | /* Bounded binary byte stream with inherited process endpoints and EOF. */ |
+| [MVS/PIPEIPC.JCL](MVS/PIPEIPC.JCL) | /* Bounded binary byte stream with inherited process endpoints and EOF. */ |
 | [MVS/POSIX.C](MVS/POSIX.C) | /* Two POSIX-style threads must both arrive before the first join. */ |
 | [MVS/POSIX.JCL](MVS/POSIX.JCL) | /* Two POSIX-style threads must both arrive before the first join. */ |
 | [MVS/PROCCTL.C](MVS/PROCCTL.C) | /* Suspend, resume, inspect and terminate one isolated guest process. */ |
@@ -278,12 +296,15 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [MVS/PROCESS.JCL](MVS/PROCESS.JCL) | /* Processes run asynchronously with fresh globals and private heaps. */ |
 | [MVS/PTHREAD.ASSEMBLE](MVS/PTHREAD.ASSEMBLE) | ASSEMBLE |
 | [MVS/SHARED.ASSEMBLE](MVS/SHARED.ASSEMBLE) | ASSEMBLE |
+| [MVS/SHMEM.C](MVS/SHMEM.C) | /* True shared storage mapped independently in two guest address spaces. */ |
+| [MVS/SHMEM.JCL](MVS/SHMEM.JCL) | /* True shared storage mapped independently in two guest address spaces. */ |
 | [MVS/SYNC.C](MVS/SYNC.C) | /* A semaphore gates work; a condition variable announces completion. */ |
 | [MVS/SYNC.JCL](MVS/SYNC.JCL) | /* A semaphore gates work; a condition variable announces completion. */ |
 | [MVS/TASK.mac](MVS/TASK.mac) | Educational MVS macros with register ABI documented in MVS/SESSION.md |
 | [MVS/TRAP.EXEC](MVS/TRAP.EXEC) | /* REXX - collect TSO and CP responses without trapping SAY. */ |
 | [MVS/samples/CMDSTEM.EXEC](MVS/samples/CMDSTEM.EXEC) | /* REXX - MVS/TSO one-shot and persistent command output */ |
 | [MVS/samples/HELLO.EXEC](MVS/samples/HELLO.EXEC) | /* REXX */ |
+| [MVS/samples/TSOIPC.EXEC](MVS/samples/TSOIPC.EXEC) | /* REXX - run a TSO named IPC C image with captured command output */ |
 
 ## VSE
 
@@ -302,6 +323,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [VSE/VCLIENT.ASSEMBLE](VSE/VCLIENT.ASSEMBLE) | Insert a customer row using the VSAM service. |
 | [VSE/VCOPY.ASSEMBLE](VSE/VCOPY.ASSEMBLE) | Copy 80-byte records until GET reports end of input. |
 | [VSE/VSJOB.JCL](VSE/VSJOB.JCL) | JCL |
+| [VSE/VSPACK.JCL](VSE/VSPACK.JCL) | JCL |
 
 ## examples
 

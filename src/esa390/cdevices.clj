@@ -132,8 +132,9 @@
 
 (defn ^{:static true :edit "2026-12-21"} device
   "Bind standard streams and spool names to a guest. Delegate private filenames to its resolver."
-  [{:keys [emit input reader publish resolve panel exec mvs cics]}]
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc]}]
   (reify Streams$Device
+    (namedIpc [_] named-ipc)
     (assemble [_ source args]
       (try (int-array [(call-assembler source args)])
            (catch Exception _ (int-array 0))))
@@ -205,8 +206,8 @@
 
 (defn ^{:static true :edit "2026-12-21"} batch
   "Restrict batch access to assigned DDs, SYSIN and the job output collector."
-  [files emit & [mvs lookup]]
-  (device {:emit emit :mvs mvs :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND"} {}))
+  [files emit & [mvs lookup named-ipc]]
+  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND"} {}))
            :input #(if-let [dd (files "SYSIN")] (dataset dd "r" nil emit) (byte-array 0))
            :reader #(map (fn [b] (String. ^bytes b "Cp037")) (jcl/input (files "SYSIN")))
            :publish (fn [n rows]

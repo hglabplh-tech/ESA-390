@@ -1,6 +1,9 @@
-/* Directory profile */
+/* DIRECTORY profile: FILELIST default keys */
 address XEDIT
 'SET PF 3 QUIT'
-'SET PF 5 REFRESH'
-'MSG XEDIT *    COPY * (NAME TYPE B)    ERASE *    TYPE *'
+'SET PF 4 CMDLINE'
+'SET PF 5 XEDIT'
+'SET PF 7 ERASE'
+'SET PF 8 FORWARD'
+'MSG Up/Down; PgUp/PgDn; PF5 XEDIT; PF7 ERASE; SET PF5 command'
 exit rc

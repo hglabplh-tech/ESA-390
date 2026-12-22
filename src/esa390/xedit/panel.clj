@@ -35,8 +35,7 @@
               (field 1 0 32 79 (or (x/overflow e) (:message e) "")) (apply concat rows)
               (field 21 0 32 79 "C/CC Copy    F After    P Before    I Insert    D/DD Delete    LOAD fn ft fm")
               (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (max 0 (- (:pos e) start))))) [19]
-              (field 23 0 32 79 (str (if (seq (:pending e)) "Pending " "Ready   ")
-                                     " PF2 Edit  3 Quit  4 Cmd  6 Save  7/8 Page  12 File  Ins/Alt+O"))))
+              (field 23 0 32 79 (x/pf-legend e))))
       :ins? (:ins? e false) :buffer e :draft {})))
 
 

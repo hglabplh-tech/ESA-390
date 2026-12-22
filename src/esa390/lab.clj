@@ -17,7 +17,7 @@
      "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
      "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}
           (for [member ["CICSC.C" "CICFORM.C" "CICSMVS.JCL" "CICSVSE.JCL" "PAIR.PANEL" "SHOWPAIR.C" "STEMCALL.C" "RETVAL.EXEC" "GETPAIR.EXEC" "CAPTURE.EXEC" "CMDSTEM.EXEC" "ASMCALL.C" "CALLASM.ASSEMBLE" "CADD.C" "ASMSVC.EXEC" "ASMIVSE.JCL"
-                        "POSIX.JCL" "NATIVE.JCL" "PROCESS.JCL" "PROCCTL.JCL" "SYNC.JCL" "CLOCK.JCL" "ASMIX.JCL"]]
+                        "POSIX.JCL" "NATIVE.JCL" "PROCESS.JCL" "PROCCTL.JCL" "SYNC.JCL" "SHMEM.JCL" "PIPEIPC.JCL" "MSGQUE.JCL" "NIPCSRV.JCL" "NIPCCLI.JCL" "NIPCCLR.JCL" "CLOCK.JCL" "ASMIX.JCL"]]
             [(.replace member "." " ") (assets/text (str (cond (#{"CICSVSE.JCL" "ASMIVSE.JCL"} member) "VSE/" (.endsWith member ".JCL") "MVS/" :else "CMS/") member))]))))
 
 
@@ -79,7 +79,7 @@
   [host tok]
   (locking host
     (let [existing (set (cp/command! host tok "FILELIST A"))]
-      (doseq [member ["CICBUILD.JCL" "CICPAN.ASSEMBLE" "COMPILE.JCL" "HELLOV.ASSEMBLE" "RUNV.JCL" "COPYJOB.JCL" "VCOPY.ASSEMBLE" "VSJOB.JCL" "VCLIENT.ASSEMBLE" "FETCH.JCL"]
+      (doseq [member ["CICBUILD.JCL" "CICPAN.ASSEMBLE" "COMPILE.JCL" "HELLOV.ASSEMBLE" "RUNV.JCL" "COPYJOB.JCL" "VCOPY.ASSEMBLE" "VSJOB.JCL" "VSPACK.JCL" "VCLIENT.ASSEMBLE" "FETCH.JCL"]
               :let [id (clojure.string/replace member "." " ")] :when (not (existing (str id " A")))]
         (cp/write-member! host tok (str id " A") (assets/text (str "VSE/" member))))
       "VSE examples installed. Existing files preserved.")))

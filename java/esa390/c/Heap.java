@@ -50,6 +50,20 @@ public final class Heap {
    * @return guest address or zero on exhaustion
    */
   public synchronized int allocate(long n, boolean above, boolean owned) {
+    int p = gap(n, above);
+    if (p == 0) return 0;
+    blocks.put(p, new byte[(int) n]);
+    if (owned) dynamic.add(p);
+    return p;
+  }
+
+  /**
+   * Find storage for a block without allocating its backing bytes.
+   * @param n number of bytes
+   * @param above select upper region
+   * @return free base or zero
+   */
+  private int gap(long n, boolean above) {
     if (n <= 0 || n > limit || blocks.size() >= 16384) return 0;
     int first = above ? Math.max(start, LINE) : start, end = above ? limit : Math.min(limit, LINE);
     long p = first;
@@ -58,10 +72,28 @@ public final class Heap {
       if (p + n <= e.getKey()) break;
       p = (e.getKey() + (long) e.getValue().length + 7) & ~7L;
     }
-    if (p + n > end) return 0;
-    blocks.put((int) p, new byte[(int) n]);
-    if (owned) dynamic.add((int) p);
-    return (int) p;
+    return p + n > end ? 0 : (int) p;
+  }
+
+  /**
+   * Map shared bytes into this private guest arena. This is not a malloc block.
+   * @param bytes backing segment shared by multiple heaps
+   * @param above select upper region
+   * @return local guest address or zero
+   */
+  synchronized int mapShared(byte[] bytes, boolean above) {
+    int p = gap(bytes.length, above);
+    if (p != 0) blocks.put(p, bytes);
+    return p;
+  }
+
+  /**
+   * Release exactly the matching mapping, never an unrelated reused allocation.
+   * @param address local mapping base
+   * @param bytes expected segment
+   */
+  synchronized void unmapShared(int address, byte[] bytes) {
+    if (blocks.get(address) == bytes && !dynamic.contains(address)) discard(address);
   }
 
   /**
@@ -138,7 +170,7 @@ public final class Heap {
   synchronized byte[] read(int p, int n) {
     var e = span(p, n);
     int i = p - e.getKey();
-    return Arrays.copyOfRange(e.getValue(), i, i + n);
+    synchronized (e.getValue()) { return Arrays.copyOfRange(e.getValue(), i, i + n); }
   }
 
   /**
@@ -149,7 +181,7 @@ public final class Heap {
    */
   synchronized void write(int p, byte[] b) {
     var e = span(p, b.length);
-    System.arraycopy(b, 0, e.getValue(), p - e.getKey(), b.length);
+    synchronized (e.getValue()) { System.arraycopy(b, 0, e.getValue(), p - e.getKey(), b.length); }
   }
 
   /**
@@ -162,9 +194,11 @@ public final class Heap {
     var e = span(p, 1);
     int i = p - e.getKey(), j = i;
     byte[] b = e.getValue();
-    while (j < b.length && b[j] != 0 && j - i <= 1048576) j++;
-    if (j >= b.length || b[j] != 0) throw new IllegalArgumentException("Unterminated C string");
-    return new String(b, i, j - i, StandardCharsets.ISO_8859_1);
+    synchronized (b) {
+      while (j < b.length && b[j] != 0 && j - i <= 1048576) j++;
+      if (j >= b.length || b[j] != 0) throw new IllegalArgumentException("Unterminated C string");
+      return new String(b, i, j - i, StandardCharsets.ISO_8859_1);
+    }
   }
 
   /**

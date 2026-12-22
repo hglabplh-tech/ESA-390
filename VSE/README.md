@@ -18,7 +18,7 @@ After LOGIN MAIN in the ES/9000 console, issue these commands once in a lab with
     QUERY LISTCAT VSE
     QUERY VTOC VSE
 
-INSTALL VSE user address serial cylinders submitter creates a private ESADASD volume. INSTALL VSE user address submitter attaches an existing owned writable JCL volume. Use a separate offline service user. The authorized sender can modify all files on this volume. VSEDEMO installs missing samples on A. The service runs on demand without interactive logon.
+INSTALL VSE user address serial cylinders submitter creates a private ESADASD volume. Use [INSTALL VSAM](../DOS-VSAM.md) to create and mount an additional cataloged DOS VSAM pack. INSTALL VSE user address submitter attaches an existing owned writable JCL volume. Use a separate offline service user. The authorized sender can modify all files on this volume. VSEDEMO installs missing samples on A. The service runs on demand without interactive logon.
 
 SUBMIT passes an 80-column job to a synchronous batch partition. Unknown phase names resolve to ASSEMBLE members on the submission disk. FILE statements use ASSGN, DLBL and EXTENT as in COPYJOB.JCL. One extent per sequential file. LRECL defaults to 80. VMWRITE accepts inline records through /*. IDCAMS controls catalog operations. See VSJOB.JCL for VSAM. Step errors stop execution at RC 8 or greater. Earlier disk writes survive.
 

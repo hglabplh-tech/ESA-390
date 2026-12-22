@@ -1,5 +1,7 @@
 # ESA/390 0.13.0 · Control Program
 
+[Full-screen FILELIST and CP user commands](FILELIST.md)
+
 [EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
 
 
@@ -143,3 +145,7 @@ If successful, 0 is in R15, while reading the length is in R0. An FBA write acce
 The existing JCL layer continues to use ESADASD. Register such an image under REGISTER WORK JCLarbeit.img and assign it completely with ASSIGN DISK HARRY 200 WORK 0 1 RW. After that, call via (CP/job! host a "200" :MVS source) or :VSE. Raw CKD/FBA media and IBM data stocks on these media are different levels. The JCL interpreter does not manage real IBM DSCBs.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## DOS/VSE VSAM volumes
+
+Use the authorized CP operator command `INSTALL VSAM userid address serial cylinders catalog` to provision an additional private DOS VSAM pack on an installed VSE guest; see [DOS VSAM](DOS-VSAM.md). The target must be offline.

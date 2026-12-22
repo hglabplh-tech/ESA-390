@@ -125,3 +125,61 @@
              (is (wait-for #(.contains (first (rows)) "READY")))
              (finally (es/edt! (:close v)) (es/disconnect! g))))
          (finally (es/stop! m)))))))
+
+
+(deftest ^{:doc "Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request."} filelist-grid
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root "/data")))
+           secret (fn [f] (f (char-array "temporary-passphrase")))]
+       (try
+         (doseq [line ["POWER ON" "IPL 249" "PASSWORD MAIN" "PASSWORD OPERATOR"]] (es/issue! m line secret))
+         (let [g (es/guest-machine m)
+               _ (es/issue! g "LOGIN MAIN" secret)
+               host (:cp @g) tok (:tok @g)
+               other (cp/logon! host "OPERATOR" (char-array "temporary-passphrase"))
+               c #(cp/command! host tok %)
+               p (es/edt! #(es/console-panel g nil))
+               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
+               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
+               send! (fn [text] (key! :text text) (key! 10 nil))
+               b #(get-in @(:live host) [tok :editor])
+               barrier! #(.get (.submit (:worker @g) ^java.util.concurrent.Callable (fn [] true)) 5 java.util.concurrent.TimeUnit/SECONDS)
+               wait-for (fn [pred] (loop [n 500] (cond (pred) true (zero? n) false
+                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
+           (swap! g assoc :grid v)
+           (try
+             (es/edt! (:start v))
+             (doseq [i (range 1 24)] (c (format "WRITE G%03d DATA B row%d" i i)))
+             (c "WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0")
+             (send! "FILELIST G* DATA B")
+             (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
+             (key! 34 nil) (is (= 20 (:pos (b))))
+             (key! 33 nil) (is (= 1 (:pos (b))))
+             (is (= 23 (count (c "FILELIST G* DATA B"))))
+             (key! 116 nil) (barrier!)
+             (is (wait-for #(= "G001 DATA B" (:id (b)))))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(= "G* DATA B" (:directory (b)))))
+             (key! 118 nil) (barrier!)
+             (is (wait-for #(= 22 (count (:lines (b))))))
+             (is (empty? (c "FILELIST G001 DATA B")))
+             (is (= "row2" (c "TYPE G002 DATA B")))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(nil? (b))))
+             (send! "FILELIST PROMPT EXEC B")
+             (is (wait-for #(and (= "PROMPT EXEC B" (:directory (b))) (not @(:busy p)))))
+             (send! "EXEC")
+             (is (wait-for #(some? @(:request v))))
+             (is (wait-for #(clojure.string/includes? (str (es/edt! (fn [] (t/display ((:model v)))))) "Enter text")))
+             ;; The CP monitor must not be held across the program's input wait.
+             (let [probe (future (cp/command! host other "QUERY USERID"))]
+               (is (= "OPERATOR" (deref probe 2000 :blocked)))
+               (future-cancel probe))
+             (send! "HELLO") (barrier!)
+             (is (wait-for #(and (nil? @(:request v)) (= ["Enter text" "HELLO"] (:last-output (b))))))
+             (is (= "PROMPT EXEC B" (:directory (b))))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(nil? (b))))
+             (finally (es/edt! (:close v)) (es/disconnect! g))))
+         (finally (es/stop! m)))))))

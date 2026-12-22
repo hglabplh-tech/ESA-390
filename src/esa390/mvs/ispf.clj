@@ -26,9 +26,10 @@
 
 (defn- ^{:static true :edit "2026-12-21"} disk!
   "Serializes access to the profile volume. Each newly created profile receives its own physical backing file."
-  [{:keys [path runtime writable?] :or {writable? true}} f]
+  [{:keys [path runtime writable? cancelled?] :or {writable? true}} f]
   (locking (or (:gate runtime) (.intern ^String path))
     (when runtime (check (not @(:closing runtime)) "CP stopping"))
+    (when cancelled? (check (not (cancelled?)) "TSO session ended"))
     (when-not (.exists (io/file path)) (check writable? "Read-only volume") (d/format! path :mvs "TSO001" 8))
     (with-open [v (d/mount path writable?)] (f v))))
 
@@ -40,6 +41,7 @@
     "WELCOME" "Welcome to MVS. Use ISPF, LISTDS, TIME, PROFILE, EXEC HELLO and HELP."
     "TRAP.EXEC" (assets/text "MVS/TRAP.EXEC")
     "CMDSTEM.EXEC" (assets/text "MVS/samples/CMDSTEM.EXEC")
+    "TSOIPC.EXEC" (assets/text "MVS/samples/TSOIPC.EXEC")
     "GETPAIR.EXEC" (assets/text "CMS/GETPAIR.EXEC")
     "GRAPH.EXEC" (assets/text "CMS/GRAPH.EXEC")
     "HELLO.EXEC" (assets/text "MVS/samples/HELLO.EXEC")
@@ -47,21 +49,14 @@
     (disk! ctx #(s/join "\n" (d/lines % (dataset name))))))
 
 
-(defn- ^{:static true :edit "2026-12-21"} edit!
-  "Edits one sequential data set with the common full-screen editor and optimistic conflict detection."
-  [context id]
-  (dataset id)
-  (let [driver (check (:panel-driver rx/*io*) "EDIT requires Swing")
-        read! (fn [v] (when (some #(= id (:name %)) (d/directory v)) (d/lines v id)))
-        original (disk! (context) read!)
-        attrs (if original (disk! (context) #(d/info % id)) {:lrecl 132 :recfm "F"})
-        write! (fn [base lines]
-                 (disk! (context)
-                        (fn [v]
-                          (check (= base (read! v)) "Data set changed")
-                          (when-not base (d/create! v id {:lrecl 132}))
-                          (d/write-lines! v id lines))))]
-    (loop [e (assoc (x/init id (when original (s/join "\n" original))) :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs)) base original]
+(defn ^{:static true :edit "2026-12-22"} edit-dialog!
+  "Run a full-screen editor on either guest, using caller-provided optimistic record writes."
+  [id original attrs write!]
+  (let [driver (check (:panel-driver rx/*io*) "EDIT requires a 3270 terminal")]
+    (loop [e (-> (x/init id (when original (s/join "\n" original)))
+                (assoc :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs))
+                (assoc-in [:settings :pf] {3 "QUIT" 6 "SAVE" 7 "BACKWARD" 8 "FORWARD" 12 "FILE"}))
+           base original]
       (let [screen (atom (assoc (xp/render e) :ispf-editor true))
             send (fn [op & args]
                    (case op
@@ -71,8 +66,9 @@
             _ (driver #(deref screen) send nil)
             aid (check (:reply @screen) "Terminal closed")
             [next line] (xp/receive e @screen)
-            cmd (case aid :pf3 "QUIT" :pf6 "SAVE" :pf7 "BACKWARD" :pf8 "FORWARD"
-                      :pf12 "FILE" :clear "QQUIT" :enter (s/upper-case (s/trim line)) "")
+            cmd (case aid :clear "QQUIT" :enter (s/upper-case (s/trim line))
+                      (if-let [[_ n] (re-matches #"pf([0-9]{1,2})" (name aid))]
+                        (get-in next [:settings :pf (parse-long n)] "") ""))
             rows (:lines next)]
         (if (and (#{"SAVE" "FILE"} cmd) (x/overflow next))
           (recur (assoc next :message (x/overflow next)) base)
@@ -88,6 +84,22 @@
           (let [[op arg] (s/split cmd #"\s+" 2)]
             (recur (try (x/command next op (or arg "") nil)
                         (catch Exception err (assoc next :message (.getMessage err)))) base))))))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} edit!
+  "Edit one private TSO data set with conflict detection and no lock held across input."
+  [context id]
+  (dataset id)
+  (let [read! (fn [v] (when (some #(= id (:name %)) (d/directory v)) (d/lines v id)))
+        original (disk! (context) read!)
+        attrs (if original (disk! (context) #(d/info % id)) {:lrecl 132 :recfm "F"})
+        write! (fn [base lines]
+                 (disk! (context)
+                        (fn [v]
+                          (check (= base (read! v)) "Data set changed")
+                          (when-not base (d/create! v id {:lrecl 132}))
+                          (d/write-lines! v id lines))))]
+    (edit-dialog! id original attrs write!)))
 
 
 (defn- ^{:static true :edit "2026-12-21"} devices
@@ -133,15 +145,16 @@
     (str out " " (count rows) " RECORDS RC=0")))
 
 
-(defn- ^{:static true :edit "2026-12-21"} c-driver
-  "Resolve TSO streams inside the authenticated volume and its active DD table."
-  [ctx v out]
-  (let [emit #(swap! out conj %) spool (:spool ctx) input (:input rx/*io*)]
+(defn- ^{:static true :edit "2026-12-22"} c-driver
+  "Resolve TSO streams with a short mount for each data operation, never over a blocking IPC call."
+  [ctx with-volume out]
+  (let [emit #(swap! out conj %) spool (:spool ctx) input (:input rx/*io*)
+        member (fn [id suffix] (with-volume #(s/join "\n" (d/lines % (dataset (str id suffix))))))]
     (cd/device
-     {:emit emit :mvs true
-      :panel (bound-fn [id] (cd/show-panel (s/join "\n" (d/lines v (dataset (str id ".PANEL")))) show!))
+     {:emit emit :mvs true :named-ipc (:named-ipc ctx)
+      :panel (bound-fn [id] (cd/show-panel (member id ".PANEL") show!))
       :exec (bound-fn [id]
-              (cd/local-exec (s/join "\n" (d/lines v (dataset (str id ".EXEC")))) emit
+              (cd/local-exec (member id ".EXEC") emit
                              {:initial-env "MVS" :panel-io show! :panel-driver (:panel-driver rx/*io*)}))
       :input (when input #(cd/raw (str (input) "\n"))) :reader #(:lines (spool "READ RDR"))
       :publish (fn [name rows]
@@ -152,9 +165,28 @@
                  (let [dd (if (s/starts-with? n "DD:")
                             (check (get-in @(:local ctx) [:dd (subs n 3)]) "Unknown DD")
                             {:name (dataset (s/replace-first n #"^VSAM:" ""))})]
-                   (cd/dataset (assoc dd :volume v :status (:disp dd)
+                   (with-volume
+                     (fn [v]
+                       (cd/dataset (assoc dd :volume v :status (:disp dd)
                                      :vsam (boolean (some #(= (:name dd) (:name %)) (vs/listcat v))))
-                               mode data emit)))})))
+                               mode data emit)))))})))
+
+
+(defn- ^{:static true :edit "2026-12-22"} crun!
+  "Snapshot a private load member, then run in the current MVS IPC generation outside volume locks."
+  [ctx name]
+  (let [program (disk! ctx #(s/join "\n" (d/lines % (dataset name))))
+        out (atom []) emit #(swap! out conj %)
+        cancelled? (or (:cancelled? ctx) (constantly false))
+        lookup #(source ctx (str (dataset %) ".EXEC"))
+        driver (c-driver ctx #(disk! ctx %) out)]
+    (check (not (cancelled?)) "TSO session ended")
+    (assoc (sup/execute program (:storage ctx) emit cancelled?
+              (assoc (:config ctx) :services-extra
+                     (merge (devices (:spool ctx))
+                            {254 (cd/service driver cancelled?)
+                             203 (c90/rexx-service lookup emit)})))
+           :output @out)))
 
 
 (defn- ^{:static true :edit "2026-12-21"} volume-command
@@ -185,7 +217,7 @@
                     out (atom []) run (fn [extra]
                                          (assoc (sup/execute program (:storage ctx) #(swap! out conj %)
                                                              (constantly false) (assoc (:config ctx) :services-extra (merge (devices (:spool ctx))
-                                            {254 (cd/service (c-driver ctx v out))
+                                            {254 (cd/service (c-driver (dissoc ctx :named-ipc) (fn [f] (f v)) out))
                                              203 (c90/rexx-service
                                                   (fn [id] (s/join "\n" (d/lines v (dataset (str id ".EXEC")))))
                                                   #(swap! out conj %))} extra)))
@@ -205,37 +237,105 @@
     {:rc (if (= key :enter) 0 8)}))
 
 
-(defn- ^{:static true :edit "2026-12-21"} page
-  "Builds a pageable result panel with an unprotected command line."
-  [rows offset]
-  (t/build-panel
-   (into [{:row 1 :col 3 :width 74 :bright true :text "ISPF    Results / TSO command"}
-          {:row 3 :col 3 :width 10 :text "Command"}
-          {:row 3 :col 15 :width 62 :id "OPTION" :input true :cursor true}
-          {:row 24 :col 3 :width 72 :text "F3 Menu     F7 Previous     F8 Next     Enter Run"}]
-         (map-indexed (fn [i line] {:row (+ 5 i) :col 3 :width 76 :text line})
-                      (take 18 (drop offset rows))))))
+(defn- ^{:static true :edit "2026-12-22"} page
+  "Build a pageable full-screen results or directory workspace with row selection fields."
+  [rows offset guest mode]
+  (let [directory? (= mode "Directory")]
+    (t/build-panel
+     (into [{:row 1 :col 3 :width 74 :bright true :text (str "ISPF    " mode " / " guest)}
+            {:row 2 :col 3 :width 74 :text (format "Rows %d-%d of %d" (if (seq rows) (inc offset) 0) (min (+ offset 18) (count rows)) (count rows))}
+            {:row 3 :col 3 :width 10 :text "Command"}
+            {:row 3 :col 15 :width 62 :id "OPTION" :input true :cursor true}
+            {:row 24 :col 3 :width 74 :text (if directory? "B Browse  E Edit  I Information  D Delete | F3 Back F7/8 Scroll"
+                                               "F3 Back     F7 Previous     F8 Next     Enter Run")}]
+           (mapcat (fn [[i line]]
+                     (if directory?
+                       [{:row (+ 5 i) :col 2 :width 2 :id (str "ROW" i) :input true}
+                        {:row (+ 5 i) :col 6 :width 72 :text (subs line 0 (min 72 (count line)))}]
+                       [{:row (+ 5 i) :col 3 :width 76 :text line}]))
+                   (map-indexed vector (take 18 (drop offset rows))))))))
 
 
-(defn ^{:static true :edit "2026-12-21"} menu!
-  "Runs the primary option menu and TSO command panel until PF3 or X."
-  [run]
-  (let [home (ps/build (:fields (ps/parse-source (assets/text "MVS/ISPF.PANEL"))))]
-    (loop [rows nil offset 0]
-      (let [panel (if rows (page rows offset) home)
-            {:keys [key values]} (t/panel-result panel (show! panel nil))
-            option (s/trim (get values "OPTION" ""))
-            [op arg] (s/split (s/upper-case option) #"\s+" 2)]
-        (cond
-          (or (#{:pf3 :clear} key) (= "X" op)) (if rows (recur nil 0) :ok)
-          (= key :pf7) (recur rows (max 0 (- offset 18)))
-          (= key :pf8) (recur rows (if (< (+ offset 18) (count rows)) (+ offset 18) offset))
-          (s/blank? option) (recur rows offset)
-          :else (let [cmd (if rows option (case op "0" "PROFILE" "1" (str "BROWSE " (or arg "WELCOME"))
-                                             "2" (str "EDIT " arg) "3.4" "LISTDS" "6" nil "S" "STATUS" "V" "VSAM LISTCAT" option))
-                      result (try (if cmd (str (run cmd)) "Enter a TSO command above.")
-                                  (catch Exception e (.getMessage e)))]
-                  (recur (vec (mapcat #(re-seq #".{1,76}" %) (s/split-lines (or result "")))) 0)))))))
+(defn- ^{:static true :edit "2026-12-22"} row-command
+  "Resolve a single typed row action to the exact protected CMS identifier or MVS data set."
+  [rows offset cms? values]
+  (let [actions (for [i (range 18) :let [v (s/upper-case (s/trim (get values (str "ROW" i) "")))]
+                      :when (seq v)] [i v])]
+    (when (seq actions)
+      (check (= 1 (count actions)) "Enter one row action at a time")
+      (let [[i op] (first actions)
+            tokens (s/split (s/trim (get rows (+ offset i) "")) #"\s+")
+            id (if cms? (s/join " " (take 3 tokens)) (first tokens))]
+        (check (and (seq id) (#{"B" "E" "I" "D"} op)) "Use B, E, I or D beside a file")
+        (when (= op "D")
+          (let [fields [{:row 3 :col 4 :width 70 :bright true :text "Confirm delete"}
+                        {:row 5 :col 4 :width 70 :text id}
+                        {:row 7 :col 4 :width 30 :text "Type YES to delete, F3 cancels"}
+                        {:row 8 :col 4 :width 8 :id "ANSWER" :input true :cursor true}]
+                p (t/build-panel fields) r (t/panel-result p (show! p fields))]
+            (check (and (= :enter (:key r)) (= "YES" (s/upper-case (s/trim (get-in r [:values "ANSWER"] ""))))) "Delete cancelled")))
+        (str (case op "B" "BROWSE" "E" "EDIT" "I" (if cms? "FILEATTR" "LISTDS")
+                   "D" (if cms? "ERASE" "DELETE")) " " id)))))
+
+
+(def ^:dynamic *menu-active* false)
+
+
+(defn ^{:static true :edit "2026-12-22"} menu!
+  "Run full-screen ISPF in either guest, preserving directory selection and parent panels."
+  ([run] (menu! run :mvs))
+  ([run variant]
+   (check (not *menu-active*) "ISPF is already active")
+   (binding [*menu-active* true]
+     (let [cms? (= variant :cms) guest (if cms? "CMS" "TSO")
+           home (ps/build (:fields (ps/parse-source (assets/text (if cms? "CMS/ISPFVM.PANEL" "MVS/ISPF.PANEL")))))
+           response (fn [v]
+                      (let [lines (cond (sequential? v) (map str v) (map? v) [(pr-str v)] :else (s/split-lines (str v)))]
+                        (vec (take 10000 (mapcat #(or (seq (re-seq #".{1,76}" %)) [""]) lines)))))
+           exec (fn [cmd] (try (run cmd) (catch Exception e {:error (.getMessage e)})))]
+       (loop [current nil parents []]
+         (let [{:keys [rows offset mode query] :or {offset 0}} current
+               panel (if current (page rows offset guest mode) home)
+               {:keys [key values]} (t/panel-result panel (show! panel nil))
+               option (s/trim (get values "OPTION" ""))
+               [op arg] (s/split option #"\s+" 2)
+               op (s/upper-case op)
+               row-action (when (and (= key :enter) (s/blank? option) (= mode "Directory"))
+                            (try (row-command rows offset cms? values)
+                                 (catch Exception e {:error (.getMessage e)})))]
+           (cond
+             (= key :clear) :ok
+             (or (= key :pf3) (= "X" op) (= "EXIT" op))
+             (if current (recur (peek parents) (if (seq parents) (pop parents) [])) :ok)
+             (= key :pf7) (recur (when current (assoc current :offset (max 0 (- offset 18)))) parents)
+             (= key :pf8) (recur (when current (assoc current :offset (if (< (+ offset 18) (count rows)) (+ offset 18) offset))) parents)
+             (and (s/blank? option) (nil? row-action)) (recur current parents)
+             :else
+             (let [[cmd title hint] (if current [(or row-action option) (if row-action "Results" mode) nil]
+                                     (case op
+                                       "0" [(if cms? "QUERY PROFILE" "PROFILE") "Profile" nil]
+                                       "1" [(str "BROWSE " (or arg (if cms? "PROFILE EXEC A" "WELCOME"))) "Browse" nil]
+                                       "2" [(when arg (str "EDIT " arg)) "Edit" "Enter EDIT followed by the file or data set."]
+                                       "3" [nil "Utilities" (if cms? "COPY, RENAME, ERASE, LISTFILE, QUERY DISKS" "ALLOC, FREE, COPY, RENAME, DELETE, LISTDS")]
+                                       "3.4" [(str (if cms? "LISTFILE" "LISTDS") (when arg (str " " arg))) "Directory" nil]
+                                       "6" [arg "Command" "Enter a command in the command field."]
+                                       "S" [(if cms? "QUERY RDR" "STATUS") "Status" nil]
+                                       "V" [(when-not cms? "VSAM LISTCAT") "VSAM" "VSAM is available in MVS and DOS/VSE."]
+                                       [option "Command" nil]))
+                   reply (cond (map? cmd) cmd cmd (exec cmd) :else hint)
+                   change? (and (string? cmd) (re-find #"(?i)^(EDIT|ERASE|DELETE|RENAME|COPY|COPYFILE)\s" cmd))
+                   edited? (and (string? cmd) (re-find #"(?i)^EDIT\s" cmd) (#{:ok :saved :discarded} reply))
+                   refreshed (when (and query change? (not (:error reply)))
+                               (let [next (response (exec query))]
+                                 (assoc current :rows next :offset (min offset (* 18 (quot (max 0 (dec (count next))) 18))))))
+                   current (or refreshed current)]
+               (cond
+                 edited? (recur current parents)
+                 (and row-action change? (not (:error reply))) (recur current parents)
+                 :else (let [directory? (and (not current) (= title "Directory") (not (:error reply)))
+                             result {:rows (response reply) :offset 0 :mode (if directory? "Directory" (if (= title "Directory") "Results" title))
+                                     :query (when directory? cmd)}]
+                         (recur result (if (and current (= mode "Directory")) (conj parents current) parents))))))))))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} allocate!
@@ -311,7 +411,7 @@
                 "TSOEXEC" (do (check (and (seq tail) (not= "TSOEXEC" (first (cli/decode tail)))) "TSOEXEC command")
                               (run tail))
                 "CC" (compile-c! ctx id args)
-                "CRUN" (volume-command (assoc ctx :spool spool) "ASM" id nil)
+                "CRUN" (do (check (nil? args) "CRUN load-member") (crun! (assoc ctx :spool spool) id))
                 "ALLOC" (allocate! ctx tail)
                 "ATTRIB" (let [[_ fmt n] (check (re-matches #"(?i)RECFM\(([FV])B?\)\s+LRECL\((\d+)\)" (or args ""))
                                                "ATTRIB key RECFM(F) LRECL(80)")]

@@ -1,6 +1,6 @@
-# ESA/390 0.61.0 · C stream and memory reference
+# ESA/390 0.65.0 · C stream and memory reference
 
-[Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
+[Named IPC between MVS jobs](MVS-NAMED-IPC.md) · [Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
 
 [C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
 

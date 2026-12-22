@@ -77,7 +77,7 @@
                        (= "GRAPHICS" env) (graphics/issue ctx line)
                        (#{"PANEL" "3270"} env) (panel/issue ctx line)
                        (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
-                       (and (#{"MVS" "TSO" "ISPF" "ISPEXEC"} env) (:route-command ctx) (= "MVS" (:initial-env ctx))) ((:route-command ctx) env line vars)
+                       (and (:route-command ctx) (or (#{"ISPF" "ISPEXEC"} env) (and (#{"MVS" "TSO"} env) (= "MVS" (:initial-env ctx))))) ((:route-command ctx) env line vars)
                        (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3 :error (str env " Unknown command " line)}
                        (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
                        (:route-command ctx) ((:route-command ctx) env line vars)

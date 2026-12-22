@@ -34,6 +34,16 @@
         (update-in [:users uid] assoc :system :mvs :mvs {:address addr :serial serial :sender sender :path path}))))
 
 
+(defn ^{:static true :edit "2026-12-22"} stop!
+  "Close the volatile IPC generation and invalidate all job/session activity."
+  [state]
+  (let [[old _] (swap-vals! state #(-> % (assoc :ready false :sessions {} :command-state {})
+                                         (dissoc :named-ipc)))]
+    (when-let [namespace (:named-ipc old)]
+      (.close ^esa390.c.NamedIpc namespace)))
+  :stopped)
+
+
 (defn- ^{:static true :edit "2026-12-20"} boot!
   "Checks SYSRES and starts the stored machine code via the decoder."
   [state {:keys [address path serial]} addr]
@@ -47,53 +57,62 @@
                                      :strict-svc? true :svc-table {3 (fn [c _] (assoc c :boot true :halted? true))})
                               {:entry 0 :bytes code})]
       (check (and (:boot cpu) (= 370 (cc/reg cpu 1))) "IPL failed")
-      (swap! state assoc :ready true :quiesced false :monitor false :job-log [] :sessions {} :command-state {} :ipl (str (java.time.Instant/now)))
+      (swap! state assoc :ready true :named-ipc (esa390.c.NamedIpc.) :quiesced false :monitor false :job-log [] :sessions {} :command-state {} :ipl (str (java.time.Instant/now)))
       (str "MVS READY " serial))))
 
 
-(defn- ^{:static true :edit "2026-12-20"} run-job
-  "Processes a deck. JCL steps on the same volume are serialized."
-  [{:keys [storage mvs config]} type source emit cancelled?]
+(defn- ^{:static true :edit "2026-12-22"} run-job
+  "Run disk-free steps independently; preserve exclusive SYSRES access for steps with disk DDs."
+  [{:keys [storage mvs config named-ipc]} type source emit cancelled?]
   (let [{:keys [path serial]} mvs
-        run #(sup/execute % storage emit cancelled? config)]
+        run #(sup/execute % storage emit cancelled? config)
+        on-volume (fn [f]
+                    (locking (.intern ^String path)
+                      (check (not (cancelled?)) "Job cancelled")
+                      (with-open [v (d/mount path)]
+                        (check (= serial (:serial (d/label v))) "SYSRES mismatch")
+                        (f {serial v}))))]
     (if (= type "ASSEMBLE") (run source)
-      (let [steps (:steps (jcl/parse :mvs source))]
-        (check (seq steps) "Missing EXEC")
-        (locking (.intern ^String path)
-          (with-open [v (d/mount path)]
-            (check (= serial (:serial (d/label v))) "SYSRES mismatch")
-            (let [compiled (atom nil)
-                  cc-job (fn [{:keys [files]}]
-                           (let [lines (map #(s/trimr (String. ^bytes % "Cp037")) (jcl/input (files "SYSIN")))
-                                 listing (c90/compile-source (s/join "\n" lines) false :mvs)
-                                 result (when-let [dd (files "SYSLIN")]
-                                          (jcl/output! dd (mapv #(d/encode % (or (:lrecl dd) 80))
-                                                                 (s/split-lines listing))))]
-                             (reset! compiled listing)
-                             (merge {:rc 0} result)))
-                  env {:system :mvs :volumes {serial v} :default-volume serial
-                       :programs {"CC" cc-job
-                                  "CICS" (fn [{:keys [files]}]
-                                           (let [cards (jcl/input (check (files "SYSIN") "CICS requires SYSIN"))
-                                                 text (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037")) cards))]
-                                             (cg/execute text storage)))
-                                  "CRUN" (fn [{:keys [files]}]
-                                            (let [lookup (fn [name] (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037"))
-                                                                        (jcl/input (check (files name) "Missing REXX DD")))))]
-                                              (sup/execute (check @compiled "CC step required") storage
-                                                           emit cancelled? (assoc config :services-extra
-                                                                                  {203 (c90/rexx-service lookup emit)
-                                                                                   254 (cd/service (cd/batch files emit true lookup) cancelled?)}))))
-                                  "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))}}
-                  results (mapv (fn [step]
-                                  (check (not (cancelled?)) "Job cancelled")
-                                  (check (and (not= "IDCAMS" (:pgm step))
-                                              (not-any? #(s/starts-with? (str (:name %)) "SYS1.") (vals (:files step))))
-                                         "SYSRES protected")
-                                  (let [r (jcl/step! env step)]
-                                    (doseq [line (:spool r)] (emit line))
-                                    (dissoc r :spool))) steps)]
-              {:rc (apply max (map :rc results)) :steps results})))))))
+      (let [steps (:steps (jcl/parse :mvs source))
+            _ (check (seq steps) "Missing EXEC")
+            ;; Verify SYSRES under its ordinary gate, not across waiting C code.
+            _ (on-volume (constantly true))
+            compiled (atom nil)
+            cc-job (fn [{:keys [files]}]
+                     (let [lines (map #(s/trimr (String. ^bytes % "Cp037")) (jcl/input (files "SYSIN")))
+                           listing (c90/compile-source (s/join "\n" lines) false :mvs)
+                           result (when-let [dd (files "SYSLIN")]
+                                    (jcl/output! dd (mapv #(d/encode % (or (:lrecl dd) 80))
+                                                           (s/split-lines listing))))]
+                       (reset! compiled listing)
+                       (merge {:rc 0} result)))
+            env (fn [volumes namespace]
+                  {:system :mvs :volumes volumes :default-volume serial
+                   :programs {"CC" cc-job
+                              "CICS" (fn [{:keys [files]}]
+                                       (let [cards (jcl/input (check (files "SYSIN") "CICS requires SYSIN"))
+                                             text (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037")) cards))]
+                                         (cg/execute text storage)))
+                              "CRUN" (fn [{:keys [files]}]
+                                        (let [lookup (fn [name] (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037"))
+                                                                       (jcl/input (check (files name) "Missing REXX DD")))))]
+                                          (sup/execute (check @compiled "CC step required") storage
+                                                       emit cancelled? (assoc config :services-extra
+                                                                              {203 (c90/rexx-service lookup emit)
+                                                                               254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))
+                              "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))}})
+            results (mapv (fn [step]
+                            (check (not (cancelled?)) "Job cancelled")
+                            (check (and (not= "IDCAMS" (:pgm step))
+                                        (not-any? #(s/starts-with? (str (:name %)) "SYS1.") (vals (:files step))))
+                                   "SYSRES protected")
+                            (let [disk? (some :name (vals (:files step)))
+                                  r (if disk?
+                                      (on-volume #(jcl/step! (env % nil) step))
+                                      (jcl/step! (env {} named-ipc) step))]
+                              (doseq [line (:spool r)] (emit line))
+                              (dissoc r :spool))) steps)]
+        {:rc (apply max (map :rc results)) :steps results}))))
 
 
 (defn ^{:static true :edit "2026-12-20"} submit!
@@ -102,9 +121,11 @@
   (check (:ready @state) "IPL required")
   (check (not (:quiesced @state)) "MVS quiesced")
   (check (< (count (filter :active (vals (:jobs @state)))) 16) "Job queue full")
-  (let [id (:seq (swap! state update :seq inc))
+  (let [generation (:named-ipc @state)
+        id (:seq (swap! state update :seq inc))
         job {:id id :name name :active true :output []}
         cancelled? #(or (.isInterrupted (Thread/currentThread)) (not (:ready @state))
+                        (not (identical? generation (:named-ipc @state)))
                         (get-in @state [:jobs id :cancel]))
         emit #(swap! state update-in [:jobs id :output] (fn [lines] (if (< (count lines) 500) (conj lines %) lines)))]
     (swap! state assoc-in [:jobs id] job)
@@ -113,7 +134,7 @@
     (.submit ^java.util.concurrent.ExecutorService pool
       ^Runnable (fn []
                   (let [result (try (check (not (cancelled?)) "Job cancelled")
-                                    (run-job (assoc spec :config (:config @state {})) type source emit cancelled?)
+                                    (run-job (assoc spec :config (:config @state {}) :named-ipc generation) type source emit cancelled?)
                                     (catch Exception e {:rc 16 :error (.getMessage e)}))]
                     (swap! state update-in [:jobs id]
                            #(merge % {:active false} (if (:cancel %) {:rc 16 :error "Cancelled"} result))))))
@@ -166,4 +187,4 @@
         (swap! state update-in [:jobs id] #(do (check (:active %) "Job ended") (assoc % :cancel true)))
         :requested)
       "Z" (do (check (and (= a "EOD") (not-any? :active jobs)) "Z EOD requires idle system")
-              (swap! state assoc :ready false :sessions {} :command-state {}) :stopped))))
+              (stop! state)))))

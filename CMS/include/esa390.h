@@ -41,4 +41,5 @@ int mvs_yield(void);
 /* Native mutexes use an aligned int initialized to zero. */
 int mvs_lock(int *mutex);
 int mvs_unlock(int *mutex);
+/* For interprocess communication also include <mvsipc.h>. */
 #endif

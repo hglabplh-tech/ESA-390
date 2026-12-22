@@ -3,9 +3,9 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
-            [esa390.rexx.runtime :as rx] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
+            [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
             [esa390.classic :as disk] [esa390.dasd :as dasd] [esa390.jcl :as jcl]
             [esa390.interpreter :as vm] [esa390.cms :as cms] [esa390.svc :as svc])
@@ -48,7 +48,7 @@
               (when (compare-and-set! (:closing runtime) false true)
                 (log/record! cp nil "INFO" "CP-STOP")
                 (doseq [session (vals @live) :let [m (:mvs-state session)] :when m]
-                  (swap! m assoc :ready false))
+                  (mvs/stop! m))
                 (.shutdownNow ^java.util.concurrent.ExecutorService pool)
                 (reset! live {})
                 (.notifyAll cp)
@@ -172,7 +172,7 @@
   [cp line]
   (locking cp
     (active cp)
-    (let [db @(:state cp) [op sub & args] (s/split (s/upper-case (s/trim line)) #"\s+")
+    (let [db @(:state cp) [op sub & args] (s/split (s/upper-case (s/trim (cmd/user-query line))) #"\s+")
           [u a b] args]
       (ensure! (or (#{"QUERY" "GRANT" "REVOKE"} op) (not= u "SYSLOG")) "SYSLOG is a reserved service")
       (ensure! (not (and (= "DROP" op) (= sub "USER") (#{"OPERATOR" "MAIN" "EPROP"} u)))
@@ -196,6 +196,9 @@
         ["INSTALL" "MVS"]
         (do (ensure! (not (online cp u)) "Log off target user before installation")
             (commit! cp (mvs/install db (.toFile (.getParent (:path cp))) args)))
+        ["INSTALL" "VSAM"]
+        (do (ensure! (not (online cp u)) "Log off target user before installation")
+            (commit! cp (station/install-vsam db (.toFile (.getParent (:path cp))) args)))
         ["INSTALL" "VSE"]
         (do (ensure! (not (online cp u)) "Log off target user before installation")
             (ensure! (not (:mvs (user db u))) "MVS installed")
@@ -230,12 +233,14 @@
                                    [k (if (= u (get-in spec [:spool-options :punch :to]))
                                         (update-in spec [:spool-options :punch] dissoc :to) spec)]))))))))
         ["QUERY" "USER"] (do (arity! args 1) (assoc (dissoc (user db u) :credential :phases :decks :c-library) :online? (boolean (online cp u))))
-        ["QUERY" "USERS"] (sort (keys (:users db)))
+        ["QUERY" "USERS"] (do (arity! args 0) (vec (sort (keys (:users db)))))
+        ["QUERY" "NAMES"] (do (arity! args 0) (vec (sort (map :uid (vals @(:live cp))))))
         ["ASSIGN" "DISK"] (assign! cp db args)
         ["DROP" "DISK"]
         (do (arity! args 2)
             (ensure! (not= (dev a) (get-in db [:users u :mvs :address])) "Installed MVS disk")
               (ensure! (not= (dev a) (get-in db [:users u :vse :address])) "Installed VSE disk")
+              (ensure! (not (get-in db [:users u :vse :vsam-volumes (dev a)])) "Installed VSAM disk")
             (ensure! (= [u (dev a)] (get-in db [:users u :disks (dev a) :source])) "No owned disk")
             (commit! cp (unlink db u (dev a))))
         ["LINK" "DISK"]
@@ -296,7 +301,7 @@
       (ensure! (and c password (auth/valid? c password)) "Authentication failed")
       (ensure! (not (online cp u)) "Already logged on")
       (swap! (:live cp) assoc tok {:uid u :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
-                                    :cms-options {} :diag-reader (atom [nil 0]) :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
+                                    :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
       tok)))
 (declare startup!)
 
@@ -367,24 +372,27 @@
     (let [t (screen cp tok)
           result (case action
                    :write (term/write-stream t (first args))
-                   :stroke (apply xp/stroke t args)
-                   :text (if (:buffer t) (xp/stroke t :text (first args) false)
+                   :stroke (if (:filelist t) (apply fl/stroke t args) (apply xp/stroke t args))
+                   :text (if (:filelist t) (fl/stroke t :text (first args) false) (if (:buffer t) (xp/stroke t :text (first args) false)
                            (let [p (:cursor t) f (dec p)]
                            (term/type-text
                              (if (and (:editor (session cp tok)) (not (get-in (session cp tok) [:editor :directory])) (= 1 (mod p 80))
                                       (<= 2 (quot p 80) 20) (= 0 (get (:fields t) f)))
                                (assoc t :cells (reduce #(assoc %1 %2 0) (:cells t) (range p (+ p 5)))) t)
-                             (first args))))
+                             (first args)))))
                    :insert (do (ensure! (:editor (session cp tok)) "XEDIT only")
                                (if (:buffer t) (xp/stroke t 155 nil false) (xp/edit-key t :insert)))
                    (:home :delete :erase) (do (ensure! (:editor (session cp tok)) "XEDIT only") (xp/edit-key t action))
                    :press (term/press t (first args))
                    :tab (term/tab t)
-                   :move (term/move t (first args))
-                   :backspace (term/backspace t)
+                   :move (if (and (:filelist t) (#{80 -80} (first args)))
+                           (fl/navigate t (quot (first args) 80)) (term/move t (first args)))
+                   :backspace (if (:filelist t) (fl/stroke t 8 nil false) (term/backspace t))
                    :reset (term/panel (:uid (session cp tok)))
                    :read (dissoc t :reply))]
       (swap! (:live cp) assoc-in [tok :terminal] result)
+      (when (and (:filelist result) (:directory (:editor (session cp tok))))
+        (swap! (:live cp) assoc-in [tok :editor] (:filelist result)))
       (.notifyAll cp)
       (if (= action :read) (:reply t) result))))
 
@@ -496,7 +504,7 @@
   "Processes a privileged request in the operator context."
   [cp actor line & [route]]
   (let [db @(:state cp) route (or route "DIRECT")
-        cmd (s/upper-case (s/trim line))
+        cmd (s/upper-case (s/trim (cmd/user-query line)))
         [_ victim] (re-matches #"FORCE\s+(?:USER\s+)?([A-Z0-9@$#]{1,8})" cmd)
         action (rights/authorize! db actor cmd route)]
     (log/record! cp actor "INFO"
@@ -506,7 +514,7 @@
       (= action "MSG ALL") (broadcast! cp actor (nth (s/split (s/trim line) #"\s+" 3) 2 nil))
       victim (let [token (ensure! (online cp victim) "User offline")]
                (log/record! cp victim "INFO" "FORCE")
-               (swap! (:mvs-state (session cp token)) assoc :ready false)
+               (mvs/stop! (:mvs-state (session cp token)))
                (swap! (:live cp) dissoc token)
                (.notifyAll cp)
                {:forced victim})
@@ -603,7 +611,7 @@
                                     (cms-command cp tok (str "FILELIST " m))) m))
                  (sort (keys (:modes (session cp tok)))))]
     (cond fm [fm (cms-command cp tok (str "TYPE " name " EXEC " fm))]
-          (#{"DIAGDEMO" "NOTE" "HETUNZIP" "HELLO" "TOTAL" "COUNT" "RXPANEL" "RECORDS" "PROFILE" "FILELIST"} name)
+          (#{"DIAGDEMO" "DIAGALL" "ISPFDEMO" "NOTE" "HETUNZIP" "HELLO" "TOTAL" "COUNT" "RXPANEL" "RECORDS" "PROFILE" "FILELIST"} name)
           ["S" (assets/text (str "CMS/" name (if (= name "COUNT") ".REXX" ".EXEC")))]
           :else (throw (ex-info "CMS EXEC file not found" {:file name})))))
 
@@ -668,18 +676,84 @@
                    (swap! (:live cp) assoc-in [tok :terminal] old)))))))
 
 
+(defn- ^{:static true :edit "2026-12-22"} cms-ispf-panel!
+  "Display a CMS PANEL source member via ADDRESS ISPEXEC and assign fields by their names."
+  [cp tok line vars]
+  (let [[_ id] (re-matches #"(?i)DISPLAY\s+PANEL\(([A-Z0-9@$#]{1,8})\)" (s/trim line))
+        id (some-> id s/upper-case)
+        _ (ensure! id "DISPLAY PANEL(name)")
+        fields (locking cp
+                 (let [mode (ensure! (file-mode cp tok id "PANEL") "Panel member not found")]
+                   (:fields (ps/parse-source (cms-command cp tok (str "TYPE " id " PANEL " mode))))))
+        panel (term/build-panel fields)
+        {:keys [key values]} (term/panel-result panel (panel-dialog! cp tok panel fields))]
+    (rparse/assign vars "AID" (s/upper-case (name key)))
+    (doseq [f (filter :input fields)] (rparse/assign vars (:id f) (get values (:id f) "")))
+    {:rc (if (= key :enter) 0 8)}))
+
+
+(declare load!)
+
+
+(defn- ^{:static true :edit "2026-12-22"} diag-segment!
+  "Allocate a private page for a CMS SEGMENT member without overriding existing guest data."
+  [cp tok op name sub]
+  (let [{:keys [cpu busy loaded diag-segments] :as me} (session cp tok)
+        mem (:memory cpu) stored (get diag-segments name)
+        valid (and stored (<= (+ (:start stored) 4096) (count mem))
+                   (= (:data stored) (cms/storage cpu (:start stored) 4096)))
+        file (when-not (or valid (= op "P"))
+               (some (fn [mode]
+                       (let [id (str name " SEGMENT " mode)]
+                         (when (some #{id} (cms-command cp tok (str "FILELIST " mode))) id)))
+                     (sort (keys (:modes me)))))
+        bytes (when file (term/ebcdic (cms-command cp tok (str "TYPE " file))))
+        data (when (and bytes (<= 1 (count bytes) 4096)) (into bytes (repeat (- 4096 (count bytes)) 0)))
+        start (if valid (:start stored)
+                (when (and data (not loaded) (not busy))
+                  (some (fn [a] (when (and (not-any? #(= a (:start %)) (vals diag-segments))
+                                          (every? zero? (cms/storage cpu a 4096))) a))
+                        (range (* 4096 (dec (quot (count mem) 4096))) 4095 -4096))))
+        result (fn [cc a] [cc (or a 0) (if a (+ a 4095) 0)])]
+    (cond
+      busy (result 3 nil)
+      (= op "P") (if valid
+                   (do (load! cp tok (:start stored) (repeat 4096 0))
+                       (swap! (:live cp) update-in [tok :diag-segments] dissoc name)
+                       (result 0 (:start stored)))
+                   (do (swap! (:live cp) update-in [tok :diag-segments] dissoc name) (result 2 nil)))
+      (#{"F" "X"} op) (result (cond valid 0 start 1 :else 2) start)
+      valid (result 0 start)
+      (nil? start) (result 2 nil)
+      :else (do (load! cp tok start data)
+                (swap! (:live cp) assoc-in [tok :diag-segments name] {:start start :data data :mode op})
+                (result 0 start)))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} diag-language!
+  "Save an operator's own aligned repository page; never interpret arbitrary bytes as executable CP code."
+  [cp tok id addr]
+  (let [{:keys [uid cpu busy]} (session cp tok) db @(:state cp)]
+    (when-not (and (rights/privileged? db uid) (not busy) (zero? (mod addr 4096))
+                   (<= 0 addr (- (count (:memory cpu)) 4096))
+                   (or (get-in db [:language-repositories id]) (< (count (:language-repositories db)) 32)))
+      (throw (ex-info "DMSREX475E Incorrect call to routine: repository authorization, alignment or quota" {:rc 20040})))
+    (commit! cp (assoc-in db [:language-repositories id] {:owner uid :data (cms/storage cpu addr 4096)}))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} run-script
   "Link the script interpreter to the guest commands."
-  [cp tok op filename args]
+  [cp tok op filename args & [exact-id]]
   (ensure! (< *script-level* 8) "CMS script nesting limit")
   (let [name (name! (s/replace filename #"\.EXEC$" ""))
         macro? (= op "XEDIT")
-        [fm source] (locking cp (or (get-in (session cp tok) [:resident [name (if macro? "XEDIT" "EXEC")]])
+        [fm source] (locking cp (if exact-id [(last (s/split exact-id #" ")) (cms-command cp tok (str "TYPE " exact-id))]
+                                 (or (get-in (session cp tok) [:resident [name (if macro? "XEDIT" "EXEC")]])
                                    (if macro?
                                   (if-let [src (or (cached-macro cp tok name) (when (and (#{"FLACT" "FLINIT"} name) (not (file-mode cp tok name "XEDIT"))) (assets/text (str "CMS/" name ".XEDIT"))))] ["A" src]
                                    (let [m (file-mode cp tok name "XEDIT")]
                                     [m (cms-command cp tok (str "TYPE " name " XEDIT " m))]))
-                                  (script-source cp tok name))))
+                                  (script-source cp tok name)))))
         ;; The unchanged laboratory profile from 0.28 activated SMSG automatically.
         source (if (and (= name "PROFILE") (= source "/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG ON'\nexit rc"))
                  (s/replace source "SET SMSG ON" "SET SMSG OFF") source)
@@ -689,17 +763,22 @@
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :filedd #(cli/filedd (session cp tok) %)
             :diag (fn [f args]
-                    (let [me (session cp tok)]
-                      (diag/invoke {:me me :cp #(locked-command! cp tok %)
-                                    :disks (get-in @(:state cp) [:users (:uid me) :disks])
-                                    :emsg (:emsg me) :language (:language me) :spool (:spool @(:state cp))}
-                                   f args)))
+                    (locking cp
+                      (let [me (session cp tok)]
+                        (diag/invoke {:me me :cp #(locked-command! cp tok %)
+                                      :disks (get-in @(:state cp) [:users (:uid me) :disks])
+                                      :emsg (:emsg me) :language (:language me) :spool (:spool @(:state cp))
+                                      :segment! #(diag-segment! cp tok %1 %2 %3)
+                                      :save-language! #(diag-language! cp tok %1 %2)
+                                      :copies! (fn [id n] (commit! cp (assoc-in @(:state cp) [:spool id :copies] n)))}
+                                     f args))))
             :initial-env (if macro? "XEDIT" "CMS") :default-env (if macro? "XEDIT" "COMMAND")
             :route-command (fn [env line vars]
                              (let [[head tail] (s/split (s/trim line) #"\s+" 2)
                                    op (s/upper-case head)]
                                (cond
                                  (= env "CP") (locked-command! cp tok line)
+                                 (#{"ISPF" "ISPEXEC"} env) (cms-ispf-panel! cp tok line vars)
                                  (and (= env "COMMAND") (= op "XEDIT") (editing? cp tok)) (xedit! cp tok tail vars)
                                  (= env "COMMAND") (route! cp tok line vars)
                                  :else (cms-line! cp tok line vars))))
@@ -861,7 +940,7 @@
                   (throw (ex-info "Unknown QUERY operand" {})))
         "DEFINE" (let [n (size (s/upper-case (or rest "")))]
                    (ensure! (and (= upper "STORAGE") (<= n (:max spec))) "Storage denied")
-                   (swap! (:live cp) update tok #(-> % (assoc :cpu (fresh n)) (dissoc :loaded))) :ok)
+                   (swap! (:live cp) update tok #(-> % (assoc :cpu (fresh n) :diag-segments {}) (dissoc :loaded))) :ok)
         "RECEIVE" (case upper
                     "MVS" (let [[target id] (s/split (s/upper-case (or rest "")) #"\s+")]
                             (mvs/report (first (mvs-target cp uid target)) id))
@@ -871,7 +950,7 @@
                     ("MSG" "SMSG") (let [k (keyword (s/lower-case upper))]
                                      (swap! (:live cp) assoc-in [tok k] []) (k me))
                     (throw (ex-info "Use RECEIVE MSG, SMSG or NOTE" {})))
-        "LOGOFF" (do (swap! (:mvs-state me) assoc :ready false) (log/record! cp uid "INFO" "LOGOFF") (swap! (:live cp) dissoc tok) :ok)
+        "LOGOFF" (do (mvs/stop! (:mvs-state me)) (log/record! cp uid "INFO" "LOGOFF") (swap! (:live cp) dissoc tok) :ok)
         (operator! cp uid line)))))
 (declare run! load! assemble-program)
 
@@ -905,7 +984,7 @@
   (let [me (session cp tok) n (count (get-in me [:cpu :memory]))
         obj (assoc (module/validate image n) :name name)]
     (load! cp tok 0 (:bytes obj))
-    (swap! (:live cp) assoc-in [tok :loaded] obj)
+    (swap! (:live cp) update tok assoc :loaded obj :diag-segments {})
     {:rc 0 :name name :size (count (:bytes obj)) :entry (:entry obj) :symbols (:symbols obj)}))
 
 
@@ -992,19 +1071,30 @@
 (defn- ^{:static true :edit "2026-12-20"} editor-host
   "Provides the file functions for XEDIT."
   [cp tok]
-  (let [getbuf #(:editor (session cp tok))
+  (let [getbuf #(locking cp (:editor (session cp tok)))
         putbuf (fn [e]
-                 (let [me (session cp tok)]
-                   (swap! (:live cp) update tok assoc :editor e
-                          :terminal (if e (if (:directory e) (fl/render e) (xp/render e)) (term/panel (:uid me))))
-                   (xh/reply e 0)))]
+                 (locking cp
+                   (let [me (session cp tok)]
+                     (swap! (:live cp) update tok assoc :editor e
+                            :terminal (if e (if (:directory e) (fl/render e) (xp/render e)) (term/panel (:uid me))))
+                     (xh/reply e 0))))]
     {:default-mode (:current-mode (session cp tok) "A") :reload #(load-macros! cp tok) :macros #(keys (:xmacros (session cp tok)))
-     :list-files #(cms-command cp tok (str "FILELIST " %))
+     :list-files #(locking cp (cms-command cp tok (str "FILELIST " %)))
+     :execute-file (fn [id args]
+                     (let [[name type _] (s/split id #" ")]
+                       (ensure! (= type "EXEC") "Select an EXEC file")
+                       (run-script cp tok "EXEC" name (not-empty args) id)))
      :copy-file (fn [src dst]
                   (ensure! (re-matches #"[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]" dst) "Bad target")
                   (ensure! (not (some #{dst} (cms-command cp tok (str "FILELIST " (last dst))))) "Target exists")
                   (write-member! cp tok dst (stored-member cp tok src)))
      :erase-file #(cms-command cp tok (str "ERASE " %))
+     :pf-profile (fn [kind] (locking cp (get-in @(:state cp) [:users (:uid (session cp tok)) :pf-profiles kind])))
+     :save-pf! (fn [kind bindings]
+                 (locking cp
+                   (let [uid (:uid (session cp tok))]
+                     (ensure! (#{:filelist :xedit} kind) "Invalid PF profile")
+                     (commit! cp (assoc-in @(:state cp) [:users uid :pf-profiles kind] bindings)))))
      :getbuf getbuf :putbuf putbuf :cms #(cms-line! cp tok % nil) :command #(route! cp tok %)
      :readfile (fn [id] (let [m (last (s/split id #" "))]
                           (when (some #{id} (cms-command cp tok (str "FILELIST " m)))
@@ -1028,48 +1118,66 @@
 (defn ^{:static true :edit "2026-12-20"} xedit!
   "Opens or controls the current XEDIT session."
   [cp tok line vars]
-  (locking cp (xh/issue! (editor-host cp tok) line vars)))
+  (if (locking cp (:directory (:editor (session cp tok))))
+    (xh/issue! (editor-host cp tok) line vars)
+    (locking cp (xh/issue! (editor-host cp tok) line vars))))
 
 
-(defn ^{:static true :edit "2026-12-20"} editor-key!
-  "Processes a button in the active editor."
+(defn ^{:static true :edit "2026-12-22"} editor-key!
+  "Processes a button; FILELIST launches arbitrary CMS programs outside the CP monitor."
   [cp tok key]
-  (locking cp
-    (let [{:keys [getbuf putbuf] :as host} (editor-host cp tok)
-          e (getbuf) screen (screen cp tok)]
-      (try
-        (if (:directory e)
-          (let [actions (fl/actions e screen)
-                cmd (if (= key :enter) (s/trim (subs ((term/display screen) 22) 6))
-                        (get-in e [:settings :pf key] ""))]
-            (ensure! (<= (count actions) 1) "Use one file action per Enter")
-            (xh/issue! host (or (first actions) cmd) nil))
-          (let [[next line] (xp/receive e screen)
-              action (if (= :enter key) line (get-in next [:settings :pf key] ""))]
-          (putbuf next)
-          (let [reply (xh/issue! host action nil)]
-            (when (and (getbuf) (= action "CMDLINE")) (terminal! cp tok :home))
-            (when (and (getbuf) (= :enter key) (s/blank? action)
-                       (<= 2 (quot (:cursor screen) 80) 20))
-              (swap! (:live cp) assoc-in [tok :terminal :cursor] (:cursor screen)))
-            reply)))
-        (catch Exception err
-          ;; Retain modified fields so the operator can correct a prefix.
-          (let [msg (.getMessage err)]
-            (swap! (:live cp) assoc-in [tok :terminal]
-                   (term/write-stream screen (concat [241 194] (xp/field 1 0 32 79 (format "%-79s" msg))
-                                                    [17] (term/address (:cursor screen)) [19])))
-            {:rc 5 :message msg}))))))
+  (let [{:keys [getbuf putbuf] :as host} (editor-host cp tok)]
+    (if (locking cp (:directory (getbuf)))
+      (let [line (locking cp
+                   (let [screen (screen cp tok) e (fl/capture (getbuf) screen)
+                         selected (get (:lines e) (dec (:pos e)))
+                         pending (:prefixes e)
+                         id (or (when (contains? pending selected) selected)
+                                (when (= 1 (count pending)) (ffirst pending)))
+                         line (if (= key :enter)
+                                (cond (seq (:command-draft e)) (:command-draft e)
+                                      id (str "PFX " (inc (.indexOf (:lines e) id)) " " (pending id))
+                                      (seq pending) "MSG Select a row with a prefix and press Enter"
+                                      :else "")
+                                (fl/pf-command e key))]
+                     (putbuf e)
+                     line))]
+        (xh/issue! host line nil))
+      (locking cp
+        (let [e (getbuf) screen (screen cp tok)]
+          (try
+            (let [[next line] (xp/receive e screen)
+                  action (if (= :enter key) line (get-in next [:settings :pf key] ""))]
+              (putbuf next)
+              (let [reply (xh/issue! host action nil)]
+                (when (and (getbuf) (= action "CMDLINE")) (terminal! cp tok :home))
+                (when (and (getbuf) (= :enter key) (s/blank? action)
+                           (<= 2 (quot (:cursor screen) 80) 20))
+                  (swap! (:live cp) assoc-in [tok :terminal :cursor] (:cursor screen)))
+                reply))
+            (catch Exception err
+              (let [msg (.getMessage err)]
+                (swap! (:live cp) assoc-in [tok :terminal]
+                       (term/write-stream screen (concat [241 194] (xp/field 1 0 32 79 (format "%-79s" msg))
+                                                        [17] (term/address (:cursor screen)) [19])))
+                {:rc 5 :message msg}))))))))
 
 
-(defn ^{:static true :edit "2026-12-20"} interactive!
-  "Processes interactive inputs of the current session."
+(defn ^{:static true :edit "2026-12-22"} interactive!
+  "Open FILELIST at the interactive CMS terminal; programmatic FILELIST still returns rows."
   [cp tok line]
-  (if (and (editing? cp tok) (not (re-find #"(?i)^\s*(?:CP|MVS)(?:\s|$)" line)))
-    (let [r (xedit! cp tok line nil)]
-      (if (editing? cp tok) (s/join "\n" (term/display (screen cp tok))) (:message r)))
-    (let [r (command! cp tok line)]
-      (if (editing? cp tok) (s/join "\n" (term/display (screen cp tok))) r))))
+  (let [[_ spec] (re-matches #"(?i)\s*(?:CMS\s+)?(?:FILELIST|FL|FLST|FILE\s+LIST)(?:\s+(.*?))?\s*" line)]
+    (cond
+      (and (not (editing? cp tok)) (= :cms (:system (session cp tok)))
+           (re-matches #"(?i)\s*(?:CMS\s+)?(?:FILELIST|FL|FLST|FILE\s+LIST)(?:\s+.*?)?\s*" line))
+      (do (command! cp tok (str "CMS FLVIEW " (or (not-empty spec) (:current-mode (session cp tok)) "*")))
+          (s/join "\n" (term/display (screen cp tok))))
+      (and (editing? cp tok) (not (re-find #"(?i)^\s*(?:CP|MVS)(?:\s|$)" line)))
+      (let [r (xedit! cp tok line nil)]
+        (if (editing? cp tok) (s/join "\n" (term/display (screen cp tok))) (:message r)))
+      :else
+      (let [r (command! cp tok line)]
+        (if (editing? cp tok) (s/join "\n" (term/display (screen cp tok))) r)))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} files!
@@ -1146,12 +1254,37 @@
       (str "CICS " target " READY / CICS RUN member | CICS START txid"))))
 
 
+(defn- ^{:static true :edit "2026-12-22"} cms-ispf!
+  "Run the CMS ISPF menu on the current terminal with private CMS file callbacks."
+  [cp tok]
+  (ispf/menu!
+   (fn [line]
+     (let [[op arg] (cmd/split-line line)]
+       (case op
+         "EDIT" (let [host (editor-host cp tok)
+                      id (xh/file-id (or arg "") (:default-mode host))
+                      original (locking cp ((:readfile host) id))
+                      attrs (merge {:lrecl 80 :recfm "F"} (when original (locking cp ((:attributes host) id))))
+                      write! (fn [base lines]
+                               (locking cp
+                                 (ensure! (= base (some-> ((:readfile host) id) xe/records)) "CMS file changed")
+                                 ((:write-records host) id (s/join "\n" lines) attrs)))]
+                  (ispf/edit-dialog! id (some-> original xe/records) attrs write!))
+         "LISTFILE" (command! cp tok (str "LISTFILE" (when arg (str " " arg))))
+         "BROWSE" (command! cp tok (str "TYPE " (xh/file-id (or arg "") (:default-mode (editor-host cp tok)))))
+         (do (ensure! (not (#{"XEDIT" "X" "FLVIEW" "FILELIST" "ISPF" "LOGOFF"} op))
+                      "Use ISPF option 2 or 3.4, or exit ISPF first")
+             (command! cp tok line)))))
+   :cms))
+
+
 (defn- ^{:static true :edit "2026-12-20"} process-command!
   "Checks the active session and forwards the command to the responsible CP or guest service."
   [cp tok line]
   (let [[cmd arg args] (s/split (s/trim line) #"\s+" 3)
         op (s/upper-case cmd)]
     (cond
+      (and (= op "ISPF") (= :cms (:system (session cp tok)))) (do (ensure! (nil? arg) "ISPF") (cms-ispf! cp tok))
       (and (= op "CICS") (= :cms (:system (session cp tok)))) (cms-cics! cp tok line)
       (= :mvs (:system (session cp tok)))
       (locking cp
@@ -1227,12 +1360,13 @@
           (and (= op "LIST") (#{"FILE" "FILES"} (some-> arg s/upper-case))))
       (let [tail (if (= op "LIST") args (second (s/split (s/trim line) #"\s+" 2)))]
         (locking cp (cms-command cp tok (str "FILELIST " (or tail (:current-mode (session cp tok)) "*")))))
-      (and (= op "FILE") (= "LIST" (some-> arg s/upper-case)))
-      (run-script cp tok "EXEC" "FILELIST" (list-mode (or args (:current-mode (session cp tok)))))
-      (= op "FLVIEW")
+      (or (= op "FLVIEW") (and (= op "FILE") (= "LIST" (some-> arg s/upper-case))))
       (locking cp
-        (let [host (editor-host cp tok) mode (list-mode arg)]
-          ((:putbuf host) (fl/view ((:getbuf host)) mode ((:list-files host) mode)))))
+        (let [host (editor-host cp tok)
+              spec (s/upper-case (or (if (= op "FILE") args (when arg (str arg (when args (str " " args)))))
+                                     (:current-mode (session cp tok)) "*"))
+              spec (if (re-matches #"[A-Z]1" spec) (subs spec 0 1) spec)]
+          ((:putbuf host) (xh/load-pf host (fl/view ((:getbuf host)) spec ((:list-files host) spec))))))
       (#{"PANELC" "PANELD"} op)
       (locking cp
         (ps/convert! (fn [id] (when (some #{id} (cms-command cp tok (str "FILELIST " (last id))))
@@ -1363,7 +1497,7 @@
                                 (not (get-in options [:synonyms raw]))
                                 (cmd/cp-line? line)) host)]
         ;; Shared verbs have separate operand tables. Never retry a failed guest handler.
-        (if (and fallback (or (= raw "CREATE")
+        (if (and fallback (or (not= line (cmd/user-query line)) (= raw "CREATE")
                               (and (#{"Q" "QUERY"} raw) (not (cli/queries a)))
                               (and (= raw "SET") (#{"PRIVILEGE" "LOGIN"} a))))
           (host)
@@ -1810,6 +1944,13 @@
                         :writable? (= "RW" (get-in spec [:disks (get-in spec [:mvs :address]) :mode]))
                         :local (get-in @mvs-state [:command-state token]) :runtime (:runtime cp) :storage (:storage spec)
                         :config (:config @mvs-state {})
+                        :named-ipc (:named-ipc @mvs-state)
+                        :cancelled? (let [generation (:named-ipc @mvs-state)]
+                                      #(let [snap @mvs-state]
+                                         (or @(:closing (:runtime cp))
+                                             (not (:ready snap))
+                                             (not (identical? generation (:named-ipc snap)))
+                                             (not= uid (get-in snap [:sessions token])))))
                         :path (str (get-in spec [:mvs :path]) "." (:identity profile) ".dasd")})
           :spool (do (ensure! valid? "TSO session ended")
                      (let [key (:identity profile)

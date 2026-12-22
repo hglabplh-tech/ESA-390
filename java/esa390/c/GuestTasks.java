@@ -138,19 +138,28 @@ final class GuestTasks implements AutoCloseable {
      * @param owner creator handle
      * @param control process controller or null
      * @param body worker entry
+     * @param cleanup fallback process exit cleanup
      */
-    Task(int id, int kind, int owner, ProcessControl control, IntFunction<Integer> body) {
+    Task(int id, int kind, int owner, ProcessControl control, IntFunction<Integer> body, Runnable cleanup) {
       this.kind = kind;
       this.owner = owner;
       this.control = control;
       result = new FutureTask<>(() -> body.apply(id));
-      thread = new Thread(result, "esa390-c-worker-" + id);
+      thread = new Thread(() -> {
+        try { result.run(); } finally { cleanup.run(); }
+      }, "esa390-c-worker-" + id);
       thread.setDaemon(true);
     }
   }
 
   /** Outstanding task registry, guarded by this monitor. */
   private final Map<Integer, Task> tasks = new HashMap<>();
+  /** Guest IPC namespace scoped to this job and all its processes. */
+  final GuestIpc ipc = new GuestIpc();
+  /** Optional station registry, never a global static field. */
+  final GuestIpc named;
+  /** Unique group of address-space identities within this IPL. */
+  final int namedBase;
   /** External guest job cancellation predicate. */
   private final BooleanSupplier cancelled;
   /** Monotonic serial number. */
@@ -161,9 +170,36 @@ final class GuestTasks implements AutoCloseable {
   /**
    * Bind cancellation to the owning MVS job.
    * @param cancelled external job cancellation predicate
+   * @param namespace admitted station namespace or null
    */
-  GuestTasks(BooleanSupplier cancelled) {
+  GuestTasks(BooleanSupplier cancelled, NamedIpc namespace) {
     this.cancelled = cancelled;
+    namedBase = namespace == null ? 0 : namespace.newGroup();
+    named = namedBase == 0 ? null : namespace.registry;
+  }
+
+  /**
+   * Resolve a private or named IPC handle without mixing namespaces.
+   * @param handle guest handle
+   * @return registry or null if named IPC is unavailable
+   */
+  GuestIpc ipcFor(int handle) { return handle >= GuestIpc.NAMED_BASE ? named : ipc; }
+
+  /**
+   * Translate a local process ID into the named namespace when appropriate.
+   * @param handle guest handle
+   * @param pid local process ID
+   * @return registry-specific process ID
+   */
+  int ipcPid(int handle, int pid) { return handle >= GuestIpc.NAMED_BASE ? namedBase + pid : pid; }
+
+  /**
+   * Release local and named resources after a spawned process ends.
+   * @param pid local process ID
+   */
+  void closeProcess(int pid) {
+    ipc.closeProcess(pid);
+    if (named != null) named.closeProcess(namedBase + pid);
   }
 
   /**
@@ -185,12 +221,17 @@ final class GuestTasks implements AutoCloseable {
   synchronized int start(int kind, int owner, ProcessControl control, IntFunction<Integer> body) {
     if (cancelled() || serial >= MAX_CREATED || tasks.size() >= MAX_PENDING) return -1;
     int id = ++serial;
-    Task task = new Task(id, kind, owner, control, body);
+    Task task = new Task(id, kind, owner, control, body, () -> { if (kind == 3) closeProcess(id); });
     tasks.put(id, task);
     try {
+      if (kind == 3) {
+        ipc.inherit(0, id); // spawned address spaces originate in root
+        if (named != null) named.inherit(namedBase, namedBase + id);
+      }
       task.thread.start();
       return id;
     } catch (RuntimeException | OutOfMemoryError ex) {
+      if (kind == 3) closeProcess(id);
       tasks.remove(id);
       return -1;
     }
@@ -241,6 +282,8 @@ final class GuestTasks implements AutoCloseable {
       outstanding = new ArrayList<>(tasks.values());
     }
     stop(outstanding);
+    ipc.close();
+    if (named != null) named.closeProcess(namedBase);
     synchronized (this) {
       tasks.clear();
     }

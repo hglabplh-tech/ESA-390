@@ -1,4 +1,6 @@
-# ESA/390 0.61.0 command reference
+# ESA/390 0.65.0 command reference
+
+[Full-screen FILELIST and CP user commands](FILELIST.md)
 
 [CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
 

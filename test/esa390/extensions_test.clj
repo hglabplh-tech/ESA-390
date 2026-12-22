@@ -150,7 +150,7 @@
            (tso "APPEND TEST.C printf(\"%s\",v[0]);return rc;}")
            (tso "CC TEST.C TEST.ASM")
            (is (s/includes? (tso "CRUN TEST.ASM") "0007"))
-           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC" "ASMIX"]]
+           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC" "SHMEM" "PIPEIPC" "MSGQUE" "ASMIX"]]
              (let [id (:id (cms (str "SUBMIT " member " JCL A TO MVSG")))]
                (loop [left 300]
                  (let [job (mvs (str "D JOB " id))]
@@ -284,7 +284,7 @@
 
 
 (deftest ^{:doc "Execute MVS sample sources via the guest compiler and supervisor."} mvs-workers
-  (doseq [id ["CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC"]]
+  (doseq [id ["CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC" "SHMEM" "PIPEIPC" "MSGQUE"]]
     (let [listing (c90/compile-source (slurp (str "MVS/" id ".C")) false :mvs)
           driver (cd/device {:mvs true :emit println})]
       (is (= 0 (:rc (sup/execute listing 1048576 println (constantly false)
@@ -535,3 +535,271 @@
       (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver)))
       (is (some? @child))
       (when @child (.join ^Thread @child 1000) (is (not (.isAlive ^Thread @child)))))))
+
+
+(deftest ^{:doc "Run independent C processes against shared pages, checking CAS, mapped address isolation and removal lifetime."} ipc-shared-memory
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 16777216) driver)]
+    (is (zero? (run (slurp "MVS/SHMEM.C"))))
+    (is (zero? (run (str
+                    "int child(int id){int *p;void *space=malloc24(128);p=mvs_shm_attach(id);"
+                    "if(!p||p[1]!=42)return 1;"
+                    "if((int)p==p[0]||mvs_shm_destroy(id)!=1)return 2;"
+                    "p[2]=84;if(mvs_shm_cas(id,1,0,1)!=-22)return 3;"
+                    "if(mvs_shm_cas(id,4,43,9)!=0)return 4;"
+                    "free(space);return 0;}"
+                    "int main(void){int id=mvs_shm_create(12);int *p=mvs_shm_attach(id);int t,r;"
+                    "if(!p||mvs_shm_attach(id)!=p)return 1;p[0]=(int)p;p[1]=42;"
+                    "t=mvs_spawn(child,id);if(mvs_waitpid(t,&r)||r)return 2;"
+                    "if(p[2]!=84||p[1]!=42)return 3;"
+                    "if(mvs_shm_destroy(id)||mvs_shm_attach(id))return 4;"
+                    "if(p[2]!=84||mvs_shm_detach(id))return 5;"
+                    "return mvs_shm_detach(id)!=9;}"))))
+    ;; Destroy with a live mapping retains its accounting until detach.
+    (is (zero? (run "int main(void){int id[4];int i;int *p;for(i=0;i<4;i++){id[i]=mvs_shm_create(1048576);if(id[i]<0)return 1;}p=mvs_shm_attach(id[0]);if(!p||mvs_shm_destroy(id[0]))return 2;if(mvs_shm_create(1)!=-28)return 3;if(mvs_shm_detach(id[0]))return 4;return mvs_shm_create(1)<0;}")))
+    ;; A raw heap free must not release a mapping.
+    (is (thrown-with-msg? IllegalArgumentException #"Invalid free"
+          (run "int main(void){int id=mvs_shm_create(4);void *p=mvs_shm_attach(id);free(p);return 0;}")))))
+
+
+(deftest ^{:doc "Verify binary pipe data, ring wrap, no partial write, nonblocking backpressure, EOF and broken pipe."} ipc-pipe
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    (is (zero? (run (slurp "MVS/PIPEIPC.C"))))
+    (is (zero? (run (str
+                    "int main(void){int p=mvs_pipe_create(4);char a[4];char b[4];"
+                    "a[0]='A';a[1]=0;a[2]='B';a[3]='C';"
+                    "if(mvs_pipe_read(p,b,4,MVS_IPC_NOWAIT)!=-11)return 1;"
+                    "if(mvs_pipe_write(p,a,4,0)!=4)return 2;"
+                    "if(mvs_pipe_write(p,a,1,MVS_IPC_NOWAIT)!=-11)return 3;"
+                    "if(mvs_pipe_read(p,0,1,0)!=-14)return 4;"
+                    "if(mvs_pipe_read(p,b,2,0)!=2||b[0]!='A'||b[1])return 5;"
+                    "if(mvs_pipe_write(p,a,2,0)!=2)return 6;"
+                    "if(mvs_pipe_read(p,b,4,0)!=4||b[0]!='B'||b[1]!='C'||b[2]!='A'||b[3])return 7;"
+                    "if(mvs_pipe_write(p,a,5,0)!=-90)return 8;"
+                    "if(mvs_pipe_close(p,MVS_PIPE_WRITE)||mvs_pipe_read(p,b,1,0)!=0)return 9;"
+                    "if(mvs_pipe_close(p,MVS_PIPE_READ)||mvs_pipe_close(p,MVS_PIPE_READ)!=9)return 10;"
+                    "p=mvs_pipe_create(4);if(mvs_pipe_close(p,MVS_PIPE_READ))return 11;"
+                    "return mvs_pipe_write(p,a,1,0)!=-32||mvs_pipe_close(p,MVS_PIPE_WRITE);}"))))
+    ;; Child gets a snapshot of open rights, not the right closed before spawn.
+    (is (zero? (run (str "int child(int p){char c;return mvs_pipe_write(p,&c,1,0)!=-9;}"
+                         "int main(void){int p=mvs_pipe_create(4);int t,r;"
+                         "if(mvs_pipe_close(p,MVS_PIPE_WRITE))return 1;"
+                         "t=mvs_spawn(child,p);return mvs_waitpid(t,&r)||r;}"))))))
+
+
+(deftest ^{:doc "Verify message boundaries, queue capacity, undersized receive, ACL, resource bounds and a fresh job namespace."} ipc-message-queues
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    (is (zero? (run (slurp "MVS/MSGQUE.C"))))
+    (is (zero? (run (str "int child(int q){return mvs_mq_destroy(q)!=1;}"
+                         "int main(void){int q=mvs_mq_create(1,3);char b[3];int t,r;"
+                         "b[0]='X';b[1]=0;b[2]='Y';"
+                         "if(mvs_mq_send(q,b,3,0)!=3)return 1;"
+                         "if(mvs_mq_send(q,b,1,MVS_IPC_NOWAIT)!=-11)return 2;"
+                         "if(mvs_mq_send(q,b,4,0)!=-90)return 3;"
+                         "if(mvs_mq_receive(q,b,2,0)!=-90)return 4;"
+                         "if(mvs_mq_receive(q,0,3,0)!=-14)return 5;"
+                         "if(mvs_mq_receive(q,b,3,0)!=3||b[0]!='X'||b[1]||b[2]!='Y')return 6;"
+                         "t=mvs_spawn(child,q);if(mvs_waitpid(t,&r)||r)return 7;"
+                         "return mvs_mq_destroy(q)||mvs_mq_send(q,b,1,0)!=-9;}"))))
+    (is (zero? (run "int main(void){int a[32];int i;for(i=0;i<32;i++){a[i]=mvs_mq_create(1,4);if(a[i]<0)return 1;}if(mvs_pipe_create(1)!=-28)return 2;if(mvs_mq_destroy(a[0]))return 3;return mvs_pipe_create(1)<0;}")))
+    (is (= 1001 (run "int main(void){return mvs_mq_create(2,8);}")))
+    (is (zero? (run "int main(void){char buf[1];return mvs_mq_receive(1001,buf,1,MVS_IPC_NOWAIT)!=-9;}")))
+    (is (= -22 (.run (esa390.c.GuestC. "int main(void){return mvs_mq_create(1,1);}")
+                     (esa390.c.Heap. 4096 1048576) (cd/device {:emit println}))))))
+
+
+(deftest ^{:doc "Suspension and kill interrupt all four IPC blocking paths and release inherited pipe ends before waitpid returns."} ipc-blocked-processes
+  (doseq [[kind op parent-end]
+          [["pipe-read" "mvs_pipe_read(id,b,1,0)" "MVS_PIPE_READ"]
+           ["pipe-write" "mvs_pipe_write(id,b,1,0)" "MVS_PIPE_WRITE"]
+           ["queue-read" "mvs_mq_receive(id,b,1,0)" nil]
+           ["queue-write" "mvs_mq_send(id,b,1,0)" nil]]]
+    (let [pipe? (some? parent-end)
+          writing? (s/ends-with? kind "write")
+          marker (java.util.concurrent.CountDownLatch. 1)
+          child (atom nil)
+          driver (reify esa390.c.Streams$Device
+                   (transfer [_ _ _ _] (byte-array 0))
+                   (invoke [_ _ _ _] (into-array String ["0"]))
+                   (assemble [_ source _]
+                     (case source
+                       "enter" (do (reset! child (Thread/currentThread)) (.countDown marker) (int-array [0]))
+                       "blocked" (int-array [(if (and @child (= java.lang.Thread$State/TIMED_WAITING (.getState ^Thread @child))) 1 0)])
+                       (if (.await marker 3 java.util.concurrent.TimeUnit/SECONDS) (int-array [0]) (int-array 0)))))
+          source (str
+                   "int proc(int id){char b[1];int n;asm_call(\"enter\",0,0,&n);"
+                   op ";return 99;}"
+                   "int main(void){char b[1];int id,p,n,s,r,i;"
+                   (if pipe? "id=mvs_pipe_create(1);" "id=mvs_mq_create(1,1);")
+                   (when writing? (if pipe? "mvs_pipe_write(id,b,1,0);" "mvs_mq_send(id,b,1,0);"))
+                   "p=mvs_spawn(proc,id);if(p<0||asm_call(\"wait\",0,0,&n))return 1;for(i=0;i<2000;i++){asm_call(\"blocked\",0,0,&n);if(n)break;mvs_sleep(1);}if(!n)return 7;"
+                   "if(mvs_suspend(p))return 2;"
+                   "for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_SUSPENDED)break;mvs_sleep(1);}"
+                   "if(s!=MVS_SUSPENDED||mvs_resume(p))return 3;mvs_sleep(20);"
+                   "if(mvs_kill(p)||mvs_waitpid(p,&r)||r!=137)return 4;"
+                   (if pipe?
+                     (str "if(mvs_pipe_close(id," (if writing? "MVS_PIPE_READ" "MVS_PIPE_WRITE")
+                          "))return 5;"
+                          (if writing? "if(mvs_pipe_write(id,b,1,0)!=-32)return 6;"
+                                       "if(mvs_pipe_read(id,b,1,0)!=0)return 6;")
+                          "return mvs_pipe_close(id," parent-end ");}")
+                     "return mvs_mq_destroy(id);}"))]
+      (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver)) kind)
+      (is (some? @child) kind)
+      (when @child (.join ^Thread @child 1000) (is (not (.isAlive ^Thread @child)) kind)))))
+
+
+(deftest ^{:doc "Destroy wakes a blocked receiver, and child-owned IPC is reclaimed when its process exits."} ipc-lifecycle
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    ;; Segment owner exits but an existing attachment survives until detach.
+    (is (zero? (run (str
+                    "int child(int q){int id=mvs_shm_create(4);int *p=mvs_shm_attach(id);char a;"
+                    "if(!p)return 1;*p=77;if(mvs_mq_send(q,&id,4,0)!=4)return 2;"
+                    "while(1){if(mvs_shm_cas(id,0,88,99)==1)break;mvs_sleep(1);}return 0;}"
+                    "int main(void){int q=mvs_mq_create(1,4);int t=mvs_spawn(child,q);"
+                    "int id,r;int *p;if(mvs_mq_receive(q,&id,4,0)!=4)return 1;"
+                    "p=mvs_shm_attach(id);if(!p||*p!=77)return 2;"
+                    "*p=88;if(mvs_waitpid(t,&r)||r||*p!=99)return 3;"
+                    "if(mvs_shm_attach(id)||mvs_shm_detach(id))return 4;return mvs_mq_destroy(q);}"))))
+    (is (zero? (run (str "int child(int q){int x=mvs_mq_create(1,4);return mvs_mq_send(q,&x,4,0)!=4;}"
+                         "int main(void){int q=mvs_mq_create(1,4);int p=mvs_spawn(child,q);int id,r;"
+                         "if(mvs_mq_receive(q,&id,4,0)!=4||mvs_waitpid(p,&r)||r)return 1;"
+                         "return mvs_mq_receive(id,&r,4,MVS_IPC_NOWAIT)!=-9;}")))))
+  (let [marker (java.util.concurrent.CountDownLatch. 1)
+        child (atom nil)
+        driver (reify esa390.c.Streams$Device
+                 (transfer [_ _ _ _] (byte-array 0))
+                 (invoke [_ _ _ _] (into-array String ["0"]))
+                 (assemble [_ source _]
+                   (case source
+                     "enter" (do (reset! child (Thread/currentThread)) (.countDown marker) (int-array [0]))
+                     "blocked" (int-array [(if (and @child (= java.lang.Thread$State/TIMED_WAITING (.getState ^Thread @child))) 1 0)])
+                     (if (.await marker 3 java.util.concurrent.TimeUnit/SECONDS) (int-array [0]) (int-array 0)))))
+        source (str "int child(int q){int r;char b[1];asm_call(\"enter\",0,0,&r);"
+                    "if(mvs_mq_receive(q,b,1,0)==-43)return 0;return 1;}"
+                    "int main(void){int q=mvs_mq_create(1,1);int p=mvs_spawn(child,q);int n,r,i;"
+                    "if(asm_call(\"wait\",0,0,&n))return 1;"
+                    "for(i=0;i<2000;i++){asm_call(\"blocked\",0,0,&n);if(n)break;mvs_sleep(1);}if(!n)return 3;"
+                    "if(mvs_mq_destroy(q))return 2;return mvs_waitpid(p,&r)||r;}")]
+    (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver)))))
+
+
+(deftest ^{:doc "Independent C address spaces share named objects only within one IPL generation."} named-ipc
+  (with-open [ns1 (esa390.c.NamedIpc.) ns2 (esa390.c.NamedIpc.)]
+    (let [run (fn [ns source]
+                (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576)
+                      (cd/device {:mvs true :named-ipc ns :emit println})))]
+      (is (zero? (run ns1 (str "int main(void){int sh=mvs_shm_named_create(\"PAGE\",4);"
+                                "int *p=mvs_shm_attach(sh);int q=mvs_mq_named_create(\"QUEUE\",2,4);"
+                                "int pipe=mvs_pipe_named_create(\"PIPE\",4,3);int value=99;"
+                                "if(sh<0||!p||q<0||pipe<0)return 1;*p=42;"
+                                "if(mvs_shm_named_create(\"page\",4)!=-17)return 2;"
+                                "if(mvs_shm_named_create(\"bad/name\",4)!=-22)return 3;"
+                                "return mvs_mq_send(q,&value,4,0)!=4;}"))))
+      (is (zero? (run ns2 "int main(void){return mvs_shm_named_open(\"page\")!=-2||mvs_mq_named_open(\"queue\")!=-2||mvs_pipe_named_open(\"pipe\",1)!=-2;}")))
+      (is (zero? (run ns1 (str "int main(void){int sh,q,pipe,*p,*p2,replacement,value;char c;"
+                                "if(mvs_shm_attach(100001)||mvs_mq_receive(100002,&value,4,1)!=-9)return 1;"
+                                "sh=mvs_shm_named_open(\"page\");q=mvs_mq_named_open(\"queue\");"
+                                "pipe=mvs_pipe_named_open(\"pipe\",1);p=mvs_shm_attach(sh);"
+                                "if(!p||*p!=42||mvs_shm_cas(sh,0,42,84)!=1)return 2;"
+                                "if(mvs_mq_receive(q,&value,4,0)!=4||value!=99)return 3;"
+                                "if(mvs_mq_receive(q,&value,4,1)!=-11)return 4;"
+                                "if(mvs_pipe_read(pipe,&c,1,0)!=0)return 5;"
+                                "if(mvs_pipe_named_open(\"PIPE\",2)!=pipe||mvs_pipe_close(pipe,1))return 6;"
+                                "if(mvs_pipe_write(pipe,&c,1,1)!=-32)return 7;"
+                                "if(mvs_pipe_unlink(\"PIPE\")||mvs_pipe_close(pipe,2))return 8;"
+                                "if(mvs_shm_unlink(\"PAGE\")||mvs_shm_named_open(\"PAGE\")!=-2)return 9;"
+                                "replacement=mvs_shm_named_create(\"PAGE\",4);p2=mvs_shm_attach(replacement);"
+                                "if(!p2||replacement==sh||*p2||*p!=84)return 10;"
+                                "if(mvs_named_close(sh)||mvs_shm_unlink(\"PAGE\")||mvs_named_close(replacement))return 11;"
+                                "if(mvs_mq_unlink(\"QUEUE\")||mvs_mq_named_open(\"QUEUE\")!=-2)return 12;"
+                                "return mvs_pipe_named_open(\"PIPE\",1)!=-2;}"))))
+      (is (zero? (run ns1 "int main(void){return mvs_shm_named_create(\"RESET\",4)<0;}")))
+      (.close ns1)
+      (is (zero? (run ns1 "int main(void){return mvs_shm_named_open(\"RESET\")!=-38;}")))
+      (is (zero? (run ns2 "int main(void){return mvs_shm_named_open(\"RESET\")!=-2;}")))
+      (is (zero? (run nil "int main(void){return mvs_shm_named_open(\"PAGE\")!=-38;}"))))))
+
+
+(deftest ^{:doc "Separate submitted MVS jobs exchange mapped bytes, binary pipe data and messages without a SYSRES deadlock."} named-batch-jobs
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/named"))
+           pw (char-array "temporary-passphrase")]
+       (with-open [host (cp/open! home)]
+         (cp/admin! host "CREATE USER MVSG 1M")
+         (doseq [id ["MAIN" "MVSG"]] (cp/password! host id pw))
+         (cp/admin! host "INSTALL MVS MVSG 250 MVS001 4 MAIN")
+         (let [cms-token (cp/logon! host "MAIN" pw)
+               mvs-token (cp/logon! host "MVSG" pw)
+               cms #(cp/command! host cms-token %)
+               mvs #(cp/command! host mvs-token %)
+               submit #(cms (str "SUBMIT " % " JCL A TO MVSG"))
+               poll (fn [id] (loop [left 1000]
+                               (let [job (mvs (str "D JOB " id))]
+                                 (if (and (:active job) (pos? left))
+                                   (do (Thread/sleep 20) (recur (dec left)))
+                                   job))))]
+           (mvs "IPL 250")
+           (doseq [[first-job second-job] [["NIPCSRV" "NIPCCLI"] ["NIPCCLI" "NIPCSRV"]]]
+             (let [a (submit first-job)
+                   _ (Thread/sleep 150)
+                   _ (is (:active (mvs (str "D JOB " (:id a)))))
+                   b (submit second-job)]
+               (is (and (:id a) (:id b) (not= (:id a) (:id b))))
+               (doseq [[member result] [[first-job (poll (:id a))] [second-job (poll (:id b))]]]
+                 (is (= 0 (:rc result)) (str member " " result))
+                 (is (some #{(if (= member "NIPCSRV") "NAMED IPC SERVER OK" "NAMED IPC CLIENT OK")} (:output result))
+                     (str member " " result)))))
+           (is (= 0 (:rc (poll (:id (submit "NIPCCLR"))))))
+           ;; A blocked job can be cancelled; a published object survives it.
+           (let [jcl (fn [id lines] (str "//" id " JOB\n//BUILD EXEC PGM=CC\n//SYSIN DD *\n"
+                                         (s/join "\n" lines) "\n/*\n//RUN EXEC PGM=CRUN"))
+                 write-jcl (fn [id lines] (cms (str "WRITE " id " JCL A " (jcl id lines))))]
+             (write-jcl "NIPCWAIT" ["int main(void){" "int q=mvs_mq_named_create(\"GEN.QUEUE\",1,4);"
+                                    "int r;if(q<0)return 8;" "return mvs_mq_receive(q,&r,4,0);}"])
+             (write-jcl "NIPCPROB" ["int main(void){int q=-2,i;"
+                                    "for(i=0;i<5000;i++){q=mvs_mq_named_open(\"GEN.QUEUE\");"
+                                    "if(q>0)return mvs_named_close(q);"
+                                    "if(q!=-2)return 8;mvs_sleep(1);}return 9;}"])
+             (write-jcl "NIPCREST" ["int main(void){return"
+                                    "mvs_mq_named_open(\"GEN.QUEUE\")!=-2;}"])
+             (let [waiting (:id (submit "NIPCWAIT"))]
+               (is (= 0 (:rc (poll (:id (submit "NIPCPROB"))))))
+               (is (:active (mvs (str "D JOB " waiting))))
+               (is (= :requested (mvs (str "CANCEL " waiting))))
+               (is (= 16 (:rc (poll waiting))))
+               (is (= 0 (:rc (poll (:id (submit "NIPCPROB"))))))
+               (is (= :stopped (mvs "Z EOD")))
+               (is (s/includes? (mvs "IPL 250") "MVS READY"))
+               (is (= 0 (:rc (poll (:id (submit "NIPCREST"))))))))))))))
+
+
+(deftest ^{:doc "An independent job unlinks a named queue while another invocation is blocked, waking the receiver."} named-ipc-unlink-wakeup
+  (with-open [namespace (esa390.c.NamedIpc.)]
+    (let [marker (java.util.concurrent.CountDownLatch. 1)
+          waiter (atom nil)
+          driver (reify esa390.c.Streams$Device
+                   (namedIpc [_] namespace)
+                   (transfer [_ _ _ _] (byte-array 0))
+                   (invoke [_ _ _ _] (into-array String ["0"]))
+                   (assemble [_ _ _] (reset! waiter (Thread/currentThread)) (.countDown marker) (int-array [0])))
+          run (fn [source device]
+                (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) device))
+          waiter-source (str "int main(void){int q=mvs_mq_named_create(\"WAKE\",1,1);int r;char b;"
+                             "if(q<0||asm_call(\"ready\",0,0,&r))return 1;"
+                             "return mvs_mq_receive(q,&b,1,0)!=-43;}")
+          result (future (run waiter-source driver))]
+      (try
+        (is (.await marker 5 java.util.concurrent.TimeUnit/SECONDS))
+        (let [blocked (loop [left 1000]
+                        (if (and @waiter (= java.lang.Thread$State/TIMED_WAITING (.getState ^Thread @waiter)))
+                          true
+                          (if (pos? left) (do (Thread/sleep 1) (recur (dec left))) false)))]
+          (is blocked)
+          (is (zero? (run "int main(void){return mvs_mq_unlink(\"wake\");}" (cd/device {:mvs true :named-ipc namespace :emit println}))))
+          (is (= 0 (deref result 5000 :timeout))))
+        (finally (future-cancel result))))))

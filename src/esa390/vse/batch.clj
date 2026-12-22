@@ -42,6 +42,16 @@
                   (str (or (some-> (ex-data e) :step (str " ")) "") (.getMessage e)))))
 
 
+(defn- ^{:static true :edit "2026-12-22"} mount-packs
+  "Open extra packs in deterministic device order and close all mounts even after step failures."
+  [pairs volumes f]
+  (if-let [[_ {:keys [path serial]}] (first pairs)]
+    (with-open [v (d/mount path)]
+      (check (= [:vse serial] ((juxt :system :serial) (d/label v))) "Wrong DOS VSAM volume")
+      (mount-packs (next pairs) (assoc volumes serial v) f))
+    (f volumes)))
+
+
 (defn ^{:static true :edit "2026-12-20"} execute
   "Processes the job with its file bindings and steps."
   [spec path source read-phase]
@@ -51,15 +61,17 @@
     (try
       (with-open [v (d/mount path)]
         (check (= [:vse serial] ((juxt :system :serial) (d/label v))) "Wrong VSE volume")
-        (let [{:keys [job steps]} (jcl/parse :vse source)
+        (mount-packs (seq (:vsam-mounts spec)) {serial v}
+          (fn [volumes]
+            (let [{:keys [job steps]} (jcl/parse :vse source)
               _ (swap! log conj (str "JOB " job " VOLUME " serial))
               builtin {"VMWRITE" write-cards "VSLIST" list-cluster}
               library (atom (or (:phases spec) {}))
               objects (atom [])
               members (atom (:c-library spec {}))
               scripts (atom {})
-              env {:system :vse :programs builtin :volumes {serial v} :default-volume serial
-                   :devices {address serial "DISK" serial}}
+              env {:system :vse :programs builtin :volumes volumes :default-volume serial
+                   :devices (merge {address serial "DISK" serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
                           (= "CICS" pgm)
@@ -123,5 +135,5 @@
               data (when (and dataset (zero? rc))
                      (check (not-any? #(= dataset (:name %)) (vs/listcat v)) "Use VSLIST for VSAM")
                      (d/lines v dataset))]
-          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))
+          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))))
       (catch Exception e {:rc 16 :lines (conj @log (str "VSE ERROR " (explain e)) "EOJ RC=16")}))))

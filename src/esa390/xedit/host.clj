@@ -18,6 +18,16 @@
   [e rc] {:rc rc :message (or (:message e) "CMS Ready")})
 
 
+(def ^:dynamic *loading-profile* false)
+
+
+(defn ^{:static true :edit "2026-12-22"} load-pf
+  "Overlay the account profile after PROFILE.XEDIT and when returning to an older buffer."
+  [host e]
+  (if-let [bindings (and e (:pf-profile host) ((:pf-profile host) (if (:directory e) :filelist :xedit)))]
+    (assoc-in e [:settings :pf] bindings) e))
+
+
 (defn ^{:static true :edit "2026-12-20"} open!
   "Loads or creates the file buffer and initializes macros."
   [{:keys [getbuf putbuf readfile macro] :as host} arg]
@@ -28,14 +38,20 @@
           e (merge (x/init id content) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
       ((:reload host))
       (putbuf e)
-      (when-not (re-find #"(?i)NOPROF" (or options "")) (macro "PROFILE" nil true))
+      (when-not (re-find #"(?i)NOPROF" (or options "")) (binding [*loading-profile* true] (macro "PROFILE" nil true)))
+      (putbuf (load-pf host (getbuf)))
       (reply (getbuf) 0))))
 
 
 (defn ^{:static true :edit "2026-12-20"} close!
   "Close the active buffer."
-  [{:keys [putbuf]} e]
-  (let [ring (:ring e)] (putbuf (when (seq ring) (assoc (peek ring) :ring (pop ring))))))
+  [{:keys [putbuf list-files] :as host} e]
+  (let [ring (:ring e) prev (when (seq ring) (assoc (peek ring) :ring (pop ring)))
+        prev (if (:directory prev)
+               (try (fl/refresh-buffer prev (list-files (:directory prev)) "Returned to FILELIST")
+                    (catch Exception ex (fl/refresh-buffer prev [] (.getMessage ex))))
+               prev)]
+    (putbuf (load-pf host prev))))
 
 
 (defn ^{:static true :edit "2026-12-20"} save!
@@ -72,10 +88,8 @@
                     (x/fail 5 "Resolve pending prefixes or RESET first"))
                   (putbuf (assoc new :last line)))
           update-lines #(store (x/edited e %))]
-      (if (and (:directory e)
-               (not (#{"QUIT" "Q" "QQUIT" "SET" "MACRO" "MSG" "XEDIT" "X" "TOP" "BOTTOM" "FORWARD"
-                       "BACKWARD" "UP" "DOWN" "NEXT" "LOCATE" "HELP" "QUERY" ""} op)))
-        (fl/issue! host line)
+      (if (:directory e)
+        (fl/issue! (assoc host :close #(close! host %) :open #(cms (str "XEDIT " %))) line)
         (case op
         "" (putbuf e)
         ("C" "CC") (if (seq arg) (update-lines (x/command e op arg vars))
@@ -86,15 +100,25 @@
         "=" (do (x/check (seq (:last e)) "No previous command") (issue! host (:last e) vars))
         ("X" "XEDIT") (open! host arg)
         ("NEXTFILE" "F2") (let [r (:ring e)] (x/check (seq r) "Only one file")
-                           (putbuf (assoc (first r) :ring (conj (subvec r 1) (dissoc e :ring)))))
+                           (putbuf (load-pf host (assoc (first r) :ring (conj (subvec r 1) (dissoc e :ring))))))
         ("SAVE" "S") (save! host e arg false)
         ("FILE" "FF") (save! host e arg true)
         ("QUIT" "QQUIT") (do (when (and (= op "QUIT") (x/dirty? e))
                                (x/fail 12 "Unsaved changes. FILE saves. QQUIT discards."))
                              (close! host e))
-        ("Q" "QUERY") (if (= "MACROS" (s/upper-case arg))
+        "SET" (let [next (x/settings e arg)]
+                (when (and (x/pf-setting? arg) (:save-pf! host) (not *loading-profile*))
+                  ((:save-pf! host) :xedit (get-in next [:settings :pf])))
+                (store next))
+        "OUTPUT" (let [lines (:last-output e) n (min (max 0 (dec (count lines))) (inc (:output-index e -1)))]
+                   (store (assoc e :output-index n :message (or (get lines n) "No command output"))))
+        ("Q" "QUERY") (if (re-matches #"(?i)PF(?:\s+[0-9]{1,2})?" arg)
+                        (let [lines (x/pf-query e arg)]
+                          (store (assoc e :last-output lines :output-index 0
+                                         :message (str (first lines) (when (> (count lines) 1) "  (OUTPUT for more)")))))
+                        (if (= "MACROS" (s/upper-case arg))
                         (putbuf (assoc e :message (str "191 A: " (s/join " " ((:macros host))))))
-                        (if (empty? arg) (issue! host "QUIT" vars) (store (x/command e op arg vars))))
+                        (if (empty? arg) (issue! host "QUIT" vars) (store (x/command e op arg vars)))))
         "RELOAD" (do ((:reload host)) (issue! host "QUERY MACROS" vars))
         "RESET" (putbuf (dissoc e :pending))
         ("PREFIX" "PFX") (let [pairs (s/split (s/trim arg) #"\s+")]

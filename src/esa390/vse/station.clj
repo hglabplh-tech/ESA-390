@@ -22,6 +22,34 @@
         (update-in [:users uid] assoc :system :vse :vse {:address addr :serial serial :senders #{sender}}))))
 
 
+(defn ^{:static true :edit "2026-12-22"} install-vsam
+  "Provision an additional private DOS VSAM pack on an unused VSE virtual device."
+  [db root [uid addr serial cylinders catalog :as args]]
+  (let [u (get-in db [:users uid]) n (parse-long (or cylinders ""))
+        path (str (io/file root (str serial ".vsam")))]
+    (check (and (= 5 (count args)) (:vse u) (= :vse (:system u))
+                (re-matches #"[0-9A-F]{3}" (or addr "")) (not (get-in u [:disks addr]))
+                (re-matches #"[A-Z0-9]{1,6}" (or serial "")) (not (get-in db [:volumes serial]))
+                (< (count (get-in u [:vse :vsam-volumes])) 16)
+                n (<= 1 n 1024)) "INSTALL VSAM userid address serial cylinders catalog")
+    (vs/format-vse! path serial n catalog)
+    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :units 1 :vsam true})
+        (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode "RW" :source [uid addr]})
+        (assoc-in [:users uid :vse :vsam-volumes addr] serial))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} extra-volumes
+  "Resolve only the configured and still owned, writable DOS VSAM devices."
+  [db target]
+  (let [u (get-in db [:users target])]
+    (into (sorted-map)
+          (for [[addr serial] (get-in u [:vse :vsam-volumes])
+                :let [m (get-in u [:disks addr]) v (get-in db [:volumes serial])]]
+            (do (check (and (= [target addr] (:source m)) (= serial (:volume m)) (= "RW" (:mode m)) (:vsam v))
+                       "VSAM device mapping changed")
+                [addr {:serial serial :path (:path v)}])))))
+
+
 (defn ^{:static true :edit "2026-12-20"} attach
   "Connects an existing volume."
   [db uid address sender]
@@ -43,8 +71,12 @@
   [db actor target kind]
   (let [{:keys [volume serial senders]} (get-in db [:users target :vse])]
     (check (and serial (or (= actor target) (contains? senders actor))) "No VSE directory access")
-    (with-open [v (d/mount (get-in db [:volumes (or volume serial) :path]))]
-      (case kind "VTOC" (d/directory v) "LISTCAT" (vs/listcat v)))))
+    (vec (mapcat (fn [{:keys [serial path]}]
+                   (with-open [v (d/mount path false)]
+                     (let [rows (case kind "VTOC" (d/directory v) "LISTCAT" (vs/listcat v))]
+                       (map #(assoc % :volume serial) rows))))
+                 (cons {:serial serial :path (get-in db [:volumes (or volume serial) :path])}
+                       (vals (extra-volumes db target)))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} cards
@@ -64,7 +96,7 @@
         _ (check (not (get-in user [:drained :reader])) "VSE reader drained")
         [staged in] (spool/add db uid target :reader (s/split-lines text) "J" false 1)
         id (:id in)
-        result (batch/execute user (get-in db [:volumes id-vol :path])
+        result (batch/execute (assoc user :vsam-mounts (extra-volumes db target)) (get-in db [:volumes id-vol :path])
                               (s/join "\n" (get-in staged [:spool id :lines])) phase)
         rows (vec (take 10001 (cards (:lines result))))
         overflow (> (count rows) 10000)

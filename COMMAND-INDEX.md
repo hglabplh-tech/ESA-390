@@ -1,10 +1,10 @@
-# Command coverage in ESA/390 0.61.0
+# Command coverage in ESA/390 0.65.0
 
 See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for operand restrictions, references and security boundaries. A handler means some functionality is implemented. An alias shares a handler. Reference-only names are not counted as executable. The index covers command names, not all operands, subcommands, optional products or external EXECs.
 
 ## CMS
 
-137 supported spellings including 25 aliases in the alias table. 90 of 180 names in the reference inventory have a route.
+138 supported spellings including 25 aliases in the alias table. 90 of 180 names in the reference inventory have a route.
 
 | Verb | In reference inventory | Implementation |
 |---|---|---|
@@ -105,6 +105,7 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | IDENTIFY | Yes | Handler |
 | IMMCMD | Yes | Reference only |
 | INCLUDE | Yes | Reference only |
+| ISPF | — | Handler |
 | L | — | Alias of LISTFILE |
 | LABELDEF | Yes | Handler |
 | LANGGEN | Yes | Reference only |

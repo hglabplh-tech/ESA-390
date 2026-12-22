@@ -1,4 +1,4 @@
-# MVS teaching system · 0.46
+# MVS teaching system · 0.65.0
 
 ## Sign-on and commands
 
@@ -9,12 +9,13 @@ Follow [installation](README.md) and [account setup](TSO.md). On the operator co
 | 0 | 0 | Profile |
 | 1 | 1 WELCOME | Browse the help member or an existing data set |
 | 2 | 2 DEMO.DATA | Create or edit a sequential data set |
+| 3 | 3 | Dataset utilities |
 | 3.4 | 3.4 | Private data set list |
 | 6 | 6 | TSO commands |
 | S | S | Visible job status |
 | V | V | Private VSAM catalog |
 
-Results accept commands, PF7 and PF8 scroll. The editor uses the shared 3270 panel engine. Enter submits fields. F6 saves, F12 saves and exits, F3 checks for changes, ESC discards. Home selects the command line. The editor is a subset. It does not implement all XEDIT or IBM ISPF commands.
+Results accept commands, PF7 and PF8 scroll. The directory supports B, E, I and D row actions, with a separate confirmation panel for deletion. See [ISPF](../ISPF.md). The editor uses the shared 3270 panel engine. Enter submits fields. F6 saves, F12 saves and exits, F3 checks for changes, ESC discards. Home selects the command line. The editor is a subset. It does not implement all XEDIT or IBM ISPF commands.
 
     ALLOC DEMO.DATA
     WRITE DEMO.DATA First line
@@ -45,6 +46,6 @@ On the MVS operator console use D CPU, SETCPU 1 through SETCPU 4, SETSLICE 64, S
 
 Each TCB has separate registers and PSW. Ready TCBs are ranked by priority and rotated after their quantum. Workers run concurrently in batches. A service boundary requests rescheduling at the next instruction. Conflicting memory stores are replayed under the address space monitor. SVC operations are serialized. Virtual storage uses 4096-byte demand-zero pages with immutable snapshots and coalescing FREEMAIN. The guest is limited to 16 MiB per invocation. There is no hardware DAT, swap device, real-time timer interrupt, SRM, JES2 or full IBM MVS compatibility.
 
-ASM PANELDEMO runs the supplied assembler terminal example. PF3 returns. ASM name [cluster] runs a foreground assembly source data set and optionally opens a shared VSAM handle at DD 1 (SVC 247). COPY TASK, COPY PANEL and COPY VSAM supply local macros. SVC 248 writes a 3270 stream, 245 requests a reply, 246 exits. Local SVC 250 reads a card, 251 punches, 252 prints. R1 is the buffer address and R0 the byte count or capacity. End of input returns R15=4. Only foreground TSO ASM supplies interactive terminal and personal spool services. The batch path uses SYSRES and its own JCL restrictions. The device numbers in D U are logical labels. This is a local simulator with no physical channel or TN3270 dependency.
+ASM PANELDEMO runs the supplied assembler terminal example. PF3 returns. ASM name [cluster] runs a foreground assembly source data set and optionally opens a shared VSAM handle at DD 1 (SVC 247). COPY TASK, COPY PANEL and COPY VSAM supply local macros. SVC 248 writes a 3270 stream, 245 requests a reply, 246 exits. Local SVC 250 reads a card, 251 punches, 252 prints. R1 is the buffer address and R0 the byte count or capacity. End of input returns R15=4. Foreground TSO ASM and CRUN supply interactive terminal and personal spool services. TSO CRUN also supports [named IPC](../MVS-NAMED-IPC.md). The batch path uses SYSRES and its own JCL restrictions. The device numbers in D U are logical labels. This is a local simulator with no physical channel or TN3270 dependency.
 
 [Documentation index](../DOCUMENTATION.md) · [Source index](../SOURCES.md)

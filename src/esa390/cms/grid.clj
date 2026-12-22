@@ -1,7 +1,7 @@
 ;; grid.clj — In-place 3270 terminal for CMS. See CMS-GRID.md.
 (ns esa390.cms.grid
   (:require [clojure.string :as s] [esa390.commands :as commands] [esa390.cp :as cp] [esa390.display :as display]
-            [esa390.subsystem3270 :as t])
+            [esa390.subsystem3270 :as t] [esa390.rexx.runtime :as rx])
   (:import [javax.swing JPanel SwingUtilities Timer]
            [java.awt Dimension]
            [java.awt.event KeyAdapter KeyEvent ActionListener]))
@@ -77,7 +77,7 @@
   [machine output submit busy]
   (let [{:keys [cp tok uid worker]} @machine
         state (atom {:line "" :pos 0 :scroll 0 :history [] :index 0})
-        request (atom nil) closed (atom false) pending (atom false)
+        request (atom nil) closed (atom false) pending (atom false) pending-screen (atom nil)
         visible (atom true) inbox (atom []) detach (atom nil)
         receive (fn [m]
                   (locking inbox
@@ -89,7 +89,8 @@
         model (fn [] (cond
                        (seq @inbox) (first @(first @inbox))
                        (:screen @request) ((:screen @request))
-                       (or (editor?) (asm?)) (cp/screen cp tok)
+                       (and @pending @pending-screen (not @request) (not (asm?))) (assoc @pending-screen :locked? true)
+                       (and (not @request) (or (editor?) (asm?))) (cp/screen cp tok)
                        :else (command-screen (str (if (:tso @machine) "MVS/TSO" (case (:system @machine) :mvs "MVS" :vse "DOS/VSE" "VM/CMS")) "  " (or (get-in @machine [:tso :id]) uid "LOGIN")) (.getText output) @state
                                              (cond @request "INPUT" @busy "RUNNING" :else "READY"))))
         view (proxy [JPanel] []
@@ -107,9 +108,10 @@
         handle (fn [k text shift alt]
                  (let [{:keys [screen terminal]} @request
                        ispf? (and screen (:ispf-editor (screen)))
-                       record-editor? (or ispf? (and (editor?) (not screen) (not (get-in @(:live cp) [tok :editor :directory]))))
+                       directory? (and (editor?) (not screen) (get-in @(:live cp) [tok :editor :directory]))
+                       record-editor? (or ispf? (and (editor?) (not screen) (not directory?)))
                        k (if (and record-editor? alt (= k 79)) 155 k)
-                       k (if (or ispf? (and (editor?) (not screen))) (get {33 118 34 119} k k) k)
+                       k (if (or ispf? record-editor?) (get {33 118 34 119} k k) k)
                        pf (when (and (number? k) (<= 112 k 123)) (+ (- k 111) (if shift 12 0)))
                        aid (cond (and alt (#{49 50 51} k)) (keyword (str "pa" (- k 48)))
                                  pf (keyword (str "pf" pf)) (= k 10) :enter (= k 27) :clear)]
@@ -119,8 +121,9 @@
                        (locking inbox
                          (let [pages (next @(first @inbox))]
                            (swap! inbox #(if pages (assoc % 0 (delay pages)) (vec (rest %)))))))
-                     (or screen (asm?) (and (editor?) (not @request) (not @busy)))
-                     (when-not @pending
+                     (and @pending (not @request) (not (asm?))) nil
+                     (or screen (and (not @request) (or (asm?) (and (editor?) (not @busy)))))
+                     (when-not (and @pending (not screen) (not @request))
                        (let [send (or terminal #(apply cp/terminal! cp tok %&))]
                          (cond
                            (and ispf? (= k 115)) (send :stroke 36 nil false)
@@ -134,12 +137,17 @@
                                        (even? (get-in v [:fields 1765] 0)))))
                            (send :move (- 87 (mod (:cursor (cp/screen cp tok)) 80)))
                            (and (not screen) aid)
-                           (do (reset! pending true)
+                           (do (reset! pending-screen (cp/screen cp tok))
+                               (reset! pending true)
                                (.execute worker
-                                 (fn [] (try (if (= k 27) (cp/terminal! cp tok :home)
-                                               (cp/editor-key! cp tok (or pf :enter)))
-                                             (finally (reset! pending false) (refresh))))))
-                           (and (not screen) (editor?) (not (get-in @(:live cp) [tok :editor :directory])))
+                                 (fn [] (try (binding [rx/*io* {:panel-driver (fn [s t _] (wait! {:screen s :terminal t}))
+                                                                          :echo (fn [line] (SwingUtilities/invokeLater
+                                                                                            #(.append output (str line "\n"))))
+                                                                          :input #(wait! {})}]
+                                               (if (= k 27) (cp/terminal! cp tok :home)
+                                                 (cp/editor-key! cp tok (or pf :enter))))
+                                             (finally (reset! pending false) (reset! pending-screen nil) (refresh))))))
+                           (and (not screen) (editor?))
                            (send :stroke k text shift)
                            text (send :text text)
                            (= k 9) (send :tab)

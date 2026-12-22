@@ -2,6 +2,8 @@
 Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
 [Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
 
+[Full-screen FILELIST and CP user commands](FILELIST.md)
+
 See [Launcher and REXX panels](REXX-3270.md) for java -jar startup and A-disk macros.
 
 A CMS record editor for the local CPFS minidisk and 3278-2 display. It uses Clojure and the existing REXX interpreter. This independent implementation follows classic XEDIT conventions. It has no certified VM/ESA 1992 compatibility.
@@ -87,6 +89,15 @@ A keyboard-independent alternative: press F4 (or Home), enter one of the followi
 
 For example, on `ABCD` with the cursor on B, typing X in INS produces `AXBCD`; in OVR it produces `AXCD`. Insert does not override LRECL: if the complete record exceeds its limit, the editor reports an overflow and refuses to save until corrected. These mode commands are emulator extensions and are not a claim of IBM XEDIT compatibility.
 
+
+## Persistent PF assignments
+
+Since 0.65.0, `SET PF 7 TOP`, `SET 'PF7' TOP`, `SET F7 TOP`
+and `SET PF7 OFF` persist separately for each authenticated CMS user.
+`QUERY PF 7` shows the exact command; `QUERY PF` and repeated `OUTPUT`
+cycle through bindings. `EXTRACT /PF/` places the 24 displayed assignments
+in the usual REXX PF stem. The footer reflects effective bindings.
+See [PF profiles](PF-PROFILES.md).
 
 ## Command field
 

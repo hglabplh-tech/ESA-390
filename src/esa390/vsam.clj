@@ -33,6 +33,21 @@
     (Vsam/define v spec (int tracks)) (spec-map spec)))
 
 
+(defn ^{:static true :edit "2026-12-22"} format-vse!
+  "Create a new DOS/VSE ESADASD volume and initialize its master catalog through the Java VSAM driver."
+  [path serial cylinders catalog]
+  (check (and (re-matches #"[A-Z0-9$#@][A-Z0-9$#@.\-]{0,43}" (or catalog ""))
+              (not= catalog "MASTER") (integer? cylinders) (<= 1 cylinders 1024)) "Invalid DOS VSAM catalog or geometry")
+  (d/format! path :vse serial cylinders)
+  (try
+    (with-open [v (d/mount path)]
+      (define! v {:name catalog :org :CATALOG :max 80})
+      (d/label v))
+    (catch Exception e
+      (hio/call! #(java.nio.file.Files/deleteIfExists (.toPath (io/file path))))
+      (throw e))))
+
+
 (defn ^{:static true :edit "2026-12-20"} delete!
   "Remove the cluster."
   [v name] (Vsam/drop v name))

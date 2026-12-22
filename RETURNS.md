@@ -1,8 +1,8 @@
-# ESA/390 0.61.0 · Panels, commands and C callbacks
+# ESA/390 0.65.0 · Panels, commands and C callbacks
 
 [Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
 
-The full 0.61.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
+The full 0.65.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
 
 [C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
 
@@ -96,4 +96,4 @@ Submit each JCL file from CMS to an installed, running guest. Replace MVSG with 
 | [NATIVE.C](MVS/NATIVE.C) | [NATIVE.JCL](MVS/NATIVE.JCL) | Two native tasks share globals and a mutex; result count 300. |
 | [PROCESS.C](MVS/PROCESS.C) | [PROCESS.JCL](MVS/PROCESS.JCL) | mvs_spawn and mvs_waitpid initialize a private heap and globals. Two isolated children return 42 and 21; parent retains 100. |
 
-Since release 0.61.0, all three C worker interfaces start real Java workers immediately. Use [the parallel C API guide](MVS-PARALLEL.md) for synchronization, process isolation, return codes, lifetime and limits. [REXX command result stems](REXX-RETURN.md) documents per-command and persistent destinations, in addition to OUTTRAP and PIPE.
+Since release 0.60.0, all three C worker interfaces start real Java workers immediately. Use [the parallel C API guide](MVS-PARALLEL.md) for synchronization, process isolation, return codes, lifetime and limits. [REXX command result stems](REXX-RETURN.md) documents per-command and persistent destinations, in addition to OUTTRAP and PIPE.

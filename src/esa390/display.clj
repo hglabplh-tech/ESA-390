@@ -60,7 +60,7 @@
   (let [t (cp/screen host tok)
         line (s/trim (subs ((t/display t) 2) 14 79))]
     (when (re-find #"(?i)^(DEFINE|LOGOFF|ADMIN)\b" line) (throw (ex-info "Use console" {})))
-    (let [result (try (if (s/blank? line) "" (cp/command! host tok line))
+    (let [result (try (if (s/blank? line) "" (cp/interactive! host tok line))
                       (catch Exception e (.getMessage e)))
           lines (if (:language result) (conj (:output result) (str "RC " (:rc result))) [(str result)])]
       (when-not (cp/editing? host tok)
@@ -104,7 +104,7 @@
                    (do (if (= k 27) (cp/xedit! host tok "RESET" nil)
                          (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
                        (refresh))
-                   (and (:buffer @view) (#{8 9 35 36 37 38 39 40 127 155} k))
+                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 33 34 35 36 37 38 39 40 127 155} k))
                    (edit :stroke k nil (.isShiftDown e))
                    (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
                    (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))

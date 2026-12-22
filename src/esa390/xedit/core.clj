@@ -162,11 +162,15 @@
            :pos (inc (last hits)) :change arg :message (str (count hits) " records matched"))))
 
 
+(declare pf-query)
+
+
 (defn ^{:static true :edit "2026-12-20"} item
   "Read a single editor property."
   [e key]
   (let [[fnm ft fm] (s/split (:id e) #" ") cfg (:settings e) on #(if % "ON" "OFF")]
-    (case key
+    (if (re-matches #"PF(?:\s+[0-9]{1,2})?" key) (pf-query e key)
+      (case key
       "LINE" [(:pos e)] "SIZE" [(size e)] "FNAME" [fnm] "FTYPE" [ft] "FMODE" [fm]
       "CURLINE" ["ON" (+ 3 (- (:pos e) (first-row e))) (current e) (on (dirty? e))]
       "COLUMN" [(:col e)] "TOF" [(if (zero? (:pos e)) 1 0)] "EOF" [(if (> (:pos e) (size e)) 1 0)]
@@ -175,7 +179,7 @@
       "INSERT" [(on (:ins? e))]
       "PREFIX" [(on (:prefix cfg))] "NUMBER" [(on (:number cfg))] "WRAP" [(on (:wrap cfg))]
       "RING" [(inc (count (:ring e)))] "POINT" [(s/join " " (for [[k i] (:marks e) :when (= i (:pos e))] k))]
-      (fail 5 (str "Unknown item " key)))))
+      (fail 5 (str "Unknown item " key))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} extract
@@ -189,11 +193,51 @@
         (p/assign vars (str k "." i) x))) e))
 
 
+(defn ^{:static true :edit "2026-12-22"} pf-setting?
+  "Identify every supported PF SET spelling."
+  [arg]
+  (boolean (re-find #"(?i)^['\"]?(?:PF|F)(?:\s|[0-9])" (s/trim arg))))
+
+
+(defn ^{:static true :edit "2026-12-22"} set-pf
+  "Bind PF1 through PF24; OFF, NONE or an empty command clears a key."
+  [e arg]
+  (let [[_ raw command] (re-matches #"(?i)['\"]?(?:PF|F)\s*([0-9]{1,2})['\"]?(?:\s+(.*))?" (s/trim arg))
+        n (some-> raw parse-long)
+        cmd (s/trim (or command ""))]
+    (check (and n (<= 1 n 24) (<= (count cmd) 240) (not (re-find #"[\r\n\x00]" cmd))) "SET PF1..PF24 command (or OFF)")
+    (-> (if (or (empty? cmd) (#{"OFF" "NONE"} (s/upper-case cmd)))
+          (update-in e [:settings :pf] dissoc n) (assoc-in e [:settings :pf n] cmd))
+        (assoc :message (str "PF" n " = " (if (empty? cmd) "OFF" cmd))))))
+
+
+(defn ^{:static true :edit "2026-12-22"} pf-legend
+  "Render the effective bindings, abbreviated only when the screen is too narrow."
+  [e]
+  (let [keys (sort-by key (remove (comp s/blank? val) (get-in e [:settings :pf])))
+        full (str "PF " (s/join " " (map (fn [[n cmd]] (str n "=" cmd)) keys)))
+        labels (map (fn [[n cmd]] (str n "=" (first (s/split cmd #"\s+")))) keys)
+        text (if (<= (count full) 79) full (str "PF " (s/join " " labels)))]
+    (if (<= (count text) 79) text
+      (str (subs text 0 (max 0 (.lastIndexOf (subs text 0 66) " "))) " ... QUERY PF"))))
+
+
+(defn ^{:static true :edit "2026-12-22"} pf-query
+  "Show exact bindings including OFF for an explicitly queried key."
+  [e arg]
+  (let [[_ raw] (re-matches #"(?i)PF(?:\s+([0-9]{1,2}))?" (s/trim arg))
+        n (some-> raw parse-long) bindings (get-in e [:settings :pf])]
+    (check (or (nil? n) (<= 1 n 24)) "PF 1-24")
+    (mapv (fn [k] (str "PF" k " = " (get bindings k "OFF")))
+          (if n [n] (range 1 25)))))
+
+
 (defn ^{:static true :edit "2026-12-20"} settings
   "Processes the editor options."
   [e arg]
   (let [[k v w] (s/split (s/upper-case arg) #"\s+" 3)]
-    (case k
+    (if (pf-setting? arg) (set-pf e arg)
+      (case k
       "LRECL" (let [n (number v)] (check (<= 1 n 65535) "LRECL 1..65535")
                 (check (not (:ispf e)) "Dataset attributes are fixed") (assoc e :lrecl n))
       "RECFM" (do (check (and (not (:ispf e)) (#{"F" "V"} v)) "Use F or V on CMS") (assoc e :recfm v))
@@ -203,11 +247,9 @@
                                       (assoc-in e [:settings (keyword (s/lower-case k))] (= v "ON")))
       "CASE" (do (check (#{"MIXED" "UPPER"} v) "CASE MIXED or UPPER")
                  (update e :settings merge {:case v :respect (= w "RESPECT")}))
-      "PF" (do (check (and v (<= 1 (number v) 24)) "PF 1-24")
-               (assoc-in e [:settings :pf (number v)] (or (get (s/split arg #"\s+" 3) 2) "")))
       "POINT" (do (real! e) (check (s/starts-with? v ".") "Use .name")
                   (assoc-in e [:marks v] (:pos e)))
-      (fail 5 "Unknown setting"))))
+      (fail 5 "Unknown setting")))))
 
 
 (defn ^{:static true :edit "2026-12-20"} text-case

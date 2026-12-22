@@ -1,4 +1,6 @@
-# ESA/390 0.61.0 guest command lines
+# ESA/390 0.65.0 guest command lines
+
+[Full-screen FILELIST and CP user commands](FILELIST.md)
 
 [EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
 
@@ -154,6 +156,6 @@ The reference inventory groups compound names under their first verb. CMS uses c
 
 Regenerate the index after a build with the following command.
 
-    java -cp target/ESA390-0.61.0.jar clojure.main tools/command-index.clj
+    java -cp target/ESA390-0.65.0.jar clojure.main tools/command-index.clj
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

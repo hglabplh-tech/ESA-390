@@ -135,7 +135,13 @@ public final class GuestC {
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
                + " sem_init sem_destroy sem_wait sem_trywait sem_post sem_getvalue"
-               + " pthread_cond_init pthread_cond_destroy pthread_cond_wait pthread_cond_signal pthread_cond_broadcast")
+               + " pthread_cond_init pthread_cond_destroy pthread_cond_wait pthread_cond_signal pthread_cond_broadcast"
+               + " mvs_shm_create mvs_shm_attach mvs_shm_detach mvs_shm_destroy mvs_shm_cas"
+               + " mvs_pipe_create mvs_pipe_read mvs_pipe_write mvs_pipe_close"
+               + " mvs_mq_create mvs_mq_send mvs_mq_receive mvs_mq_destroy"
+               + " mvs_shm_named_create mvs_shm_named_open mvs_shm_unlink"
+               + " mvs_pipe_named_create mvs_pipe_named_open mvs_pipe_unlink"
+               + " mvs_mq_named_create mvs_mq_named_open mvs_mq_unlink mvs_named_close")
               .split(" "));
 
   /** Parsed identifiers and preprocessor constants. */
@@ -236,7 +242,7 @@ public final class GuestC {
   private void directive(String line) {
     String s = line.replaceAll("\\s+", "");
     if (s.startsWith("#pragma")) s = s.toLowerCase(Locale.ROOT);
-    if (s.matches("#include<(stdio|stdlib|string|stddef|esa390|pthread|semaphore)\\.h>")) return;
+    if (s.matches("#include<(stdio|stdlib|string|stddef|esa390|pthread|semaphore|mvsipc)\\.h>")) return;
     if (s.equals("#pragmaamode(31)")) return;
     if (s.matches("#pragmarmode\\((any|24)\\)")) {
       any = s.contains("any");
@@ -269,6 +275,10 @@ public final class GuestC {
     String[] states = {"RUNNING", "SUSPEND_PENDING", "SUSPENDED", "EXITED", "KILLED", "FAILED", "KILL_PENDING"};
     for (int i = 0; i < states.length; i++) constants.put("MVS_" + states[i], i + 1);
     constants.put("MVS_KILL_STATUS", 137);
+    constants.put("MVS_IPC_NOWAIT", GuestIpc.NOWAIT);
+    constants.put("MVS_PIPE_READ", GuestIpc.READ);
+    constants.put("MVS_PIPE_WRITE", GuestIpc.WRITE);
+    constants.put("MVS_PIPE_BOTH", GuestIpc.READ | GuestIpc.WRITE);
     if (source.length() > 65536) throw new IllegalArgumentException("C source limit");
     Matcher m = TOKEN.matcher(source);
     for (int p = 0; p < source.length(); ) {
@@ -1057,6 +1067,71 @@ public final class GuestC {
           heap.put(y, 4, state[0]); heap.put(z, 4, state[1]);
           return word(0);
         }
+      case "mvs_shm_create":
+      case "mvs_pipe_create":
+        if (!mvs || a.length != 1) return word(-22);
+        return word(id.equals("mvs_shm_create") ? tasks.ipc.shmCreate(processId, x)
+                                                : tasks.ipc.pipeCreate(processId, x));
+      case "mvs_shm_named_create":
+      case "mvs_shm_named_open":
+      case "mvs_pipe_named_create":
+      case "mvs_pipe_named_open":
+      case "mvs_mq_named_create":
+      case "mvs_mq_named_open":
+      case "mvs_shm_unlink":
+      case "mvs_pipe_unlink":
+      case "mvs_mq_unlink":
+        {
+          String kind = id.startsWith("mvs_shm") ? "SHM" : id.startsWith("mvs_pipe") ? "PIPE" : "MQ";
+          boolean unlink = id.endsWith("_unlink"), create = id.endsWith("_create");
+          int argc = unlink ? 1 : create ? (kind.equals("SHM") ? 2 : 3) : (kind.equals("PIPE") ? 2 : 1);
+          if (!mvs || a.length != argc) return word(unlink ? 22 : -22);
+          if (tasks.named == null) return word(unlink ? 38 : -38);
+          String name;
+          try { name = heap.string(x); }
+          catch (IllegalArgumentException ex) { return word(unlink ? 14 : -14); }
+          return word(unlink ? tasks.named.namedUnlink(kind, name)
+              : tasks.named.namedOpen(tasks.namedBase + processId, kind, name, create, y, z));
+        }
+      case "mvs_named_close":
+        if (!mvs || a.length != 1 || x < GuestIpc.NAMED_BASE) return word(22);
+        return word(tasks.named == null ? 38 : tasks.named.namedClose(tasks.namedBase + processId, x));
+      case "mvs_shm_attach":
+        return new Value(CHAR.pointer(), !mvs || a.length != 1 || tasks.ipcFor(x) == null ? 0
+            : tasks.ipcFor(x).shmAttach(tasks.ipcPid(x, processId), heap, x, high));
+      case "mvs_shm_detach":
+      case "mvs_shm_destroy":
+      case "mvs_mq_destroy":
+        if (!mvs || a.length != 1) return word(22);
+        {
+          GuestIpc registry = tasks.ipcFor(x);
+          if (registry == null) return word(9);
+          int pid = tasks.ipcPid(x, processId);
+          return word(switch (id) {
+            case "mvs_shm_detach" -> registry.shmDetach(pid, x);
+            case "mvs_shm_destroy" -> registry.shmDestroy(pid, x);
+            default -> registry.mqDestroy(pid, x);
+          });
+        }
+      case "mvs_shm_cas":
+        if (!mvs || a.length != 4) return word(-22);
+        return word(tasks.ipcFor(x) == null ? -9 : tasks.ipcFor(x).shmCas(tasks.ipcPid(x, processId), x, y, z, a[3]));
+      case "mvs_pipe_close":
+        if (!mvs || a.length != 2) return word(22);
+        return word(tasks.ipcFor(x) == null ? 9 : tasks.ipcFor(x).pipeClose(tasks.ipcPid(x, processId), x, y));
+      case "mvs_mq_create":
+        if (!mvs || a.length != 2) return word(-22);
+        return word(tasks.ipc.mqCreate(processId, x, y));
+      case "mvs_pipe_read":
+      case "mvs_pipe_write":
+        if (!mvs || a.length != 4) return word(-22);
+        return word(tasks.ipcFor(x) == null ? -9 : tasks.ipcFor(x).pipeTransfer(tasks.ipcPid(x, processId), heap, x, y, z, a[3],
+            id.equals("mvs_pipe_write"), this::safePoint));
+      case "mvs_mq_send":
+      case "mvs_mq_receive":
+        if (!mvs || a.length != 4) return word(-22);
+        return word(tasks.ipcFor(x) == null ? -9 : tasks.ipcFor(x).mqTransfer(tasks.ipcPid(x, processId), heap, x, y, z, a[3],
+            id.equals("mvs_mq_send"), this::safePoint));
       case "mvs_poll":
         {
           if (!mvs || a.length != 2 || y == 0) return word(22);
@@ -1255,6 +1330,7 @@ public final class GuestC {
     } finally {
       mutexes.abandon();
       tasks.closeChildren(taskId);
+      if (process) tasks.closeProcess(processId);
       if (control != null) control.leave();
     }
     if (failure != null) {
@@ -1330,8 +1406,8 @@ public final class GuestC {
   private int execute(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled) {
     if (heap != null) throw bad("Program already executed");
     deadline = System.nanoTime() + 30_000_000_000L;
-    tasks = new GuestTasks(cancelled);
     mvs = "0".equals(driver.invoke("system", "", "")[0]);
+    tasks = new GuestTasks(cancelled, mvs ? driver.namedIpc() : null);
     // Different processes have different FILE tables, but serialize the shared guest device.
     device = new Streams.Device() {
       @Override public synchronized byte[] transfer(String name, String mode, byte[] output) {

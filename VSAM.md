@@ -31,6 +31,8 @@ Rows contain address, key hex and record hex separated by tabs. The CLI returns 
 
 ## Catalog and organization
 
+Version 0.65.0 adds a separately provisioned DOS/VSE VSAM pack with a dedicated catalog and device address. See [DOS VSAM](DOS-VSAM.md).
+
 See examples/vsam.jcl for MVS and examples/vsam.vse with examples/order.asm for DOS/VSE. The latter uses DLBL ORDERS,'DOS.ORDERS',,VSAM to resolve an existing cluster. A VSAM DD is bound when a program starts and closed on return or exception. For VSE, run the following at the project root with a new image name.
 
 ```clojure

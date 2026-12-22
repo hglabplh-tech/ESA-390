@@ -1,6 +1,6 @@
 # ESA/390 0.58.0 · Release and integration guide
 
-The full 0.61.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
+The full 0.65.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
 
 This release targets the source tree inside the esa390 folder of the 0.57.0 distribution. The repository root must contain project.clj. Back up the stopped state directory before upgrading. Keep source comments, examples, Markdown and new documentation in English. German text used as code-page test data is intentional.
 
@@ -82,7 +82,7 @@ Start the host. At the operator console enter
 For a fresh lab initialize PASSWORD MAIN locally. In another process run either command
 
     sh terminal.sh 127.0.0.1 3270
-    java -jar ESA390-0.61.0.jar --terminal 127.0.0.1 3270
+    java -jar ESA390-0.65.0.jar --terminal 127.0.0.1 3270
 
 Only the JAR and Java 17+ are required on the terminal computer. The client opens no CP directory. The listener is off by default. NET3270 STOP closes all attached network sessions. Each connection receives a dedicated port. See RELEASE-0.51.md for the server range and session lifecycle. The client polls every 100 ms while idle. The server times out stalled input after 15 seconds. The client handles one guest window per process. Login, the command line, direct messages, panels and XEDIT share the server-side guest grid. Operator controls, host file selection and tape mounting belong on the trusted machine.
 
@@ -97,7 +97,7 @@ Configure standard JSSE settings in a private Java argument file on each compute
     -Djavax.net.ssl.trustStore=/private/peers.p12
     -Djavax.net.ssl.trustStorePassword=REPLACE_LOCALLY
 
-On the host run `java @host.args -jar ESA390-0.61.0.jar`, then POWER ON, IPL 249 and `NET3270 START 3270 192.168.1.20` using the host's actual interface address. From the client run `java @terminal.args -jar ESA390-0.61.0.jar --terminal 192.168.1.20 3270`. Set -Desa390.tls=true at both ends to require TLS on loopback too. Run `sh tools/test-tls.sh` to test that mode with a disposable test identity.
+On the host run `java @host.args -jar ESA390-0.65.0.jar`, then POWER ON, IPL 249 and `NET3270 START 3270 192.168.1.20` using the host's actual interface address. From the client run `java @terminal.args -jar ESA390-0.65.0.jar --terminal 192.168.1.20 3270`. Set -Desa390.tls=true at both ends to require TLS on loopback too. Run `sh tools/test-tls.sh` to test that mode with a disposable test identity.
 
 ### Wire and printer contracts
 
@@ -118,7 +118,7 @@ PRINT3270 copies the text presentation space to PRT. QUERY PRT lists jobs. READ 
 
 [GCCMVS](https://gccmvs.sourceforge.net/) targets mainframe operating systems and depends on facilities such as PDPCLIB. The present guest does not provide that runtime. This release uses a host-installed GNU System/390 cross-compiler. It was tested with Debian s390x-linux-gnu-gcc-14 version 14.2. The compiler and its runtime are not bundled. On a Mac the executable must run on macOS, or the whole host can run in a Linux VM with the compiler installed. The Swing terminal can connect from the Mac.
 
-    java -Desa390.cc=/usr/bin/s390x-linux-gnu-gcc-14 -jar ESA390-0.61.0.jar
+    java -Desa390.cc=/usr/bin/s390x-linux-gnu-gcc-14 -jar ESA390-0.65.0.jar
 
 The optional host cross-compiler is disabled by default. The built-in integer compiler works immediately. See [C on all three systems](C90.md). Enable it only for trusted source and accounts. It runs under the host account with a 15 second time limit. There is no shell command supplied by the guest. CC reads a CMS file of type C and replaces its generated output on the same disk. Keep separate copies of manually edited assembler. Source is limited to 65536 characters and preprocessing directives are disabled.
 

@@ -1,6 +1,6 @@
-# ESA/390 0.61.0 · Parallel MVS C tasks and processes
+# ESA/390 0.65.0 · Parallel MVS C tasks and processes
 
-[Documentation](DOCUMENTATION.md) · [MVS guest](MVS/README.md) · [C compiler](C90.md) · [C services](RETURNS.md)
+[Named IPC between MVS jobs](MVS-NAMED-IPC.md) · [Private MVS IPC](MVS-IPC.md) · [Documentation](DOCUMENTATION.md) · [MVS guest](MVS/README.md) · [C compiler](C90.md) · [C services](RETURNS.md)
 
 The checked C interpreter now schedules each successful create/attach/spawn on a real Java platform thread immediately. Work is not deferred until a wait. The host can execute these threads concurrently on available processor cores; execution order is not guaranteed. Each interpreter has a private call stack, expression state, instruction budget and wall-clock deadline.
 

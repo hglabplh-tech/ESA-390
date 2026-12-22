@@ -1,6 +1,6 @@
 # MVS guest 0.46.0
 
-[Parallel MVS C threads and guest processes](../MVS-PARALLEL.md) · [REXX command result stems](../REXX-RETURN.md)
+[Named IPC between MVS jobs](../MVS-NAMED-IPC.md) · [Private MVS IPC](../MVS-IPC.md) · [Parallel MVS C threads and guest processes](../MVS-PARALLEL.md) · [REXX command result stems](../REXX-RETURN.md)
 
 [C/assembler interoperation](../C-ASSEMBLER.md) · [CICS C programs](../CICS-C.md) · [C/REXX and panel data](../RETURNS.md)
 
@@ -54,7 +54,7 @@ A minimal MYJOB JCL file follows.
     //FIRST EXEC PGM=IEFBR14
     //NEXT EXEC PGM=MULTI
 
-The guest uses the project's MVS JOB, EXEC PGM and DD subset. Programs include IEFBR14, IEBGENER, VMALLOC, VMPRINT, VMCOPY and MULTI. Only SYSRES is mounted. SYS1.* DD names and IDCAMS are excluded from this path. JCL jobs on one volume run serially. Direct assembler jobs can run concurrently in the CP worker pool. Submit only trusted decks. This emulator is not a security sandbox.
+The guest uses the project's MVS JOB, EXEC PGM and DD subset. Programs include IEFBR14, IEBGENER, VMALLOC, VMPRINT, VMCOPY and MULTI. Only SYSRES is mounted. SYS1.* DD names and IDCAMS are excluded from this path. Steps using SYSRES dataset DDs run serially. Disk-free JCL steps and direct assembler jobs run concurrently in the CP worker pool; independent batch C jobs can communicate with named IPC in disk-free CRUN steps. Submit only trusted decks. This emulator is not a security sandbox.
 
 ## Local SVC register conventions
 

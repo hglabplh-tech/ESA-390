@@ -23,6 +23,12 @@ public final class Streams {
     byte[] transfer(String name, String mode, byte[] output);
 
     /**
+     * Bind only an admitted MVS batch step to the current station's IPC generation.
+     * @return the station namespace or null for a private invocation
+     */
+    default NamedIpc namedIpc() { return null; }
+
+    /**
      * Execute one statically bound CICS service with checked copies of guest data.
      *
      * @param index call site in the current transaction

@@ -72,10 +72,19 @@
 (def spool-devices (words "PRT PRINTER PUN PUNCH RDR READER"))
 
 
+(defn ^{:static true :edit "2026-12-22"} user-query
+  "Canonicalize user-directory and logged-on-list aliases before CP authorization."
+  [line]
+  (let [v (s/upper-case (s/trim (or line "")))]
+    (cond (re-matches #"LIST\s+USERS" v) "QUERY USERS"
+          (re-matches #"(?:Q|QUERY|LIST)\s+(?:ONLINE|LOGGEDON|LOGGED\s+ON)(?:\s+USERS)?" v) "QUERY NAMES"
+          :else line)))
+
+
 (defn ^{:static true :edit "2026-12-21"} cp-line?
   "Match only the CP operations supported by the host, including operand-sensitive collisions."
   [line]
-  (let [[op arg] (s/split (s/upper-case (s/trim line)) #"\s+" 3)]
+  (let [[op arg] (s/split (s/upper-case (s/trim (user-query line))) #"\s+" 3)]
     (case op
       ("Q" "QUERY") (cp-queries arg)
       "Z" (#{"SMSG" "ON" "OFF"} arg)
@@ -95,6 +104,6 @@
 (defn ^{:static true :edit "2026-12-21"} cp-line
   "Validate a CP-only request before dispatch."
   [line]
-  (let [[op tail] (split-line line)
+  (let [line (user-query line) [op tail] (split-line line)
         cmd (if (= op "Q") (str "QUERY " tail) (or line ""))]
     (if (cp-line? cmd) cmd (unknown "CP" op cp-verbs))))

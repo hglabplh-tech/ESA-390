@@ -48,7 +48,7 @@
         disk (merge (get-in db [:volumes (:volume m)]) m)
         existing (set (fs/operate disk :list nil nil))
         linked (reduce link-programs db (keys (:users db)))]
-    (doseq [member ["GRAPH.EXEC" "DIAGDEMO.EXEC" "NOTE.EXEC" "HETUNZIP.EXEC" "FILELIST.EXEC" "FLINIT.XEDIT" "FLACT.XEDIT" "XEDIT.EXEC" "PROFILE.XEDIT" "STAMP.XEDIT" "HELLO.EXEC" "RXPANEL.EXEC"]
+    (doseq [member ["GRAPH.EXEC" "DIAGDEMO.EXEC" "DIAGALL.EXEC" "ISPFDEMO.EXEC" "KEYSET.XEDIT" "NOTE.EXEC" "HETUNZIP.EXEC" "FILELIST.EXEC" "FLINIT.XEDIT" "FLACT.XEDIT" "XEDIT.EXEC" "PROFILE.XEDIT" "STAMP.XEDIT" "HELLO.EXEC" "RXPANEL.EXEC"]
             :let [id (s/replace member "." " ")] :when (not (existing id))]
       (fs/operate disk :write id (assets/text (str "CMS/" member))))
     (when (= uid "EPROP")

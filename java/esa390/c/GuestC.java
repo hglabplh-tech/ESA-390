@@ -133,7 +133,9 @@ public final class GuestC {
                + " sscanf perror cics_call panel rexx rexx_stem return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
-               + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield")
+               + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
+               + " sem_init sem_destroy sem_wait sem_trywait sem_post sem_getvalue"
+               + " pthread_cond_init pthread_cond_destroy pthread_cond_wait pthread_cond_signal pthread_cond_broadcast")
               .split(" "));
 
   /** Parsed identifiers and preprocessor constants. */
@@ -217,6 +219,9 @@ public final class GuestC {
   /** Root process zero or the handle assigned by mvs_spawn. */
   private int processId;
 
+  /** Shared process safe-point controller (null in the root address space). */
+  private GuestTasks.ProcessControl control;
+
   /** Threads share this namespace; a spawned guest process gets a fresh one. */
   private GuestTasks.Mutexes mutexes = new GuestTasks.Mutexes();
 
@@ -231,7 +236,7 @@ public final class GuestC {
   private void directive(String line) {
     String s = line.replaceAll("\\s+", "");
     if (s.startsWith("#pragma")) s = s.toLowerCase(Locale.ROOT);
-    if (s.matches("#include<(stdio|stdlib|string|stddef|esa390|pthread)\\.h>")) return;
+    if (s.matches("#include<(stdio|stdlib|string|stddef|esa390|pthread|semaphore)\\.h>")) return;
     if (s.equals("#pragmaamode(31)")) return;
     if (s.matches("#pragmarmode\\((any|24)\\)")) {
       any = s.contains("any");
@@ -260,6 +265,10 @@ public final class GuestC {
     constants.put("ABOVE", 31);
     constants.put("BELOW", 24);
     constants.put("PTHREAD_MUTEX_INITIALIZER", 0);
+    constants.put("PTHREAD_COND_INITIALIZER", 0);
+    String[] states = {"RUNNING", "SUSPEND_PENDING", "SUSPENDED", "EXITED", "KILLED", "FAILED", "KILL_PENDING"};
+    for (int i = 0; i < states.length; i++) constants.put("MVS_" + states[i], i + 1);
+    constants.put("MVS_KILL_STATUS", 137);
     if (source.length() > 65536) throw new IllegalArgumentException("C source limit");
     Matcher m = TOKEN.matcher(source);
     for (int p = 0; p < source.length(); ) {
@@ -388,6 +397,8 @@ public final class GuestC {
             "long",
             "pthread_t",
             "pthread_mutex_t",
+            "pthread_cond_t",
+            "sem_t",
             "size_t",
             "char",
             "void",
@@ -410,7 +421,7 @@ public final class GuestC {
       eat("int");
       return INT;
     }
-    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("size_t") || sign) return INT;
+    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("pthread_cond_t") || eat("sem_t") || eat("size_t") || sign) return INT;
     need("struct");
     String tag = name();
     if (eat("{")) {
@@ -442,11 +453,20 @@ public final class GuestC {
     return t;
   }
 
+  /**
+   * Check process control and execution deadline outside registry locks.
+   * @return zero, interruption 4 or deadline 110
+   */
+  private int safePoint() {
+    if (control != null) deadline += control.checkpoint(tasks);
+    if (tasks.cancelled()) return 4;
+    return System.nanoTime() - deadline >= 0 ? 110 : 0;
+  }
+
   /** Stop runaway guest loops. */
   private void tick() {
-    if (--budget < 0
-        || Thread.currentThread().isInterrupted()
-        || (budget % 256 == 0 && (System.nanoTime() - deadline >= 0 || tasks.cancelled()))) throw bad("Execution limit");
+    if (--budget < 0 || (control != null ? safePoint() != 0 :
+        Thread.currentThread().isInterrupted() || (budget % 256 == 0 && safePoint() != 0))) throw bad("Execution limit");
   }
 
   /**
@@ -967,6 +987,7 @@ public final class GuestC {
           worker.tasks = tasks;
           worker.device = device;
           worker.mvs = true;
+          worker.control = kind == 3 ? new GuestTasks.ProcessControl() : control;
           if (kind == 3) {
             worker.heap = heap.child();
           } else {
@@ -976,7 +997,7 @@ public final class GuestC {
             worker.mutexes = mutexes;
             worker.processId = processId;
           }
-          int handle = tasks.start(kind, taskId, tid -> worker.runWorker(member, argument, tid, kind == 3));
+          int handle = tasks.start(kind, taskId, kind == 3 ? worker.control : null, tid -> worker.runWorker(member, argument, tid, kind == 3));
           if (handle < 0) return word(pt ? 11 : -1);
           if (pt) heap.put(x, 4, handle);
           return word(pt ? 0 : handle);
@@ -993,7 +1014,8 @@ public final class GuestC {
           if (y != 0) heap.read(y, 4);
           try {
             while (true) {
-              if (tasks.cancelled()) return word(4);
+              int check = safePoint();
+              if (check != 0) return word(check);
               long left = deadline - System.nanoTime();
               if (left <= 0) return word(110);
               try {
@@ -1014,6 +1036,27 @@ public final class GuestC {
             return word(tasks.cancelled() ? 4 : 8);
           }
         }
+      case "mvs_kill":
+      case "mvs_suspend":
+      case "mvs_resume":
+      case "mvs_status":
+        {
+          boolean query = id.equals("mvs_status");
+          if (!mvs || a.length != (query ? 3 : 1)) return word(22);
+          GuestTasks.Task task = tasks.find(x, taskId, 3);
+          if (task == null) return word(3);
+          if (!query) return word(task.result.isDone() ? 3 : task.control.command(id));
+          if (y <= 0 || z <= 0 || y == z || (y & 3) != 0 || (z & 3) != 0) return word(22);
+          heap.read(y, 4); heap.read(z, 4);
+          int[] state = task.control.snapshot();
+          if (task.result.isDone()) {
+            try { task.result.get(); }
+            catch (ExecutionException | CancellationException ex) { state = new int[] {6, 8}; }
+            catch (InterruptedException ex) { Thread.currentThread().interrupt(); return word(4); }
+          }
+          heap.put(y, 4, state[0]); heap.put(z, 4, state[1]);
+          return word(0);
+        }
       case "mvs_poll":
         {
           if (!mvs || a.length != 2 || y == 0) return word(22);
@@ -1033,8 +1076,13 @@ public final class GuestC {
           if (!mvs || a.length != (sleep ? 1 : 0) || x < 0 || x > 1000) return word(22);
           if (tasks.cancelled()) return word(4);
           try {
-            if (x == 0) Thread.yield(); else Thread.sleep(x);
-            return word(tasks.cancelled() ? 4 : 0);
+            if (x == 0) Thread.yield();
+            for (int remaining = x; remaining > 0; remaining -= 50) {
+              int rc = safePoint();
+              if (rc != 0) return word(rc);
+              Thread.sleep(Math.min(50, remaining));
+            }
+            return word(safePoint());
           } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             return word(4);
@@ -1055,7 +1103,28 @@ public final class GuestC {
         {
           if (!mvs || a.length != 1) return word(22);
           String operation = id.endsWith("trylock") ? "trylock" : id.endsWith("unlock") ? "unlock" : "lock";
-          return word(mutexes.change(heap, x, operation, deadline, tasks));
+          return word(mutexes.change(heap, x, operation, this::safePoint));
+        }
+      case "sem_init":
+      case "sem_destroy":
+      case "sem_wait":
+      case "sem_trywait":
+      case "sem_post":
+      case "sem_getvalue":
+        {
+          int count = id.equals("sem_init") ? 3 : id.equals("sem_getvalue") ? 2 : 1;
+          if (!mvs || a.length != count) return word(22);
+          return word(mutexes.semaphore(heap, x, id, y, z, this::safePoint));
+        }
+      case "pthread_cond_init":
+      case "pthread_cond_destroy":
+      case "pthread_cond_wait":
+      case "pthread_cond_signal":
+      case "pthread_cond_broadcast":
+        {
+          int count = id.equals("pthread_cond_init") || id.equals("pthread_cond_wait") ? 2 : 1;
+          if (!mvs || a.length != count) return word(22);
+          return word(mutexes.condition(heap, x, id, y, this::safePoint));
         }
       case "malloc":
       case "memalloc":
@@ -1167,9 +1236,12 @@ public final class GuestC {
       processId = tid;
       streams = new Streams(heap, device);
     }
+    if (control != null) control.enter();
+    int status = 8;
+    RuntimeException failure = null;
     try {
-      int status;
       try {
+        if (safePoint() != 0) throw bad("Execution limit");
         if (process) for (Stmt init : globals) init.run();
         status = val(call(member, new int[] {argument}));
       } catch (Exit exit) {
@@ -1177,12 +1249,21 @@ public final class GuestC {
       }
       mutexes.abandon();
       tasks.closeChildren(taskId);
-      if (process) streams.finish();
-      return status;
+      if (process && !control.killed()) streams.finish();
+    } catch (RuntimeException ex) {
+      failure = ex;
     } finally {
       mutexes.abandon();
       tasks.closeChildren(taskId);
+      if (control != null) control.leave();
     }
+    if (failure != null) {
+      if (!process) throw failure;
+      int code = control.fail();
+      if (code != 137) throw failure;
+      return code;
+    }
+    return process ? control.finish(status) : status;
   }
 
   /**

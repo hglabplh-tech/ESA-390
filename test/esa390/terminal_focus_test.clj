@@ -305,3 +305,56 @@
            (finally
              (es/edt! #(doseq [terminal @windows] (.dispose ^JFrame (:window terminal))))
              (es/stop! m))))))))
+
+
+(deftest ^{:doc "Check active-frame routing without requiring a panel focus owner, and filter system shortcuts."} foreground-dispatch
+  (let [frames (vec (repeatedly 5 #(Object.)))
+        panel (javax.swing.JPanel.)
+        event (fn [id modifiers code ch]
+                (KeyEvent. panel id 0 modifiers code ch))]
+    (doseq [active frames source frames target frames]
+      (is (= (and (identical? active source) (identical? active target))
+             (ctl/foreground-event? target active source true))))
+    (is (not (ctl/foreground-event? (frames 0) (frames 0) (frames 0) false)))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED 0 KeyEvent/VK_A \a))))
+    (is (= [0 \a false false] (ctl/terminal-key (event KeyEvent/KEY_TYPED 0 KeyEvent/VK_UNDEFINED \a))))
+    (is (= [10 \newline false false] (ctl/terminal-key (event KeyEvent/KEY_PRESSED 0 KeyEvent/VK_ENTER \newline))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_TYPED 0 KeyEvent/VK_UNDEFINED \newline))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/META_DOWN_MASK KeyEvent/VK_TAB \tab))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/ALT_DOWN_MASK KeyEvent/VK_TAB \tab))))
+    (is (= [79 \o false true] (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/ALT_DOWN_MASK KeyEvent/VK_O \o))))))
+
+
+(deftest ^{:doc "Check the actual START SCREEN loopback transport with five authenticated sessions and the foreground routing rule."} five-local-connections
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) host (:cp @m) sockets (atom [])]
+       (try
+         (let [clients (mapv (fn [_]
+                               (let [sock (ctl/local-connection! #(es/remote-session m "LOGIN" true))]
+                                 (swap! sockets conj sock)
+                                 (socket-terminal sock))) userids)
+               identities (vec (repeatedly 5 #(Object.)))
+               route (fn [n f]
+                       (doseq [[client frame] (map vector clients identities)]
+                         (when (ctl/foreground-event? frame (identities n) (identities n) true)
+                           (f client))))]
+           (is (= 5 (count (set (map #(.getPort %) @sockets)))))
+           (doseq [[n id] (map-indexed vector userids)]
+             (poll-until! (clients n) #(contains-screen? (clients n) "UserID") "Missing local logon panel")
+             (route n (fn [c] ((:type c) id) ((:key c) 9) ((:type c) test-password) ((:key c) 10)))
+             (poll-until! (clients n) #(contains-screen? (clients n) "CMS READY") "Local logon failed"))
+           (let [before (tokens host)]
+             (is (= (set userids) (set (keys before))))
+             (doseq [n [0 4 1 3 2 4 0 2 1 3]]
+               (route n #((:type %) "QUERY USER"))
+               (is (s/includes? (nth (rows (clients n)) 22) "QUERY USER"))
+               (route n (fn [c] ((:type c) "ID") ((:key c) 10)))
+               (poll-until! (clients n) #(and (s/includes? (first (rows (clients n))) "READY")
+                                             (some #{(userids n)} (map s/trim (rows (clients n)))))
+                            "Local session did not respond")
+               (is (= before (tokens host))))
+             (cp/command! host (before "MAIN") "MSG WIN5 LocalBackground")
+             (poll-until! (clients 4) #(contains-screen? (clients 4) "LocalBackground") "Local background output missing")
+             (is (= before (tokens host)))))
+         (finally (doseq [sock @sockets] (.close sock)) (es/stop! m)))))))

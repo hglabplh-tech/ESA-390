@@ -1,6 +1,6 @@
 # ESA/390 documentation
 
-[Release 0.60.0: parallel workers, command stems and upgrade](RELEASE-0.60.0.md)
+[Release 0.61.0: process control, synchronization and 3270 foreground routing](RELEASE-0.61.0.md)
 
 [Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
 

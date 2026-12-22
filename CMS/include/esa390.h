@@ -22,6 +22,18 @@ int mvs_wait(int task, int *status);
 int mvs_spawn(int (*entry)(int), int arg);
 int mvs_waitpid(int pid, int *status);
 int mvs_poll(int handle, int *done);
+#define MVS_RUNNING 1
+#define MVS_SUSPEND_PENDING 2
+#define MVS_SUSPENDED 3
+#define MVS_EXITED 4
+#define MVS_KILLED 5
+#define MVS_FAILED 6
+#define MVS_KILL_PENDING 7
+#define MVS_KILL_STATUS 137
+int mvs_kill(int pid);
+int mvs_suspend(int pid);
+int mvs_resume(int pid);
+int mvs_status(int pid, int *state, int *status);
 int mvs_getpid(void);
 int mvs_taskid(void);
 int mvs_sleep(int milliseconds);

@@ -1,4 +1,4 @@
-# ESA/390 0.60.0 · Command output in REXX stems
+# ESA/390 0.61.0 · Command output in REXX stems
 
 [Documentation](DOCUMENTATION.md) · [Returns](RETURNS.md) · [CMS/CP/MVS command routing](COMMAND-LINES.md)
 

@@ -1,4 +1,4 @@
-# ESA/390 0.60.0 · C and assembler calls
+# ESA/390 0.61.0 · C and assembler calls
 
 [Documentation](DOCUMENTATION.md) · [C compiler](C90.md) · [C devices](C-DEVICES.md) · [SVCs](SVC.md) · [Returns](RETURNS.md)
 
@@ -105,4 +105,4 @@ For MVS change the two terminating SVC 246 instructions to SVC 3. For VSE use SV
 
 ## Implementation and tests
 
-[GuestC.java](java/esa390/c/GuestC.java), [cdevices.clj](src/esa390/cdevices.clj), [esa390.h](CMS/include/esa390.h) and [extensions_test.clj](test/esa390/extensions_test.clj) implement and test the interface. The full IBM linkage convention (LE, XPLINK, OS/VS parameter passing for arbitrary objects, linkage-editor interoperability with external C binaries) is not implemented. This feature does not change the restrictions on CICS. The separate [parallel MVS C APIs](MVS-PARALLEL.md) start workers immediately in release 0.60.0.
+[GuestC.java](java/esa390/c/GuestC.java), [cdevices.clj](src/esa390/cdevices.clj), [esa390.h](CMS/include/esa390.h) and [extensions_test.clj](test/esa390/extensions_test.clj) implement and test the interface. The full IBM linkage convention (LE, XPLINK, OS/VS parameter passing for arbitrary objects, linkage-editor interoperability with external C binaries) is not implemented. This feature does not change the restrictions on CICS. The separate [parallel MVS C APIs](MVS-PARALLEL.md) start workers immediately in release 0.61.0.

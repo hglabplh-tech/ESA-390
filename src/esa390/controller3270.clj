@@ -6,7 +6,7 @@
            [java.io DataInputStream DataOutputStream Closeable]
            [javax.net.ssl SSLServerSocketFactory SSLSocketFactory]
            [javax.swing JFrame JPanel SwingUtilities]
-           [java.awt Dimension] [java.awt.event KeyAdapter WindowAdapter]))
+           [java.awt Dimension KeyboardFocusManager KeyEventDispatcher] [java.awt.event KeyEvent WindowAdapter]))
 
 
 (defn ^{:static true :edit "2026-12-21"} stream
@@ -161,6 +161,29 @@
         (assoc screen :ins? insert :graphics (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8")))))))
 
 
+(defn ^{:static true :edit "2026-12-22"} foreground-event?
+  "Route only events from the independently focused terminal frame; never from other windows."
+  [frame focused source-window showing?]
+  (and showing? (identical? frame focused) (identical? frame source-window)))
+
+
+(defn ^{:static true :edit "2026-12-22"} terminal-key
+  "Convert a desktop keyboard event to a 3270 packet, leaving system shortcuts untouched."
+  [^KeyEvent e]
+  (let [code (.getKeyCode e) c (.getKeyChar e)
+        alt (.isAltDown e) shift (.isShiftDown e)]
+    (when-not (or (.isMetaDown e) (.isControlDown e))
+      (cond
+        (= (.getID e) KeyEvent/KEY_PRESSED)
+        (when (or (and (not alt) (or (#{8 9 10 27 33 34 35 36 37 38 39 40 127 155} code)
+                                    (<= 112 code 123)))
+                  (and alt (#{49 50 51 79} code)))
+          [code c shift alt])
+        (= (.getID e) KeyEvent/KEY_TYPED)
+        (when-not (or alt (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c))
+          [0 c shift alt])))))
+
+
 (defn ^{:static true :edit "2026-12-22"} window!
   "Launch a dedicated terminal and return its frame promise, decoded screen reader and port."
   [host sock]
@@ -178,19 +201,23 @@
                        (fn []
                          (when (and (.isShowing view) (.isFocused frame))
                            (.requestFocusInWindow view)))))
-             send (fn [e code]
-                    (when (and (.isFocused frame) (.isFocusOwner view)
-                               (not (.isClosed sock)))
-                      (.offer keys [code (.getKeyChar e) (.isShiftDown e) (.isAltDown e)])))]
+             manager (KeyboardFocusManager/getCurrentKeyboardFocusManager)
+             dispatcher (reify KeyEventDispatcher
+                          (dispatchKeyEvent [_ e]
+                            (let [source (.getComponent e)
+                                  owner (if (instance? java.awt.Window source) source
+                                          (when source (SwingUtilities/getWindowAncestor source)))]
+                              (if (and (not (.isClosed sock))
+                                       (foreground-event? frame (.getFocusedWindow manager) owner (.isShowing view)))
+                                (if-let [packet (terminal-key e)]
+                                  (do (when-not (.offer keys packet)
+                                        (.beep (java.awt.Toolkit/getDefaultToolkit)))
+                                      (.consume e) true)
+                                  false)
+                                false))))]
          (.setPreferredSize view (Dimension. 926 582))
          (.setFocusable view true) (.setFocusTraversalKeysEnabled view false)
-         (.addKeyListener view
-           (proxy [KeyAdapter] []
-             (keyPressed [e] (when (pos? (.getKeyCode e)) (send e (.getKeyCode e))))
-             (keyTyped [e] (when-not (or (.isAltDown e)
-                                       (= (.getKeyChar e) java.awt.event.KeyEvent/CHAR_UNDEFINED)
-                                       (Character/isISOControl (.getKeyChar e)))
-                             (send e 0)))))
+         (.addKeyEventDispatcher manager dispatcher)
          ;; Window focus events need addWindowFocusListener, not
          ;; addWindowListener. A mouse click also restores terminal focus.
          (.addWindowFocusListener frame
@@ -202,8 +229,9 @@
          (.addWindowListener frame
            (proxy [WindowAdapter] []
              (windowOpened [_] (focus!))
+             (windowActivated [_] (focus!))
              (windowDeiconified [_] (focus!))
-             (windowClosed [_] (.close sock))))
+             (windowClosed [_] (.removeKeyEventDispatcher manager dispatcher) (.close sock))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
          (.setContentPane frame view) (.pack frame) (.setLocationByPlatform frame true)
          (.setVisible frame true) (focus!)
@@ -228,8 +256,8 @@
   (window! host (connect host port)))
 
 
-(defn ^{:static true :edit "2026-12-21"} local!
-  "Pair a local Swing window with a dedicated loopback endpoint."
+(defn ^{:static true :edit "2026-12-22"} local-connection!
+  "Pair one independent loopback endpoint with a session; return its client socket."
   [create]
   (let [ip (InetAddress/getByName "127.0.0.1")
         server (reserve ip true)]
@@ -241,5 +269,11 @@
           (do (.setTcpNoDelay client true) (.setTcpNoDelay data true)
               (daemon (fn [] (with-open [s server d data]
                                (try (serve d (create)) (catch java.io.IOException _ nil)))))
-              (window! "localhost" client))))
+              client)))
       (catch Exception e (.close server) (throw e)))))
+
+
+(defn ^{:static true :edit "2026-12-22"} local!
+  "Open a local Swing window on a dedicated loopback session."
+  [create]
+  (window! "localhost" (local-connection! create)))

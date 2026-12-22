@@ -17,7 +17,7 @@
      "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
      "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}
           (for [member ["CICSC.C" "CICFORM.C" "CICSMVS.JCL" "CICSVSE.JCL" "PAIR.PANEL" "SHOWPAIR.C" "STEMCALL.C" "RETVAL.EXEC" "GETPAIR.EXEC" "CAPTURE.EXEC" "CMDSTEM.EXEC" "ASMCALL.C" "CALLASM.ASSEMBLE" "CADD.C" "ASMSVC.EXEC" "ASMIVSE.JCL"
-                        "POSIX.JCL" "NATIVE.JCL" "PROCESS.JCL" "CLOCK.JCL" "ASMIX.JCL"]]
+                        "POSIX.JCL" "NATIVE.JCL" "PROCESS.JCL" "PROCCTL.JCL" "SYNC.JCL" "CLOCK.JCL" "ASMIX.JCL"]]
             [(.replace member "." " ") (assets/text (str (cond (#{"CICSVSE.JCL" "ASMIVSE.JCL"} member) "VSE/" (.endsWith member ".JCL") "MVS/" :else "CMS/") member))]))))
 
 

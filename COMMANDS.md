@@ -1,4 +1,4 @@
-# ESA/390 0.60.0 command reference
+# ESA/390 0.61.0 command reference
 
 [CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
 

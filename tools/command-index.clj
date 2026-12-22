@@ -4,7 +4,7 @@
          '[clojure.string :as s])
 (with-open [w (clojure.java.io/writer "COMMAND-INDEX.md")]
   (binding [*out* w]
-    (println "# Command coverage in ESA/390 0.60.0\n")
+    (println "# Command coverage in ESA/390 0.61.0\n")
     (println "See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for operand restrictions, references and security boundaries. A handler means some functionality is implemented. An alias shares a handler. Reference-only names are not counted as executable. The index covers command names, not all operands, subcommands, optional products or external EXECs.\n")
     (doseq [[env ref implemented aliases] [["CMS" c/cms-reference cms/supported cms/aliases]
                                            ["TSO" c/tso-reference m/tso-verbs m/tso-alias]

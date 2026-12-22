@@ -1,4 +1,4 @@
-# ESA/390 0.60.0 · Parallel MVS C tasks and processes
+# ESA/390 0.61.0 · Parallel MVS C tasks and processes
 
 [Documentation](DOCUMENTATION.md) · [MVS guest](MVS/README.md) · [C compiler](C90.md) · [C services](RETURNS.md)
 
@@ -55,7 +55,7 @@ int main(void) {
 | pthread_mutex_unlock(&m) | Only the owner may unlock. |
 | pthread_mutex_destroy(&m) | Destroy an unlocked mutex with no waiters. |
 
-Static initialization uses PTHREAD_MUTEX_INITIALIZER (zero). The simple mutex is non-recursive and has no attributes, condition variables, detach, or signal cancellation APIs.
+Static initialization uses PTHREAD_MUTEX_INITIALIZER (zero). The simple mutex is non-recursive and has no attributes, detach, or signal cancellation APIs.
 
 ## Native MVS-style tasks
 
@@ -124,3 +124,97 @@ Wait consumes a handle once. The result word may be negative; API RC and result 
 ## Regression tests
 
 [extensions_test.clj](test/esa390/extensions_test.clj) includes the three JCL samples, two-worker barrier checks with a real Java CountDownLatch (distinct worker threads have to enter it concurrently before either can finish), private process memory, pointer results, invalid and repeated waits, mutex ownership, poisoning, nested threads, worker failure, resource limits, cancellation and thread cleanup. These tests fail an implementation that executes a worker only when a wait is issued. See [BUILD.md](BUILD.md) for running the entire suite.
+
+## Process management (0.61.0)
+
+The creator of a direct child created by mvs_spawn can control that process.
+Threads created inside it share the same process control. Native task handles,
+POSIX handles, the root process and processes owned by another task are rejected.
+These API calls affect only guest interpreters, never host OS processes.
+
+| Function | Contract |
+|---|---|
+| mvs_suspend(pid) | Request cooperative suspension. A successful request is not yet a suspension acknowledgement. |
+| mvs_resume(pid) | Clear a pending or acknowledged suspension and wake parked workers. |
+| mvs_kill(pid) | Request termination, wake suspended workers, interrupt sleep/waits and terminate descendants. |
+| mvs_status(pid,&state,&status) | Return a consistent state/status snapshot without consuming the handle. Both aligned distinct fullword pointers required. |
+| mvs_waitpid(pid,&status) | Wait and consume the completion handle once; killed process returns status 137 and API RC 0. |
+
+States in [esa390.h](CMS/include/esa390.h):
+
+| Constant | Value | Meaning |
+|---|---:|---|
+| MVS_RUNNING | 1 | Not suspended; may be waiting on a guest resource. |
+| MVS_SUSPEND_PENDING | 2 | Suspension requested; at least one member has not acknowledged it. |
+| MVS_SUSPENDED | 3 | All entered member interpreters are parked at safe points. |
+| MVS_EXITED | 4 | Normal termination; status is the worker return value. |
+| MVS_KILLED | 5 | Termination complete; status is MVS_KILL_STATUS (137). |
+| MVS_FAILED | 6 | Interpreter failure; status 8, waitpid returns RC 8 without changing its output slot. |
+| MVS_KILL_PENDING | 7 | Kill accepted, cleanup still running. |
+
+Status is zero in nonterminal states, not an exit code. The handle is retained
+until waitpid; a second wait or subsequent status returns 3. Commands on
+terminal or kill-pending processes return 3. Suspend/resume are idempotent on a
+live process. Suspension is cooperative at interpreter statements, library
+entries and bounded safe-point waits; a host device callback already running
+must return before acknowledgement. No unsafe Java Thread.suspend/stop/resume
+methods are used. A process holding a guest mutex may suspend while owning
+it; its address-space peers suspend too. A suspended interpreter's parked time
+is excluded from its own execution deadline, but parent/job deadlines still run.
+Kill does not roll back completed device operations or file writes.
+
+See [PROCCTL.C](MVS/PROCCTL.C) / [PROCCTL.JCL](MVS/PROCCTL.JCL).
+Submit with `SUBMIT PROCCTL JCL A TO MVSG` after PANELDEMO. The example
+requests suspension, polls for acknowledgement, resumes, kills and reaps.
+
+## POSIX-style unnamed semaphores
+
+Include [semaphore.h](CMS/include/semaphore.h). In this guest subset
+all sem_* functions return **0 or a positive errno-style code directly**
+(like the guest pthread API), not the host POSIX -1/errno convention.
+Only pshared=0 is supported (threads within one address space).
+The semaphore object must be an aligned fullword, initialized before use.
+
+| Function | Contract |
+|---|---|
+| sem_init(&s,0,n) | Initialize count n, from 0 to 2147483647. |
+| sem_wait(&s) | Wait interruptibly until count > 0, then atomically decrement it. |
+| sem_trywait(&s) | Same operation without blocking; 11 if count is zero. |
+| sem_post(&s) | Increment count and wake waiting workers. RC 75 on overflow. |
+| sem_getvalue(&s,&n) | Snapshot available permits (never negative). |
+| sem_destroy(&s) | Destroy only with no waiters; RC 16 otherwise. |
+
+## Condition variables
+
+Include [pthread.h](CMS/include/pthread.h). Static initialization:
+`pthread_cond_t ready=PTHREAD_COND_INITIALIZER;`
+or call pthread_cond_init with NULL attributes. Signal wakes one queued
+waiter; broadcast signals all current waiters. Signals are not saved for
+future waiters. Always protect the predicate by the same mutex and recheck
+it in a while loop. Wait registers its token and releases the mutex
+atomically, then reacquires it before returning successfully.
+
+```c
+pthread_mutex_lock(&lock);
+while (!ready_flag) {
+    if (pthread_cond_wait(&ready, &lock)) return 8;
+}
+pthread_mutex_unlock(&lock);
+```
+
+On cancellation or guest execution deadline the interpreter may leave a
+wait without reacquiring the mutex; treat such errors as fatal to that
+worker. No timedwait, named semaphores, process-shared objects or POSIX
+attribute objects are provided. Destroy returns 16 while waiters remain.
+The registry is bounded to 1024 live objects of each kind per address space.
+Use distinct live memory addresses for the objects; destroy before freeing
+or leaving the object's scope. Conditions and semaphores share the address
+space only with native/POSIX threads, not spawned processes.
+
+[SYNC.C](MVS/SYNC.C) / [SYNC.JCL](MVS/SYNC.JCL) uses two real workers gated
+by a counting semaphore, and a condition predicate to wait for their
+completion. `SUBMIT SYNC JCL A TO MVSG` should finish RC 0.
+The regression suite additionally verifies broadcast, condition mutex
+reacquisition, process control across a process and its own thread,
+suspension acknowledgement and cessation of progress, resumption,
+kill, exit/status/handle ownership, semaphore limits and cleanup.

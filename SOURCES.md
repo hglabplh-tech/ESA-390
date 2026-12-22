@@ -247,6 +247,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/XEDIT.EXEC](CMS/XEDIT.EXEC) | /* Shared CMS editor entry point */ |
 | [CMS/include/esa390.h](CMS/include/esa390.h) | /* Region selection is strict. A failed upper allocation returns NULL. */ |
 | [CMS/include/pthread.h](CMS/include/pthread.h) | /* Parallel MVS guest subset. See MVS-PARALLEL.md. */ |
+| [CMS/include/semaphore.h](CMS/include/semaphore.h) | /* ESA390 MVS unnamed semaphore subset. Direct errno-style return codes. */ |
 | [CMS/include/stddef.h](CMS/include/stddef.h) | /* Reference declarations for the virtual ESA/390 C headers. See C-DEVICES.md. */ |
 | [CMS/include/stdio.h](CMS/include/stdio.h) | /* The guest uses opaque stream numbers. No JVM or host descriptor is exposed. */ |
 | [CMS/include/stdlib.h](CMS/include/stdlib.h) | /* Runtime-owned storage survives until free or program termination. */ |
@@ -271,10 +272,14 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [MVS/NATIVE.JCL](MVS/NATIVE.JCL) | /* Two native guest tasks, sharing globals and a native mutex. */ |
 | [MVS/POSIX.C](MVS/POSIX.C) | /* Two POSIX-style threads must both arrive before the first join. */ |
 | [MVS/POSIX.JCL](MVS/POSIX.JCL) | /* Two POSIX-style threads must both arrive before the first join. */ |
+| [MVS/PROCCTL.C](MVS/PROCCTL.C) | /* Suspend, resume, inspect and terminate one isolated guest process. */ |
+| [MVS/PROCCTL.JCL](MVS/PROCCTL.JCL) | /* Suspend, resume, inspect and terminate one isolated guest process. */ |
 | [MVS/PROCESS.C](MVS/PROCESS.C) | /* Processes run asynchronously with fresh globals and private heaps. */ |
 | [MVS/PROCESS.JCL](MVS/PROCESS.JCL) | /* Processes run asynchronously with fresh globals and private heaps. */ |
 | [MVS/PTHREAD.ASSEMBLE](MVS/PTHREAD.ASSEMBLE) | ASSEMBLE |
 | [MVS/SHARED.ASSEMBLE](MVS/SHARED.ASSEMBLE) | ASSEMBLE |
+| [MVS/SYNC.C](MVS/SYNC.C) | /* A semaphore gates work; a condition variable announces completion. */ |
+| [MVS/SYNC.JCL](MVS/SYNC.JCL) | /* A semaphore gates work; a condition variable announces completion. */ |
 | [MVS/TASK.mac](MVS/TASK.mac) | Educational MVS macros with register ABI documented in MVS/SESSION.md |
 | [MVS/TRAP.EXEC](MVS/TRAP.EXEC) | /* REXX - collect TSO and CP responses without trapping SAY. */ |
 | [MVS/samples/CMDSTEM.EXEC](MVS/samples/CMDSTEM.EXEC) | /* REXX - MVS/TSO one-shot and persistent command output */ |

@@ -150,7 +150,7 @@
            (tso "APPEND TEST.C printf(\"%s\",v[0]);return rc;}")
            (tso "CC TEST.C TEST.ASM")
            (is (s/includes? (tso "CRUN TEST.ASM") "0007"))
-           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS" "ASMIX"]]
+           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC" "ASMIX"]]
              (let [id (:id (cms (str "SUBMIT " member " JCL A TO MVSG")))]
                (loop [left 300]
                  (let [job (mvs (str "D JOB " id))]
@@ -284,7 +284,7 @@
 
 
 (deftest ^{:doc "Execute MVS sample sources via the guest compiler and supervisor."} mvs-workers
-  (doseq [id ["CLOCK" "POSIX" "NATIVE" "PROCESS"]]
+  (doseq [id ["CLOCK" "POSIX" "NATIVE" "PROCESS" "PROCCTL" "SYNC"]]
     (let [listing (c90/compile-source (slurp (str "MVS/" id ".C")) false :mvs)
           driver (cd/device {:mvs true :emit println})]
       (is (= 0 (:rc (sup/execute listing 1048576 println (constantly false)
@@ -454,3 +454,84 @@
                    (reify java.util.function.BooleanSupplier (getAsBoolean [_] @cancelled)))))
     (is (some? @thread))
     (is (not (.isAlive ^Thread @thread)))))
+
+
+(deftest ^{:doc "Process suspend acknowledges all member threads, resume restarts progress, and kill reaps the address space."} process-control
+  (let [progress (java.util.concurrent.atomic.AtomicInteger.)
+        children (atom #{})
+        driver (reify esa390.c.Streams$Device
+                 (transfer [_ _ _ _] (byte-array 0))
+                 (invoke [_ _ _ _] (into-array String ["0"]))
+                 (assemble [_ source _]
+                   (case source
+                     "step" (do (swap! children conj (Thread/currentThread))
+                                (int-array [(.incrementAndGet progress)]))
+                     "members" (int-array [(count @children)])
+                     "count" (int-array [(.get progress)]))))
+        source (str
+                "int step(int n){int r;while(1){asm_call(\"step\",0,0,&r);mvs_sleep(1);}return n;}"
+                "int proc(int n){int t=mvs_attach(step,n);return step(n);}"
+                "int main(void){int p,s,r,a,b,i;p=mvs_spawn(proc,0);if(p<1)return 1;"
+                "for(i=0;i<2000;i++){asm_call(\"members\",0,0,&r);if(r==2)break;mvs_sleep(1);}"
+                "if(r!=2||mvs_suspend(p))return 2;"
+                "for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_SUSPENDED)break;mvs_sleep(1);}"
+                "if(s!=MVS_SUSPENDED)return 3;asm_call(\"count\",0,0,&a);mvs_sleep(80);"
+                "asm_call(\"count\",0,0,&b);if(a!=b)return 4;"
+                "if(mvs_resume(p))return 5;"
+                "for(i=0;i<2000;i++){asm_call(\"count\",0,0,&b);if(b>a)break;mvs_sleep(1);}"
+                "if(b<=a||mvs_suspend(p))return 6;"
+                "for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_SUSPENDED)break;mvs_sleep(1);}"
+                "if(s!=MVS_SUSPENDED||mvs_kill(p))return 7;"
+                "for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_KILLED)break;mvs_sleep(1);}"
+                "if(s!=MVS_KILLED||r!=137||mvs_resume(p)!=3)return 8;"
+                "if(mvs_waitpid(p,&r)||r!=137)return 9;"
+                "return mvs_status(p,&s,&r)!=3;}")]
+    (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver)))
+    (is (= 2 (count @children)))
+    (doseq [t @children] (.join ^Thread t 1000) (is (not (.isAlive ^Thread t)))))
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    (is (zero? (run "int f(int x){return x;}int main(void){int p=mvs_spawn(f,42);int s,r,i;for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_EXITED)break;mvs_sleep(1);}if(s!=MVS_EXITED||r!=42||mvs_kill(p)!=3)return 1;return mvs_waitpid(p,&r)||r!=42;}")))
+    (is (zero? (run "int f(int x){int *p=0;return *p;}int main(void){int p=mvs_spawn(f,42);int s,r=0,i;for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_FAILED)break;mvs_sleep(1);}if(s!=MVS_FAILED||r!=8)return 1;r=99;return mvs_waitpid(p,&r)!=8||r!=99;}")))
+    (is (zero? (run "int f(int x){while(1)mvs_sleep(20);return x;}int main(void){int p=mvs_attach(f,0);return mvs_suspend(p)!=3||mvs_kill(0)!=3||mvs_resume(p)!=3;}")))))
+
+
+(deftest ^{:doc "Check semaphore counts and errors, and condition broadcast with mutex reacquisition."} synchronization
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    (is (zero? (run (slurp "MVS/SYNC.C"))))
+    (is (zero? (run "sem_t s;int main(void){int n;if(sem_init(&s,1,1)!=22)return 1;if(sem_init(&s,0,2)||sem_wait(&s)||sem_trywait(&s))return 2;if(sem_trywait(&s)!=11||sem_getvalue(&s,&n)||n)return 3;if(sem_post(&s)||sem_getvalue(&s,&n)||n!=1)return 4;if(sem_destroy(&s)||sem_post(&s)!=22)return 5;if(sem_init(&s,0,2147483647)||sem_post(&s)!=75)return 6;return sem_destroy(&s);}")))
+    (is (zero? (run (str "pthread_mutex_t m=0;pthread_cond_t c=0;sem_t entered;int go=0,done=0;"
+                        "void *w(void *x){pthread_mutex_lock(&m);sem_post(&entered);while(!go){if(pthread_cond_wait(&c,&m))return (void*)1;}done++;if(pthread_mutex_unlock(&m))return (void*)2;return x;}"
+                        "int main(void){pthread_t a,b;void *r,*s;if(sem_init(&entered,0,0))return 1;"
+                        "if(pthread_create(&a,0,w,0)||pthread_create(&b,0,w,0))return 2;"
+                        "sem_wait(&entered);sem_wait(&entered);pthread_mutex_lock(&m);"
+                        "if(pthread_cond_destroy(&c)!=16)return 3;go=1;pthread_cond_broadcast(&c);pthread_mutex_unlock(&m);"
+                        "if(pthread_join(a,&r)||pthread_join(b,&s)||r||s||done!=2)return 4;"
+                        "if(pthread_cond_wait(&c,&m)!=1||pthread_cond_destroy(&c))return 5;"
+                        "if(pthread_cond_init(&c,0)||pthread_cond_destroy(&c))return 6;return sem_destroy(&entered);}"))))))
+
+
+(deftest ^{:doc "A process suspended during a semaphore or condition wait acknowledges suspension and kills cleanly."} blocked-process-control
+  (doseq [wait-code ["sem_wait(&gate);" "pthread_mutex_lock(&lock);pthread_cond_wait(&cv,&lock);"]]
+    (let [entered (java.util.concurrent.CountDownLatch. 1)
+          child (atom nil)
+          driver (reify esa390.c.Streams$Device
+                   (transfer [_ _ _ _] (byte-array 0))
+                   (invoke [_ _ _ _] (into-array String ["0"]))
+                   (assemble [_ source _]
+                     (if (= source "enter")
+                       (do (reset! child (Thread/currentThread)) (.countDown entered) (int-array [0]))
+                       (if (.await entered 3 java.util.concurrent.TimeUnit/SECONDS) (int-array [0]) (int-array 0)))))
+          source (str "sem_t gate;pthread_mutex_t lock=0;pthread_cond_t cv=0;"
+                      "int proc(int x){int n;sem_init(&gate,0,0);asm_call(\"enter\",0,0,&n);"
+                      wait-code "return 99;}"
+                      "int main(void){int p=mvs_spawn(proc,0);int n,s,r,i;"
+                      "if(asm_call(\"await\",0,0,&n))return 1;mvs_sleep(30);"
+                      "if(mvs_suspend(p))return 2;"
+                      "for(i=0;i<2000;i++){mvs_status(p,&s,&r);if(s==MVS_SUSPENDED)break;mvs_sleep(1);}"
+                      "if(s!=MVS_SUSPENDED||mvs_kill(p))return 3;"
+                      "return mvs_waitpid(p,&r)||r!=137;}")]
+      (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver)))
+      (is (some? @child))
+      (when @child (.join ^Thread @child 1000) (is (not (.isAlive ^Thread @child)))))))

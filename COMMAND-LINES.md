@@ -1,5 +1,7 @@
 # ESA/390 0.65.0 guest command lines
 
+[Panel compilation in all guests](PANEL-COMPILE.md) · [PIPE command](PIPE.md) · [TCP/IP interfaces](TCPIP.md)
+
 [Full-screen FILELIST and CP user commands](FILELIST.md)
 
 [EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)

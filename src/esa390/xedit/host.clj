@@ -28,7 +28,7 @@
     (assoc-in e [:settings :pf] bindings) e))
 
 
-(defn creation-options
+(defn ^{:static true :edit "2026-12-22"} creation-options
   "Parse new CMS record attributes and the profile switch before changing the editor ring."
   [options]
   (let [text (-> (or options "") s/upper-case s/trim

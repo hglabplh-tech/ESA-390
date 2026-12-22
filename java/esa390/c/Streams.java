@@ -22,6 +22,11 @@ public final class Streams {
      */
     byte[] transfer(String name, String mode, byte[] output);
 
+    /** Open an operator-approved guest TCPIP device, or reject it. */
+    default TcpConnection openTcp(String endpoint) throws java.io.IOException {
+      throw new java.io.IOException("TCPIP device unavailable");
+    }
+
     /**
      * Bind only an admitted MVS batch step to the current station's IPC generation.
      * @return the station namespace or null for a private invocation
@@ -91,6 +96,7 @@ public final class Streams {
 
     /** Byte buffer and logical length can differ after extending writes. */
     byte[] data;
+    TcpConnection tcp;
 
     /** Current position and valid byte count. */
     int pos, size;
@@ -107,12 +113,16 @@ public final class Streams {
     File(String n, String m) {
       name = n;
       mode = m;
-      if (!n.equals("STDIN")) load();
+      if (n.startsWith("TCPIP:")) {
+        if (!m.matches("r(?:b\\+|\\+b?)")) throw new IllegalArgumentException("TCPIP requires r+ or r+b");
+        try { tcp = driver.openTcp(n.substring(6)); }
+        catch (java.io.IOException e) { throw new IllegalArgumentException(e.getMessage(),e); }
+      } else if (!n.equals("STDIN")) load();
     }
 
     /** Initialize the buffer and truncate only after validating the mode. */
     void load() {
-      if (data != null) return;
+      if (tcp != null || data != null) return;
       data = driver.transfer(name, mode, null);
       if (data == null || data.length > room())
         throw new IllegalArgumentException("Device unavailable or too large");
@@ -130,9 +140,22 @@ public final class Streams {
      * @param n requested bytes
      * @return actual data
      */
-    byte[] take(int n) {
+    byte[] take(int n) throws java.io.IOException {
       if (!mode.startsWith("r") && !mode.contains("+"))
         throw new IllegalArgumentException("Stream not readable");
+      if (tcp != null) {
+        if(n<1||n>65536)throw new IllegalArgumentException("TCPIP fread limit");
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        long until=System.nanoTime()+3000000000L;
+        while(out.size()<n){
+          try{
+            if(System.nanoTime()>until)throw new java.net.SocketTimeoutException("TCPIP read timeout");
+            byte[] b=tcp.receive(n-out.size());if(b.length==0)break;
+            out.writeBytes(b);
+          }catch(java.io.IOException e){bad=true;if(out.size()==0)throw e;break;}
+        }
+        eof=tcp.eof();return out.toByteArray();
+      }
       load();
       int len = Math.min(n, Math.max(0, size - pos));
       if (len < n) eof = true;
@@ -147,9 +170,10 @@ public final class Streams {
      * @param bytes input
      * @return number of bytes accepted
      */
-    int send(byte[] bytes) {
+    int send(byte[] bytes) throws java.io.IOException {
       if (mode.startsWith("r") && !mode.contains("+"))
         throw new IllegalArgumentException("Stream not writable");
+      if (tcp != null) return tcp.send(bytes);
       // Duplex terminals have independent input and output directions.
       if (name.matches("TERM3270|CONSOLE") && !dirty) {
         pos = size = 0;
@@ -204,6 +228,11 @@ public final class Streams {
     int n = LIMIT;
     for (File f : files.values()) if (f.data != null) n -= f.data.length;
     return n;
+  }
+
+  /** Close all TCP connections without committing file buffers on cancellation. */
+  public synchronized void closeNetwork() {
+    for (File f : files.values()) if (f.tcp != null) f.tcp.close();
   }
 
   /** Commit remaining output on normal main return. */
@@ -414,7 +443,7 @@ public final class Streams {
         return op.equals("fread") || op.equals("fgets") ? 0 : -1;
       if (op.equals("fclose")) {
         files.remove(id);
-        f.flush();
+        if(f.tcp!=null)f.tcp.close();else f.flush();
         return 0;
       }
       if (op.equals("feof")) return f.eof ? 1 : 0;
@@ -423,6 +452,8 @@ public final class Streams {
         f.flush();
         return 0;
       }
+      if (f.tcp != null && Set.of("ftell","rewind","fseek","fscanf").contains(op))
+        throw new IllegalArgumentException("TCPIP does not support seeking or formatted input");
       f.load();
       switch (op) {
         case "clearerr":
@@ -471,6 +502,18 @@ public final class Streams {
         case "fgets":
           {
             if (a[1] < 2) return 0;
+            if(f.tcp!=null){
+              if(a[1]>65536)throw new IllegalArgumentException("TCPIP fgets limit");
+              java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+              long until=System.nanoTime()+3000000000L;
+              while(out.size()<a[1]-1){
+                if(System.nanoTime()>until){f.bad=true;break;}
+                byte[] b=f.take(1);if(b.length==0)break;
+                out.write(b[0]);if(b[0]==10)break;
+              }
+              if(out.size()==0)return 0;
+              heap.string(x,new String(out.toByteArray(),ISO_8859_1));return x;
+            }
             int start = f.pos;
             while (f.pos < f.size && f.pos - start < a[1] - 1) if (f.take(1)[0] == 10) break;
             if (start == f.pos) {

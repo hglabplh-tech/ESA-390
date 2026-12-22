@@ -34,19 +34,27 @@
   (let [{:keys [cp transaction tok]} @m
         manage (fn [& args] (apply cp/cics-directory! cp (:tok transaction) args))
         cmd (-> cmd (s/replace #"\s+" " ") (s/replace #"\bTRANS\(" "TRANSACTION(")
-                (s/replace #"\bPANEL\(" "MAPSET("))
+                (s/replace #"(TRANSACTION\([A-Z0-9]{4}\)(?: PROGRAM\([A-Z0-9@$#]{1,8}\))? )PANEL\(" "$1MAPSET(")
+                (s/replace #"(CEDA (?:DEFINE|ALTER|DELETE|VIEW) )PANEL\(" "$1MAPSET("))
         read! (fn [id type mode]
-                (check (and (not (:own? transaction)) (= :cms (:system @m))) "Import from a linked CMS session")
-                (cp/command! cp tok (str "TYPE " id " " type " " (or mode "A"))))]
+                (if (:own? transaction)
+                  (do (check (nil? mode) "VSE library has no CMS file mode")
+                      (cp/command! cp (:tok transaction)
+                                   (str (if (= type "C") "CLIST " "PANELGET ") id " " type)))
+                  (do (check (= :cms (:system @m)) "Import from a linked CMS session")
+                      (cp/command! cp tok (str "TYPE " id " " type " " (or mode "A"))))))]
     (or
+     (when-let [[_ member mode target] (re-matches #"PANELC ([A-Z0-9@$#]{1,8})(?: ([A-Z]))?(?: AS ([A-Z0-9@$#]{1,8}))?" cmd)]
+       (manage "DEFINE" (or target member) "MAPSET" (ps/encode (ps/parse-source (read! member "PANEL" mode)))))
      (when-let [[_ kind id] (re-matches #"(?:CEMT INQUIRE|CEDA VIEW) (TRANSACTION|PROGRAM|MAPSET)(?:\(([A-Z0-9@$#]{1,8}|\*)\))?" cmd)]
        (manage "INQUIRE" (when-not (= id "*") id) kind))
      (when-let [[_ tx state] (re-matches #"CEMT SET TRANSACTION\(([A-Z0-9]{4})\) (ENABLED|DISABLED)" cmd)]
        (manage (if (= state "ENABLED") "ENABLE" "DISABLE") tx nil))
      (when-let [[_ action kind name from member mode]
-                (re-matches #"CEDA (DEFINE|ALTER) (PROGRAM|MAPSET)\(([A-Z0-9@$#]{1,8})\)(?: (SOURCE|STREAM)\(([A-Z0-9@$#]{1,8})\))?(?: MODE\(([A-Z])\))?" cmd)]
-       (check (or (nil? from) (= from (if (= kind "PROGRAM") "SOURCE" "STREAM"))) "Wrong source type")
-       (manage action name kind (read! (or member name) (if (= kind "PROGRAM") "C" "STREAM") mode)))
+                (re-matches #"CEDA (DEFINE|ALTER) (PROGRAM|MAPSET)\(([A-Z0-9@$#]{1,8})\)(?: (SOURCE|STREAM|PANEL)\(([A-Z0-9@$#]{1,8})\))?(?: MODE\(([A-Z])\))?" cmd)]
+       (check (or (nil? from) (if (= kind "PROGRAM") (= from "SOURCE") (#{"STREAM" "PANEL"} from))) "Wrong source type")
+       (let [data (read! (or member name) (if (= kind "PROGRAM") "C" (or from "STREAM")) mode)]
+         (manage action name kind (if (= from "PANEL") (ps/encode (ps/parse-source data)) data))))
      (when-let [[_ action tx program panel]
                 (re-matches #"CEDA (DEFINE|ALTER) TRANSACTION\(([A-Z0-9]{4})\)(?: PROGRAM\(([A-Z0-9@$#]{1,8})\))?(?: MAPSET\(([A-Z0-9@$#]{1,8})\))?" cmd)]
        (check (or program (and (= action "ALTER") panel)) "Specify PROGRAM or change MAPSET")
@@ -114,6 +122,6 @@
 (defn ^{:static true :edit "2026-12-21"} command!
   "Route resource management and transaction entry inside the current DOS/VSE CICS login."
   [m cmd]
-  (if (re-find #"^(CEDA|CEMT) " cmd)
+  (if (re-find #"^(CEDA|CEMT|PANELC) " cmd)
     (administer! m cmd)
     (launch! m cmd)))

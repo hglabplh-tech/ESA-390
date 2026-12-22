@@ -19,7 +19,7 @@
     (is (= [109] (:reply (t/press typed :clear))))
     (is (= 243 (first (:reply (t/press typed :pf3)))))
     (is (= 3 (count (:reply (t/press (t/write-stream typed [241 195]) :enter)))))
-    (is (= "" (clojure.string/trim (first (t/display (t/type-text (t/write-stream (t/blank) [245 194 29 76 19]) "SECRET"))))))))
+    (is (= "******" (clojure.string/trim (first (t/display (t/type-text (t/write-stream (t/blank) [245 194 29 76 19]) "SECRET"))))))))
 
 
 (deftest ^{:doc "Exercise CP services from active guest sessions."} services

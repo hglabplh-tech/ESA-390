@@ -3,7 +3,7 @@
   (:require [esa390.rexx.panel :as rp] [esa390.rexx.parse :as parse] [esa390.subsystem3270 :as t]
             [esa390.panel-stream :as ps] [esa390.cms.script :as script] [esa390.rexx.runtime :as rx] [clojure.string :as s] [esa390.cc :as cc] [esa390.dasd :as d]
             [esa390.assembly :as asm] [esa390.interpreter :as vm] [esa390.PSW :as psw] [esa390.jcl :as jcl] [esa390.vsam :as vs] [esa390.mvs.storage :as storage])
-  (:import [esa390.c GuestC Heap Streams$Device]
+  (:import [esa390.c GuestC Heap Streams$Device TcpConnection]
            [java.io ByteArrayOutputStream]))
 
 
@@ -136,6 +136,7 @@
   [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc]}]
   (reify Streams$Device
     (namedIpc [_] named-ipc)
+    (openTcp [_ endpoint] (TcpConnection/open endpoint))
     (assemble [_ source args]
       (try (int-array [(call-assembler source args)])
            (catch Exception _ (int-array 0))))
@@ -208,7 +209,7 @@
 (defn ^{:static true :edit "2026-12-21"} batch
   "Restrict batch access to assigned DDs, SYSIN and the job output collector."
   [files emit & [mvs lookup named-ipc]]
-  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND"} {}))
+  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND" :tcpip-enabled true} {:tcpip-enabled true}))
            :input #(if-let [dd (files "SYSIN")] (dataset dd "r" nil emit) (byte-array 0))
            :reader #(map (fn [b] (String. ^bytes b "Cp037")) (jcl/input (files "SYSIN")))
            :publish (fn [n rows]

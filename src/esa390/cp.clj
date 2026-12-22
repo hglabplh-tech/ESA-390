@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -772,6 +772,7 @@
                                       :save-language! #(diag-language! cp tok %1 %2)
                                       :copies! (fn [id n] (commit! cp (assoc-in @(:state cp) [:spool id :copies] n)))}
                                      f args))))
+            :pipe-engine true :tcpip-enabled true
             :initial-env (if macro? "XEDIT" "CMS") :default-env (if macro? "XEDIT" "COMMAND")
             :route-command (fn [env line vars]
                              (let [[head tail] (s/split (s/trim line) #"\s+" 2)
@@ -991,7 +992,7 @@
 (declare assert-writable!)
 
 
-(defn- fortran-compile!
+(defn- ^{:static true :edit "2026-12-22"} fortran-compile!
   "Compile a CMS FORTRAN member into the local guest TEXT representation."
   [cp tok arg args]
   (let [name (name! (s/upper-case (or arg "")))
@@ -1005,7 +1006,7 @@
     {:rc 0 :output [id]}))
 
 
-(defn- fortran-run!
+(defn- ^{:static true :edit "2026-12-22"} fortran-run!
   "Bind the interpreter to CMS disk mappings, keyboard and console for this run."
   [cp tok deck]
   (let [output (atom []) size (atom 0)
@@ -1359,6 +1360,36 @@
                         (subs (s/trim line) 0 (dec (count (s/trim line))))
                         :else line)]
           (cms-command cp tok request)))
+      (and (= :vse (:system (session cp tok))) (#{"PANELSRC" "PANELGET" "PANELLIST" "PANELC" "PANELD"} op))
+      (locking cp
+        (let [uid (:uid (session cp tok)) db @(:state cp) path [:users uid :c-library]
+              library (get-in db path {})
+              save (fn [id type value]
+                     (ensure! (<= (count value) 65536) "Panel member limit")
+                     (ensure! (or (contains? library [id type])
+                                  (< (count (filter #(#{"PANEL" "STREAM"} (second %)) (keys library))) 128)) "Panel library limit")
+                     (commit! cp (assoc-in db (conj path [id type]) value)))]
+          (if (= op "PANELLIST")
+            (do (ensure! (nil? arg) "PANELLIST")
+                (vec (sort (filter #(#{"PANEL" "STREAM"} (second %)) (keys library)))))
+            (let [id (name! (s/upper-case (or arg "")))]
+              (case op
+                "PANELSRC" (do (ensure! (and args (not (s/blank? args))) "PANELSRC name source")
+                               (save id "PANEL" args))
+                "PANELGET" (let [type (s/upper-case (or args "PANEL"))]
+                             (ensure! (#{"PANEL" "STREAM"} type) "PANELGET name PANEL|STREAM")
+                             (ensure! (library [id type]) "Missing panel member"))
+                ("PANELC" "PANELD")
+                (let [compile? (= op "PANELC")
+                      [_ target] (when args (re-matches #"(?i)AS\s+([A-Z0-9@$#]{1,8})" args))
+                      _ (ensure! (or (nil? args) target) "PANELC name [AS target]")
+                      dest (if target (name! (s/upper-case target)) id)
+                      in (if compile? "PANEL" "STREAM") out (if compile? "STREAM" "PANEL")
+                      source (ensure! (library [id in]) "Missing panel member")
+                      data (if compile? (ps/encode (ps/parse-source source)) (ps/source (ps/decode source)))]
+                  (when-not compile? (ensure! (nil? (library [dest out])) "PANEL exists"))
+                  (save dest out data)
+                  (str dest " " out)))))))
       (and (= :vse (:system (session cp tok))) (#{"CC" "CRUN" "CSOURCE" "CEXEC" "CLIST"} op))
       (locking cp
         (let [uid (:uid (session cp tok)) id (name! (s/upper-case (or arg "")))
@@ -1491,6 +1522,9 @@
                              (locking cp (session cp tok)
                                (apply swap! (:live cp) update-in [tok :cms-options] f args)))
                   :native! #(process-command! cp tok %)
+                  :input (:input rx/*io*)
+                  :tcp-stage tcp/stage
+                  :pipe-command (fn [env command] (if (= env "CP") (locked-command! cp tok command) (cms-line! cp tok command vars)))
                   :device #(service! cp tok %)
                   :fallback fallback
                   :run-program! #(cms-run cp tok %1 %2)

@@ -6,7 +6,7 @@
   (:import [esa390.fortran Fortran77 Fortran77$Devices]))
 
 
-(defn run-source
+(defn ^{:static true :edit "2026-12-22"} run-source
   "Run a source string without granting file or terminal access."
   [src]
   (let [lines (atom [])
@@ -42,13 +42,17 @@
          (cp/admin! h "ASSIGN DISK USER 191 SCR 2 240 RW")
          (let [a (accounts/login h "USER") cmd #(cp/command! h a %)]
            (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
-           (doseq [n ["DOT77" "DEMO77"]]
+           (doseq [n ["DOT77" "DEMO77" "ENTRY77" "IO77" "FMT77"]]
              (cmd (str "WRITE " n " FORTRAN A " (slurp (str "CMS/" n ".FORTRAN"))))
              (is (= 0 (:rc (cmd (str "FORTVS " n " A"))))))
            (is (= :fortran (:type (cmd "LOAD DOT77"))))
            (is (= ["DOT =  10.00"] (:response (cmd "START"))))
            (is (= ["DOT =  10.00"] (:response (cmd "LOAD DOT77 (START"))))
            (is (= ["SUM 55"] (:response (cmd "RUN DEMO77"))))
+           (is (= ["3 6 5 12"] (:response (cmd "RUN ENTRY77"))))
+           (is (= ["12 34 1" "42 2.5"] (:response (cmd "RUN IO77"))))
+           (is (= ["12 34 1" "42 2.5"] (:response (cmd "RUN IO77"))))
+           (is (re-find #"^ESA390 F77U 1 D 8" (cmd "TYPE DIRECT DATA A")))
            (is (= "1\n4\n9\n16\n25" (cmd "TYPE SQUARES DATA A")))
            (cmd "WRITE PROMPT FORTRAN A       PROGRAM P\n      READ *,I\n      PRINT *,I+1\n      END")
            (cmd "WRITE FIRST FORTRAN A       PROGRAM P\n      CALL SECOND\n      END")
@@ -81,3 +85,23 @@
   (is (= [0 ["5"]] (run-source "      INTEGER A(2)\n      CALL INC(A(2))\n      PRINT *,A(2)\n      END\n      SUBROUTINE INC(I)\n      I=5\n      END")))
   (is (thrown? Exception (Fortran77/compile "      X=\n      END")))
   (is (thrown? Exception (Fortran77/compile "      PRINT *,SIN(1\n      END"))))
+
+
+(deftest ^{:doc "Check alternate ENTRY, format controls, record reversion and direct formatted disk I/O."} entry-format-records
+  (is (= [0 ["3 6 5 12"]] (run-source (slurp "CMS/ENTRY77.FORTRAN"))))
+  (is (= [0 ["ID: 007  +12" "   2.50" "  1  2" "  3  4" "  5"]]
+         (run-source (slurp "CMS/FMT77.FORTRAN"))))
+  (is (= [0 ["102 12"]]
+         (run-source "      CHARACTER*3 S\n      S='1 2'\n      READ(S,'(BZ,I3)') I\n      READ(S,'(BN,I3)') J\n      PRINT *,I,J\n      END")))
+  (is (= [0 ["XY  A"]]
+         (run-source "      WRITE(6,'(T5,A,TL5,A)') 'A','XY'\n      END")))
+  (is (thrown? Exception (Fortran77/compile "      PRINT 10,1\n   10 FORMAT(Q3)\n      END")))
+  (let [files (atom {}) lines (atom [])
+        io (reify Fortran77$Devices
+             (input [_] nil) (print [_ row] (swap! lines conj row))
+             (read [_ id] (@files id))
+             (write [_ id data] (swap! files assoc id data)))
+        source "      OPEN(10,FILE='TEXT DATA A',ACCESS='DIRECT',\n     1 FORM='FORMATTED',RECL=6)\n      WRITE(10,'(I6)',REC=3) 17\n      CLOSE(10)\n      OPEN(10,FILE='TEXT DATA A',ACCESS='DIRECT',\n     1 FORM='FORMATTED',RECL=6,STATUS='OLD')\n      READ(10,'(I6)',REC=3) I\n      PRINT *,I\n      END"]
+    (is (zero? (Fortran77/run (Fortran77/compile source) io)))
+    (is (= ["17"] @lines))
+    (is (= "      \n      \n    17" (@files "TEXT DATA A")))))

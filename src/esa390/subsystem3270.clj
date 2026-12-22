@@ -147,7 +147,7 @@
           t (ebcdic s)))
 
 
-(defn masked-byte
+(defn ^{:static true :edit "2026-12-22"} masked-byte
   "Mask occupied hidden cells with CP037 asterisks without changing host input."
   [t i b]
   (if (= 12 (bit-and 12 (attribute t i))) (if (zero? b) 0 0x5c) b))

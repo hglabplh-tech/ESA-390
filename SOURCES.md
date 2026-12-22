@@ -34,6 +34,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [src/esa390/cms/het.clj](src/esa390/cms/het.clj) | Session-bound, read-only Hercules tape device 181 . |
 | [src/esa390/cms/interpreter.asm](src/esa390/cms/interpreter.asm) | CMS script engine. R8 instruction number, R9 comparison mask. |
 | [src/esa390/cms/module.clj](src/esa390/cms/module.clj) | CMS linker and module format. |
+| [src/esa390/cms/pipeline.clj](src/esa390/cms/pipeline.clj) | bounded CMS record pipeline dispatcher. |
 | [src/esa390/cms/script.clj](src/esa390/cms/script.clj) | CMS language selection and EXEC-2 runtime. |
 | [src/esa390/cms.clj](src/esa390/cms.clj) | Decoding the CMS-SVC parameters. |
 | [src/esa390/cmsfs.clj](src/esa390/cmsfs.clj) | CMS file system and persistent disk allocation. |
@@ -93,6 +94,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [src/esa390/subsystem3270.clj](src/esa390/subsystem3270.clj) | 3270 screen buffers, fields and AID keys. |
 | [src/esa390/svc.clj](src/esa390/svc.clj) | SVC catalogue and interchangeable supervisor routines. |
 | [src/esa390/syslog.clj](src/esa390/syslog.clj) | See IO-SYSLOG.md in the project root. |
+| [src/esa390/tcpip.clj](src/esa390/tcpip.clj) | authorized outbound TCP device, REXX ADDRESS and PIPE stage. |
 | [src/esa390/terminal.clj](src/esa390/terminal.clj) | Compatibility with the 3270 subsystem. |
 | [src/esa390/transfer.clj](src/esa390/transfer.clj) | File transfer between host computer and CMS. |
 | [src/esa390/vsam.clj](src/esa390/vsam.clj) | VSAM catalogue and data set operations. |
@@ -128,6 +130,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [java/esa390/c/Heap.java](java/esa390/c/Heap.java) | /** Checked big-endian C objects. Addresses are guest offsets, never JVM pointers. */ |
 | [java/esa390/c/NamedIpc.java](java/esa390/c/NamedIpc.java) | /** Station-owned named IPC registry. Its object identity is an IPL generation. */ |
 | [java/esa390/c/Streams.java](java/esa390/c/Streams.java) | /** Buffered FILE library. All external operations pass through the current guest driver. */ |
+| [java/esa390/c/TcpConnection.java](java/esa390/c/TcpConnection.java) | /** An owned, nonblocking socket with bounded operations. No host socket IDs escape to the guest. */ |
 | [java/esa390/dasd/ClassicDisk.java](java/esa390/dasd/ClassicDisk.java) | /** Uncompressed single-file Hercules 3390 and 512-byte 3370 images. */ |
 | [java/esa390/dasd/Het.java](java/esa390/dasd/Het.java) | /** HET physical chunks. The existing tape layer handles decompression. */ |
 | [java/esa390/dasd/HostIO.java](java/esa390/dasd/HostIO.java) | JAVA |
@@ -135,6 +138,8 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [java/esa390/dasd/Volume.java](java/esa390/dasd/Volume.java) | /** VM-only track image. One contiguous extent per fixed or variable record dataset. */ |
 | [java/esa390/dasd/Vsam.java](java/esa390/dasd/Vsam.java) | /** Logical access methods on ESADASD, independent of the ISA and guest language. */ |
 | [java/esa390/dasd/VsamCli.java](java/esa390/dasd/VsamCli.java) | /** Binary-safe access from programs that can launch Java. Each process owns the volume lock. */ |
+| [java/esa390/fortran/F77Format.java](java/esa390/fortran/F77Format.java) | /** Parses ANSI F77 edit descriptors independently of the expression lexer. */ |
+| [java/esa390/fortran/Fortran77.java](java/esa390/fortran/Fortran77.java) | /** CMS guest compiler and bounded interpreter. No host paths or native programs are exposed. */ |
 
 ## test
 
@@ -150,6 +155,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [test/esa390/desktop_test.clj](test/esa390/desktop_test.clj) | Repeatable headless swing and stream tests. |
 | [test/esa390/eprop_test.clj](test/esa390/eprop_test.clj) | See EPROP.md in the project root. |
 | [test/esa390/extensions_test.clj](test/esa390/extensions_test.clj) | See EXTENSIONS.md in the project root. |
+| [test/esa390/fortran_test.clj](test/esa390/fortran_test.clj) | Guest FORTRAN regression tests. See FORTRAN.md. |
 | [test/esa390/host_io_test.clj](test/esa390/host_io_test.clj) | See IO-SYSLOG.md in the project root. |
 | [test/esa390/install_test.clj](test/esa390/install_test.clj) | Regression tests for install. |
 | [test/esa390/ispf_test.clj](test/esa390/ispf_test.clj) | MVS guest integration through real services and a simulated keyboard. |
@@ -164,6 +170,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [test/esa390/state_test.clj](test/esa390/state_test.clj) | Cold Boot and Portable State Regression. |
 | [test/esa390/stream_test.clj](test/esa390/stream_test.clj) | Regression tests for stream. |
 | [test/esa390/system_test.clj](test/esa390/system_test.clj) | Regression tests for system. |
+| [test/esa390/tcpip_test.clj](test/esa390/tcpip_test.clj) | actual loopback TCP tests, no external service. |
 | [test/esa390/terminal_focus_test.clj](test/esa390/terminal_focus_test.clj) | Five-window controller, password and XEDIT regression tests. See WINDOWS.md. |
 | [test/esa390/transfer_test.clj](test/esa390/transfer_test.clj) | Regression tests for transfer. |
 | [test/esa390/tso_test.clj](test/esa390/tso_test.clj) | 3270 registration, rights and persistent profiles. |
@@ -190,6 +197,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [tools/sample-image.clj](tools/sample-image.clj) | See DOCUMENTATION.md in the project root. |
 | [tools/screens.clj](tools/screens.clj) | See DOCUMENTATION.md in the project root. |
 | [tools/source_index.py](tools/source_index.py) | PY |
+| [tools/test-release.sh](tools/test-release.sh) | SH |
 | [tools/test-tls.sh](tools/test-tls.sh) | SH |
 
 ## CICS/kernel
@@ -240,6 +248,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/OFFUSER.EXEC](CMS/OFFUSER.EXEC) | /* REXX - EPROP example. CP checks the target before forwarding. */ |
 | [CMS/ONLINE.EXEC](CMS/ONLINE.EXEC) | /* REXX - EPROP example. Return the logged-on user IDs. */ |
 | [CMS/PAIR.PANEL](CMS/PAIR.PANEL) | PANEL |
+| [CMS/PIPEDEMO.EXEC](CMS/PIPEDEMO.EXEC) | /* REXX */ |
 | [CMS/PROFILE.EXEC](CMS/PROFILE.EXEC) | /* REXX - system fallback. Put PROFILE EXEC on your own A disk to override. */ |
 | [CMS/PROFILE.XEDIT](CMS/PROFILE.XEDIT) | /* Local editor profile */ |
 | [CMS/RECORDS.EXEC](CMS/RECORDS.EXEC) | /* REXX - Round-trip record stems through EXECIO on disk A. */ |
@@ -248,6 +257,8 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/SHOWPAIR.C](CMS/SHOWPAIR.C) | /* Print the populated fields in screen order. See RETURNS.md. */ |
 | [CMS/STAMP.XEDIT](CMS/STAMP.XEDIT) | /* Prefix the current record with its line number */ |
 | [CMS/STEMCALL.C](CMS/STEMCALL.C) | /* Display data even when the EXEC returns a warning. */ |
+| [CMS/TCPDEMO.C](CMS/TCPDEMO.C) | /* TCPIP.md — run against an operator-enabled echo server. */ |
+| [CMS/TCPDEMO.EXEC](CMS/TCPDEMO.EXEC) | /* REXX */ |
 | [CMS/TEMPLATE.EXEC](CMS/TEMPLATE.EXEC) | /* REXX - Exercise positional and delimited PARSE templates. */ |
 | [CMS/TOTAL.EXEC](CMS/TOTAL.EXEC) | EXEC 2 - add three arguments and branch on the sign. |
 | [CMS/VMLOGIN.PANEL](CMS/VMLOGIN.PANEL) | PANEL |
@@ -304,6 +315,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [MVS/TRAP.EXEC](MVS/TRAP.EXEC) | /* REXX - collect TSO and CP responses without trapping SAY. */ |
 | [MVS/samples/CMDSTEM.EXEC](MVS/samples/CMDSTEM.EXEC) | /* REXX - MVS/TSO one-shot and persistent command output */ |
 | [MVS/samples/HELLO.EXEC](MVS/samples/HELLO.EXEC) | /* REXX */ |
+| [MVS/samples/SHOWMAP.EXEC](MVS/samples/SHOWMAP.EXEC) | /* REXX: compile HELLO as COPY before running this sample */ |
 | [MVS/samples/TSOIPC.EXEC](MVS/samples/TSOIPC.EXEC) | /* REXX - run a TSO named IPC C image with captured command output */ |
 
 ## VSE

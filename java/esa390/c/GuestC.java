@@ -1330,7 +1330,7 @@ public final class GuestC {
     } finally {
       mutexes.abandon();
       tasks.closeChildren(taskId);
-      if (process) tasks.closeProcess(processId);
+      if (process) { streams.closeNetwork(); tasks.closeProcess(processId); }
       if (control != null) control.leave();
     }
     if (failure != null) {
@@ -1413,6 +1413,7 @@ public final class GuestC {
       @Override public synchronized byte[] transfer(String name, String mode, byte[] output) {
         return driver.transfer(name, mode, output);
       }
+      @Override public TcpConnection openTcp(String endpoint) throws java.io.IOException { return driver.openTcp(endpoint); }
       @Override public String[] invoke(String operation, String name, String stem) {
         return driver.invoke(operation, name, stem);
       }
@@ -1436,6 +1437,7 @@ public final class GuestC {
     } finally {
       mutexes.abandon();
       tasks.close();
+      streams.closeNetwork();
     }
     streams.finish();
     return rc;

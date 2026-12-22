@@ -1,5 +1,7 @@
 # MVS teaching system · 0.65.0
 
+[PANELC/PANELD in TSO](../PANEL-COMPILE.md#mvs-tso--ispf) · [TCP/IP in C and REXX](../TCPIP.md)
+
 ## Sign-on and commands
 
 Follow [installation](README.md) and [account setup](TSO.md). On the operator console, issue TSO MVSG after the guest is online and booted. Enter an MVS account and password in the sign-on mask. This opens a TSO command environment. Enter ISPF or PDF to display the primary menu. PF3 returns to the preceding panel. X leaves the main menu. Use LOGOFF to end the TSO session.

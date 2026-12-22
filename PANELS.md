@@ -1,6 +1,8 @@
 # ESA/390 0.65.3 · 3270 panel definitions
 
 [REXX stems](#rexx-panel-results) · [Global logon](#change-the-vm-logon-screen-for-all-users) · [Example](#complete-example) · [Grammar](#source-grammar) · [Attributes](#field-attributes) · [HILITE](#hilite-and-outline) · [CAPS](#caps-and-mixed-case) · [NUMERIC](#numeric-and-validation) · [Keys](#key-bindings) · [All 256 colors](#color-reference) · [Assembler](#panel-interface)
+[Compile panels under CMS, VSE/CICS and MVS](PANEL-COMPILE.md)
+
 
 ## Complete example
 

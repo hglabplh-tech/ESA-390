@@ -1,7 +1,7 @@
 ;; Command ownership, examples and supported operands are documented in COMMAND-LINES.md.
 (ns esa390.cms.command
   "CMS command processor. Device operations use the current user's checked callbacks."
-  (:require [clojure.string :as s] [esa390.commands :as cmd] [esa390.rexx.parse :as p]))
+  (:require [clojure.string :as s] [esa390.commands :as cmd] [esa390.rexx.parse :as p] [esa390.cms.pipeline :as pipe]))
 
 
 (def aliases
@@ -123,51 +123,10 @@
                     (change! assoc :marks (pop marks)) :ok))))
 
 
-(defn ^{:static true :edit "2026-12-21"} pipeline
-  "Process a bounded sequence of CMS records without invoking a shell or the CP parser."
-  [{:keys [me native! store queue vars]} text]
-  (let [[source & stages] (map s/trim (s/split (or text "") #"\|"))
-        [input spec] (cmd/split-line source)
-        file #(id (s/split (s/upper-case (or % "")) #"\s+") (:current-mode me "A"))
-        rows (case input
-               ("<" "DISK") (s/split-lines (native! (str "TYPE " (file spec))))
-               "LITERAL" [(or spec "")]
-               "STACK" (let [[old _] (reset-vals! queue [])] old)
-               "STEM" (let [name (s/upper-case spec)]
-                        (check vars "REXX required")
-                        (let [n (parse-long (p/value vars (str name "0")))]
-                          (check (and n (<= 0 n 65536)) "Invalid stem size")
-                          (mapv #(p/value vars (str name %)) (range 1 (inc n)))))
-               (cmd/unknown "PIPE input" input #{}))]
-    (loop [rows rows parts stages]
-      (if-let [stage (first parts)]
-        (let [[op arg] (cmd/split-line stage) rest (next parts)
-              pat (s/replace (or arg "") #"^/|/$" "")]
-          (case op
-            "SORT" (recur (sort rows) rest)
-            "REVERSE" (recur (reverse rows) rest)
-            "UNIQUE" (recur (distinct rows) rest)
-            "UPPER" (recur (map s/upper-case rows) rest)
-            "LOWER" (recur (map s/lower-case rows) rest)
-            "LOCATE" (recur (filter #(s/includes? % pat) rows) rest)
-            "NLOCATE" (recur (remove #(s/includes? % pat) rows) rest)
-            ("TAKE" "DROP") (let [n (parse-long (or arg "1"))]
-                               (check (and n (<= 0 n)) "Invalid record count")
-                               (recur ((if (= op "TAKE") take drop) n rows) rest))
-            "COUNT" (recur [(str (count rows))] rest)
-            (do (check (nil? rest) "Output must be the final stage")
-                (case op
-                  ("CONSOLE" "CONS") (s/join "\n" rows)
-                  "STACK" (do (swap! queue into rows) :ok)
-                  "STEM" (let [name (s/upper-case arg)]
-                           (check vars "REXX required")
-                           (p/assign vars (str name "0") (count rows))
-                           (doseq [[i row] (map-indexed vector rows)] (p/assign vars (str name (inc i)) row)) :ok)
-                  (">" "DISK") (let [dest (file arg)]
-                                 (check (empty? (native! (str "FILELIST " dest))) "Target exists")
-                                 (store dest (s/join "\n" rows)))
-                  (cmd/unknown "PIPE" op #{})))))
-        (s/join "\n" rows)))))
+(defn ^{:static true :edit "2026-12-22"} pipeline
+  "Process a checked CMS record pipeline with the current session's device callbacks."
+  [{:keys [me] :as ctx} text]
+  (pipe/execute! ctx #(id (s/split (s/upper-case (or % "")) #"\s+") (:current-mode me "A")) text))
 
 
 (defn ^{:static true :edit "2026-12-21"} filedd

@@ -18,7 +18,7 @@
     (subs v j (min (count v) (+ j 73)))))
 
 
-(defn- prefix-label
+(defn- ^{:static true :edit "2026-12-22"} prefix-label
   "Keep pending commands visible and avoid truncating six-digit line numbers."
   [e i]
   (when (get-in e [:settings :prefix])
@@ -28,7 +28,7 @@
           "="))))
 
 
-(defn- mode-legend
+(defn- ^{:static true :edit "2026-12-22"} mode-legend
   "Show current input and prefix modes in the footer without shortening user PF bindings."
   [e insert?]
   (let [{:keys [number prefix case]} (:settings e)]

@@ -3,7 +3,7 @@
 (ns esa390.rexx.runtime
   (:require [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
             [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
-            [esa390.interpreter :as vm]))
+            [esa390.interpreter :as vm] [esa390.tcpip :as tcp]))
 
 
 (def ^{:dynamic true :static false :edit "2026-12-20"} *io*
@@ -62,7 +62,7 @@
         (p/assign vars "RC" 0)
         (catch Exception ex (p/assign vars "RC" 8) (say (.getMessage ex))))
       (let [line (s/triml line)
-        [_ stage request stem] (when (and (#{"CMS" "COMMAND"} env) (not= "MVS" (:initial-env ctx)))
+        [_ stage request stem] (when (and (not (:pipe-engine ctx)) (#{"CMS" "COMMAND"} env) (not= "MVS" (:initial-env ctx)))
                                  (re-matches #"(?i)PIPE\s+(CP|CMS)\s+([^|]+?)\s*\|\s*STEM\s+(\S+)\s*" line))
         env (if stage (s/upper-case stage) env)
         line (or request line)
@@ -74,6 +74,7 @@
                  (cond (and (= "MVS" (:initial-env ctx)) (#{"COMMAND" "TSO" "MVS"} env)
                             (:execio ctx) (re-find #"(?i)^EXECIO\s" line)) {:rc ((:execio ctx) ctx line)}
                        (and (= "MVS" (:initial-env ctx)) (= "CMS" env)) {:rc -3 :error "CMS Unknown command (unavailable in TSO)"}
+                       (= "TCPIP" env) (if (:tcpip-enabled ctx) (tcp/issue (:tcp-context ctx) line) {:rc 8 :error "TCPIP unavailable"})
                        (= "GRAPHICS" env) (graphics/issue ctx line)
                        (#{"PANEL" "3270"} env) (panel/issue ctx line)
                        (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
@@ -83,7 +84,7 @@
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT"} env)
+        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP"} env)
               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
               named (or explicit stem (when host? @command-return))
               target (or named trap (when host? "CMDRESULT."))
@@ -189,7 +190,8 @@
         vars (atom {"RC" "0"}) program (clauses source)
         stop (atom nil) pending (atom program)
         io *io*
-        ctx (merge io {:trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+        tcp-context (tcp/make-context)
+        ctx (merge io {:tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})
@@ -208,7 +210,8 @@
                            cpu))
         cpu (-> (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
                 (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))
-        end (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})]
+        end (try (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})
+                 (finally (tcp/close-all! tcp-context)))]
     {:rc (try (Integer/parseInt (or @stop "0")) (catch NumberFormatException _ 0))
      :result @stop :output @output :variables @vars :steps (:steps end) :language :rexx}))
 

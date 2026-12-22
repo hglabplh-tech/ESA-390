@@ -1,5 +1,7 @@
 # ESA/390 documentation
 
+[Release 0.70.0](RELEASE-0.70.0.md) · [Cross-guest panel compiler](PANEL-COMPILE.md) · [TCP/IP](TCPIP.md) · [Pipelines](PIPE.md) · [FORTRAN 77](FORTRAN.md)
+
 [Release 0.65.0: PF profiles, TSO named IPC, DIAG, ISPF and DOS VSAM](RELEASE-0.65.0.md) · [PF profiles](PF-PROFILES.md) · [ISPF](ISPF.md) · [DIAG](DIAG.md) · [DOS VSAM](DOS-VSAM.md)
 
 [Release 0.64.0: Full-screen FILELIST and CP user commands](RELEASE-0.64.0.md) · [FILELIST guide](FILELIST.md)

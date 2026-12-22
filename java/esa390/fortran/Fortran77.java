@@ -1,9 +1,13 @@
+// FORTRAN.md — guest FORTRAN runtime and record format.
 package esa390.fortran;
 
 import static java.lang.Math.*;
 
 import java.util.*;
 import java.util.regex.*;
+import java.io.*;
+import java.nio.*;
+import java.nio.charset.StandardCharsets;
 
 /** CMS guest compiler and bounded interpreter. No host paths or native programs are exposed. */
 public final class Fortran77 {
@@ -72,9 +76,17 @@ public final class Fortran77 {
   static final class Unit {
     String name = "", type = "";
     List<String> args = new ArrayList<>();
+    boolean subprogram;
+    int specEnd;
     List<Stmt> code = new ArrayList<>();
     Map<String, Integer> labels = new HashMap<>();
   }
+
+  /** A callable alternate or primary entry into a single program unit. */
+  record Entry(Unit unit,String name,List<String> args,int start) {}
+  private final Map<String,Entry> entries=new HashMap<>();
+  private static final Set<String> SPEC=Set.of("INTEGER","REAL","DOUBLE","LOGICAL","COMPLEX","CHARACTER",
+      "DIMENSION","PARAMETER","IMPLICIT","DATA","COMMON","SAVE","EXTERNAL","INTRINSIC","EQUIVALENCE","FORMAT");
 
   private static final Set<String> OPS =
       Set.of(
@@ -121,7 +133,8 @@ public final class Fortran77 {
           "END",
           "PROGRAM",
           "SUBROUTINE",
-          "FUNCTION");
+          "FUNCTION",
+          "ENTRY");
   private final Set<String> initialized = new HashSet<>();
   private final Map<String, Unit> units = new LinkedHashMap<>();
   private final Devices io;
@@ -173,7 +186,12 @@ public final class Fortran77 {
       check(parts.length == 3, "Bad F77 record");
       int n = Integer.parseInt(parts[0]);
       try {
-        List<String> t = scan(parts[2]);
+        Matcher fm=Pattern.compile("(?is)^\\s*FORMAT\\s*(\\(.*\\))\\s*$").matcher(parts[2]);
+        List<String> t;
+        if(fm.matches()) {
+          new F77Format(fm.group(1));
+          t=List.of("FORMAT",fm.group(1));
+        } else t=scan(parts[2]);
         if (t.isEmpty()) continue;
         String op = t.get(0);
         if (u == null) {
@@ -181,6 +199,7 @@ public final class Fortran77 {
           int k = t.indexOf("FUNCTION");
           boolean sub = op.equals("SUBROUTINE"), fn = k >= 0 && k <= 2 && !t.contains("=");
           int i = fn ? k + 1 : 1;
+          u.subprogram=sub||fn;
           u.name = sub || fn || op.equals("PROGRAM") ? t.get(i) : "MAIN";
           if (fn) u.type = k == 0 ? implicit(u.name) : op;
           if (op.equals("BLOCK")) u.name = "@BLOCK" + units.size();
@@ -217,6 +236,30 @@ public final class Fortran77 {
       }
     }
     check(u == null && !units.isEmpty(), "Missing END or empty FORTRAN deck");
+    for(Unit unit:units.values()) {
+      check(entries.putIfAbsent(unit.name,new Entry(unit,unit.name,List.copyOf(unit.args),0))==null,"Duplicate entry");
+      boolean specification=true;
+      for(int i=0;i<unit.code.size();i++) {
+        List<String> t=unit.code.get(i).t();
+        boolean decl=SPEC.contains(t.get(0));
+        if(specification && decl)unit.specEnd=i+1;
+        else specification=false;
+        if(t.get(0).equals("ENTRY")) {
+          check(unit.subprogram && t.size()>=2,"ENTRY only in subprogram");
+          String name=t.get(1); List<String> args=new ArrayList<>();
+          check(name.matches("[A-Z][A-Z0-9_]*"),"Invalid ENTRY name");
+          if(t.size()>2) {
+            check(t.get(2).equals("(")&&t.get(t.size()-1).equals(")"),"Invalid ENTRY argument list");
+            for(int j=3;j<t.size()-1;j++){
+              if((j-3)%2==0){check(t.get(j).matches("[A-Z][A-Z0-9_]*")&&!args.contains(t.get(j)),"Invalid ENTRY dummy");args.add(t.get(j));}
+              else check(t.get(j).equals(","),"Invalid ENTRY argument separator");
+            }
+            check(t.size()==4 || (t.size()-4)%2==1,"Invalid ENTRY arguments");
+          }
+          check(entries.putIfAbsent(name,new Entry(unit,name,List.copyOf(args),i+1))==null,"Duplicate ENTRY "+name);
+        }
+      }
+    }
   }
 
   /** Combine independent guest program units, validating the resulting program before LOAD. */
@@ -333,38 +376,92 @@ public final class Fortran77 {
     }
   }
 
-  /** Sequential formatted file on an accessed CMS disk. */
+  /** Connected logical record file. Binary records use portable framed Base64 within a CMS member. */
   final class FileUnit {
-    String name;
-    List<String> lines = new ArrayList<>();
-    int at;
-    boolean dirty;
-
-    FileUnit(String name, String status) {
-      this.name = name;
-      String old = io.read(name);
-      check(old != null || !status.equals("OLD"), "File missing " + name);
-      check(old == null || !status.equals("NEW"), "File exists " + name);
-      if (old != null && !old.isEmpty()) lines.addAll(Arrays.asList(old.split("\n", -1)));
-      dirty = old == null;
+    final String name; final boolean direct,binary; final int recl;
+    final List<String> lines=new ArrayList<>(); int at; boolean dirty;
+    FileUnit(String name,String status,boolean direct,boolean binary,int recl) {
+      this.name=name;this.direct=direct;this.binary=binary;this.recl=recl;
+      check(Set.of("OLD","NEW","UNKNOWN").contains(status),"Unsupported STATUS");
+      String old=io.read(name);
+      check(old!=null||!status.equals("OLD"),"File missing "+name);
+      check(old==null||!status.equals("NEW"),"File exists "+name);
+      if(old!=null&&!old.isEmpty()){
+        check(old.length()<=4194304,"File size limit");
+        if(binary) {
+          String[] rows=old.split("\\n",-1);
+          check(rows[0].equals(header()),"Unformatted file layout mismatch");
+          StringBuilder data=null; int len=-1;
+          for(int i=1;i<rows.length;i++){
+            String row=rows[i].stripTrailing();
+            if(row.isEmpty()&&i==rows.length-1)break;
+            if(row.startsWith("R")){
+              if(data!=null)finish(len,data);
+              len=Integer.parseInt(row.substring(1));data=new StringBuilder();
+            } else {
+              check(row.startsWith("+")&&data!=null,"Invalid unformatted record");
+              data.append(row.substring(1));check(data.length()<=90000,"Binary record limit");
+            }
+          }
+          if(data!=null)finish(len,data);
+        } else {
+          check(!old.startsWith("ESA390 F77U "), "Unformatted file");
+          lines.addAll(Arrays.asList(old.split("\\n",-1)));
+          if(direct) for(String row:lines)check(row.length()<=recl,"Direct record too long");
+        }
+      }
+      check(lines.size()<=10000,"File record limit");dirty=old==null;
     }
-
-    /** Publish pending records through CMS. */
-    void flush() {
-      if (dirty) {
-        io.write(name, String.join("\n", lines));
-        dirty = false;
+    String header(){return "ESA390 F77U 1 "+(direct?"D "+recl:"S");}
+    void finish(int len,StringBuilder data){
+      check(len>=-1&&len<=65535 && (len!=-1||direct),"Invalid record length");
+      if(len==-1){check(data.length()==0,"Invalid sparse record");lines.add(null);}
+      else{
+        byte[] raw=Base64.getDecoder().decode(data.toString());
+        check(raw.length==len&&(!direct||len==recl),"Invalid unformatted record size");
+        lines.add(data.toString());
       }
     }
-
-    /** Replace the remainder of a sequential file. */
-    void write(String line) {
-      lines.subList(at, lines.size()).clear();
-      lines.add(line);
-      at++;
-      dirty = true;
+    void flush(){
+      if(!dirty)return;
+      String data;
+      if(binary){
+        StringBuilder b=new StringBuilder(header());
+        for(String row:lines){
+          if(row==null){b.append("\nR-1");continue;}
+          b.append("\nR").append(Base64.getDecoder().decode(row).length);
+          for(int i=0;i<row.length();i+=60)b.append("\n+").append(row,i,min(i+60,row.length()));
+          check(b.length()<=4194304,"File size limit");
+        }
+        data=b.toString();
+      }else data=String.join("\n",lines);
+      check(data.length()<=4194304,"File size limit");
+      io.write(name,data);dirty=false;
+    }
+    String read(Integer rec){
+      if(direct){check(rec!=null&&rec>=1&&rec<=10000,"Direct access needs REC=1..10000");
+        check(rec<=lines.size()&&lines.get(rec-1)!=null,"Direct record not found");at=rec;return lines.get(rec-1);}
+      check(rec==null,"REC on sequential unit");
+      if(at>=lines.size())throw new EndOfFile();
+      return lines.get(at++);
+    }
+    void write(String line,Integer rec){
+      if(direct){
+        check(rec!=null&&rec>=1&&rec<=10000,"Direct access needs REC=1..10000");
+        if(!binary){check(line.length()<=recl,"Direct record too long");line=line+" ".repeat(recl-line.length());}
+        check((long)rec*recl<=4194304,"Direct file size limit");
+        while(lines.size()<rec)lines.add(binary?null:" ".repeat(recl));
+        lines.set(rec-1,line);at=rec;
+      }else{
+        check(rec==null&&at<10000,"Sequential record limit or REC");
+        lines.subList(at,lines.size()).clear();lines.add(line);at++;
+      }
+      dirty=true;
     }
   }
+
+  /** Distinguish normal EOF from an error in I/O control handling. */
+  static final class EndOfFile extends RuntimeException {}
 
   /** Precedence levels, lowest to highest. */
   static final List<Set<String>> PREC =
@@ -488,6 +585,9 @@ public final class Fortran77 {
   /** One guest program unit activation. */
   final class Frame {
     final Unit unit;
+    final Entry entry;
+    boolean starting;
+    final Set<String> absent = new HashSet<>();
     Map<String, Var> vars = new HashMap<>();
     final Map<String, String> types = new HashMap<>();
     final Set<String> arguments = new HashSet<>();
@@ -495,7 +595,7 @@ public final class Fortran77 {
     final Deque<Boolean> branches = new ArrayDeque<>();
     List<String> ts;
     int pos, pc, here;
-    boolean strict;
+    boolean strict,ioInquiry;
     Var internal;
     final Map<String, List<String>> statementFunctions = new HashMap<>();
 
@@ -527,16 +627,19 @@ public final class Fortran77 {
       }
     }
 
-    Frame(Unit unit, List<Var> args) {
-      check(unit != null, "Missing subprogram");
-      this.unit = unit;
-      check(unit.args.size() == args.size(), "Argument count " + unit.name);
-      for (int i = 0; i < args.size(); i++) {
-        String name = unit.args.get(i);
-        vars.put(name, args.get(i));
-        arguments.add(name);
+    Frame(Unit unit,List<Var> args){this(entries.get(unit.name),args);}
+
+    Frame(Entry e,List<Var> args) {
+      check(e!=null,"Missing subprogram");
+      entry=e;unit=e.unit;
+      check(e.args.size()==args.size(),"Argument count "+e.name);
+      for(Entry other:entries.values())if(other.unit==unit)absent.addAll(other.args);
+      absent.removeAll(e.args);
+      for(int i=0;i<args.size();i++){
+        vars.put(e.args.get(i),args.get(i));arguments.add(e.args.get(i));
       }
-      if (!unit.type.isEmpty()) var(unit.name, unit.type);
+      if(!unit.type.isEmpty())var(e.name,e.name.equals(unit.name)?unit.type:implicit(e.name));
+      starting=e.start>0;
     }
 
     /** Current token or empty end marker. */
@@ -564,6 +667,7 @@ public final class Fortran77 {
 
     /** Find or declare a scalar. */
     Var var(String name, String type) {
+      check(!absent.contains(name)||starting||pc<=unit.specEnd,"Inactive ENTRY dummy "+name);
       if (!vars.containsKey(name)) {
         check(!strict || type != null, "Undeclared " + name);
         Var v =
@@ -614,7 +718,7 @@ public final class Fortran77 {
           need(")");
           v = show(a.data[0].value).substring(start - 1, end);
         } else if (statementFunctions.containsKey(t)) v = inline(t, list());
-        else if (units.containsKey(t)) v = call(t, actuals());
+        else if (entries.containsKey(t)) v = call(t, actuals());
         else v = intrinsic(t, list());
       } else v = var(t, null).data[0].value;
       while (!peek().isEmpty()) {
@@ -761,7 +865,7 @@ public final class Fortran77 {
       check(depth++ < 48, "Call depth exceeded");
       int before = storage;
       try {
-        return new Frame(units.get(id), args).execute();
+        return new Frame(entries.get(id), args).execute();
       } finally {
         depth--;
         storage = before;
@@ -899,14 +1003,16 @@ public final class Fortran77 {
           key = take();
           take();
         }
-        String val = take();
-        if (quoted(val)) val = literal(val);
-        else if (key.equals("UNIT")
-            && vars.containsKey(val)
-            && vars.get(val).type.equals("CHARACTER")) val = "@" + val;
-        else if (vars.containsKey(val)
-            && Set.of("UNIT", "FMT", "FILE", "STATUS", "FORM", "ACCESS").contains(key))
-          val = show(vars.get(val).data[0].value).trim();
+        String val;
+        if(Set.of("IOSTAT","ERR","END","EXIST","OPENED","NUMBER","NAMED","NAME","NEXTREC").contains(key))val=take();
+        else if((key.equals("UNIT")||key.equals("FMT"))&&eat("*"))val="*";
+        else if(key.equals("UNIT")&&vars.containsKey(peek())&&vars.get(peek()).type.equals("CHARACTER"))val="@"+take();
+        else if(Set.of("UNIT","FMT","FILE","STATUS","FORM","ACCESS","REC","RECL","BLANK").contains(key)){
+          // INQUIRE string output variables are handled by the statement-specific parser below.
+          if(ioInquiry && !key.equals("UNIT") && !key.equals("FILE"))val=take();
+          else val=show(expr(0)).trim();
+        }else val=take();
+        check(!c.containsKey(key),"Duplicate I/O control "+key);
         c.put(key, val);
       } while (eat(","));
       need(")");
@@ -969,178 +1075,219 @@ public final class Fortran77 {
     /** One writable READ operand. */
     record Target(Var var, Cell cell) {}
 
-    /** Expand repeated edit descriptors and groups. */
-    List<String> descriptors(Deque<String> fmt) {
-      List<String> result = new ArrayList<>();
-      while (!fmt.isEmpty()) {
-        String code = fmt.remove();
-        if (code.equals(")")) break;
-        if (code.equals(",")) continue;
-        int n = 1;
-        if (code.matches("[0-9]+")) {
-          n = Integer.parseInt(code);
-          code = fmt.remove();
+    /** Resolve a FORMAT label or runtime character expression. */
+    F77Format format(String spec) {
+      if(spec.equals("*"))return null;
+      if(spec.startsWith("("))return new F77Format(spec);
+      List<String> t=unit.code.get(label(spec)).t;
+      check(t.get(0).equals("FORMAT"),"Label is not FORMAT");
+      return new F77Format(t.get(1));
+    }
+
+    /** Set IOSTAT independently of END or ERR branching. */
+    void ioAction(Map<String,String> ctl,Runnable action) {
+      Var status=ctl.containsKey("IOSTAT")?var(ctl.get("IOSTAT"),null):null;
+      if(status!=null)status.data[0].value=status.cast(0);
+      try{action.run();}
+      catch(Stop halt){throw halt;}
+      catch(RuntimeException err){
+        boolean eof=err instanceof EndOfFile;
+        if(status!=null)status.data[0].value=status.cast(eof?-1:1);
+        String branch=ctl.get(eof?"END":"ERR");
+        if(branch!=null)pc=label(branch);
+        else if(status==null)throw new IllegalArgumentException(eof?"End of file":err.getMessage(),err);
+      }
+    }
+
+    /** Read one logical formatted record. */
+    String getRecord(int no,FileUnit f,Integer rec,int index) {
+      if(internal!=null){if(index!=0)throw new EndOfFile();return show(internal.data[0].value);}
+      if(no==5){String line=io.input();if(line==null)throw new EndOfFile();return line;}
+      return f.read(rec);
+    }
+
+    /** Store a completed record only after the formatted transfer has succeeded. */
+    void putRecords(int no,FileUnit f,Integer rec,List<String> rows) {
+      check((internal==null&&(f==null||!f.direct))||rows.size()==1,"Multiple records on direct or scalar internal unit");
+      for(String row:rows){
+        check(row.length()<=65535&&(bytesWritten+=row.length()+1)<=4194304,"Output quota");
+        if(internal!=null){check(row.length()<=internal.len,"Internal record too short");internal.data[0].value=internal.cast(row);}
+        else if(no==6)io.print(row);
+        else f.write(row,rec);
+      }
+    }
+    /** Replace record columns, including positioning backwards. */
+    void writeColumns(StringBuilder line,int col,String text){
+      check(col>=0&&col+text.length()<=65535,"Record too long");
+      if(col>line.length())line.append(" ".repeat(col-line.length()));
+      int end=col+text.length();
+      if(end>line.length())line.append(" ".repeat(end-line.length()));
+      line.replace(col,end,text);
+    }
+
+    /** Encode typed values to big-endian logical unformatted records. */
+    byte[] pack(List<Object> values){
+      try{
+        ByteArrayOutputStream buf=new ByteArrayOutputStream();
+        DataOutputStream d=new DataOutputStream(buf);
+        for(Object v:values){
+          if(v instanceof Integer i)d.writeInt(i);
+          else if(v instanceof Float f)d.writeFloat(f);
+          else if(v instanceof Double f)d.writeDouble(f);
+          else if(v instanceof Boolean b)d.writeInt(b?1:0);
+          else if(v instanceof Z z){d.writeFloat((float)z.re);d.writeFloat((float)z.im);}
+          else if(v instanceof String t){
+            byte[] data=t.getBytes(StandardCharsets.ISO_8859_1);
+            check(new String(data,StandardCharsets.ISO_8859_1).equals(t),"Character outside unformatted code page");
+            d.write(data);
+          }else throw new IllegalArgumentException("Invalid unformatted value");
+          check(buf.size()<=65535,"Unformatted record limit");
         }
-        List<String> group = code.equals("(") ? descriptors(fmt) : List.of(code);
-        check(n <= 4096 && result.size() + (long) n * group.size() <= 8192, "Format too large");
-        for (int i = 0; i < n; i++) result.addAll(group);
+        return buf.toByteArray();
+      }catch(IOException e){throw new IllegalArgumentException(e);}
+    }
+
+    /** Decode according to the receiving variable declarations, without partial assignment. */
+    void unpack(byte[] raw,List<Object> values) {
+      ByteBuffer b=ByteBuffer.wrap(raw);
+      List<Object> decoded=new ArrayList<>();
+      for(Object o:values){
+        Target t=(Target)o; Var v=t.var;
+        Object x=switch(v.type){
+          case "INTEGER" -> b.getInt();
+          case "REAL" -> b.getFloat();
+          case "DOUBLE" -> b.getDouble();
+          case "LOGICAL" -> b.getInt()!=0;
+          case "COMPLEX" -> new Z(b.getFloat(),b.getFloat());
+          case "CHARACTER" -> {byte[] chars=new byte[v.len];b.get(chars);yield new String(chars,StandardCharsets.ISO_8859_1);}
+          default -> throw new IllegalArgumentException("Invalid unformatted type");
+        };
+        decoded.add(v.cast(x));
       }
-      return result;
+      for(int i=0;i<decoded.size();i++)((Target)values.get(i)).cell.value=decoded.get(i);
     }
 
-    /** Resolve a numeric FORMAT label or literal format. */
-    List<String> format(String spec) {
-      if (spec.equals("*")) return List.of();
-      List<String> f = spec.startsWith("(") ? scan(spec) : unit.code.get(label(spec)).t;
-      List<String> flat = new ArrayList<>();
-      for (String x : f) {
-        if (x.startsWith(".") && !flat.isEmpty())
-          flat.set(flat.size() - 1, flat.get(flat.size() - 1) + x);
-        else flat.add(x);
+    /** A component of a complex formatted input item. */
+    record Part(Target target,int component) {}
+    List<Object> formatItems(List<Object> values,boolean read){
+      List<Object> out=new ArrayList<>();
+      for(Object x:values){
+        if(!read&&x instanceof Z z){out.add(z.re);out.add(z.im);}
+        else if(read&&((Target)x).var.type.equals("COMPLEX")){
+          out.add(new Part((Target)x,0));out.add(new Part((Target)x,1));
+        }else out.add(x);
       }
-      check(flat.contains("("), "FORMAT expected");
-      return descriptors(new ArrayDeque<>(flat.subList(flat.indexOf("(") + 1, flat.size())));
+      return out;
     }
 
-    /** Format a scalar with bounded field width. */
-    String render(String code, Object value) {
-      Matcher m = Pattern.compile("([AIFEDGL])(\\d*)(?:\\.(\\d+))?").matcher(code);
-      check(m.matches(), "Unknown format " + code);
-      String kind = m.group(1);
-      int w = m.group(2).isEmpty() ? 0 : Integer.parseInt(m.group(2)),
-          d = m.group(3) == null ? 0 : Integer.parseInt(m.group(3));
-      check(w <= 4096 && d <= 128, "Format size");
-      String s =
-          switch (kind) {
-            case "I" -> String.format(Locale.ROOT, d > 0 ? "%0" + d + "d" : "%d", integer(value));
-            case "A", "L" -> show(value);
-            default ->
-                String.format(
-                        Locale.ROOT,
-                        "%." + d + (kind.equals("F") ? "f" : kind.equals("G") ? "G" : "E"),
-                        num(value))
-                    .replace('E', kind.equals("D") ? 'D' : 'E');
-          };
-      if (w == 0) return s;
-      if (s.length() > w) return kind.equals("A") ? s.substring(0, w) : "*".repeat(w);
-      return " ".repeat(w - s.length()) + s;
-    }
-
-    /** Write a bounded record to a connected unit. */
-    void emit(int unit, String line) {
-      check(line.length() <= 65535, "Record too long");
-      check((bytesWritten += line.length() + 1) <= 4194304, "Output quota");
-      if (internal != null) {
-        check(line.length() <= internal.len, "Internal record too short");
-        internal.data[0].value = internal.cast(line);
-      } else if (unit == 6) io.print(line);
-      else {
-        FileUnit file = files.get(unit);
-        check(file != null, "Unit not open");
-        check(file.at < 10000, "File record limit");
-        file.write(line);
-      }
-    }
-
-    /** Process list-directed and formatted sequential transfers. */
-    void transfer(String op) {
-      boolean read = op.equals("READ");
-      Map<String, String> ctl;
-      if (op.equals("PRINT") || read && !peek().equals("(")) {
-        String f = take();
-        ctl = Map.of("UNIT", "*", "FMT", quoted(f) ? literal(f) : f);
-        eat(",");
-      } else ctl = controls();
-      String device = ctl.get("UNIT");
-      internal = device.startsWith("@") ? vars.get(device.substring(1)) : null;
-      int no =
-          internal != null ? -1 : device.equals("*") ? (read ? 5 : 6) : Integer.parseInt(device);
-      List<String> fmt = format(ctl.getOrDefault("FMT", "*"));
-      List<Object> values = new ArrayList<>();
-      if (!peek().isEmpty()) items(values, read);
-      Var status = ctl.containsKey("IOSTAT") ? var(ctl.get("IOSTAT"), null) : null;
-      if (status != null) status.data[0].value = 0;
-      if (read) {
-        FileUnit f = files.get(no);
-        check(internal != null || no == 5 || f != null, "Unit not open");
-        int idx = 0;
-        do {
-          tick();
-          String line =
-              internal != null
-                  ? (idx == 0 ? show(internal.data[0].value) : null)
-                  : no == 5 ? io.input() : f.at < f.lines.size() ? f.lines.get(f.at++) : null;
-          if (line == null) {
-            if (status != null) status.data[0].value = -1;
-            if (ctl.containsKey("END")) pc = label(ctl.get("END"));
-            else check(status != null, "End of file");
-            return;
+    /** Formatted and list-directed transfers, including tabs, record boundaries and reversion. */
+    void formatted(int no,FileUnit f,Integer rec,String spec,List<Object> values,boolean read,boolean zeroBlank){
+      F77Format fmt=format(spec);
+      if(fmt==null){
+        check(f==null||!f.direct,"List-directed direct I/O is not allowed");
+        if(!read){putRecords(no,f,rec,List.of(String.join(" ",values.stream().map(Fortran77::show).toList())));return;}
+        int index=0,record=0;
+        while(index<values.size()){
+          tick();String line=getRecord(no,f,rec,record++);
+          Matcher m=Pattern.compile("'(?:''|[^'])*'|\"[^\"]*\"|[^,\\s]+").matcher(line);
+          while(m.find()&&index<values.size()){
+            Target t=(Target)values.get(index++);String text=m.group();
+            Object value=switch(t.var.type){
+              case "CHARACTER" -> quoted(text)?literal(text):text;
+              case "INTEGER" -> Integer.valueOf(text);
+              case "LOGICAL" -> text.toUpperCase(Locale.ROOT).replace(".","").startsWith("T");
+              default -> Double.valueOf(text.toUpperCase(Locale.ROOT).replace('D','E'));
+            };
+            t.cell.value=t.var.cast(value);
           }
-          List<String> words = new ArrayList<>();
-          if (fmt.isEmpty()) {
-            Matcher m = Pattern.compile("'(?:''|[^'])*'|\"[^\"]*\"|[^,\\s]+").matcher(line);
-            while (m.find()) words.add(m.group());
-          } else {
-            int col = 0;
-            for (String code : fmt) {
-              if (code.equals("X")) {
-                col++;
-                continue;
-              }
-              String width = code.substring(1).split("\\.")[0];
-              int n = width.isEmpty() ? line.length() : Integer.parseInt(width);
-              words.add(line.substring(min(col, line.length()), min(line.length(), col + n)));
-              col += n;
-            }
-          }
-          check(!words.isEmpty() || internal == null, "Empty internal record");
-          for (String raw : words) {
-            if (idx >= values.size()) break;
-            Target target = (Target) values.get(idx++);
-            String s = raw.trim();
-            Object value =
-                switch (target.var.type) {
-                  case "CHARACTER" -> quoted(s) ? literal(s) : raw;
-                  case "LOGICAL" -> s.toUpperCase(Locale.ROOT).replace(".", "").startsWith("T");
-                  case "INTEGER" -> Integer.valueOf(s);
-                  default -> Double.valueOf(s.toUpperCase(Locale.ROOT).replace('D', 'E'));
-                };
-            target.cell.value = target.var.cast(value);
-          }
-        } while (idx < values.size());
+        }
         return;
       }
-      StringBuilder line = new StringBuilder();
-      int i = 0;
-      if (fmt.isEmpty()) {
-        for (Object value : values) {
-          if (i++ > 0) line.append(' ');
-          line.append(show(value));
-          check(line.length() <= 65535, "Record too long");
+      List<Object> items=formatItems(values,read);
+      int i=0,ip=0,col=0,scale=0,record=0,cycle=0;
+      boolean plus=false,bz=zeroBlank;
+      String input=read?getRecord(no,f,rec,record++):"";
+      StringBuilder line=new StringBuilder();
+      List<String> rows=new ArrayList<>();
+      while(true){
+        tick();
+        if(ip>=fmt.edits.size()){
+          if(i>=items.size())break;
+          check(i>cycle,"FORMAT reversion without a data descriptor");
+          check(internal==null&&(f==null||!f.direct),"FORMAT reversion exceeds single record");
+          if(read)input=getRecord(no,f,rec,record++);
+          else{rows.add(line.toString());line.setLength(0);}
+          col=0;ip=fmt.reversion;cycle=i;
         }
-      } else
-        do {
-          int before = i;
-          for (String code : fmt) {
-            tick();
-            if (quoted(code)) line.append(literal(code));
-            else if (code.equals("/")) {
-              emit(no, line.toString());
-              line.setLength(0);
-            } else if (code.equals("X")) line.append(' ');
-            else if (code.equals(":")) {
-              if (i >= values.size()) break;
-            } else if (i >= values.size()) break;
-            else line.append(render(code, values.get(i++)));
-            check(line.length() <= 65535, "Record too long");
+        F77Format.Edit e=fmt.edits.get(ip++);String k=e.kind();
+        if(e.data()){
+          if(i>=items.size())break;
+          Object item=items.get(i++);
+          if(read){
+            Target t=item instanceof Part part?part.target:(Target)item;
+            int w=e.width()==0?t.var.len:e.width();
+            String raw=(col<input.length()?input.substring(col,min(input.length(),col+w)):"");
+            raw+=" ".repeat(w-raw.length());col+=w;
+            Object decoded=F77Format.input(e,raw,item instanceof Part?"REAL":t.var.type,t.var.len,scale,bz);
+            if(item instanceof Part part){
+              Z z=Z.of(t.cell.value);t.cell.value=new Z(part.component==0?num(decoded):z.re,part.component==1?num(decoded):z.im);
+            }else t.cell.value=t.var.cast(decoded);
+          }else{
+            String text=F77Format.output(e,item,scale,plus);writeColumns(line,col,text);col+=text.length();
           }
-          if (i < values.size()) {
-            check(i > before, "Missing data descriptor");
-            emit(no, line.toString());
-            line.setLength(0);
+        }else switch(k){
+          case ":" -> {if(i>=items.size()){if(!read)putRecords(no,f,rec,appendRecord(rows,line));return;}}
+          case "/" -> {
+            check(internal==null&&(f==null||!f.direct),"Slash exceeds single record");
+            if(read)input=getRecord(no,f,rec,record++);else{rows.add(line.toString());line.setLength(0);}
+            col=0;
           }
-        } while (i < values.size());
-      emit(no, line.toString());
+          case "X","TR" -> col+=e.width();
+          case "T" -> col=e.width()-1;
+          case "TL" -> col=max(0,col-e.width());
+          case "P" -> scale=e.width();
+          case "SP" -> plus=true;
+          case "SS","S" -> plus=false;
+          case "BN" -> bz=false;
+          case "BZ" -> bz=true;
+          case "TEXT" -> {
+            check(!read,"Literal FORMAT descriptor is output only");
+            writeColumns(line,col,e.text());col+=e.text().length();
+          }
+          default -> throw new IllegalArgumentException("Unknown FORMAT "+k);
+        }
+        check(col<=65535&&rows.size()<10000,"Formatted record limit");
+      }
+      if(!read)putRecords(no,f,rec,appendRecord(rows,line));
+    }
+    List<String> appendRecord(List<String> rows,StringBuilder line){rows.add(line.toString());return rows;}
+
+    /** Parse I/O controls and dispatch the selected record mode. */
+    void transfer(String op) {
+      boolean read=op.equals("READ");Map<String,String> ctl;
+      if(op.equals("PRINT")||read&&!peek().equals("(")){
+        String f=take();ctl=Map.of("UNIT","*","FMT",quoted(f)?literal(f):f);eat(",");
+      }else ctl=controls();
+      ioAction(ctl,()->{
+        String device=ctl.get("UNIT");check(device!=null,"Missing UNIT");
+        internal=device.startsWith("@")?vars.get(device.substring(1)):null;
+        int no=internal!=null?-1:device.equals("*")?(read?5:6):Integer.parseInt(device);
+        FileUnit file=files.get(no);
+        check(internal!=null||file!=null||no==(read?5:6),"Unit not connected");
+        Integer rec=ctl.containsKey("REC")?Integer.valueOf(ctl.get("REC")):null;
+        boolean binary=!ctl.containsKey("FMT");
+        check(file==null?!binary&&rec==null:binary==file.binary&&file.direct==(rec!=null),"I/O form or access mismatch");
+        List<Object> values=new ArrayList<>();if(!peek().isEmpty())items(values,read);
+        if(binary){
+          if(read)unpack(Base64.getDecoder().decode(file.read(rec)),values);
+          else{
+            byte[] raw=pack(values);
+            if(file.direct){check(raw.length<=file.recl,"Direct record too long");raw=Arrays.copyOf(raw,file.recl);}
+            check((bytesWritten+=raw.length)<=4194304,"Output quota");
+            file.write(Base64.getEncoder().encodeToString(raw),rec);
+          }
+        }else formatted(no,file,rec,ctl.get("FMT"),values,read,false);
+      });
     }
 
     /** Execute a single executable or declaration statement. */
@@ -1160,7 +1307,7 @@ public final class Fortran77 {
         return;
       }
       switch (op) {
-        case "CONTINUE", "FORMAT", "EXTERNAL", "INTRINSIC":
+        case "CONTINUE", "ENTRY", "FORMAT", "EXTERNAL", "INTRINSIC":
           return;
         case "IMPLICIT":
           {
@@ -1223,7 +1370,8 @@ public final class Fortran77 {
           if (initialized.add(unit.name + "#" + here)) data();
           else {
             Map<String, Var> previous = saved.get(unit.name);
-            if (previous != null) vars.putAll(previous);
+            if (previous != null) for(var item:previous.entrySet())
+              if(!arguments.contains(item.getKey()))vars.put(item.getKey(),item.getValue());
           }
           return;
         case "SAVE":
@@ -1241,7 +1389,9 @@ public final class Fortran77 {
           }
         case "INQUIRE":
           {
-            Map<String, String> opts = controls();
+            ioInquiry=true;
+            Map<String,String> opts;
+            try{opts=controls();}finally{ioInquiry=false;}
             int no = opts.containsKey("UNIT") ? Integer.parseInt(opts.get("UNIT")) : -1;
             String file = opts.get("FILE");
             if (file != null) {
@@ -1263,8 +1413,10 @@ public final class Fortran77 {
                     case "NUMBER" -> opened ? no : -1;
                     case "NAMED" -> file != null;
                     case "NAME" -> file == null ? "" : file;
-                    case "ACCESS" -> "SEQUENTIAL";
-                    case "FORM" -> "FORMATTED";
+                    case "ACCESS" -> files.containsKey(no)&&files.get(no).direct?"DIRECT":"SEQUENTIAL";
+                    case "FORM" -> files.containsKey(no)&&files.get(no).binary?"UNFORMATTED":"FORMATTED";
+                    case "RECL" -> files.containsKey(no)?files.get(no).recl:0;
+                    case "NEXTREC" -> files.containsKey(no)&&files.get(no).direct?files.get(no).at+1:0;
                     case "IOSTAT" -> 0;
                     default ->
                         throw new IllegalArgumentException("Unknown INQUIRE property " + key);
@@ -1278,46 +1430,39 @@ public final class Fortran77 {
           {
             Map<String, String> c = controls();
             int no = Integer.parseInt(c.get("UNIT"));
-            check(
-                files.size() < 32 && no != 5 && no != 6 && !files.containsKey(no),
-                "Invalid or connected unit");
-            check(
-                c.getOrDefault("FORM", "FORMATTED").equalsIgnoreCase("FORMATTED")
-                    && c.getOrDefault("ACCESS", "SEQUENTIAL").equalsIgnoreCase("SEQUENTIAL"),
-                "Formatted sequential files only");
-            String member =
-                c.getOrDefault("FILE", "FT" + no + " DATA A")
-                    .trim()
-                    .toUpperCase(Locale.ROOT)
-                    .replace('.', ' ')
-                    .replaceAll("\\s+", " ");
-            if (member.split(" ").length == 2) member += " A";
-            check(
-                member.matches("[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]"),
-                "Expected CMS file name, type and mode");
-            files.put(
-                no,
-                new FileUnit(member, c.getOrDefault("STATUS", "UNKNOWN").toUpperCase(Locale.ROOT)));
+            ioAction(c,()->{
+              check(no>=0&&files.size()<32&&no!=5&&no!=6&&!files.containsKey(no),"Invalid or connected unit");
+              String access=c.getOrDefault("ACCESS","SEQUENTIAL").toUpperCase(Locale.ROOT);
+              boolean direct=access.equals("DIRECT");
+              check(direct||access.equals("SEQUENTIAL"),"Invalid ACCESS");
+              String form=c.getOrDefault("FORM",direct?"UNFORMATTED":"FORMATTED").toUpperCase(Locale.ROOT);
+              boolean binary=form.equals("UNFORMATTED");
+              check(binary||form.equals("FORMATTED"),"Invalid FORM");
+              int recl=Integer.parseInt(c.getOrDefault("RECL","0"));
+              check(direct?recl>=1&&recl<=65535:recl==0,"Direct RECL required; no sequential RECL");
+              String member=c.getOrDefault("FILE","FT"+no+" DATA A").trim().toUpperCase(Locale.ROOT)
+                 .replace('.',' ').replaceAll("\\s+"," ");
+              if(member.split(" ").length==2)member+=" A";
+              check(member.matches("[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]"),"Expected CMS file name, type and mode");
+              for(FileUnit f:files.values())check(!f.name.equals(member),"File already connected");
+              files.put(no,new FileUnit(member,c.getOrDefault("STATUS","UNKNOWN").toUpperCase(Locale.ROOT),direct,binary,recl));
+            });
             return;
           }
         case "CLOSE", "REWIND", "BACKSPACE", "ENDFILE":
           {
-            int no =
-                peek().equals("(") ? Integer.parseInt(controls().get("UNIT")) : integer(expr(0));
-            FileUnit f = files.get(no);
-            check(f != null, "Unit not open");
-            switch (op) {
-              case "CLOSE" -> {
-                f.flush();
-                files.remove(no);
+            Map<String,String> c=peek().equals("(")?controls():Map.of("UNIT",show(expr(0)));
+            int no=Integer.parseInt(c.get("UNIT"));
+            ioAction(c,()->{
+              FileUnit f=files.get(no);check(f!=null,"Unit not open");
+              if(op.equals("CLOSE")){f.flush();files.remove(no);}
+              else {
+                check(!f.direct,"Positioning only on sequential unit");
+                if(op.equals("REWIND"))f.at=0;
+                else if(op.equals("BACKSPACE"))f.at=max(0,f.at-1);
+                else {f.lines.subList(f.at,f.lines.size()).clear();f.dirty=true;}
               }
-              case "REWIND" -> f.at = 0;
-              case "BACKSPACE" -> f.at = max(0, f.at - 1);
-              default -> {
-                f.lines.subList(f.at, f.lines.size()).clear();
-                f.dirty = true;
-              }
-            }
+            });
             return;
           }
         case "PRINT", "READ", "WRITE":
@@ -1465,6 +1610,8 @@ public final class Fortran77 {
     /** Dispatch statements and advance shared DO termination labels. */
     Object execute() {
       while (pc < unit.code.size()) {
+        if(starting && pc>=unit.specEnd){pc=entry.start; starting=false;}
+        if(pc>=unit.code.size())break;
         tick();
         here = pc;
         Stmt st = unit.code.get(pc++);
@@ -1489,7 +1636,7 @@ public final class Fortran77 {
               "FORTRAN " + unit.name + " line " + st.line + " " + e.getMessage(), e);
         }
       }
-      return unit.type.isEmpty() ? 0 : vars.get(unit.name).data[0].value;
+      return unit.type.isEmpty() ? 0 : vars.get(entry.name).data[0].value;
     }
   }
 }

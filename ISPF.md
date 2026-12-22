@@ -1,6 +1,8 @@
 # Full-screen ISPF for TSO and CMS (0.65.0)
 
 [CMS](CMS.md) · [MVS session](MVS/SESSION.md) · [FILELIST](FILELIST.md) ·
+[Compile panels in TSO](PANEL-COMPILE.md#mvs-tso--ispf)
+
 [Release](RELEASE-0.65.0.md)
 
 Sign onto a 3270 terminal as a CMS user or a TSO user of an IPLed MVS

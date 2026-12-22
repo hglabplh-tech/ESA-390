@@ -1,6 +1,8 @@
 # ESA/390 0.65.0 · EXEC CICS in C
 
 The full 0.65.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
+[Compile source directly into CICS mapsets](PANEL-COMPILE.md#cics)
+
 
 [Documentation](DOCUMENTATION.md) · [C interface](RETURNS.md) · [Assembler services](CICS/COMMANDS.md) · [CMS routing](COMMAND-LINES.md) · [Regression tests](test/esa390/cics_install_test.clj)
 

@@ -45,8 +45,56 @@
     "GETPAIR.EXEC" (assets/text "CMS/GETPAIR.EXEC")
     "GRAPH.EXEC" (assets/text "CMS/GRAPH.EXEC")
     "HELLO.EXEC" (assets/text "MVS/samples/HELLO.EXEC")
+    "SHOWMAP.EXEC" (assets/text "MVS/samples/SHOWMAP.EXEC")
     "HELLO.PANEL" (assets/text "MVS/HELLO.PANEL")
     (disk! ctx #(s/join "\n" (d/lines % (dataset name))))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} panel-file
+  "Resolve a short panel name or fully qualified ESA390 PANEL/STREAM data set."
+  [id type]
+  (let [name (dataset (s/upper-case (or id ""))) suffix (str "." type)]
+    (dataset (if (s/ends-with? name suffix) name (str name suffix)))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} panel-text
+  "Prefer private member data; expose only the packaged HELLO panel as a fallback."
+  [v name]
+  (if (some #(= name (:name %)) (d/directory v))
+    (s/join "\n" (d/lines v name))
+    (when (= name "HELLO.PANEL") (assets/text "MVS/HELLO.PANEL"))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} panel-definition
+  "Resolve PANEL before STREAM; an invalid source never falls back to stale compiled data."
+  [v id]
+  (if-let [text (panel-text v (panel-file id "PANEL"))]
+    (ps/parse-source text)
+    (ps/decode (check (panel-text v (panel-file id "STREAM")) "Panel member missing"))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} panel-convert!
+  "Compile or decompile on the authenticated TSO volume, validating before publication."
+  [ctx op id args]
+  (let [compile? (= op "PANELC")
+        in (if compile? "PANEL" "STREAM") out (if compile? "STREAM" "PANEL")
+        src (panel-file id in)
+        [_ target] (when args (re-matches #"(?i)AS\s+(\S+)" args))
+        _ (check (or (nil? args) target) "PANELC name [AS target]")
+        dest (panel-file (or target (subs src 0 (- (count src) (inc (count in))))) out)]
+    (check (:writable? ctx true) "Read-only volume")
+    (disk! ctx
+      (fn [v]
+        (let [data (check (panel-text v src) (str "Missing " src))
+              result (if compile? (ps/encode (ps/parse-source data)) (ps/source (ps/decode data)))
+              rows (s/split-lines result)
+              existing (some #(= dest (:name %)) (d/directory v))]
+          (check (or compile? (not existing)) "PANEL already exists")
+          (when-not existing (d/create! v dest {:recfm "V" :lrecl 264 :tracks 2}))
+          (try
+            (d/write-lines! v dest rows)
+            (catch Exception e (when-not existing (d/delete! v dest)) (throw e)))
+          (str dest " RC=0"))))))
 
 
 (defn ^{:static true :edit "2026-12-22"} edit-dialog!
@@ -152,10 +200,10 @@
         member (fn [id suffix] (with-volume #(s/join "\n" (d/lines % (dataset (str id suffix))))))]
     (cd/device
      {:emit emit :mvs true :named-ipc (:named-ipc ctx)
-      :panel (bound-fn [id] (cd/show-panel (member id ".PANEL") show!))
+      :panel (bound-fn [id] (cd/show-panel (ps/encode (with-volume #(panel-definition % id))) show! true))
       :exec (bound-fn [id]
               (cd/local-exec (member id ".EXEC") emit
-                             {:initial-env "MVS" :panel-io show! :panel-driver (:panel-driver rx/*io*)}))
+                             {:initial-env "MVS" :tcpip-enabled true :panel-io show! :panel-driver (:panel-driver rx/*io*)}))
       :input (when input #(cd/raw (str (input) "\n"))) :reader #(:lines (spool "READ RDR"))
       :publish (fn [name rows]
                  (check (not-any? #(s/includes? % "|") rows) "Spool delimiter in data")
@@ -229,7 +277,7 @@
 (defn- ^{:static true :edit "2026-12-21"} member-panel
   "Maps named 3270 fields and the AID key back to REXX variables."
   [ctx name vars]
-  (let [fields (:fields (ps/parse-source (source ctx (str (dataset name) ".PANEL"))))
+  (let [fields (:fields (disk! ctx #(panel-definition % name)))
         panel (t/build-panel fields)
         {:keys [key values]} (t/panel-result panel (show! panel fields))]
     (parse/assign vars "AID" (s/upper-case (clojure.core/name key)))
@@ -410,6 +458,7 @@
                            (cmd/unknown "TSOLIB" id #{}))
                 "TSOEXEC" (do (check (and (seq tail) (not= "TSOEXEC" (first (cli/decode tail)))) "TSOEXEC command")
                               (run tail))
+                ("PANELC" "PANELD") (panel-convert! ctx op id args)
                 "CC" (compile-c! ctx id args)
                 "CRUN" (do (check (nil? args) "CRUN load-member") (crun! (assoc ctx :spool spool) id))
                 "ALLOC" (allocate! ctx tail)
@@ -452,7 +501,7 @@
                 (do (check (< *exec-depth* 16) "Nested EXEC limit")
                     (let [id (if (and (:library @local) id (not (s/includes? id "."))) (str (:library @local) "." id) id)]
                     (binding [*exec-depth* (inc *exec-depth*)
-                              rx/*io* (merge rx/*io* {:initial-env "MVS" :default-env "COMMAND" :panel-io show! :route-command host
+                              rx/*io* (merge rx/*io* {:initial-env "MVS" :tcpip-enabled true :default-env "COMMAND" :panel-io show! :route-command host
                                                        :execio #(dd-operation context %1 %2)
                                                        :source-id (str "MVS EXEC " id)})]
                       (let [r (script/execute :rexx (source ctx (if (s/ends-with? id ".EXEC") id (str id ".EXEC")))

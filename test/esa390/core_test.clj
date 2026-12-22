@@ -1,7 +1,7 @@
 ;; core_test.clj — Regression tests for core.
 ;; MAINTENANCE.md
 (ns esa390.core-test
-  (:require [esa390.release65-test] [esa390.command-test] [esa390.release51-test] [esa390.eprop-test] [esa390.rights-test] [esa390.extensions-test] [esa390.state-test] [esa390.desktop-test] [esa390.windows-test] [esa390.terminal-focus-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.tso-test] [esa390.ispf-test] [esa390.mvs-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
+  (:require [esa390.fortran-test] [esa390.release65-test] [esa390.command-test] [esa390.release51-test] [esa390.eprop-test] [esa390.rights-test] [esa390.extensions-test] [esa390.state-test] [esa390.desktop-test] [esa390.windows-test] [esa390.terminal-focus-test] [esa390.host-io-test] [esa390.cics-install-test] [esa390.list-test] [esa390.install-test] [esa390.tso-test] [esa390.ispf-test] [esa390.mvs-test] [esa390.vse-test] [esa390.transfer-test] [esa390.stream-test] [esa390.panel-test] [esa390.xedit-test] [esa390.module-test] [esa390.rexx-test] [esa390.boot-test] [cics.region-test] [esa390.system-test] [esa390.cp-test] [esa390.dasd-test] [clojure.test :refer :all] [clojure.edn :as edn]
             [clojure.java.io :as io] [clojure.string :as str]
             [esa390.dispatch :as j] [esa390.interpreter :as vm] [esa390.handlers :as h] [esa390.parser :as p] [esa390.object-deck :as d]
             [esa390.opcodes :as op] [esa390.formats :as f]))
@@ -52,7 +52,7 @@
 (defn ^{:static true :edit "2026-12-20"} -main
   "Performs the registered tests."
   [& _]
-  (let [{:keys [fail error]} (run-tests 'esa390.release65-test 'esa390.command-test 'esa390.release51-test 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.terminal-focus-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
+  (let [{:keys [fail error]} (run-tests 'esa390.fortran-test 'esa390.release65-test 'esa390.command-test 'esa390.release51-test 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.terminal-focus-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
     (shutdown-agents)
     (when (pos? (+ fail error)) (System/exit 1))))
 

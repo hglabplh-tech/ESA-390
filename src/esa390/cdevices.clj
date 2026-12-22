@@ -56,11 +56,12 @@
 
 (defn ^{:static true :edit "2026-12-21"} show-panel
   "Decode an editable guest panel and collect visible input in C row-major order."
-  [source driver]
-  (let [fields (:fields (ps/parse-source source))
+  ([source driver] (show-panel source driver false))
+  ([source driver compiled?]
+  (let [fields (:fields ((if compiled? ps/decode ps/parse-source) source))
         screen (t/build-panel fields)
         reply (t/panel-result screen (driver screen fields))]
-    (rp/filled fields (:values reply) false)))
+    (rp/filled fields (:values reply) false))))
 
 
 (defn ^{:static true :edit "2026-12-21"} local-exec

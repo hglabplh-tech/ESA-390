@@ -272,6 +272,10 @@
                                             (send :text "A") (send :tab) (send :text "B")
                                             (send :tab) (send :text "C") (send :press :enter))}]
            (cms "CC SHOWPAIR A")
+           (cms "PANELC PAIR A AS BINARY A")
+           (cms "WRITE BINSHOW C A int main(void){char *v[3]; int rc=panel(\"BINARY\",v,3); if(rc || return_count()!=3)return 9; printf(\"%s%s%s\\n\",v[0],v[1],v[2]);return 0;}")
+           (cms "CC BINSHOW A")
+           (is (= {:rc 0 :response ["ABC"]} (cms "CRUN BINSHOW A")))
            (is (= {:rc 0 :response ["A" "B" "C"]} (cms "CRUN SHOWPAIR A")))
            (is (= ["B" "A" "C"] (:output (cms "EXEC GETPAIR"))))
            (cms "CC STEMCALL A")

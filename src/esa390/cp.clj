@@ -9,7 +9,7 @@
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
             [esa390.classic :as disk] [esa390.dasd :as dasd] [esa390.jcl :as jcl]
             [esa390.interpreter :as vm] [esa390.cms :as cms] [esa390.svc :as svc])
-  (:import [java.nio.file Files StandardCopyOption] [esa390.dasd HostIO]
+  (:import [esa390.fortran Fortran77 Fortran77$Devices] [java.nio.file Files StandardCopyOption] [esa390.dasd HostIO]
            [java.nio.file StandardOpenOption] [java.util UUID] [java.io Closeable]))
 
 
@@ -988,15 +988,66 @@
     {:rc 0 :name name :size (count (:bytes obj)) :entry (:entry obj) :symbols (:symbols obj)}))
 
 
+(declare assert-writable!)
+
+
+(defn- fortran-compile!
+  "Compile a CMS FORTRAN member into the local guest TEXT representation."
+  [cp tok arg args]
+  (let [name (name! (s/upper-case (or arg "")))
+        [_ mode] (re-matches #"([A-Z])1?" (s/upper-case (or args "A")))
+        _ (ensure! mode "FORTVS name [mode]")
+        id (str name " TEXT " mode)
+        source (cms-command cp tok (str "TYPE " name " FORTRAN " mode))
+        deck (Fortran77/compile source)]
+    (assert-writable! cp tok id)
+    (cms-command cp tok (str "WRITE " id) deck)
+    {:rc 0 :output [id]}))
+
+
+(defn- fortran-run!
+  "Bind the interpreter to CMS disk mappings, keyboard and console for this run."
+  [cp tok deck]
+  (let [output (atom []) size (atom 0)
+        devices (reify Fortran77$Devices
+                  (input [_] (when-let [f (:input rx/*io*)] (f)))
+                  (print [_ line]
+                    (ensure! (and (< (count @output) 4000) (<= (swap! size + (count line)) 1048576)) "Output limit")
+                    (swap! output conj line)
+                    (when-let [echo (:echo rx/*io*)] (echo line)))
+                  (read [_ id]
+                    (locking cp
+                      (when (seq (cms-command cp tok (str "FILELIST " id)))
+                        (cms-command cp tok (str "TYPE " id)))))
+                  (write [_ id data]
+                    (locking cp
+                      (assert-writable! cp tok id)
+                      (when-let [len (and (seq (cms-command cp tok (str "FILELIST " id)))
+                                          (:lrecl (stored-member cp tok id)))]
+                        (ensure! (every? #(<= (count %) len) (s/split-lines data)) "Record too long"))
+                      (cms-command cp tok (str "WRITE " id) data))))]
+    (locking cp
+      (ensure! (not (:busy (session cp tok))) "CPU busy")
+      (swap! (:live cp) assoc-in [tok :busy] true))
+    (try
+      (let [rc (Fortran77/run deck devices)] {:rc rc :response @output})
+      (finally (locking cp
+                 (when (get @(:live cp) tok)
+                   (swap! (:live cp) assoc-in [tok :busy] false)))))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} start-loaded
   "Start the previously loaded program entry."
   [cp tok label args]
-  (let [loaded (ensure! (:loaded (session cp tok)) "LOAD or LOADMOD first")
-        addr (if (or (nil? label) (= label "*")) (:entry loaded)
-               (ensure! (get (:symbols loaded) label) "Unknown entry point"))
-        image (assoc loaded :entry addr :args args)
-        result (run! cp tok nil image)]
-    (assoc result :rc (get-in result [:gpr 15]))))
+  (let [loaded (ensure! (:loaded (session cp tok)) "LOAD or LOADMOD first")]
+    (if-let [deck (:fortran loaded)]
+      (do (ensure! (or (nil? label) (= label "*")) "Use START for FORTRAN")
+          (fortran-run! cp tok deck))
+      (let [addr (if (or (nil? label) (= label "*")) (:entry loaded)
+                   (ensure! (get (:symbols loaded) label) "Unknown entry point"))
+            image (assoc loaded :entry addr :args args)
+            result (run! cp tok nil image)]
+        (assoc result :rc (get-in result [:gpr 15]))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} assemble-file!
@@ -1036,17 +1087,25 @@
                    names (mapv name! (cons a (if explicit? (butlast args) args)))
                    read-deck (fn [n] (cms-read cp tok n (if explicit? fmt
                                          (if (or (file-mode cp tok n "TEXT") (not (file-mode cp tok n "TXT"))) "TEXT" "TXT"))))]
-               (new-load cp tok a
-                 (if (and explicit? (= fmt "IR"))
-                   (do (ensure! (= 1 (count names)) "LOAD name (IR")
-                       (module/read-ir (read-deck a) capacity))
-                   (module/link (mapv read-deck names) capacity))))
+               (let [ir? (and explicit? (= fmt "IR"))
+                     decks (when-not ir? (mapv read-deck names))]
+                 (if (and (seq decks) (s/starts-with? (first decks) Fortran77/MAGIC))
+                   (do (ensure! (= :cms (:system me)) "CMS required")
+                       (let [program (Fortran77/link decks)]
+                         (swap! (:live cp) assoc-in [tok :loaded] {:name a :fortran program}))
+                       {:rc 0 :name a :type :fortran})
+                   (new-load cp tok a
+                     (if ir?
+                       (do (ensure! (= 1 (count names)) "LOAD name (IR")
+                           (module/read-ir (read-deck a) capacity))
+                       (module/link decks capacity))))))
       "LOADMOD" (do (ensure! (empty? args) "LOADMOD name")
                     (new-load cp tok (name! a) (module/read-module (cms-read cp tok a "MODULE") capacity)))
       ("MODUL" "MODULE" "GENMOD")
       (let [direct? (and (#{"MODUL" "MODULE"} op) a (file-mode cp tok a "TEXT"))
             _ (when direct? (loader! cp tok (str "LOAD " a)))
             image (ensure! (:loaded (session cp tok)) "LOAD first")
+            _ (ensure! (not (:fortran image)) "FORTRAN uses LOAD or RUN")
             target (name! (or a (:name image))) mode (or (first opts) "A")]
         (ensure! (and (<= (count opts) 1) (re-matches #"[A-Z]" mode)) "GENMOD [name [mode]]")
         (cms-command cp tok (str "WRITE " target " MODULE " mode) (module/encode image))
@@ -1315,6 +1374,8 @@
             (do (ensure! (and args (<= (count args) 65536)) "Member text required")
                 (commit! cp (assoc-in db (conj path [id (if (= op "CEXEC") "EXEC" "C")]) args))))))
 
+      (and (#{"FORTVS" "FORT77" "FORTRAN"} op) (= :cms (:system (session cp tok))))
+      (locking cp (fortran-compile! cp tok arg args))
       (= op "CRUN")
       (let [n (name! (s/upper-case (or arg ""))) disk (list-mode (or args "A"))
             result (execute! cp tok (command! cp tok (str "TYPE " n " ASSEMBLE " disk)))]
@@ -1702,8 +1763,11 @@
      {:emit emit
       :exec #(run-script cp tok "REXX" % nil)
       :panel (fn [id]
-               (let [source (locking cp (cms-command cp tok (str "TYPE " id " PANEL " (file-mode cp tok id "PANEL"))))]
-                 (cd/show-panel source #(panel-dialog! cp tok %1 %2))))
+               (let [[source compiled?] (locking cp
+                                         (if-let [mode (file-mode cp tok id "PANEL")]
+                                           [(cms-command cp tok (str "TYPE " id " PANEL " mode)) false]
+                                           [(cms-read cp tok id "STREAM") true]))]
+                 (cd/show-panel source #(panel-dialog! cp tok %1 %2) compiled?)))
       :input (fn []
                (let [q (:input-queue (session cp tok))
                      line (locking q (when (seq @q) (let [x (first @q)] (swap! q #(vec (rest %))) x)))

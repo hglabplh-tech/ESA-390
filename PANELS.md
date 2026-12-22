@@ -1,4 +1,4 @@
-# ESA/390 0.65.1 · 3270 panel definitions
+# ESA/390 0.65.3 · 3270 panel definitions
 
 [REXX stems](#rexx-panel-results) · [Global logon](#change-the-vm-logon-screen-for-all-users) · [Example](#complete-example) · [Grammar](#source-grammar) · [Attributes](#field-attributes) · [HILITE](#hilite-and-outline) · [CAPS](#caps-and-mixed-case) · [NUMERIC](#numeric-and-validation) · [Keys](#key-bindings) · [All 256 colors](#color-reference) · [Assembler](#panel-interface)
 
@@ -165,6 +165,33 @@ ENTER CLEAR PA1 PA2 PA3
 PF1 PF2 PF3 PF4 PF5 PF6 PF7 PF8 PF9 PF10 PF11 PF12
 PF13 PF14 PF15 PF16 PF17 PF18 PF19 PF20 PF21 PF22 PF23 PF24
 ```
+
+## Display a panel from CMS C
+
+Use the foreground guest C runtime. The name is a CMS member name of up to eight characters. The runtime searches the accessed disks for PANEL source first. If no source exists, it looks for a compiled STREAM of the same name. Invalid source returns an error so that a stale stream cannot hide a source error.
+
+```c
+#include <esa390.h>
+#include <stdio.h>
+int main(void) {
+    char *values[3];
+    int i, rc = panel("BINARY", values, 3);
+    if (rc != 0) return rc;
+    for (i = 0; i < return_count(); ++i)
+        printf("%s\n", values[i]);
+    return 0;
+}
+```
+
+Save as BINSHOW C A. Use [PAIR.PANEL](CMS/PAIR.PANEL) and an unused STREAM target.
+
+```text
+PANELC PAIR A AS BINARY A
+CC BINSHOW A
+CRUN BINSHOW A
+```
+
+The array starts at zero. Nonblank visible inputs are returned left to right, then top to bottom. Omitted and hidden values occupy no slots. Read return_count() before the next panel or EXEC. The guest owns the strings. RC 0 indicates a completed dialogue, not a particular AID. RC 8 indicates an unavailable panel or dialogue, RC 22 an invalid capacity, and RC 34 insufficient slots without a partial copy. See [return conventions](RETURNS.md) and [SHOWPAIR.C](CMS/SHOWPAIR.C).
 
 ## REXX panel results
 
@@ -533,7 +560,7 @@ Use cp/execute! for synchronous source or cp/launch! for a Future. Programs are 
 | PBUFFER buffer,length | 244 | Read all cells with SF attributes, preserving pending input. Allow 3843 bytes |
 | SVC 246 | 246 | Stop program |
 
-Use WCC keyboard restore and reset MDT when redisplaying. The terminal supports SBA, SF, IC, PT, RA, EUA, protected, hidden and numeric fields, Tab, arrows, backspace, Enter, Escape for Clear, F1–F12, Shift for PF13–24 and Alt+1–3 for PA. Read Modified returns AID, cursor address and SBA-delimited modified fields. PA and Clear have short replies. See terminal/parse-reply and examples/panel.asm. This is a local model 2 subset. See [field attributes](#field-attributes) for the extended options available in 0.65.1. Each blocking panel occupies a worker of the four-thread pool.
+Use WCC keyboard restore and reset MDT when redisplaying. The terminal supports SBA, SF, IC, PT, RA, EUA, protected, hidden and numeric fields, Tab, arrows, backspace, Enter, Escape for Clear, F1–F12, Shift for PF13–24 and Alt+1–3 for PA. Read Modified returns AID, cursor address and SBA-delimited modified fields. PA and Clear have short replies. See terminal/parse-reply and examples/panel.asm. This is a local model 2 subset. See [field attributes](#field-attributes) for the extended options available in 0.65.3. Each blocking panel occupies a worker of the four-thread pool.
 
 ## Numerical changes
 

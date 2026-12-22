@@ -33,6 +33,13 @@
                type! (fn [at v] (cp/terminal! h a :move (- at (:cursor (cp/screen h a))))
                        (cp/terminal! h a :text v))]
            (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
+           (cmd "XEDIT WTEST DATA A (WIDTH 120")
+           (is (= "WIDTH 120" (:message (xe "QUERY WIDTH"))))
+           (is (= "LRECL 80" (:message (xe "QUERY LRECL"))))
+           (xe "SET RECF V") (xe "SET LR 120")
+           (is (= "RECFM V" (:message (xe "QUERY RECFM"))))
+           (is (= "LRECL 120" (:message (xe "QUERY LRECL"))))
+           (xe "QQUIT")
            (doseq [m ["PROFILE" "STAMP"]] (cmd (str "WRITE " m " XEDIT A " (slurp (str "CMS/" m ".XEDIT")))))
            (cmd (str "WRITE BUILD EXEC A " (slurp "CMS/BUILD.EXEC")))
            (cmd "WRITE DEMO DATA A Alpha\nBeta\nGamma\nDelta")
@@ -44,7 +51,7 @@
            (is (= "Alpha\nBeta\nGamma\nDelta\nAlpha\nBeta" (data)))
            (type! 161 "DDDD") (type! 241 "DDDD") (key! :enter)
            (is (= "Gamma\nDelta\nAlpha\nBeta" (data)))
-           (type! 167 "Theta") (key! :enter)
+           (xe "SET INSERT OFF") (type! 167 "Theta") (key! :enter)
            (is (= "Theta\nDelta\nAlpha\nBeta" (data)))
            (xe "UNDO") (is (= "Gamma\nDelta\nAlpha\nBeta" (data)))
            (xe "REDO") (xe "TOP") (xe "/delta/") (is (= 2 (:pos (buf))))
@@ -78,3 +85,43 @@
                          (p/edit-key (assoc (p/render (x/init "X D A" "abbc")) :cursor 168) :delete))))))
     (is (= "TOP" (second (p/receive e (t/type-text (p/edit-key screen :home) "TOP")))))
     (is (= 24 (count (t/display screen))))))
+
+
+(deftest ^{:doc "Check CMS creation defaults, rejected options, overflow and disk round trips."} record-options
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root "/data")]
+         (d/format! file :fba "SCR001" 128)
+         (cp/register! h "SCR" :fba file)
+         (cp/admin! h "CREATE USER USER 64K")
+         (cp/admin! h "ASSIGN DISK USER 191 SCR 2 122 RW")
+         (let [a (accounts/login h "USER") cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)]
+           (cmd "CMSFORMAT 191") (cmd "ACCESS 191 A")
+           (cmd "XEDIT WTEST DATA A (WIDTH 120")
+           (is (= "WIDTH 120" (:message (xe "QUERY WIDTH"))))
+           (is (= "LRECL 80" (:message (xe "QUERY LRECL"))))
+           (xe "SET RECF V") (xe "SET LR 120")
+           (is (= "RECFM V" (:message (xe "QUERY RECFM"))))
+           (is (= "LRECL 120" (:message (xe "QUERY LRECL"))))
+           (xe "QQUIT")
+           (doseq [[name opts fmt n] [["VAR" " (recfm=v120" "V" 120]
+                                      ["FIX" " (RECFM F LRECL 132 NOPROF)" "F" 132]
+                                      ["PLAIN" "" "F" 80]
+                                      ["SHORT" " (LRECL=4 RECFM=V" "V" 4]]]
+             (let [open (str "XEDIT " name " DATA A")]
+               (cmd (str open opts))
+               (is (= (str "RECFM " fmt) (:message (xe "QUERY RECFM"))))
+               (is (= (str "LRECL " n) (:message (xe "QUERY LRECL"))))
+               (xe (str "I " (apply str (repeat n "a"))))
+               (is (zero? (:rc (xe "FILE"))))
+               (cmd open)
+               (is (= (str "LRECL " n) (:message (xe "Q LRECL"))))
+               (is (= (str "RECFM " fmt) (:message (xe "Q RECFM"))))
+               (xe (str "I " (apply str (repeat (inc n) "b"))))
+               (is (= 12 (:rc (xe "SAVE"))))
+               (xe "QQUIT")))
+           (doseq [spec ["VAR DATA A (RECFM=F80" "NEW DATA A (RECFM=V0" "NEW DATA A (RECFM=X"
+                         "NEW DATA A (LRECL 65536" "NEW DATA A (RECFM=F80 LRECL 40"]]
+             (is (thrown? Exception (cmd (str "XEDIT " spec))))
+             (is (not (cp/editing? h a))))))))))

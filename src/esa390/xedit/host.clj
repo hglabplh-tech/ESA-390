@@ -28,17 +28,58 @@
     (assoc-in e [:settings :pf] bindings) e))
 
 
+(defn creation-options
+  "Parse new CMS record attributes and the profile switch before changing the editor ring."
+  [options]
+  (let [text (-> (or options "") s/upper-case s/trim
+                 (s/replace #"\)$" "") (s/replace #"\s*=\s*" "=") s/trim)
+        put (fn [m k v]
+              (x/check (not (contains? m k)) (str "Duplicate " (s/upper-case (name k))))
+              (assoc m k v))
+        length-option (fn [m digits]
+                        (let [n (parse-long digits)]
+                          (x/check (and n (<= 1 n 65535)) "LRECL 1..65535")
+                          (put m :lrecl n)))]
+    (loop [left text result {}]
+      (if (empty? left) result
+        (let [[token & more] (s/split left #"\s+" 2)
+              [_ key value] (re-matches #"(RECFM|LRECL|W|WI|WID|WIDT|WIDTH)=(.+)" token)
+              pair? (#{"RECFM" "LRECL" "W" "WI" "WID" "WIDT" "WIDTH"} token)
+              [value rest] (if pair? (s/split (or (first more) "") #"\s+" 2)
+                               [value (first more)])
+              next-options
+              (cond
+                (#{"NOPROF" "NOPROFILE"} token) (assoc result :noprof true)
+                (#{"W" "WI" "WID" "WIDT" "WIDTH"} (or key token))
+                (let [n (when (re-matches #"[0-9]+" (or value "")) (parse-long value))]
+                  (x/check (and n (<= 1 n 65535)) "WIDTH 1..65535")
+                  (put result :width n))
+                (= "RECFM" (or key token))
+                (let [[_ fmt digits] (re-matches #"([FV])([0-9]+)?" (or value ""))]
+                  (x/check fmt "Use RECFM F or V, optionally followed by a length")
+                  (cond-> (put result :recfm fmt) digits (length-option digits)))
+                (= "LRECL" (or key token))
+                (do (x/check (re-matches #"[0-9]+" (or value "")) "LRECL 1..65535")
+                    (length-option result value))
+                :else (x/fail 5 (str "Unknown XEDIT option " token)))]
+          (recur (or rest "") next-options))))))
+
+
 (defn ^{:static true :edit "2026-12-20"} open!
   "Loads or creates the file buffer and initializes macros."
   [{:keys [getbuf putbuf readfile macro] :as host} arg]
   (let [[spec options] (s/split arg #"\s+\(" 2) id (file-id spec (:default-mode host)) old (getbuf)
+        opts (creation-options options) attrs (dissoc opts :noprof :width)
         ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
     (x/check (not-any? #(= id (:id %)) ring) "Already open. Use NEXTFILE")
     (let [content (readfile id)
-          e (merge (x/init id content) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
+          _ (x/check (or (nil? content) (empty? attrs)) "RECFM and LRECL require a new file. Use SET for existing files.")
+          e (merge (x/init id content) attrs (select-keys opts [:width]) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
+      (when (:width e)
+        (x/check (every? #(<= (count %) (:width e)) (:lines e)) "WIDTH too small for existing records"))
       ((:reload host))
       (putbuf e)
-      (when-not (re-find #"(?i)NOPROF" (or options "")) (binding [*loading-profile* true] (macro "PROFILE" nil true)))
+      (when-not (:noprof opts) (binding [*loading-profile* true] (macro "PROFILE" nil true)))
       (putbuf (load-pf host (getbuf)))
       (reply (getbuf) 0))))
 

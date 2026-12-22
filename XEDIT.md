@@ -34,6 +34,33 @@ The Swing guest switches to XEDIT in place. See CMS-GRID.md. Use PFX in text mod
 
 XEDIT fn ft fm or X fn ft fm opens a file or creates a new buffer. File type defaults to DATA and mode to A. Mode is an accessed single letter. Use ACCESS 191 A if necessary. Names and types are limited to eight CMS characters. Avoid editing binary TEXT and MODULE files. XEDIT fn ft fm (NOPROF skips PROFILE XEDIT. Only open trusted profiles and macros as they can run CMS commands with your session privileges.
 
+### IBM-style invocation
+
+Use `XEDIT NOTES DATA A (WIDTH 120` followed by `SET RECFM V` and `SET LRECL 120`. WIDTH sets the editing limit independently of the stored record attributes. QUERY WIDTH reports it. An explicit width smaller than an existing record is rejected to avoid truncation. An oversized draft cannot be saved. This emulator supports F and V, keeps unpadded CMS text and defaults new files to F 80. Packed files and IBM file-type-specific defaults are outside this implementation.
+
+### Create a CMS file with record attributes
+
+Starting in ESA390 0.65.2, use either spelling below for a new variable-format file with a maximum record length of 120. Choose one command.
+
+```text
+XEDIT NOTES DATA A (RECFM=V120
+XEDIT NOTES DATA A (RECFM V LRECL 120)
+```
+
+For fixed-format records use `XEDIT REPORT DATA A (RECFM=F132`. Both X and XEDIT accept case-insensitive options. The closing parenthesis is optional. Separate options with spaces. Use RECFM F or RECFM V and LRECL 1–65535 in either order. An equals sign can replace the separator between a keyword and its value. Omitted values default to F and 80. Do not repeat a setting. PROFILE XEDIT runs after initialization and may change these settings. Add NOPROF to bypass the profile.
+
+The header shows the selected format and length. SAVE or FILE persists both attributes on the CMS disk. An oversized line blocks saving. The editor keeps text records without padding the displayed text. To change an existing file, open it without creation options and use the following editor commands.
+
+```text
+SET RECFM V
+SET LRECL 120
+QUERY RECFM
+QUERY LRECL
+SAVE
+```
+
+The creation options are ESA390 extensions. IBM documents [XEDIT WIDTH](https://www.ibm.com/docs/en/zvm/7.3.0?topic=commands-xedit) for editing width and separate [SET RECFM and SET LRECL subcommands](https://www.ibm.com/docs/en/zvm/7.4.0?topic=reference-summary-by-function-xedit-subcommands-macros) for record attributes.
+
 ## Example
 
 In DEMO DATA A type CC in the leftmost editable field of Alpha and Gamma. Type A beside Omega. Press Enter. The first three lines are appended. You can submit the two CC marks first, scroll, and specify the destination later. On the text console the equivalent sequence is

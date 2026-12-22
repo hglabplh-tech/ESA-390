@@ -176,6 +176,8 @@
       "COLUMN" [(:col e)] "TOF" [(if (zero? (:pos e)) 1 0)] "EOF" [(if (> (:pos e) (size e)) 1 0)]
       "ALTER" [(:alter e) (:alter e)] "LENGTH" [(count (current e))]
       "CASE" [(:case cfg) (if (:respect cfg) "RESPECT" "IGNORE")]
+      "WIDTH" [(or (:width e) (max 80 (:lrecl e)))]
+      "RECFM" [(:recfm e)] "LRECL" [(:lrecl e)]
       "INSERT" [(on (:ins? e))]
       "PREFIX" [(on (:prefix cfg))] "NUMBER" [(on (:number cfg))] "WRAP" [(on (:wrap cfg))]
       "RING" [(inc (count (:ring e)))] "POINT" [(s/join " " (for [[k i] (:marks e) :when (= i (:pos e))] k))]
@@ -237,10 +239,10 @@
   [e arg]
   (let [[k v w] (s/split (s/upper-case arg) #"\s+" 3)]
     (if (pf-setting? arg) (set-pf e arg)
-      (case k
-      "LRECL" (let [n (number v)] (check (<= 1 n 65535) "LRECL 1..65535")
+      (case (case k ("LR" "LRE" "LREC") "LRECL" "RECF" "RECFM" k)
+      "LRECL" (let [n (number v)] (check (and (nil? w) (<= 1 n 65535)) "LRECL 1..65535")
                 (check (not (:ispf e)) "Dataset attributes are fixed") (assoc e :lrecl n))
-      "RECFM" (do (check (and (not (:ispf e)) (#{"F" "V"} v)) "Use F or V on CMS") (assoc e :recfm v))
+      "RECFM" (do (check (and (nil? w) (not (:ispf e)) (#{"F" "V"} v)) "Use F or V on CMS") (assoc e :recfm v))
       "INSERT" (do (check (and (nil? w) (#{"ON" "OFF" "TOGGLE"} v)) "SET INSERT ON|OFF|TOGGLE")
                    (assoc e :ins? (case v "ON" true "OFF" false "TOGGLE" (not (:ins? e)))))
       ("PREFIX" "NUMBER" "WRAP") (do (check (#{"ON" "OFF"} v) "Use ON or OFF")
@@ -305,7 +307,9 @@
   "Return the first record exceeding the buffer limit."
   [e]
   (some identity (map-indexed (fn [i line]
-                                (when (> (count line) (:lrecl e))
+                                (if (> (count line) (or (:width e) 65535))
+                                  (str "Line " (inc i) " exceeds WIDTH " (:width e))
+                                  (when (> (count line) (:lrecl e))
                                   (format "Error: line %d length %d exceeds %s %d"
-                                          (inc i) (count line) (:recfm e) (:lrecl e))))
+                                          (inc i) (count line) (:recfm e) (:lrecl e)))))
                               (:lines e))))

@@ -36,6 +36,7 @@
        "POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   QUERY STATE   |   POWER OFF / SHUTDOWN\n"
        "TSO guest  |  MVSINIT userid (MVS guest console)\n"
        "PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   LOGOFF\n"
+       "FORTVS name A  |  LOAD name  |  START  |  RUN name\n"
        "CC name A / CRUN name A  |  TSO CC src dst / CRUN dst  |  VSE CSOURCE name text / CC name / RUN name\n"
        "XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS RUN member [TO VSE] | CICSDEMO SAVE / SHOW / DEMO / AREA / STATUS\n"
        "MSG userid text   |   MSG OPERATOR command   |   SET SMSG ON|OFF   |   SMSG EPROP ONLINE   |   MSG ALL text   |   RECEIVE MSG\n"
@@ -555,7 +556,7 @@
            (loop [] (print "==> ") (flush)
              (when-let [line (read-line)]
                (when-not (and (nil? (:transaction @m)) (= "EXIT" (s/upper-case line)))
-                 (try (let [r (binding [rx/*io* {:echo rx/print-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
+                 (try (let [r (binding [rx/*io* {:echo rx/print-line :input read-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
                  (recur))))
            (finally (stop! m) (shutdown-agents)))
       (SwingUtilities/invokeLater #(desktop! m))))))

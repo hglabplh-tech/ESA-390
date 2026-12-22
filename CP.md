@@ -65,6 +65,14 @@ QUERY USER MARIA
 EXIT
 ```
 
+## Password changes
+
+At an authenticated ESA/390 VM/CMS terminal, an authorized administrator can enter:
+
+    CP PASSWORD DEV
+
+The command accepts only the user identifier. Enter the new password in the separate protected field and press Enter; Escape cancels. Password text is never a third operand. `PASSWORD DEV` is the short form, and `MSG OPERATOR PASSWORD DEV` or `CP MSG OPERATOR PASSWORD DEV` selects the delegated MSG route. The target VM must be logged off, and the existing [CP permissions](PRIVILEGES.md) apply. The local trusted CP text console likewise prompts separately. From a non-interactive program use the authorized password API instead of embedding credentials in command strings. See [CP command lines](COMMAND-LINES.md) for additional examples.
+
 ## List and equipment allocation
 
 | Operator command | Effects |

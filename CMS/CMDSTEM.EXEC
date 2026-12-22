@@ -1,0 +1,15 @@
+/* REXX - per-command and persistent result stems */
+address cp 'QUERY USERID' with output stem WHO.
+saved = rc
+do i = 1 to who.0
+  say who.i
+end
+say 'RC='saved
+address command 'SET RETURN DATA RESULTS.'
+address cms 'FILELIST A'
+saved = rc
+say 'FILELIST returned' results.0 'lines, RC='saved
+address command 'SET RETURN DATA OFF'
+address cp 'QUERY SYSTEM'
+say 'Default capture has' cmdresult.0 'lines'
+exit rc

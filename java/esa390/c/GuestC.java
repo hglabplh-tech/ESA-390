@@ -3,6 +3,8 @@ package esa390.c;
 
 import java.util.*;
 import java.util.regex.*;
+import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 
 /** Parse a bounded integer C dialect into closures over a private guest address space. */
 public final class GuestC {
@@ -96,7 +98,7 @@ public final class GuestC {
     final Map<String, Value> vars = new HashMap<>();
 
     /** Storage reclaimed on block exit. */
-    final List<Integer> storage = new ArrayList<>();
+    final List<Integer> storage = Collections.synchronizedList(new ArrayList<>());
   }
 
   /** C tokens, including strings and block comments. */
@@ -129,7 +131,9 @@ public final class GuestC {
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
                + " sscanf perror cics_call panel rexx rexx_stem return_count pthread_create"
-               + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid")
+               + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
+               + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
+               + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield")
               .split(" "));
 
   /** Parsed identifiers and preprocessor constants. */
@@ -173,7 +177,7 @@ public final class GuestC {
   private final List<Stmt> globals = new ArrayList<>();
 
   /** Global variables and literal storage. */
-  private final Scope global = new Scope();
+  private Scope global = new Scope();
 
   /** Lexical scopes of the current function only. */
   private Deque<Scope> frames = new ArrayDeque<>();
@@ -205,14 +209,19 @@ public final class GuestC {
   /** Stable function handles within this invocation. */
   private final List<String> entries = new ArrayList<>();
 
-  /** Cooperative work queued until a matching wait. */
-  private final Map<Integer, int[]> pending = new HashMap<>();
+  /** All active workers belong to the owning invocation. */
+  private GuestTasks tasks;
 
-  /** Monotonic handles also bound the number of tasks. */
-  private int serial;
+  /** Private interpreter identity and the containing guest process. */
+  private int taskId;
+  /** Root process zero or the handle assigned by mvs_spawn. */
+  private int processId;
 
-  /** Prevent recursive creation of process images. */
-  private boolean child;
+  /** Threads share this namespace; a spawned guest process gets a fresh one. */
+  private GuestTasks.Mutexes mutexes = new GuestTasks.Mutexes();
+
+  /** True when MVS task facilities are available. */
+  private boolean mvs;
 
   /**
    * Parse virtual headers, numeric constants and ESA placement directives.
@@ -250,6 +259,7 @@ public final class GuestC {
     this.source = source;
     constants.put("ABOVE", 31);
     constants.put("BELOW", 24);
+    constants.put("PTHREAD_MUTEX_INITIALIZER", 0);
     if (source.length() > 65536) throw new IllegalArgumentException("C source limit");
     Matcher m = TOKEN.matcher(source);
     for (int p = 0; p < source.length(); ) {
@@ -299,7 +309,7 @@ public final class GuestC {
       throw bad("C nesting limit");
     }
     if (!functions.containsKey("main")) throw bad("Missing main");
-    entries.addAll(functions.keySet());
+    entries.addAll(new TreeSet<>(functions.keySet()));
     calls.removeAll(LIB);
     calls.removeAll(functions.keySet());
     if (!calls.isEmpty()) throw bad("Unknown functions " + calls);
@@ -377,6 +387,7 @@ public final class GuestC {
             "int",
             "long",
             "pthread_t",
+            "pthread_mutex_t",
             "size_t",
             "char",
             "void",
@@ -399,7 +410,7 @@ public final class GuestC {
       eat("int");
       return INT;
     }
-    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("size_t") || sign) return INT;
+    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("size_t") || sign) return INT;
     need("struct");
     String tag = name();
     if (eat("{")) {
@@ -435,7 +446,7 @@ public final class GuestC {
   private void tick() {
     if (--budget < 0
         || Thread.currentThread().isInterrupted()
-        || (budget % 256 == 0 && System.nanoTime() - deadline >= 0)) throw bad("Execution limit");
+        || (budget % 256 == 0 && (System.nanoTime() - deadline >= 0 || tasks.cancelled()))) throw bad("Execution limit");
   }
 
   /**
@@ -893,6 +904,18 @@ public final class GuestC {
           if (rc == 0 && a[4] != 0 && z > 0) heap.write(y, data);
           return word(rc);
         }
+      case "asm_call":
+        {
+          if (a.length != 4 || z < 0 || z > 16 || a[3] == 0) return word(22);
+          if (z > 0) heap.read(y, 4 * z);
+          heap.read(a[3], 4);
+          int[] args = new int[z];
+          for (int i = 0; i < z; i++) args[i] = heap.get(y + 4 * i, 4);
+          int[] result = device.assemble(heap.string(x), args);
+          if (result.length != 1) return word(8);
+          heap.put(a[3], 4, result[0]);
+          return word(0);
+        }
       case "return_count":
         return word(returned);
       case "panel":
@@ -900,6 +923,7 @@ public final class GuestC {
       case "rexx":
         {
           returned = 0;
+          if (taskId != 0) return word(8); // Interactive or nested EXEC services belong to the foreground.
           boolean script = id.equals("rexx_stem"), discard = id.equals("rexx");
           if (a.length != (script ? 4 : discard ? 1 : 3)) return word(22);
           int dst = script ? z : y, cap = script ? a[3] : z;
@@ -925,43 +949,113 @@ public final class GuestC {
         {
           boolean pt = id.equals("pthread_create");
           int kind = pt ? 1 : id.equals("mvs_attach") ? 2 : 3;
-          if (a.length != (pt ? 4 : 2)
-              || !"0".equals(device.invoke("system", "", "")[0])
-              || serial >= 64
-              || (kind == 3 && child)) return word(pt ? 22 : -1);
+          if (!mvs || a.length != (pt ? 4 : 2) || (kind == 3 && processId != 0))
+            return word(pt ? 22 : -1);
           int entry = pt ? z : x;
-          if (entry < 1 || entry > entries.size() || (pt && y != 0)) return word(pt ? 22 : -1);
-          pending.put(++serial, new int[] {kind, entry, pt ? a[3] : y});
-          if (pt) heap.put(x, 4, serial);
-          return word(pt ? 0 : serial);
+          if (entry < 1 || entry > entries.size() || (pt && (y != 0 || x == 0)))
+            return word(pt ? 22 : -1);
+          Function entryFn = functions.get(entries.get(entry - 1));
+          if (entryFn.params.size() != 1) return word(pt ? 22 : -1);
+          Type argType = entryFn.params.values().iterator().next();
+          if (pt ? argType.base == null || entryFn.result.base == null
+                 : !argType.equals(INT) || !entryFn.result.equals(INT))
+            return word(pt ? 22 : -1);
+          if (pt) heap.read(x, 4); // validate before publishing a worker
+          GuestC worker = new GuestC(source);
+          String member = entries.get(entry - 1);
+          int argument = pt ? a[3] : y;
+          worker.tasks = tasks;
+          worker.device = device;
+          worker.mvs = true;
+          if (kind == 3) {
+            worker.heap = heap.child();
+          } else {
+            worker.heap = heap;
+            worker.global = global;
+            worker.streams = streams;
+            worker.mutexes = mutexes;
+            worker.processId = processId;
+          }
+          int handle = tasks.start(kind, taskId, tid -> worker.runWorker(member, argument, tid, kind == 3));
+          if (handle < 0) return word(pt ? 11 : -1);
+          if (pt) heap.put(x, 4, handle);
+          return word(pt ? 0 : handle);
         }
       case "pthread_join":
       case "mvs_wait":
       case "mvs_waitpid":
         {
           int kind = id.equals("pthread_join") ? 1 : id.equals("mvs_wait") ? 2 : 3;
-          int[] task = pending.get(x);
-          if (a.length != 2 || task == null || task[0] != kind) return word(3);
-          pending.remove(x);
-          GuestC worker = this;
-          if (kind == 3) {
-            worker = new GuestC(source);
-            worker.child = true;
-            worker.heap = heap.child();
-            worker.deadline = deadline;
-            worker.device = device;
-            worker.streams = new Streams(worker.heap, device);
-            for (Stmt init : worker.globals) init.run();
-          }
-          int status;
+          if (!mvs || a.length != 2) return word(22);
+          if (x != 0 && x == taskId) return word(35);
+          GuestTasks.Task task = tasks.find(x, taskId, kind);
+          if (task == null) return word(3);
+          if (y != 0) heap.read(y, 4);
           try {
-            status = worker.val(worker.call(entries.get(task[1] - 1), new int[] {task[2]}));
-          } catch (Exit exit) {
-            status = exit.rc;
+            while (true) {
+              if (tasks.cancelled()) return word(4);
+              long left = deadline - System.nanoTime();
+              if (left <= 0) return word(110);
+              try {
+                int status = task.result.get(Math.min(left, 50_000_000L), TimeUnit.NANOSECONDS);
+                tasks.consume(x, task);
+                if (tasks.cancelled()) return word(4);
+                if (y != 0) heap.put(y, 4, status);
+                return word(0);
+              } catch (TimeoutException ex) {
+                // Check the job cancellation flag and deadline again.
+              }
+            }
+          } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return word(4);
+          } catch (ExecutionException | CancellationException ex) {
+            tasks.consume(x, task);
+            return word(tasks.cancelled() ? 4 : 8);
           }
-          if (kind == 3) worker.streams.finish();
-          if (y != 0) heap.put(y, 4, status);
+        }
+      case "mvs_poll":
+        {
+          if (!mvs || a.length != 2 || y == 0) return word(22);
+          GuestTasks.Task task = tasks.find(x, taskId, 0);
+          if (task == null) return word(3);
+          heap.put(y, 4, task.result.isDone() ? 1 : 0);
           return word(0);
+        }
+      case "pthread_self":
+      case "mvs_taskid":
+      case "mvs_getpid":
+        return word(!mvs || a.length != 0 ? -1 : id.equals("mvs_getpid") ? processId : taskId);
+      case "mvs_yield":
+      case "mvs_sleep":
+        {
+          boolean sleep = id.equals("mvs_sleep");
+          if (!mvs || a.length != (sleep ? 1 : 0) || x < 0 || x > 1000) return word(22);
+          if (tasks.cancelled()) return word(4);
+          try {
+            if (x == 0) Thread.yield(); else Thread.sleep(x);
+            return word(tasks.cancelled() ? 4 : 0);
+          } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return word(4);
+          }
+        }
+      case "pthread_mutex_init":
+      case "pthread_mutex_destroy":
+        {
+          boolean init = id.equals("pthread_mutex_init");
+          if (!mvs || a.length != (init ? 2 : 1) || (init && y != 0)) return word(22);
+          return word(mutexes.configure(heap, x, init));
+        }
+      case "pthread_mutex_lock":
+      case "pthread_mutex_trylock":
+      case "pthread_mutex_unlock":
+      case "mvs_lock":
+      case "mvs_unlock":
+        {
+          if (!mvs || a.length != 1) return word(22);
+          String operation = id.endsWith("trylock") ? "trylock" : id.endsWith("unlock") ? "unlock" : "lock";
+          return word(mutexes.change(heap, x, operation, deadline, tasks));
         }
       case "malloc":
       case "memalloc":
@@ -1035,7 +1129,7 @@ public final class GuestC {
       case "exit":
         throw new Exit(x);
       default:
-        return word(streams.call(id, a));
+        return word(streams.call(id, a, taskId != 0));
     }
     return new Value(CHAR.pointer(), x);
   }
@@ -1059,6 +1153,39 @@ public final class GuestC {
   }
 
   /**
+   * Run a new interpreter on its own Java thread with a private stack and budget.
+   * @param member selected function
+   * @param argument copied pointer word (thread) or integer (process)
+   * @param tid assigned guest handle
+   * @param process true for a fresh address space
+   * @return guest function result
+   */
+  private int runWorker(String member, int argument, int tid, boolean process) {
+    taskId = tid;
+    deadline = System.nanoTime() + 30_000_000_000L;
+    if (process) {
+      processId = tid;
+      streams = new Streams(heap, device);
+    }
+    try {
+      int status;
+      try {
+        if (process) for (Stmt init : globals) init.run();
+        status = val(call(member, new int[] {argument}));
+      } catch (Exit exit) {
+        status = exit.rc;
+      }
+      mutexes.abandon();
+      tasks.closeChildren(taskId);
+      if (process) streams.finish();
+      return status;
+    } finally {
+      mutexes.abandon();
+      tasks.closeChildren(taskId);
+    }
+  }
+
+  /**
    * Execute this instance once, flushing streams on return from main or exit.
    *
    * @param memory private address space
@@ -1066,19 +1193,92 @@ public final class GuestC {
    * @return guest return code
    */
   public int run(Heap memory, Streams.Device driver) {
+    return execute(memory, driver, new int[0], () -> false);
+  }
+
+  /**
+   * Call a C main with scalar fullword arguments copied from assembler.
+   * @param memory private checked address space
+   * @param driver the current guest's device services
+   * @param args signed fullwords, not guest addresses
+   * @return signed fullword result
+   */
+  public int runWithArgs(Heap memory, Streams.Device driver, int[] args) {
+    Function entry = functions.get("main");
+    if (args.length > 16 || entry.params.size() != args.length
+        || !entry.result.equals(INT) || entry.params.values().stream().anyMatch(t -> !t.equals(INT)))
+      throw bad("C callable signature requires int main with fullword arguments");
+    return execute(memory, driver, args.clone(), () -> false);
+  }
+
+  /**
+   * Execute a normal entry with the current MVS job cancellation predicate.
+   * @param memory private address space
+   * @param driver guest device callbacks
+   * @param cancelled cancellation predicate
+   * @return program result
+   */
+  public int run(Heap memory, Streams.Device driver, BooleanSupplier cancelled) {
+    return execute(memory, driver, new int[0], cancelled);
+  }
+
+  /**
+   * Execute a callable entry with the current job cancellation predicate.
+   * @param memory private address space
+   * @param driver guest device callbacks
+   * @param args scalar arguments
+   * @param cancelled cancellation predicate
+   * @return function result
+   */
+  public int runWithArgs(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled) {
+    Function entry = functions.get("main");
+    if (args.length > 16 || entry.params.size() != args.length
+        || !entry.result.equals(INT) || entry.params.values().stream().anyMatch(t -> !t.equals(INT)))
+      throw bad("C callable signature requires int main with fullword arguments");
+    return execute(memory, driver, args.clone(), cancelled);
+  }
+
+  /**
+   * Run the initialized entry with the selected scalar argument vector.
+   * @param memory private checked address space
+   * @param driver guest device services
+   * @param args arguments for main
+   * @param cancelled owning job cancellation predicate
+   * @return main result or exit status
+   */
+  private int execute(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled) {
     if (heap != null) throw bad("Program already executed");
     deadline = System.nanoTime() + 30_000_000_000L;
-    device = driver;
+    tasks = new GuestTasks(cancelled);
+    mvs = "0".equals(driver.invoke("system", "", "")[0]);
+    // Different processes have different FILE tables, but serialize the shared guest device.
+    device = new Streams.Device() {
+      @Override public synchronized byte[] transfer(String name, String mode, byte[] output) {
+        return driver.transfer(name, mode, output);
+      }
+      @Override public String[] invoke(String operation, String name, String stem) {
+        return driver.invoke(operation, name, stem);
+      }
+      @Override public int[] assemble(String source, int[] args) {
+        return driver.assemble(source, args);
+      }
+      @Override public int cics(int index, byte[] data, byte[] key) {
+        return driver.cics(index, data, key);
+      }
+    };
     heap = memory;
-    streams = new Streams(heap, driver);
+    streams = new Streams(heap, device);
     int rc;
     try {
       for (Stmt init : globals) init.run();
-      rc = val(call("main", new int[0]));
+      rc = val(call("main", args));
     } catch (Exit exit) {
       rc = exit.rc;
     } catch (StackOverflowError e) {
       throw bad("C execution nesting limit");
+    } finally {
+      mutexes.abandon();
+      tasks.close();
     }
     streams.finish();
     return rc;

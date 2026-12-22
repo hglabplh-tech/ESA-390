@@ -1,4 +1,4 @@
-# ESA/390 0.58.0 command reference
+# ESA/390 0.60.0 command reference
 
 [CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
 
@@ -20,6 +20,7 @@ An empty folder creates a new lab. To move a machine, copy the stopped system or
 | QUERY STATE | Show the path and the last saved generation while CP is running |
 | PASSWORD MAIN | Initialize MAIN. Enter the password in the separate prompt |
 | PASSWORD OPERATOR | Initialize interactive operator access. The command service also works without this login |
+| CP PASSWORD MAIN / CP PASSWORD OPERATOR | Equivalent initial setup at the trusted operator console |
 | LOGIN MAIN | Open the sign-on screen with the user ID filled in |
 | START SCREEN 5 | Open five independent login windows. Valid counts range from 1 to 30 |
 | NET3270 START 3270 | Listen on loopback. See [controller settings](EXTENSIONS.md#controller) for LAN access |

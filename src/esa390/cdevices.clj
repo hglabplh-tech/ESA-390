@@ -2,7 +2,7 @@
 (ns esa390.cdevices
   (:require [esa390.rexx.panel :as rp] [esa390.rexx.parse :as parse] [esa390.subsystem3270 :as t]
             [esa390.panel-stream :as ps] [esa390.cms.script :as script] [esa390.rexx.runtime :as rx] [clojure.string :as s] [esa390.cc :as cc] [esa390.dasd :as d]
-            [esa390.jcl :as jcl] [esa390.vsam :as vs] [esa390.mvs.storage :as storage])
+            [esa390.assembly :as asm] [esa390.interpreter :as vm] [esa390.PSW :as psw] [esa390.jcl :as jcl] [esa390.vsam :as vs] [esa390.mvs.storage :as storage])
   (:import [esa390.c GuestC Heap Streams$Device]
            [java.io ByteArrayOutputStream]))
 
@@ -80,10 +80,63 @@
       (into [rc] (for [i (range 1 (inc n))] (get variables (str prefix i) ""))))))
 
 
+(defn ^{:static true :edit "2026-12-22"} call-assembler
+  "Call a bounded single-section integer subroutine in private problem-state memory."
+  [source args]
+  (check (and (<= 1 (count source) 8192) (<= (count args) 16)) "Assembler helper limits")
+  (let [{:keys [instructions bytes locations entry sections]} (asm/assemble source {:max-image 49152})
+        start (.indexOf locations entry) end (count bytes)
+        ;; Only pure register, storage and control-flow instructions; no SVC or I/O.
+        allowed #{:LA :L :LR :LHI :LH :ST :STH :STC :LM :STM :A :AH :AHI :AR :S :SH :SR
+                  :M :MH :MS :MSR :CR :C :CH :CHI :LTR :NR :N :OR :O :XR :X
+                  :SLL :SRL :SLA :SRA :MVC :CLC :MVI :CLI :BCR :BC :BAS :BASR :BAL :BALR :BCT :BCTR}
+        _ (check (and (nil? sections) (<= 0 start) (<= 1 end 49152)
+                      (every? #(allowed (first %)) instructions)) "Invalid assembler helper")
+        plist 49152 data 49408 save 49664
+        cpu (-> (vm/initial-state)
+                (assoc :pc start :psw (psw/new-psw {:problem 1 :amode31 1})
+                       :program-locations (conj locations end)
+                       :memory (into (vec bytes) (repeat (- 65536 end) 0)))
+                (cc/put-r 0 (count args)) (cc/put-r 1 (if (seq args) plist 0))
+                (cc/put-r 13 save) (cc/put-r 14 end) (cc/put-r 15 entry))
+        cpu (reduce (fn [c [i value]]
+                      (let [p (+ data (* 4 i))]
+                        (-> c (cc/write-b p (cc/octets value))
+                            (cc/write-b (+ plist (* 4 i))
+                                        (cc/octets (if (= i (dec (count args))) (bit-or p 0x80000000) p))))))
+                    cpu (map-indexed vector args))
+        ;; A return must branch explicitly to the private return address.
+        returned (atom false)
+        result (vm/run instructions {:cpu cpu :max-steps 10000
+                                     :trace (fn [before ir after]
+                                              (when (= (count instructions) (:pc after))
+                                                (reset! returned (and (= :BCR (first ir))
+                                                                      (= [15 14] (subvec ir 3))
+                                                                      (= end (bit-and 0x7fffffff (cc/reg before 14)))))))})]
+    (check @returned "Assembler helper must return with BR 14")
+    (cc/reg result 15)))
+
+
+(defn ^{:static true :edit "2026-12-22"} fullword-args
+  "Read a conventional high-bit-terminated pointer vector of signed scalar fullwords."
+  [cpu ptr n]
+  (check (and (<= 0 n 16) (or (zero? n) (and (pos? ptr) (zero? (mod ptr 4))))) "Invalid C argument list")
+  (int-array
+   (for [i (range n)
+         :let [word (cc/number-of (cc/read-b cpu (+ ptr (* 4 i)) 4))
+               addr (bit-and word 0x7fffffff)]]
+     (do (check (and (= (= i (dec n)) (bit-test word 31))
+                     (pos? addr) (zero? (mod addr 4))) "Invalid C argument pointer")
+         (unchecked-int (cc/number-of (cc/read-b cpu addr 4)))))))
+
+
 (defn ^{:static true :edit "2026-12-21"} device
   "Bind standard streams and spool names to a guest. Delegate private filenames to its resolver."
   [{:keys [emit input reader publish resolve panel exec mvs cics]}]
   (reify Streams$Device
+    (assemble [_ source args]
+      (try (int-array [(call-assembler source args)])
+           (catch Exception _ (int-array 0))))
     (cics [_ index data key] ((check cics "No CICS task") index data key))
     (invoke [_ op member stem]
       (try
@@ -153,7 +206,7 @@
 (defn ^{:static true :edit "2026-12-21"} batch
   "Restrict batch access to assigned DDs, SYSIN and the job output collector."
   [files emit & [mvs lookup]]
-  (device {:emit emit :mvs mvs :exec #(local-exec (lookup %) emit {})
+  (device {:emit emit :mvs mvs :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND"} {}))
            :input #(if-let [dd (files "SYSIN")] (dataset dd "r" nil emit) (byte-array 0))
            :reader #(map (fn [b] (String. ^bytes b "Cp037")) (jcl/input (files "SYSIN")))
            :publish (fn [n rows]
@@ -194,14 +247,20 @@
 
 
 (defn ^{:static true :edit "2026-12-21"} service
-  "Run the length-prefixed C payload in a private checked arena bounded by the current guest."
-  [driver]
-  (fn [cpu _]
-    (let [p (cc/reg cpu 1) n (cc/number-of (cc/read-b cpu p 4))
-          _ (check (<= 1 n 65536) "C payload length")
+  "Run a normal or callable length-prefixed C payload in a private checked arena."
+  [driver & [cancelled?]]
+  (let [cancel (reify java.util.function.BooleanSupplier
+                 (getAsBoolean [_] (boolean (when cancelled? (cancelled?)))))]
+    (fn [cpu _]
+      (let [p (cc/reg cpu 1) length (unchecked-int (cc/number-of (cc/read-b cpu p 4)))
+          callable? (neg? length) n (Math/abs (long length))
+          _ (check (and (not (neg? p)) (<= 1 n 65536)) "C payload length")
           bytes (byte-array (map unchecked-byte (cc/read-b cpu (+ p 4) n)))
           start (max (+ p 4 n) (or (last (:program-locations cpu)) 0))
           _ (check (empty? (some-> cpu :allocated deref)) "Release supervisor storage before C entry")
           program (GuestC. (String. bytes "UTF-8"))
-          rc (.run program (Heap. start (count (:memory cpu))) driver)]
-      (cc/put-r cpu 15 rc))))
+          heap (Heap. start (count (:memory cpu)))
+          rc (if callable?
+               (.runWithArgs program heap driver (fullword-args cpu (cc/reg cpu 2) (cc/reg cpu 0)) cancel)
+               (.run program heap driver cancel))]
+        (cc/put-r cpu 15 rc)))))

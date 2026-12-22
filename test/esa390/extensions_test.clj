@@ -116,6 +116,12 @@
                (is (some #{"Hello from CICS"} (:output r)))))
            (is (= 0 (:rc (cms "SUBMIT CICSVSE JCL A TO VSE"))))
            (is (s/includes? (cms "RECEIVE VSE") "Hello from CICS"))
+           (cms "CC ASMCALL A")
+           (is (= 0 (:rc (cms "CRUN ASMCALL A"))))
+           (is (= 0 (:rc (cms "SUBMIT ASMIVSE JCL A TO VSE"))))
+           (cms "RECEIVE VSE")
+           (is (= 0 (get-in (cp/execute! host token (slurp "CMS/CALLASM.ASSEMBLE")) [:gpr 15])))
+           (is (= 0 (:rc (cms "EXEC ASMSVC"))))
            (cms "CC CALLC A")
            (is (= ["REXX called from C"] (get-in (cms "CRUN CALLC A") [:response :output])))
            (is (= 0 (:rc (cms "SUBMIT CBUILD JCL A TO VSE"))))
@@ -135,6 +141,7 @@
            (cp/tso! host "MVSG" :init owner "ADMIN" pw)
            (tso "TSO MVSG ADMIN")
            (is (s/includes? (tso "EXEC TRAP") "0 0 2"))
+           (is (s/includes? (tso "EXEC CMDSTEM") "1 0"))
            (tso "ALLOC RETVAL.EXEC")
            (tso "WRITE RETVAL.EXEC /* REXX */ items.0=1; items.1='0007'; exit 4")
            (tso "ALLOC TEST.C")
@@ -143,7 +150,7 @@
            (tso "APPEND TEST.C printf(\"%s\",v[0]);return rc;}")
            (tso "CC TEST.C TEST.ASM")
            (is (s/includes? (tso "CRUN TEST.ASM") "0007"))
-           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS"]]
+           (doseq [member ["CICSMVS" "CLOCK" "POSIX" "NATIVE" "PROCESS" "ASMIX"]]
              (let [id (:id (cms (str "SUBMIT " member " JCL A TO MVSG")))]
                (loop [left 300]
                  (let [job (mvs (str "D JOB " id))]
@@ -269,7 +276,11 @@
            (is (= ["B" "A" "C"] (:output (cms "EXEC GETPAIR"))))
            (cms "CC STEMCALL A")
            (is (= {:rc 4 :response ["0007" "Berlin"]} (cms "CRUN STEMCALL A")))
-           (is (= "1" (get-in (cms "EXEC CAPTURE") [:variables "WHO.0"])))))))))
+           (is (= "1" (get-in (cms "EXEC CAPTURE") [:variables "WHO.0"])))
+           (let [r (cms "EXEC CMDSTEM")]
+             (is (= 0 (:rc r)))
+             (is (= "1" (get-in r [:variables "WHO.0"])))
+             (is (pos? (parse-long (get-in r [:variables "RESULTS.0"])))))))))))
 
 
 (deftest ^{:doc "Execute MVS sample sources via the guest compiler and supervisor."} mvs-workers
@@ -297,3 +308,149 @@
       (is (= ["B"] (:output r)))
       (is (= 8 (:rc r)))
       (is (= ["1" "denied" nil] (mapv (:variables r) ["R.0" "R.1" "R.2"]))))))
+
+
+(deftest ^{:doc "Verify both scalar C/assembler directions, signed results, invalid and privileged helpers."} scalar-interop
+  (let [driver (cd/device {:mvs true :emit println})
+        services {:services-extra {254 (cd/service driver)}}
+        execute #(sup/execute % 1048576 println (constantly false) services)
+        run (fn [body]
+              (.run (esa390.c.GuestC. (str "int main(void){" body "}"))
+                    (esa390.c.Heap. 4096 65536) driver))]
+    (is (zero? (:rc (execute (c90/compile-source (slurp "CMS/ASMCALL.C") false :mvs)))))
+    (is (zero? (:rc (execute (s/replace (slurp "CMS/CALLASM.ASSEMBLE") "SVC 246" "SVC 3")))))
+    (is (= -42 (cd/call-assembler "SUB CSECT\n LHI 15,-42\n BR 14\n END SUB" [])))
+    (is (thrown? Exception (cd/call-assembler "BAD CSECT\n SVC 3\n BR 14\n END BAD" [])))
+    (is (thrown? Exception (cd/call-assembler "BAD CSECT\n LHI 15,0\n END BAD" [])))
+    (is (thrown? Exception (cd/call-assembler "BAD CSECT\n B BAD\n END BAD" [])))
+    (is (zero? (run "int result=123; int rc=asm_call(\"BAD CSECT\\n SVC 3\\n END BAD\",0,0,&result); return rc!=8 || result!=123;")))
+    (is (zero? (run "int result=123; return asm_call(\"bad\",0,17,&result)!=22 || result!=123;")))
+    (is (thrown? Exception
+                 (.runWithArgs (esa390.c.GuestC. "int main(int *p){return 0;}")
+                               (esa390.c.Heap. 4096 65536) driver (int-array [1]))))
+    (is (= -42 (.runWithArgs (esa390.c.GuestC. "int main(int a,int b){return a-b;}")
+                              (esa390.c.Heap. 4096 65536) driver (int-array [1 43]))))))
+
+
+(deftest ^{:doc "Check line output versus captured output and reject panel stem collisions."} rexx-data-routing
+  (binding [rx/*io* {:initial-env "CMS" :default-env "COMMAND"
+                     :route-command (fn [_ _ _] {:rc 4 :output ["First" "Second"]})}]
+    (let [r (script/execute :rexx "address cp 'QUERY SYSTEM'; saved=rc; old=outtrap('L.'); address cp 'QUERY SYSTEM'; exit rc" [] identity)]
+      (is (= ["First" "Second"] (:output r)))
+      (is (= 4 (:rc r)))
+      (is (= ["4" "2" "First" "Second"] (mapv (:variables r) ["SAVED" "L.0" "L.1" "L.2"])))))
+  (let [r (script/execute :rexx "address panel 'SET RETURN DATA FIELD.'; exit rc" [] identity)]
+    (is (= 8 (:rc r))))
+  (let [driver (cd/batch {} println true (constantly "items.0=1; items.1=address(); exit 4"))
+        source "int main(void){char *a[1]; int rc=rexx_stem(\"TEST\",\"ITEMS.\",a,1); return rc!=4 || strcmp(a[0],\"COMMAND\");}"]
+    (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 65536) driver)))))
+
+
+(deftest ^{:doc "Prove simultaneous execution of two real Java workers for each MVS C task kind."} true-c-parallelism
+  (doseq [[kind create join body]
+          [["POSIX" "pthread_create(&a,0,worker,(void*)1);pthread_create(&b,0,worker,(void*)2);"
+            "pthread_join(a,&x)||pthread_join(b,&y)"
+            "void *worker(void *n){int out; if(asm_call(\"probe\",0,0,&out))return 0;return n;}"]
+           ["native" "a=mvs_attach(worker,1);b=mvs_attach(worker,2);"
+            "mvs_wait(a,&x)||mvs_wait(b,&y)"
+            "int worker(int n){int out;if(asm_call(\"probe\",0,0,&out))return -1;return n;}"]
+           ["process" "a=mvs_spawn(worker,1);b=mvs_spawn(worker,2);"
+            "mvs_waitpid(a,&x)||mvs_waitpid(b,&y)"
+            "int worker(int n){int out;if(asm_call(\"probe\",0,0,&out))return -1;return n;}"]]]
+    (let [barrier (java.util.concurrent.CountDownLatch. 2)
+          threads (atom #{})
+          main (Thread/currentThread)
+          driver (reify esa390.c.Streams$Device
+                   (transfer [_ _ _ _] (byte-array 0))
+                   (invoke [_ _ _ _] (into-array String ["0"]))
+                   (assemble [_ _ _]
+                     (swap! threads conj (Thread/currentThread))
+                     (.countDown barrier)
+                     (if (.await barrier 3 java.util.concurrent.TimeUnit/SECONDS)
+                       (int-array [42]) (int-array 0))))
+          source (str body " int main(void){int a,b,x,y;" create "if(a<=0||b<=0)return 9;"
+                      "if(" join ")return 8;return x!=1||y!=2;}")
+          program (esa390.c.GuestC. source)]
+      (is (zero? (.run program (esa390.c.Heap. 4096 1048576) driver)) kind)
+      (is (= 2 (count @threads)) kind)
+      (is (not (contains? @threads main)) kind)
+      (doseq [t @threads] (.join ^Thread t 1000) (is (not (.isAlive ^Thread t)) kind)))))
+
+
+(deftest ^{:doc "Check mutex errors, wait status, ownership, nested workers, cancellation, and cleanup."} c-worker-lifecycle
+  (let [driver (cd/device {:mvs true :emit println})
+        run #(.run (esa390.c.GuestC. %) (esa390.c.Heap. 4096 1048576) driver)]
+    (is (zero? (run "int lock=0;int main(void){if(pthread_mutex_init(&lock,0))return 1;if(pthread_mutex_lock(&lock))return 2;if(pthread_mutex_trylock(&lock)!=35)return 3;if(pthread_mutex_destroy(&lock)!=16)return 4;if(pthread_mutex_unlock(&lock))return 5;if(pthread_mutex_unlock(&lock)!=1)return 6;if(pthread_mutex_destroy(&lock))return 7;return pthread_mutex_lock(&lock)!=22;}")))
+    (is (zero? (run "int worker(int n){return n;}int main(void){int a=mvs_attach(worker,42);int r=0;if(mvs_waitpid(a,&r)!=3)return 1;if(mvs_wait(a,&r)||r!=42)return 2;return mvs_wait(a,&r)!=3;}")))
+    (is (zero? (run "int worker(int n){int *p=0;return *p;}int main(void){int a=mvs_attach(worker,1);int status=99;return mvs_wait(a,&status)!=8||status!=99;}")))
+    (is (zero? (run "int worker(int n){return n;}int parent(int n){int a=mvs_attach(worker,n);int r;if(mvs_wait(a,&r))return -1;return r;}int main(void){int a=mvs_spawn(parent,42);int r;return mvs_waitpid(a,&r)||r!=42;}")))
+    (is (zero? (run "int lock=0;int worker(int n){mvs_lock(&lock);return n;}int main(void){int a=mvs_attach(worker,42);int r;if(mvs_wait(a,&r)||r!=42)return 1;return mvs_lock(&lock)!=130;}"))))
+  (let [started (java.util.concurrent.CountDownLatch. 1)
+        worker (atom nil)
+        driver (reify esa390.c.Streams$Device
+                 (transfer [_ _ _ _] (byte-array 0))
+                 (invoke [_ _ _ _] (into-array String ["0"]))
+                 (assemble [_ source _]
+                   (if (= "worker" source)
+                     (do (reset! worker (Thread/currentThread)) (.countDown started) (int-array [1]))
+                     (if (.await started 3 java.util.concurrent.TimeUnit/SECONDS)
+                       (int-array [1]) (int-array 0)))))
+        source "int worker(int n){int r;asm_call(\"worker\",0,0,&r);while(1){mvs_sleep(10);}return n;}int main(void){int r;int tid=mvs_attach(worker,1);if(tid<0)return 8;return asm_call(\"root\",0,0,&r);}"
+        p (esa390.c.GuestC. source)]
+    (is (zero? (.run p (esa390.c.Heap. 4096 1048576) driver)))
+    (is (some? @worker))
+    (is (not (.isAlive ^Thread @worker)))))
+
+
+(deftest ^{:doc "Capture host command returns in default, one-shot, configured and OUTTRAP stems."} command-stem-routing
+  (doseq [env ["CMS" "MVS"]]
+    (binding [rx/*io* {:initial-env env :default-env "COMMAND"
+                       :route-command (fn [e c _] (case c
+                                                    "EMPTY" {:rc 0 :output []}
+                                                    "BAD" {:rc 12 :error "failed"}
+                                                    {:rc 4 :output [e c]}))}]
+      (let [src (str "address cp 'QUERY USERID'; "
+                     "address cp 'SECOND' with output stem ONE.; "
+                     "address command 'SET RETURN DATA RET.'; "
+                     "address " env " 'FIRST'; address " env " 'BAD'; "
+                     "saved=rc; say ret.0 ret.1 saved; address " env " 'EMPTY'; "
+                     "address command 'SET RETURN DATA OFF'; "
+                     "old=outtrap('TRAP.'); address cp 'A'; address cp 'B'; "
+                     "old=outtrap('OFF'); exit saved")
+            r (script/execute :rexx src [] identity)
+            v (:variables r)]
+        (is (= ["CP" "QUERY USERID" "1 failed 12"] (:output r)))
+        (is (= 12 (:rc r)))
+        (is (= ["2" "CP" "QUERY USERID"] (mapv v ["CMDRESULT.0" "CMDRESULT.1" "CMDRESULT.2"])))
+        (is (= ["2" "CP" "SECOND"] (mapv v ["ONE.0" "ONE.1" "ONE.2"])))
+        (is (= ["0" nil nil] (mapv v ["RET.0" "RET.1" "RET.2"])))
+        (is (= ["4" "CP" "A" "CP" "B"] (mapv v ["TRAP.0" "TRAP.1" "TRAP.2" "TRAP.3" "TRAP.4"]))))))
+  (binding [rx/*io* {:route-command (fn [& _] {:rc 0 :message "Ready"})}]
+    (let [r (script/execute :rexx "address cp 'QUERY SYSTEM'; exit rc" [] identity)]
+      (is (= [] (:output r)))
+      (is (= "Ready" (get-in r [:variables "CMDRESULT.1"])))))
+  (let [called (atom false)]
+    (binding [rx/*io* {:route-command (fn [& _] (reset! called true) {:rc 0})}]
+      (is (= 8 (:rc (script/execute :rexx "address cp 'BAD' with output stem FIELD.; exit rc" [] identity))))
+      (is (false? @called)))))
+
+
+(deftest ^{:doc "Bound outstanding C tasks and interrupt a running worker when the owning job is cancelled."} c-worker-bounds
+  (let [driver (cd/device {:mvs true :emit println})
+        source "int lock=0;int worker(int n){if(mvs_lock(&lock))return -1;mvs_unlock(&lock);return n;}int main(void){int ids[16];int i,r;if(mvs_lock(&lock))return 1;for(i=0;i<16;i++){ids[i]=mvs_attach(worker,i);if(ids[i]<0)return 2;}if(mvs_attach(worker,0)!=-1)return 3;if(mvs_unlock(&lock))return 4;for(i=0;i<16;i++){if(mvs_wait(ids[i],&r)||r!=i)return 5;}return 0;}"]
+    (is (zero? (.run (esa390.c.GuestC. source) (esa390.c.Heap. 4096 1048576) driver))))
+  (let [cancelled (atom false)
+        thread (atom nil)
+        driver (reify esa390.c.Streams$Device
+                 (transfer [_ _ _ _] (byte-array 0))
+                 (invoke [_ _ _ _] (into-array String ["0"]))
+                 (assemble [_ _ _]
+                   (reset! thread (Thread/currentThread))
+                   (reset! cancelled true)
+                   (int-array [0])))
+        source "int worker(int n){int r;asm_call(\"probe\",0,0,&r);while(1){mvs_sleep(10);}return n;}int main(void){int a=mvs_attach(worker,1);int status;return mvs_wait(a,&status);}"
+        p (esa390.c.GuestC. source)]
+    (is (= 4 (.run p (esa390.c.Heap. 4096 1048576) driver
+                   (reify java.util.function.BooleanSupplier (getAsBoolean [_] @cancelled)))))
+    (is (some? @thread))
+    (is (not (.isAlive ^Thread @thread)))))

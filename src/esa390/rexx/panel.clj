@@ -23,7 +23,11 @@
                       panel (ps/decode (p/check (read-file id) (str "Missing " id)))]
                   (reset! panel-fields (:fields panel)) (reset! panel-keys (:bindings panel))))]
     (case cmd
-      "RETURN-DATA" (reset! panel-return (when-not (= "OFF" (s/upper-case target)) (p/stem-name target)))
+      "RETURN-DATA" (reset! panel-return
+                            (when-not (= "OFF" (s/upper-case target))
+                              (let [stem (p/stem-name target)]
+                                (p/check (not (#{"PANEL." "FIELD." "MODIFIED."} stem)) "Reserved panel stem")
+                                stem)))
       ("CLEAR" "RESET") (do (reset! panel-styles {}) (reset! panel-fields []) (reset! panel-keys {}))
       ("COMPILE" "DECODE") (ps/convert! read-file write-file cmd arg)
       ("LOAD" "STREAM") (load! arg)

@@ -1,5 +1,13 @@
 # ESA/390 documentation
 
+[Release 0.60.0: parallel workers, command stems and upgrade](RELEASE-0.60.0.md)
+
+[Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
+
+[Release 0.59.0: feature map and upgrade](RELEASE-0.59.0.md)
+
+[C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
+
 [EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
 
 [Panel return data, command capture and MVS C examples](RETURNS.md)

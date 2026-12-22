@@ -1,4 +1,4 @@
-# Command coverage in ESA/390 0.58.0
+# Command coverage in ESA/390 0.60.0
 
 See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for operand restrictions, references and security boundaries. A handler means some functionality is implemented. An alias shares a handler. Reference-only names are not counted as executable. The index covers command names, not all operands, subcommands, optional products or external EXECs.
 

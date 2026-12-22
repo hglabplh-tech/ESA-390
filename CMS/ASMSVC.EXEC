@@ -1,0 +1,7 @@
+/* REXX - run an assembler caller of SVC 254, and retain its RC. */
+address cms 'ASSEMBLE CALLASM (IR'
+if rc <> 0 then exit rc
+address cms 'LOAD CALLASM (IR START'
+saved = rc
+say 'SVC caller RC:' saved
+exit saved

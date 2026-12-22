@@ -1,5 +1,7 @@
 # DOS/VSE batch station 0.19
 
+[C/assembler interoperation](../C-ASSEMBLER.md) · [CICS C programs](../CICS-C.md) · [C/REXX and panel data](../RETURNS.md)
+
 [Guest C library, devices and storage services](../C-DEVICES.md)
 After LOGIN MAIN in the ES/9000 console, issue these commands once in a lab with no user named VSE.
 

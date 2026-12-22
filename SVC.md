@@ -262,3 +262,7 @@ Source is [IBM MVS Diagnosis Reference, chapter 4, tables 4-1 and 4-2](https://p
 | 255 | FF | UNLISTED | Not listed in Table 4-1 | `svc-255` |
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## Project-specific SVC 254
+
+The runtime installs a private C interpreter service independently of the catalogued IBM SVC names. See [C/assembler calling conventions](C-ASSEMBLER.md) for positive and negative length descriptors, register layout, fullword pointer lists, and runnable source examples.

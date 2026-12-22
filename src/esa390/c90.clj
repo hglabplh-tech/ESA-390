@@ -110,7 +110,7 @@
      (throw (ex-info "Invalid C program or target" {})))
    (cond
      native? (gcc-source source true target)
-     (re-find #"#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t)\b" source)
+     (re-find #"#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t|asm_call|pthread_[A-Za-z0-9_]+|mvs_[A-Za-z0-9_]+)\b" source)
      (runtime-source source target)
      (System/getProperty "esa390.cc") (gcc-source source false target)
      :else (try (lower (front/parse source) target)

@@ -1,4 +1,10 @@
-# ESA/390 0.58.0 · Panels, commands and C callbacks
+# ESA/390 0.60.0 · Panels, commands and C callbacks
+
+[Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
+
+The full 0.60.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
+
+[C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
 
 [Documentation](DOCUMENTATION.md) · [C devices](C-DEVICES.md) · [Command routing](COMMAND-LINES.md) · [3270](CMS-GRID.md) · [MVS](MVS/README.md)
 
@@ -43,11 +49,11 @@ Rows advance downward in both interfaces. C visits columns from the left and REX
     say saved answer.0
     address panel 'SET RETURN DATA OFF'
 
-The setting belongs to this EXEC. SHOW resets numbered entries even when the next form is shorter. Use a simple prefix distinct from FIELD., PANEL. and MODIFIED. The option is an ESA/390 extension. See [panel.clj](src/esa390/rexx/panel.clj).
+The setting belongs to this EXEC. SHOW resets numbered entries even when the next form is shorter. Use a simple prefix distinct from FIELD., PANEL. and MODIFIED.; these three reserved prefixes are rejected with RC 8. The option is an ESA/390 extension. See [panel.clj](src/esa390/rexx/panel.clj).
 
 ## Command output
 
-[CAPTURE.EXEC](CMS/CAPTURE.EXEC) demonstrates the CMS pipeline subset. A single CP or CMS stage sends its response to a STEM stage. The first command below replaces Q. and the second displays its response. Each command sets RC. Save it before issuing another command.
+[CAPTURE.EXEC](CMS/CAPTURE.EXEC) demonstrates the CMS pipeline subset. A single CP or CMS stage sends its response to a STEM stage. The first command below replaces Q. and the second displays its response. Each command sets RC. Save it before issuing another command. Uncaptured sequential responses are displayed one line at a time.
 
     address cms 'PIPE CP QUERY USERID | STEM Q.'
     saved = rc
@@ -72,7 +78,7 @@ See the [IBM REXX/VM User's Guide](https://www.ibm.com/support/pages/zvm/library
 
 The guest copies ITEMS.1 through ITEMS.n as strings. ITEMS.0 must be a decimal count from 0 to 4096. Missing numbered entries become empty strings. The array belongs to the caller. Strings live until program exit and must not be freed. Read return_count() before the next panel or EXEC call. Invalid capacity gives 22, insufficient slots give 34 without a partial copy, and unavailable members or invalid stems give 8. Use [esa390.h](CMS/include/esa390.h) for declarations.
 
-CMS resolves members on accessed disks. TSO uses private NAME.PANEL and NAME.EXEC datasets. MVS batch requires a DD named after the EXEC. VSE links literal uppercase EXEC names at compile time. Batch has no interactive panel. C-initiated TSO and batch EXECs have a restricted interpreter without a CP command dispatcher. See [device adapters](src/esa390/cdevices.clj) and [guest interpreter](java/esa390/c/GuestC.java).
+CMS resolves members on accessed disks. TSO uses private NAME.PANEL and NAME.EXEC datasets. MVS batch requires a DD named after the EXEC. VSE links literal uppercase EXEC names at compile time. Batch has no interactive panel. C-initiated TSO and batch EXECs have a restricted interpreter without a CP command dispatcher. MVS batch initializes ADDRESS COMMAND; use explicit ADDRESS MVS/TSO in interactive scripts. See [device adapters](src/esa390/cdevices.clj) and [guest interpreter](java/esa390/c/GuestC.java).
 
 ## MVS examples
 
@@ -86,8 +92,8 @@ Submit each JCL file from CMS to an installed, running guest. Replace MVSG with 
 | Source | Job | Check |
 | --- | --- | --- |
 | [CLOCK.C](MVS/CLOCK.C) | [CLOCK.JCL](MVS/CLOCK.JCL) | The integer compiler emits SVC 11 and returns R15. Use this intrinsic without virtual headers. |
-| [POSIX.C](MVS/POSIX.C) | [POSIX.JCL](MVS/POSIX.JCL) | pthread_create and pthread_join pass a pointer and return the same address. |
-| [NATIVE.C](MVS/NATIVE.C) | [NATIVE.JCL](MVS/NATIVE.JCL) | mvs_attach and mvs_wait share globals and return 42. |
-| [PROCESS.C](MVS/PROCESS.C) | [PROCESS.JCL](MVS/PROCESS.JCL) | mvs_spawn and mvs_waitpid initialize a private heap and globals. The parent retains 1 and receives 42. |
+| [POSIX.C](MVS/POSIX.C) | [POSIX.JCL](MVS/POSIX.JCL) | Two workers reach a barrier before join, return passed pointers and update the count to 200. |
+| [NATIVE.C](MVS/NATIVE.C) | [NATIVE.JCL](MVS/NATIVE.JCL) | Two native tasks share globals and a mutex; result count 300. |
+| [PROCESS.C](MVS/PROCESS.C) | [PROCESS.JCL](MVS/PROCESS.JCL) | mvs_spawn and mvs_waitpid initialize a private heap and globals. Two isolated children return 42 and 21; parent retains 100. |
 
-The three C worker interfaces simulate cooperative execution. Create queues a function. A matching join or wait runs it once. Unjoined work does not run. Each instance allows 64 handles. A process takes an integer argument and cannot create another process. These examples do not start parallel host threads or operating-system processes. For concurrent supervisor scheduling see [PTHREAD.ASSEMBLE](MVS/PTHREAD.ASSEMBLE), [MULTI.ASSEMBLE](MVS/MULTI.ASSEMBLE) and the [regression tests](test/esa390/extensions_test.clj).
+Since release 0.60.0, all three C worker interfaces start real Java workers immediately. Use [the parallel C API guide](MVS-PARALLEL.md) for synchronization, process isolation, return codes, lifetime and limits. [REXX command result stems](REXX-RETURN.md) documents per-command and persistent destinations, in addition to OUTTRAP and PIPE.

@@ -83,6 +83,9 @@
                                    (when (or (not (identical? v @view)) (seq (:extended v)) (seq (:characters v))) (reset! view v) (.repaint panel)))
                                  (catch Exception _ (.dispose frame))))
              timer (Timer. 120 (reify ActionListener (actionPerformed [_ _] (refresh))))
+             focus! (fn [] (SwingUtilities/invokeLater
+                            (fn [] (when (and (.isShowing panel) (.isFocused frame))
+                                     (.requestFocusInWindow panel)))))
              edit (fn [& args] (try (apply cp/terminal! host tok args) (catch Exception _ nil)) (refresh))]
          (when (and (= mode :command) (not (cp/editing? host tok))) (edit :reset))
          (.setPreferredSize panel (Dimension. 926 582))
@@ -90,10 +93,11 @@
          (.addKeyListener panel
            (proxy [KeyAdapter] []
              (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
+                                      (not (.isAltDown e))
                                       (not (Character/isISOControl (.getKeyChar e))))
                              (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
              (keyPressed [e]
-               (let [k (.getKeyCode e)]
+               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e) (= raw 79)) 155 raw)]
                  (cond
                    (and (= mode :command) (cp/editing? host tok)
                         (or (= k 10) (= k 27) (<= 112 k 123)))
@@ -116,10 +120,15 @@
                          (= k 10) (edit :press :enter)
                          (= k 27) (edit :press :clear)
                          (<= 112 k 123) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
-         (.addWindowListener frame (proxy [WindowAdapter] [] (windowClosed [_] (.stop timer))))
+         (.addWindowFocusListener frame (proxy [WindowAdapter] [] (windowGainedFocus [_] (focus!))))
+         (.addMouseListener panel (proxy [java.awt.event.MouseAdapter] [] (mousePressed [_] (focus!))))
+         (.addWindowListener frame (proxy [WindowAdapter] []
+                                     (windowOpened [_] (focus!))
+                                     (windowDeiconified [_] (focus!))
+                                     (windowClosed [_] (.stop timer))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
          (.add frame panel) (.pack frame) (.setResizable frame false)
-         (.setVisible frame true) (.requestFocusInWindow panel) (.start timer))))))
+         (.setVisible frame true) (focus!) (.start timer))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} panel-dialog!
@@ -146,7 +155,7 @@
                         (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
                           (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
         (keyPressed [e]
-          (let [k (.getKeyCode e)]
+          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e) (= raw 79)) 155 raw)]
             (cond (and (:ispf-editor (screen)) (#{8 9 35 36 37 38 39 40 127 155} k))
                   (edit :stroke k nil (.isShiftDown e))
                   (= k 9) (edit :tab)

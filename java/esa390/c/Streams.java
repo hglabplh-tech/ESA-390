@@ -35,6 +35,16 @@ public final class Streams {
     }
 
     /**
+     * Execute an isolated assembler routine using copied signed fullwords.
+     * @param source single-section teaching assembler source
+     * @param args scalar arguments; no cross-arena pointers
+     * @return one scalar result, or an empty array if unavailable or invalid
+     */
+    default int[] assemble(String source, int[] args) {
+      return new int[0];
+    }
+
+    /**
      * Invoke an optional guest service without exposing host handles.
      *
      * @param operation panel, rexx or system
@@ -191,7 +201,7 @@ public final class Streams {
   }
 
   /** Commit remaining output on normal main return. */
-  public void finish() {
+  public synchronized void finish() {
     for (File f : files.values()) f.flush();
   }
 
@@ -341,6 +351,17 @@ public final class Streams {
    * @return C result, including zero handles and EOF
    */
   public int call(String op, int[] a) {
+    return call(op, a, false);
+  }
+
+  /**
+   * Execute one serialized FILE operation; worker reads cannot prompt on a terminal.
+   * @param op C function name
+   * @param a evaluated arguments
+   * @param worker true outside the foreground guest interpreter
+   * @return C result, including zero handles and EOF
+   */
+  public synchronized int call(String op, int[] a, boolean worker) {
     int x = a.length > 0 ? a[0] : 0;
     File f = null;
     try {
@@ -349,6 +370,7 @@ public final class Streams {
           {
             String name = heap.string(x).toUpperCase(Locale.ROOT), mode = heap.string(a[1]);
             if (name.startsWith("/DEV/")) name = name.substring(5);
+            if (worker && name.matches("STDIN|CONSOLE|TERM3270") && (mode.startsWith("r") || mode.contains("+"))) return 0;
             if (!mode.matches("[rwa](?:b\\+?|\\+b?)?") || files.size() >= 64) return 0;
             files.put(serial, new File(name, mode));
             return serial++;
@@ -381,6 +403,9 @@ public final class Streams {
           };
       f = files.get(id);
       if (f == null) throw new IllegalArgumentException("Invalid FILE handle");
+      if (worker && f.name.matches("STDIN|CONSOLE|TERM3270")
+          && Set.of("fread", "fgets", "getc", "fgetc", "getchar", "scanf", "fscanf").contains(op))
+        return op.equals("fread") || op.equals("fgets") ? 0 : -1;
       if (op.equals("fclose")) {
         files.remove(id);
         f.flush();

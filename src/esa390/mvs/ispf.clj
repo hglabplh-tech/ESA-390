@@ -39,6 +39,7 @@
   (case name
     "WELCOME" "Welcome to MVS. Use ISPF, LISTDS, TIME, PROFILE, EXEC HELLO and HELP."
     "TRAP.EXEC" (assets/text "MVS/TRAP.EXEC")
+    "CMDSTEM.EXEC" (assets/text "MVS/samples/CMDSTEM.EXEC")
     "GETPAIR.EXEC" (assets/text "CMS/GETPAIR.EXEC")
     "GRAPH.EXEC" (assets/text "CMS/GRAPH.EXEC")
     "HELLO.EXEC" (assets/text "MVS/samples/HELLO.EXEC")

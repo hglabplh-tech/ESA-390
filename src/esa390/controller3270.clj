@@ -161,26 +161,53 @@
         (assoc screen :ins? insert :graphics (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8")))))))
 
 
-(defn ^{:static true :edit "2026-12-21"} window!
-  "Launch an independent Swing terminal without opening a local CP directory."
+(defn ^{:static true :edit "2026-12-22"} window!
+  "Launch a dedicated terminal and return its frame promise, decoded screen reader and port."
   [host sock]
   (let [port (.getPort sock) keys (java.util.concurrent.ArrayBlockingQueue. 256)
-        screen (atom (t/blank))]
+        screen (atom (t/blank)) ready (promise)]
     (SwingUtilities/invokeLater
      (fn []
        (let [title (str "ESA/390  " host "  " port)
              frame (JFrame. title)
-             send (fn [e code] (.offer keys [code (.getKeyChar e) (.isShiftDown e) (.isAltDown e)]))
-             view (proxy [JPanel] [] (paintComponent [g] (display/paint g @screen)))]
+             view (proxy [JPanel] [] (paintComponent [g] (display/paint g @screen)))
+             ;; Focus belongs to the foreground window, never to the last
+             ;; session that received a network update.
+             focus! (fn []
+                      (SwingUtilities/invokeLater
+                       (fn []
+                         (when (and (.isShowing view) (.isFocused frame))
+                           (.requestFocusInWindow view)))))
+             send (fn [e code]
+                    (when (and (.isFocused frame) (.isFocusOwner view)
+                               (not (.isClosed sock)))
+                      (.offer keys [code (.getKeyChar e) (.isShiftDown e) (.isAltDown e)])))]
          (.setPreferredSize view (Dimension. 926 582))
          (.setFocusable view true) (.setFocusTraversalKeysEnabled view false)
          (.addKeyListener view
            (proxy [KeyAdapter] []
              (keyPressed [e] (when (pos? (.getKeyCode e)) (send e (.getKeyCode e))))
-             (keyTyped [e] (when-not (or (.isAltDown e) (Character/isISOControl (.getKeyChar e))) (send e 0)))))
-         (.addWindowListener frame (proxy [WindowAdapter] [] (windowClosed [_] (.close sock))))
+             (keyTyped [e] (when-not (or (.isAltDown e)
+                                       (= (.getKeyChar e) java.awt.event.KeyEvent/CHAR_UNDEFINED)
+                                       (Character/isISOControl (.getKeyChar e)))
+                             (send e 0)))))
+         ;; Window focus events need addWindowFocusListener, not
+         ;; addWindowListener. A mouse click also restores terminal focus.
+         (.addWindowFocusListener frame
+           (proxy [WindowAdapter] []
+             (windowGainedFocus [_] (focus!))))
+         (.addMouseListener view
+           (proxy [java.awt.event.MouseAdapter] []
+             (mousePressed [_] (focus!))))
+         (.addWindowListener frame
+           (proxy [WindowAdapter] []
+             (windowOpened [_] (focus!))
+             (windowDeiconified [_] (focus!))
+             (windowClosed [_] (.close sock))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
-         (.setContentPane frame view) (.pack frame) (.setVisible frame true) (.requestFocusInWindow view)
+         (.setContentPane frame view) (.pack frame) (.setLocationByPlatform frame true)
+         (.setVisible frame true) (focus!)
+         (deliver ready frame)
          (daemon
           (fn []
             (try
@@ -191,7 +218,8 @@
                       (reset! screen new) (.repaint view)))))
               (catch java.io.IOException _ nil)
               (finally (reset! screen (t/blank)) (.repaint view)
-                       (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))))
+                       (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))
+    {:frame ready :screen #(deref screen) :port port}))
 
 
 (defn ^{:static true :edit "2026-12-21"} client!

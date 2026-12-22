@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.es9000
   (:gen-class)
-  (:require [esa390.controller3270 :as ctrl] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
+  (:require [esa390.controller3270 :as ctrl] [esa390.commands :as commands] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
             [esa390.console :as console] [cics.region :as region] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel JTextField JTextArea JScrollPane JButton JLabel JPasswordField
             JOptionPane SwingUtilities WindowConstants BorderFactory]
@@ -75,7 +75,8 @@
   (locking m
     (let [{:keys [phase dir cp tok image cics]} @m
           input (s/trim line) cmd (s/upper-case input)
-          [op a b] (s/split cmd #"\s+" 3)]
+          [op a b] (s/split cmd #"\s+" 3)
+          pwd (commands/password-request cmd)]
       (cond
         (and (not (:guest? @m)) (= op "NET3270"))
         (do (check (and cp (nil? tok)) "Use the operator console after IPL")
@@ -108,15 +109,23 @@
         (and (:guest? @m) (or (#{"POWER" "IPL" "SYSRESET" "SYSTEM" "SHUTDOWN"} op)
                                (and (not tok) (not (#{"LOGIN" "LOGON"} op)))))
         (throw (ex-info "Operator console required" {}))
-        (and tok (= op "CP") (= a "MSG") (not (re-find #"^CP\s+MSG\s+OPERATOR\s+PASSWORD\b" cmd)))
+        pwd
+        (let [{:keys [userid route qualified]} pwd]
+          (check userid "Usage: PASSWORD userid (enter the password in the separate protected prompt)")
+          (check cp "IPL 249 first")
+          (check secret "Password prompt required")
+          (if tok
+            (secret #(cp/set-password! cp tok userid % route))
+            (do (check (and (not qualified) (#{"MAIN" "OPERATOR"} userid)
+                            (get-in @(:state cp) [:users userid :protected])
+                            (nil? (get-in @(:state cp) [:users userid :credential])))
+                       "Initial password only. Use trusted CP console for changes")
+                (secret #(cp/password! cp userid %)))))
+        (and tok (= op "CP") (= a "MSG"))
         (cp/command! cp tok input)
         (:transaction @m) (session/command! m cmd)
         (and tok cp (= op "CICS") (nil? b) (or (nil? a) (get-in @(:state cp) [:users a :cics])))
         (session/enter! m a secret)
-        (and tok (re-matches #"(?:CP\s+)?(?:(?:MSG\s+OPERATOR|ADMIN)\s+)?PASSWORD\s+[A-Z0-9@$#]{1,8}" cmd))
-        (do (check tok "LOGIN required")
-            (secret #(cp/set-password! cp tok (last (s/split cmd #"\s+")) %
-                                       (or (second (re-find #"(MSG)\s+OPERATOR" cmd)) "DIRECT"))))
         (and (= op "TAPE") (= a "MOUNT"))
         (do (check (and cp tok b) "CMS login and TAPE MOUNT path required")
             (cp/mount-het! cp tok (last (s/split input #"\s+" 3))))
@@ -145,11 +154,6 @@
         (do
           (check cp "IPL 249 first")
           (case op
-            "PASSWORD" (do (check (and (nil? tok) (#{"MAIN" "OPERATOR"} a)
-                                       (get-in @(:state cp) [:users a :protected])
-                                       (nil? (get-in @(:state cp) [:users a :credential])))
-                                  "Initial password only. Use trusted CP console for changes")
-                           (secret #(cp/password! cp a %)))
             ("LOGIN" "LOGON") (do (check (not tok) "Log off first")
                         (let [auth (fn [uid chars]
                                      (let [t (cp/logon! cp uid chars)
@@ -338,7 +342,9 @@
                                             (and guest? (not (:grid @m)) (not (:tso @m)) (#{"UPLOAD" "DOWNLOAD"} cmd))
                                             (when-let [params (edt! #(transfer/choose! frame (:cp @m) (:tok @m) cmd))]
                                               (apply transfer/transfer! params))
-                                            :else (issue! m line (if-let [panel (get-in @m [:grid :panel])] #(signin/password! panel %) #(secret! frame %)))))
+                                            :else (issue! m line (if-let [panel (get-in @m [:grid :panel])]
+                                                                  #(signin/password! (fn [screen terminal _] (panel screen terminal)) %)
+                                                                  #(secret! frame %)))))
                                         (catch Exception e
                                           (when-let [host (:cp @m)]
                                             (log/record! host (:uid @m) "ERROR" (str "CONSOLE " (.getSimpleName (class e)))))
@@ -351,7 +357,7 @@
                                (reset! busy false)
                                (.setEnabled input true)
                                (if (= :clear-screen reply) (.setText output "")
-                                (append (str "\n==> " line "\n" (cond (:language reply) (str "RC " (:rc reply))
+                                (append (str "\n==> " (if (:tso @m) line (commands/safe-password-line line)) "\n" (cond (:language reply) (str "RC " (:rc reply))
                                                              (and (:grid @m) (re-find #"^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)" cmd) (vector? reply))
                                                              (if (seq reply) (s/join "\n" reply) "No files")
                                                              (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) ""

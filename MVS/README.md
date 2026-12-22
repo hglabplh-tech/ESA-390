@@ -1,5 +1,9 @@
 # MVS guest 0.46.0
 
+[Parallel MVS C threads and guest processes](../MVS-PARALLEL.md) · [REXX command result stems](../REXX-RETURN.md)
+
+[C/assembler interoperation](../C-ASSEMBLER.md) · [CICS C programs](../CICS-C.md) · [C/REXX and panel data](../RETURNS.md)
+
 [Guest C library, devices and storage services](../C-DEVICES.md)
 
 [ISPF, storage, devices and REXX](SESSION.md)

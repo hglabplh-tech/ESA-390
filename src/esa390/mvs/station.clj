@@ -83,7 +83,7 @@
                                               (sup/execute (check @compiled "CC step required") storage
                                                            emit cancelled? (assoc config :services-extra
                                                                                   {203 (c90/rexx-service lookup emit)
-                                                                                   254 (cd/service (cd/batch files emit true lookup))}))))
+                                                                                   254 (cd/service (cd/batch files emit true lookup) cancelled?)}))))
                                   "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))}}
                   results (mapv (fn [step]
                                   (check (not (cancelled?)) "Job cancelled")

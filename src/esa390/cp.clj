@@ -368,13 +368,16 @@
           result (case action
                    :write (term/write-stream t (first args))
                    :stroke (apply xp/stroke t args)
-                   :text (let [p (:cursor t) f (dec p)]
+                   :text (if (:buffer t) (xp/stroke t :text (first args) false)
+                           (let [p (:cursor t) f (dec p)]
                            (term/type-text
                              (if (and (:editor (session cp tok)) (not (get-in (session cp tok) [:editor :directory])) (= 1 (mod p 80))
                                       (<= 2 (quot p 80) 20) (= 0 (get (:fields t) f)))
                                (assoc t :cells (reduce #(assoc %1 %2 0) (:cells t) (range p (+ p 5)))) t)
-                             (first args)))
-                   (:home :insert :delete :erase) (do (ensure! (:editor (session cp tok)) "XEDIT only") (xp/edit-key t action))
+                             (first args))))
+                   :insert (do (ensure! (:editor (session cp tok)) "XEDIT only")
+                               (if (:buffer t) (xp/stroke t 155 nil false) (xp/edit-key t :insert)))
+                   (:home :delete :erase) (do (ensure! (:editor (session cp tok)) "XEDIT only") (xp/edit-key t action))
                    :press (term/press t (first args))
                    :tab (term/tab t)
                    :move (term/move t (first args))
@@ -1341,6 +1344,7 @@
         host #(locked-command! cp tok line)
         guest #(process-command! cp tok %)]
     (cond
+      (cmd/password-request line) (throw (ex-info "Use PASSWORD userid at the terminal with a protected password prompt" {:rc 5}))
       (= raw "CP") (locked-command! cp tok tail)
       (= raw "CMS") (cms-line! cp tok (or tail "") vars)
       (= raw "MVS") (if (= system :mvs) (guest (or tail ""))

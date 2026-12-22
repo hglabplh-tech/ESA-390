@@ -74,6 +74,20 @@ CCCC at each endpoint is an alias for CC at each endpoint. DDDD and MMMM work th
 
 PF2 Edit, PF3 Quit, PF4 Command, PF6 Save, PF7 and PF8 scroll, PF12 File.
 
+### Insert and overwrite mode
+
+XEDIT starts each new buffer in **OVR** (overwrite). Press **Insert** to toggle between OVR and **INS** (insert). On a Mac or any keyboard without Insert, use **Option+O / Alt+O** instead. The mode is shown in the XEDIT header immediately; toggling does not change the document, consume a data cell or submit the screen. In OVR, each typed character replaces the character at the cursor. In INS, the text to the right shifts without truncating the underlying record. The selected mode survives Enter, SAVE, paging and switching terminal windows, and belongs to the individual editor buffer. Prefix marks retain their normal independent interpretation.
+
+A keyboard-independent alternative: press F4 (or Home), enter one of the following commands, press Enter, then F2 to return to the record.
+
+    SET INSERT ON
+    SET INSERT OFF
+    SET INSERT TOGGLE
+    QUERY INSERT
+
+For example, on `ABCD` with the cursor on B, typing X in INS produces `AXBCD`; in OVR it produces `AXCD`. Insert does not override LRECL: if the complete record exceeds its limit, the editor reports an overflow and refuses to save until corrected. These mode commands are emulator extensions and are not a claim of IBM XEDIT compatibility.
+
+
 ## Command field
 
 | Commands | Behavior |
@@ -88,6 +102,7 @@ PF2 Edit, PF3 Quit, PF4 Command, PF6 Save, PF7 and PF8 scroll, PF12 File.
 | UNDO, REDO | Up to 64 edit snapshots per buffer |
 | SET CASE MIXED IGNORE, SET CASE UPPER RESPECT | Input conversion and search sensitivity |
 | SET PREFIX ON, SET NUMBER ON, SET WRAP ON | Toggle using ON or OFF |
+| SET INSERT ON, SET INSERT OFF, SET INSERT TOGGLE, QUERY INSERT | Select or inspect character editing mode |
 | SET PF 9 MACRO STAMP, PRESERVE, RESTORE | PF assignment and settings stack |
 | GET fn ft fm, XEDIT fn ft fm, NEXTFILE | Insert a file, open another buffer, cycle the ring |
 | SAVE, FILE, QUIT, QQUIT | Write, write and close, close if unchanged, discard |
@@ -114,7 +129,7 @@ if rc <> 0 then exit rc
 exit rc
 ~~~
 
-EXTRACT sets ITEM.0 to the value count, followed by ITEM.1 and subsequent values. Supported items are FNAME, FTYPE, FMODE, SIZE, LINE, CURLINE, COLUMN, LENGTH, TOF, EOF, ALTER, CASE, PREFIX, NUMBER, WRAP, RING and POINT. CURLINE.3 returns the complete current record. CURLINE.4 is a buffer-level change flag. RING reports the buffer count. COLUMN reports the left display column. RC values include 0 success, 1 unknown command, 2 missing target, 5 invalid operand, 8 execution error, 12 unsaved changes or write conflict, 28 missing GET file and -3 inactive environment.
+EXTRACT sets ITEM.0 to the value count, followed by ITEM.1 and subsequent values. Supported items are FNAME, FTYPE, FMODE, SIZE, LINE, CURLINE, COLUMN, INSERT, LENGTH, TOF, EOF, ALTER, CASE, PREFIX, NUMBER, WRAP, RING and POINT. CURLINE.3 returns the complete current record. CURLINE.4 is a buffer-level change flag. RING reports the buffer count. COLUMN reports the left display column. RC values include 0 success, 1 unknown command, 2 missing target, 5 invalid operand, 8 execution error, 12 unsaved changes or write conflict, 28 missing GET file and -3 inactive environment.
 
 The lab contains PROFILE XEDIT, STAMP XEDIT, BUILD EXEC and DEMO DATA A. EXEC BUILD appends a record and prints the new count. See src/esa390/xedit for editor state, host adapter and terminal implementation. The regression suite is test/esa390/xedit_test.clj.
 

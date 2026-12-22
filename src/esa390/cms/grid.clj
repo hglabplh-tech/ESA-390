@@ -1,6 +1,6 @@
 ;; grid.clj — In-place 3270 terminal for CMS. See CMS-GRID.md.
 (ns esa390.cms.grid
-  (:require [clojure.string :as s] [esa390.cp :as cp] [esa390.display :as display]
+  (:require [clojure.string :as s] [esa390.commands :as commands] [esa390.cp :as cp] [esa390.display :as display]
             [esa390.subsystem3270 :as t])
   (:import [javax.swing JPanel SwingUtilities Timer]
            [java.awt Dimension]
@@ -107,6 +107,8 @@
         handle (fn [k text shift alt]
                  (let [{:keys [screen terminal]} @request
                        ispf? (and screen (:ispf-editor (screen)))
+                       record-editor? (or ispf? (and (editor?) (not screen) (not (get-in @(:live cp) [tok :editor :directory]))))
+                       k (if (and record-editor? alt (= k 79)) 155 k)
                        k (if (or ispf? (and (editor?) (not screen))) (get {33 118 34 119} k k) k)
                        pf (when (and (number? k) (<= 112 k 123)) (+ (- k 111) (if shift 12 0)))
                        aid (cond (and alt (#{49 50 51} k)) (keyword (str "pa" (- k 48)))
@@ -137,7 +139,7 @@
                                  (fn [] (try (if (= k 27) (cp/terminal! cp tok :home)
                                                (cp/editor-key! cp tok (or pf :enter)))
                                              (finally (reset! pending false) (refresh))))))
-                           (and (editor?) (not (get-in @(:live cp) [tok :editor :directory])))
+                           (and (not screen) (editor?) (not (get-in @(:live cp) [tok :editor :directory])))
                            (send :stroke k text shift)
                            text (send :text text)
                            (= k 9) (send :tab)
@@ -148,7 +150,7 @@
                      (if (= k 10)
                        (let [{:keys [line history]} @state
                              line (enter-line line)
-                             h (if (or @request (s/blank? line)) history (vec (take-last 100 (conj history line))))]
+                             h (if (or @request (s/blank? line)) history (vec (take-last 100 (conj history (if (:tso @machine) line (commands/safe-password-line line))))))]
                          (reset! state {:line "" :pos 0 :scroll 0 :index (count h) :history h})
                          (if @request (finish line) (submit line)))
                        (swap! state edit-line k text)))

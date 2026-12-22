@@ -1,4 +1,6 @@
-# ESA/390 0.58.0 · EXEC CICS in C
+# ESA/390 0.60.0 · EXEC CICS in C
+
+The full 0.60.0 source archive includes these interfaces and [the new C/assembler bridge](C-ASSEMBLER.md). The historical mailbox instructions below describe the upgrade through 0.58.0 only; a mailbox is not required for this full archive.
 
 [Documentation](DOCUMENTATION.md) · [C interface](RETURNS.md) · [Assembler services](CICS/COMMANDS.md) · [CMS routing](COMMAND-LINES.md) · [Regression tests](test/esa390/cics_install_test.clj)
 
@@ -80,7 +82,7 @@ The job runs //RUN EXEC PGM=CICS and reads the C program from SYSIN. Inspect D J
 
 The [preprocessor](CICS/src/cics/cguest.clj) scans C outside comments and quoted literals, accepts multiline statements ending in a semicolon and generates a checked C call plus a matching assembler service site. To inspect the two halves after building, use the following command.
 
-    java -cp target/ESA390-0.58.0.jar clojure.main -m cics.cguest CMS/CICSC.C
+    java -cp target/ESA390-0.60.0.jar clojure.main -m cics.cguest CMS/CICSC.C
 
 The listing is diagnostic. RUN, CEDA and the JCL adapters invoke preprocessing automatically. Each transaction executes the project's [assembler kernel](CICS/README.md) with a private 16 KiB region and a separate bounded C heap. Service data uses fixed-length character buffers with CP037 conversion. Reserve a separate byte for a C string terminator when reading a record.
 

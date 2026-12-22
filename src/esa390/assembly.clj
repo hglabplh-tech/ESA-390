@@ -8,9 +8,9 @@
 
 (defn- ^{:static true :edit "2026-12-20"} advance
   "Increases the address counter by the occupied length. See docs/OBJECT-DECK.md."
-  [{:keys [offset dummy] :as st} n bytes]
+  [{:keys [offset dummy max-image] :as st} n bytes]
   (let [end (+ offset n)]
-    (d/check (<= 0 end 0xffffff) "Abschnitt zu groß" end)
+    (d/check (<= 0 end (or max-image 0xffffff)) "Abschnitt zu groß" end)
     (if dummy
       (-> st (assoc :offset end) (assoc-in [:dsects dummy] end))
       (-> st (assoc :offset end) (update :bytes into bytes)))))
@@ -186,7 +186,7 @@
                     (update :locations conj (:offset a)) (update :instructions conj row)
                     (advance (count bs) bs))))))
       {:fixups [] :locations [] :addresses [] :relocations [] :entries [] :externals (into (sorted-map) (zipmap other (repeat :internal))) :bytes [] :symbols {} :offset 0 :instructions [] :listing [] :bases {}
-       :dsects {} :data-hooks (merge d/data-hooks (:data-hooks opts))}
+       :max-image (:max-image opts) :dsects {} :data-hooks (merge d/data-hooks (:data-hooks opts))}
       rows) addr/patch)))
 
 

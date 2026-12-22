@@ -1,4 +1,4 @@
-# ESA/390 0.58.0 guest command lines
+# ESA/390 0.60.0 guest command lines
 
 [EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
 
@@ -15,6 +15,9 @@ For example, FORCE 123 on the MVS console addresses a job. FORCE USER DEV addres
 ### MAIN
 
 QUERY RIGHTS shows the direct and delegated operations. QUERY USERS runs directly. CREATE USER DEV 1M runs through the internal MSG OPERATOR service, including when written as CP CREATE USER DEV 1M. The caller receives the command result and can inspect the operator reply with RECEIVE MSG. An explicit MSG OPERATOR returns the original reply envelope. The operator window can be closed. PASSWORD uses a separate protected prompt and never places secret text in the message queue.
+
+Use exactly one user ID operand: `PASSWORD DEV`, `CP PASSWORD DEV`, `MSG OPERATOR PASSWORD DEV` or `CP MSG OPERATOR PASSWORD DEV`. An authorized MAIN session uses its OPERATOR delegation; other accounts still require the appropriate direct or MSG authorization. Enter the new password in the separate hidden 3270 field, then Enter to confirm (Escape cancels). The target account must be logged off. Extra operands, including an inline password, are rejected with usage guidance and are not echoed or recalled by the VM/CMS terminal. At the trusted operator console before the initial MAIN/OPERATOR credential exists, `PASSWORD MAIN` and `CP PASSWORD MAIN` are equivalent. Do not put credential text on any command line. The password is still hashed by the existing salted PBKDF2 implementation. See [Permissions](PRIVILEGES.md).
+
 
 ### Environments
 
@@ -151,6 +154,6 @@ The reference inventory groups compound names under their first verb. CMS uses c
 
 Regenerate the index after a build with the following command.
 
-    java -cp target/ESA390-0.58.0.jar clojure.main tools/command-index.clj
+    java -cp target/ESA390-0.60.0.jar clojure.main tools/command-index.clj
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

@@ -123,6 +123,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | Source | Summary or type |
 |---|---|
 | [java/esa390/c/GuestC.java](java/esa390/c/GuestC.java) | /** Parse a bounded integer C dialect into closures over a private guest address space. */ |
+| [java/esa390/c/GuestTasks.java](java/esa390/c/GuestTasks.java) | /** Owns every real Java worker of one C invocation, including nested workers. */ |
 | [java/esa390/c/Heap.java](java/esa390/c/Heap.java) | /** Checked big-endian C objects. Addresses are guest offsets, never JVM pointers. */ |
 | [java/esa390/c/Streams.java](java/esa390/c/Streams.java) | /** Buffered FILE library. All external operations pass through the current guest driver. */ |
 | [java/esa390/dasd/ClassicDisk.java](java/esa390/dasd/ClassicDisk.java) | /** Uncompressed single-file Hercules 3390 and 512-byte 3370 images. */ |
@@ -160,6 +161,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [test/esa390/state_test.clj](test/esa390/state_test.clj) | Cold Boot and Portable State Regression. |
 | [test/esa390/stream_test.clj](test/esa390/stream_test.clj) | Regression tests for stream. |
 | [test/esa390/system_test.clj](test/esa390/system_test.clj) | Regression tests for system. |
+| [test/esa390/terminal_focus_test.clj](test/esa390/terminal_focus_test.clj) | Five-window controller, password and XEDIT regression tests. See WINDOWS.md. |
 | [test/esa390/transfer_test.clj](test/esa390/transfer_test.clj) | Regression tests for transfer. |
 | [test/esa390/tso_test.clj](test/esa390/tso_test.clj) | 3270 registration, rights and persistent profiles. |
 | [test/esa390/vse_test.clj](test/esa390/vse_test.clj) | Regression tests for vse. |
@@ -176,6 +178,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 
 | Source | Summary or type |
 |---|---|
+| [tools/c-callable.py](tools/c-callable.py) | PY |
 | [tools/check-hercules.sh](tools/check-hercules.sh) | SH |
 | [tools/check_docs.py](tools/check_docs.py) | PY |
 | [tools/check_html.py](tools/check_html.py) | PY |
@@ -198,7 +201,11 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 
 | Source | Summary or type |
 |---|---|
+| [CMS/ASMCALL.C](CMS/ASMCALL.C) | /* C -> assembler: RC is transport status; result is signed R15. |
+| [CMS/ASMSVC.EXEC](CMS/ASMSVC.EXEC) | /* REXX - run an assembler caller of SVC 254, and retain its RC. */ |
 | [CMS/BUILD.EXEC](CMS/BUILD.EXEC) | /* Batch editor example */ |
+| [CMS/CADD.C](CMS/CADD.C) | /* Assembler -> C: two signed fullwords copied by the SVC 254 bridge. |
+| [CMS/CALLASM.ASSEMBLE](CMS/CALLASM.ASSEMBLE) | Assembler calls a C integer function via an in-section stub. |
 | [CMS/CALLC.C](CMS/CALLC.C) | /* All three guest targets use the same C and REXX sources. */ |
 | [CMS/CAPTURE.EXEC](CMS/CAPTURE.EXEC) | /* REXX - trap one CP command, then one CMS command. */ |
 | [CMS/CARDS.C](CMS/CARDS.C) | /* C-DEVICES.md: copy complete 80-byte EBCDIC cards without transcoding. */ |
@@ -207,6 +214,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/CICSC.C](CMS/CICSC.C) | /* CICS-C.md - round trip a 32-byte queue record through the kernel. */ |
 | [CMS/CLIENT.EXEC](CMS/CLIENT.EXEC) | /* REXX - Load CLIENT STREAM and expose modified fields through the FIELD stem. */ |
 | [CMS/CLIENT.PANEL](CMS/CLIENT.PANEL) | PANEL |
+| [CMS/CMDSTEM.EXEC](CMS/CMDSTEM.EXEC) | /* REXX - per-command and persistent result stems */ |
 | [CMS/CMSG.EXEC](CMS/CMSG.EXEC) | /* REXX */ |
 | [CMS/COLORS.EXEC](CMS/COLORS.EXEC) | /* REXX - show a compiled panel and keep the hidden field private. */ |
 | [CMS/COLORS.PANEL](CMS/COLORS.PANEL) | PANEL |
@@ -238,7 +246,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/VMLOGIN.PANEL](CMS/VMLOGIN.PANEL) | PANEL |
 | [CMS/XEDIT.EXEC](CMS/XEDIT.EXEC) | /* Shared CMS editor entry point */ |
 | [CMS/include/esa390.h](CMS/include/esa390.h) | /* Region selection is strict. A failed upper allocation returns NULL. */ |
-| [CMS/include/pthread.h](CMS/include/pthread.h) | /* Cooperative guest subset. See RETURNS.md. */ |
+| [CMS/include/pthread.h](CMS/include/pthread.h) | /* Parallel MVS guest subset. See MVS-PARALLEL.md. */ |
 | [CMS/include/stddef.h](CMS/include/stddef.h) | /* Reference declarations for the virtual ESA/390 C headers. See C-DEVICES.md. */ |
 | [CMS/include/stdio.h](CMS/include/stdio.h) | /* The guest uses opaque stream numbers. No JVM or host descriptor is exposed. */ |
 | [CMS/include/stdlib.h](CMS/include/stdlib.h) | /* Runtime-owned storage survives until free or program termination. */ |
@@ -248,6 +256,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 
 | Source | Summary or type |
 |---|---|
+| [MVS/ASMIX.JCL](MVS/ASMIX.JCL) | /* C -> assembler: RC is transport status; result is signed R15. |
 | [MVS/CBATCH.JCL](MVS/CBATCH.JCL) | /* REXX */ |
 | [MVS/CICSMVS.JCL](MVS/CICSMVS.JCL) | /* CICS-C.md - round trip a 32-byte queue record through the kernel. */ |
 | [MVS/CIO.JCL](MVS/CIO.JCL) | JCL |
@@ -258,22 +267,24 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [MVS/MULTI.ASSEMBLE](MVS/MULTI.ASSEMBLE) | Two TCBs share the same ECB. See MVS/README.md for the guest ABI. |
 | [MVS/MVSBOOT.asm](MVS/MVSBOOT.asm) | ASM |
 | [MVS/MVSDEMO.JCL](MVS/MVSDEMO.JCL) | JCL |
-| [MVS/NATIVE.C](MVS/NATIVE.C) | /* A guest task updates a shared global. */ |
-| [MVS/NATIVE.JCL](MVS/NATIVE.JCL) | /* A guest task updates a shared global. */ |
-| [MVS/POSIX.C](MVS/POSIX.C) | /* Double a shared integer and join the cooperative worker. */ |
-| [MVS/POSIX.JCL](MVS/POSIX.JCL) | /* Double a shared integer and join the cooperative worker. */ |
-| [MVS/PROCESS.C](MVS/PROCESS.C) | /* The child sees its own copy of the initial global. */ |
-| [MVS/PROCESS.JCL](MVS/PROCESS.JCL) | /* The child sees its own copy of the initial global. */ |
+| [MVS/NATIVE.C](MVS/NATIVE.C) | /* Two native guest tasks, sharing globals and a native mutex. */ |
+| [MVS/NATIVE.JCL](MVS/NATIVE.JCL) | /* Two native guest tasks, sharing globals and a native mutex. */ |
+| [MVS/POSIX.C](MVS/POSIX.C) | /* Two POSIX-style threads must both arrive before the first join. */ |
+| [MVS/POSIX.JCL](MVS/POSIX.JCL) | /* Two POSIX-style threads must both arrive before the first join. */ |
+| [MVS/PROCESS.C](MVS/PROCESS.C) | /* Processes run asynchronously with fresh globals and private heaps. */ |
+| [MVS/PROCESS.JCL](MVS/PROCESS.JCL) | /* Processes run asynchronously with fresh globals and private heaps. */ |
 | [MVS/PTHREAD.ASSEMBLE](MVS/PTHREAD.ASSEMBLE) | ASSEMBLE |
 | [MVS/SHARED.ASSEMBLE](MVS/SHARED.ASSEMBLE) | ASSEMBLE |
 | [MVS/TASK.mac](MVS/TASK.mac) | Educational MVS macros with register ABI documented in MVS/SESSION.md |
 | [MVS/TRAP.EXEC](MVS/TRAP.EXEC) | /* REXX - collect TSO and CP responses without trapping SAY. */ |
+| [MVS/samples/CMDSTEM.EXEC](MVS/samples/CMDSTEM.EXEC) | /* REXX - MVS/TSO one-shot and persistent command output */ |
 | [MVS/samples/HELLO.EXEC](MVS/samples/HELLO.EXEC) | /* REXX */ |
 
 ## VSE
 
 | Source | Summary or type |
 |---|---|
+| [VSE/ASMIVSE.JCL](VSE/ASMIVSE.JCL) | JCL |
 | [VSE/CBUILD.JCL](VSE/CBUILD.JCL) | JCL |
 | [VSE/CICBUILD.JCL](VSE/CICBUILD.JCL) | JCL |
 | [VSE/CICPAN.ASSEMBLE](VSE/CICPAN.ASSEMBLE) | Example panel flow. See CICS/COMMANDS.md for task handoff. |

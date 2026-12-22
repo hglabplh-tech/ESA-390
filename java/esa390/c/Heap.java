@@ -49,7 +49,7 @@ public final class Heap {
    * @param owned whether free may release the result
    * @return guest address or zero on exhaustion
    */
-  public int allocate(long n, boolean above, boolean owned) {
+  public synchronized int allocate(long n, boolean above, boolean owned) {
     if (n <= 0 || n > limit || blocks.size() >= 16384) return 0;
     int first = above ? Math.max(start, LINE) : start, end = above ? limit : Math.min(limit, LINE);
     long p = first;
@@ -69,7 +69,7 @@ public final class Heap {
    *
    * @param p base address
    */
-  void discard(int p) {
+  synchronized void discard(int p) {
     blocks.remove(p);
   }
 
@@ -78,7 +78,7 @@ public final class Heap {
    *
    * @param p allocation base or NULL
    */
-  public void free(int p) {
+  public synchronized void free(int p) {
     if (p == 0) return;
     if (!dynamic.remove(p)) throw new IllegalArgumentException("Invalid free");
     discard(p);
@@ -92,7 +92,7 @@ public final class Heap {
    * @param high default region for a null pointer
    * @return replacement address or zero
    */
-  int resize(int p, int n, boolean high) {
+  synchronized int resize(int p, int n, boolean high) {
     if (p == 0) return allocate(n, high, true);
     if (!dynamic.contains(p)) throw new IllegalArgumentException("Invalid realloc");
     if (n == 0) {
@@ -135,7 +135,7 @@ public final class Heap {
    * @param n number of bytes
    * @return independent byte array
    */
-  byte[] read(int p, int n) {
+  synchronized byte[] read(int p, int n) {
     var e = span(p, n);
     int i = p - e.getKey();
     return Arrays.copyOfRange(e.getValue(), i, i + n);
@@ -147,7 +147,7 @@ public final class Heap {
    * @param p address
    * @param b data to copy
    */
-  void write(int p, byte[] b) {
+  synchronized void write(int p, byte[] b) {
     var e = span(p, b.length);
     System.arraycopy(b, 0, e.getValue(), p - e.getKey(), b.length);
   }
@@ -158,7 +158,7 @@ public final class Heap {
    * @param p address
    * @return text in the runtime's single-byte encoding
    */
-  String string(int p) {
+  synchronized String string(int p) {
     var e = span(p, 1);
     int i = p - e.getKey(), j = i;
     byte[] b = e.getValue();
@@ -173,7 +173,7 @@ public final class Heap {
    * @param p destination
    * @param s text
    */
-  void string(int p, String s) {
+  synchronized void string(int p, String s) {
     write(p, (s + '\0').getBytes(StandardCharsets.ISO_8859_1));
   }
 
@@ -184,7 +184,7 @@ public final class Heap {
    * @param n scalar width
    * @return unsigned byte or signed fullword
    */
-  int get(int p, int n) {
+  synchronized int get(int p, int n) {
     int v = 0;
     for (byte b : read(p, n)) v = (v << 8) | (b & 255);
     return v;
@@ -197,7 +197,7 @@ public final class Heap {
    * @param n width
    * @param v value
    */
-  void put(int p, int n, int v) {
+  synchronized void put(int p, int n, int v) {
     byte[] b = new byte[n];
     for (int i = n - 1; i >= 0; i--) {
       b[i] = (byte) v;

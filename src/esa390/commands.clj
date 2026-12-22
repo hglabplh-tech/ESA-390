@@ -43,6 +43,24 @@
       (if (commands name) (str env " " name " available") (unknown env name reference)))))
 
 
+(defn ^{:static true :edit "2026-12-22"} password-request
+  "Recognize CP password commands without treating an inline secret as an operand."
+  [line]
+  (when-let [[_ route tail] (re-matches #"(?is)\s*(?:CP\s+)?(?:(MSG\s+OPERATOR|ADMIN)\s+)?PASSWORD(?:\s+(.*?))?\s*" (or line ""))]
+    (let [userid (when tail (s/upper-case (s/trim tail)))]
+      {:userid (when (and userid (re-matches #"[A-Z0-9@$#]{1,8}" userid)) userid)
+       :route (if (and route (re-find #"(?i)^MSG" route)) "MSG" "DIRECT")
+       :qualified (boolean route)})))
+
+
+(defn ^{:static true :edit "2026-12-22"} safe-password-line
+  "Never echo or recall rejected extra password operands."
+  [line]
+  (if-let [request (password-request line)]
+    (if (:userid request) line "PASSWORD [invalid operands]")
+    line))
+
+
 (def cp-verbs
   (words "QUERY SET Z MSG SMSG NOTE DEFINE RECEIVE LOGOFF ADMIN FORCE CREATE CHANGE DROP ASSIGN LINK DETACH INSTALL GRANT REVOKE SPOOL PUNCH PRINT READ HOLD FREE PURGE TRANSFER DRAIN START"))
 

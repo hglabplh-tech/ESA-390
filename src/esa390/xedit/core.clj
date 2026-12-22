@@ -49,7 +49,7 @@
   [id text]
   (let [v (records text)]
     {:id id :recfm "F" :lrecl 80 :original text :lines v :newline (boolean (and text (s/ends-with? text "\n")))
-     :pos (min 1 (count v)) :undo [] :redo [] :col 1 :alter 0 :marks {}
+     :pos (min 1 (count v)) :ins? false :undo [] :redo [] :col 1 :alter 0 :marks {}
      :settings {:case "MIXED" :respect false :prefix true :number false :wrap false
                 :pf {1 "HELP" 2 "EDIT" 3 "QUIT" 4 "CMDLINE" 5 "RCHANGE" 6 "SAVE"
                      7 "BACKWARD" 8 "FORWARD" 9 "=" 10 "LEFT 40" 11 "RIGHT 40" 12 "FILE"}}
@@ -172,6 +172,7 @@
       "COLUMN" [(:col e)] "TOF" [(if (zero? (:pos e)) 1 0)] "EOF" [(if (> (:pos e) (size e)) 1 0)]
       "ALTER" [(:alter e) (:alter e)] "LENGTH" [(count (current e))]
       "CASE" [(:case cfg) (if (:respect cfg) "RESPECT" "IGNORE")]
+      "INSERT" [(on (:ins? e))]
       "PREFIX" [(on (:prefix cfg))] "NUMBER" [(on (:number cfg))] "WRAP" [(on (:wrap cfg))]
       "RING" [(inc (count (:ring e)))] "POINT" [(s/join " " (for [[k i] (:marks e) :when (= i (:pos e))] k))]
       (fail 5 (str "Unknown item " key)))))
@@ -196,6 +197,8 @@
       "LRECL" (let [n (number v)] (check (<= 1 n 65535) "LRECL 1..65535")
                 (check (not (:ispf e)) "Dataset attributes are fixed") (assoc e :lrecl n))
       "RECFM" (do (check (and (not (:ispf e)) (#{"F" "V"} v)) "Use F or V on CMS") (assoc e :recfm v))
+      "INSERT" (do (check (and (nil? w) (#{"ON" "OFF" "TOGGLE"} v)) "SET INSERT ON|OFF|TOGGLE")
+                   (assoc e :ins? (case v "ON" true "OFF" false "TOGGLE" (not (:ins? e)))))
       ("PREFIX" "NUMBER" "WRAP") (do (check (#{"ON" "OFF"} v) "Use ON or OFF")
                                       (assoc-in e [:settings (keyword (s/lower-case k))] (= v "ON")))
       "CASE" (do (check (#{"MIXED" "UPPER"} v) "CASE MIXED or UPPER")

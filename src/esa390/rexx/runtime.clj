@@ -41,10 +41,27 @@
         (cond-> out (not (s/blank? line)) (conj (s/trim line)))))))
 
 
-(defn- ^{:static true :edit "2026-12-20"} issue
+(defn- ^{:static true :edit "2026-12-22"} return-stem
+  "Validate a command result destination without overwriting panel metadata."
+  [name]
+  (let [stem (p/stem-name name)]
+    (p/check (not (#{"PANEL." "FIELD." "MODIFIED."} stem)) "Reserved panel stem")
+    stem))
+
+
+(defn- ^{:static true :edit "2026-12-22"} issue
   "Directs the text to the selected ADDRESS environment."
-  [{:keys [command vars say] :as ctx} env line]
+  [{:keys [command vars say command-return] :as ctx} env line explicit]
   (let [line (s/triml line)
+        [_ setting] (when (= env "COMMAND")
+                      (re-matches #"(?i)SET\s+RETURN\s+DATA\s+(\S+)\s*" line))]
+    (if setting
+      (try
+        (p/check (nil? explicit) "SET RETURN DATA does not accept WITH OUTPUT")
+        (reset! command-return (when-not (= "OFF" (s/upper-case setting)) (return-stem setting)))
+        (p/assign vars "RC" 0)
+        (catch Exception ex (p/assign vars "RC" 8) (say (.getMessage ex))))
+      (let [line (s/triml line)
         [_ stage request stem] (when (and (#{"CMS" "COMMAND"} env) (not= "MVS" (:initial-env ctx)))
                                  (re-matches #"(?i)PIPE\s+(CP|CMS)\s+([^|]+?)\s*\|\s*STEM\s+(\S+)\s*" line))
         env (if stage (s/upper-case stage) env)
@@ -53,6 +70,7 @@
         env (if prefix (s/upper-case prefix) env)
         line (or body line)
         result (try
+                 (when (and explicit stem) (throw (ex-info "Choose WITH OUTPUT or PIPE STEM, not both" {})))
                  (cond (and (= "MVS" (:initial-env ctx)) (#{"COMMAND" "TSO" "MVS"} env)
                             (:execio ctx) (re-find #"(?i)^EXECIO\s" line)) {:rc ((:execio ctx) ctx line)}
                        (and (= "MVS" (:initial-env ctx)) (= "CMS" env)) {:rc -3 :error "CMS Unknown command (unavailable in TSO)"}
@@ -65,15 +83,41 @@
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-    (let [target (or stem (when (#{"CP" "CMS" "COMMAND" "TSO" "MVS"} env) @(:trap ctx)))
-          data (cond (:error result) (:error result)
-                     (or (nil? result) (= result :ok)) nil
-                     (and (map? result) (:rc result)) (or (:output result) (:response result))
-                     :else result)
-          lines (mapcat #(s/split-lines (str %)) (if (sequential? data) data (when (some? data) [data])))]
-      (if target (p/collect! vars target lines (nil? stem))
-        (when (and (some? data) (not (:language result))) (say (str data)))))
-    (p/assign vars "RC" (get result :rc 0))))
+        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT"} env)
+              trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
+              named (or explicit stem (when host? @command-return))
+              target (or named trap (when host? "CMDRESULT."))
+              data (cond (:error result) (:error result)
+                         (or (nil? result) (= result :ok)) nil
+                         (and (map? result) (:rc result)) (or (:output result) (:response result) (:lines result) (:message result) (:text result))
+                         :else result)
+              rows (cond (sequential? data) data (or (nil? data) (= "" data)) [] :else [data])
+              lines (vec (mapcat #(if (= "" %) [""] (s/split-lines (str %))) rows))]
+          (when target (p/collect! vars target lines (and (nil? named) (some? trap))))
+          ;; Default capture preserves historical screen output; explicit destinations suppress it.
+          (when (and (nil? named) (nil? trap) (some? data) (not (:language result))
+                     ;; A metadata-only message is available in the stem, but was not echoed
+                     ;; in earlier versions (notably XEDIT's per-command status messages).
+                     (or (:error result) (not (and (map? result) (:rc result)))
+                         (:output result) (:response result)))
+            (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
+        (p/assign vars "RC" (get result :rc 0))))))
+
+
+(defn- ^{:static true :edit "2026-12-22"} command-clause
+  "Evaluate a command expression with an optional one-shot WITH OUTPUT STEM name."
+  [ctx env tokens evaluate]
+  (let [suffix (vec (take-last 4 tokens))
+        with? (and (= 4 (count suffix)) (= ["WITH" "OUTPUT" "STEM"] (subvec suffix 0 3)))]
+    (if with?
+      (let [id (peek suffix)
+            target (try (return-stem (if (p/quoted? id) (p/unquote-text id) id))
+                        (catch Exception ex
+                          (p/assign (:vars ctx) "RC" 8)
+                          ((:say ctx) (.getMessage ex))
+                          nil))]
+        (when target (issue ctx env (evaluate (drop-last 4 tokens)) target)))
+      (issue ctx env (evaluate tokens) nil))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} loop-end
@@ -131,11 +175,11 @@
         "END" (throw (ex-info "END without DO" {}))
         "ADDRESS" (cond
                     (nil? a) (let [old @env] (reset! env @prior) (reset! prior old))
-                    (and (not= a "VALUE") (seq more)) (issue ctx (s/upper-case (if (p/quoted? a) (p/unquote-text a) a)) (evalx more))
+                    (and (not= a "VALUE") (seq more)) (command-clause ctx (s/upper-case (if (p/quoted? a) (p/unquote-text a) a)) more evalx)
                     :else (let [target (s/upper-case (cond (= a "VALUE") (evalx more)
                                                            (p/quoted? a) (p/unquote-text a) :else a))]
                             (reset! prior @env) (reset! env target)))
-        (issue ctx @env (evalx ts))))))
+        (command-clause ctx @env ts evalx)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} execute
@@ -145,7 +189,7 @@
         vars (atom {"RC" "0"}) program (clauses source)
         stop (atom nil) pending (atom program)
         io *io*
-        ctx (merge io {:trap (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+        ctx (merge io {:trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})

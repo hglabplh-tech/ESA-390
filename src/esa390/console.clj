@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.console
   "Trusted local operator console with explicit CP and guest modes."
-  (:require [esa390.host-io :as hio] [esa390.transfer :as transfer] [esa390.rexx.runtime :as rx] [esa390.display :as display] [clojure.string :as s] [esa390.cp :as cp] [esa390.classic :as disk]))
+  (:require [esa390.host-io :as hio] [esa390.commands :as commands] [esa390.transfer :as transfer] [esa390.rexx.runtime :as rx] [esa390.display :as display] [clojure.string :as s] [esa390.cp :as cp] [esa390.classic :as disk]))
 
 
 (defn ^{:static true :edit "2026-12-20"} secret
@@ -26,10 +26,17 @@
             (try
               (let [[op a b c path] (s/split (s/trim line) #"\s+" 5)
                     uid (s/upper-case (or a ""))
-                    kind (keyword (s/lower-case (or b "")))]
-                (case (s/upper-case op)
+                    kind (keyword (s/lower-case (or b "")))
+                    pwd (commands/password-request line)]
+                (if pwd
+                  (let [{:keys [userid route qualified]} pwd]
+                    (when-not userid (throw (ex-info "Usage: PASSWORD userid (enter the password in the separate protected prompt)" {})))
+                    (if-let [tok (@sessions @current)]
+                      (secret #(cp/set-password! host tok userid % route))
+                      (do (when qualified (throw (ex-info "Use PASSWORD userid at the trusted operator console" {})))
+                          (secret #(cp/password! host userid %)))))
+                  (case (s/upper-case op)
                   "" nil
-                  "PASSWORD" (if @current (println "Operator only") (secret #(cp/password! host uid %)))
                   ("LOGIN" "LOGON") (when-let [token (secret #(cp/logon! host uid %))]
                             (swap! sessions assoc uid token) (reset! current uid))
                   ("UPLOAD" "DOWNLOAD") (println (transfer/command! host (@sessions @current) line))
@@ -64,7 +71,7 @@
                     (case (s/upper-case op)
                       "FORMAT" (disk/format! path kind uid (Integer/parseInt c))
                       "REGISTER" (cp/register! host uid kind (last (s/split (s/trim line) #"\s+" 4)))
-                      (prn (cp/admin! host line))))))
+                      (prn (cp/admin! host line)))))))
               (catch Exception e (println "Error:" (.getMessage e))))
             (recur)))))))
 

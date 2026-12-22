@@ -1,4 +1,14 @@
-# ESA/390 0.58.0
+# ESA/390 0.60.0
+
+[Release 0.60.0: parallel workers, command stems and upgrade](RELEASE-0.60.0.md)
+
+[Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
+
+[Release 0.59.0: feature map and upgrade](RELEASE-0.59.0.md)
+
+[C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
+
+[Maintenance fix: 3270 foreground switching, XEDIT INS/OVR and CP PASSWORD](FIX-0.58.0.md)
 
 [EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
 

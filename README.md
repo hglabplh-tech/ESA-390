@@ -1,4 +1,12 @@
-# ESA/390 0.70.0
+# ESA/390 0.73.0
+
+[Release 0.73.0 — COBOL-72 sequential file I/O](RELEASE-0.73.0.md) · [COBOL files](COBOL-FILES.md)
+
+[Release 0.72.0 — COBOL-72 phase 1](RELEASE-0.72.0.md) · [COBOL guide](COBOL.md)
+
+[Release 0.71.0 — IBM-oriented TCP/IP and CMS Pipelines](RELEASE-0.71.0.md)
+
+[Release 0.70.1 — Java build hotfix](RELEASE-0.70.1.md)
 
 [Release 0.70.0 — Panel compiler for CMS, VSE/CICS and MVS](RELEASE-0.70.0.md)
 

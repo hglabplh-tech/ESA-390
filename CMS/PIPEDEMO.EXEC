@@ -1,0 +1,12 @@
+/* REXX */
+address CMS 'PIPE CP QUERY USERID | UPPER | STEM who.'
+if rc <> 0 then exit rc
+say 'Current user:' who.1
+address CMS 'PIPE LITERAL /alpha,beta,alpha/ | SPLIT /,/ | SORT | UNIQUE | STEM result.'
+if rc <> 0 then exit rc
+do i=1 to result.0
+  say result.i
+end
+address CMS 'PIPE STEM result. | COUNT LINES | CONSOLE' WITH OUTPUT STEM stats.
+say 'Unique records:' stats.1
+exit rc

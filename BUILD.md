@@ -25,8 +25,19 @@ Run the following from the source directory on macOS or Linux with Python 3 and 
     python3 tools/source_index.py
     python3 tools/check_docs.py
     sh build.sh --offline
-    java -Djava.awt.headless=true -cp 'target/ESA390-0.65.0.jar:test:src:CICS/src:CICS/test' clojure.main -m esa390.core-test
+    java -Djava.awt.headless=true -cp 'target/ESA390-0.73.0.jar:test:src:CICS/src:CICS/test' clojure.main -m esa390.core-test
 
 To verify the original distribution before rebuilding, enter the extracted esa390 directory and run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+
+## Missing TCP or FORTRAN classes (0.70.1)
+
+Extract into a new directory, without merging older source trees. Verify
+`SHA256SUMS`, then run `sh build.sh --offline`. The Java stage now discovers
+every Java source recursively, compiles all of them together using an argument
+file, checks the required TCP and FORMAT source/class files, and packages only
+the freshly compiled Java tree. Standalone stage 2 also recompiles Java.
+If a required source is missing, the script names its path before invoking
+javac. Do not select only changed files in an IDE build configuration.

@@ -5,7 +5,10 @@ cd "$(dirname "$0")"
 if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
 name=$(awk -F'"' '/^  :uberjar-name / {print $2; exit}' project.clj)
 test -n "$name"
-if [ ! -f target/classes/esa390/fortran/Fortran77.class ] || [ ! -f target/classes/esa390/dasd/HostIO.class ] || [ ! -f target/classes/esa390/c/GuestC.class ]; then sh build-java.sh; fi
+if [ "${ESA390_JAVA_READY:-0}" != 1 ]; then sh build-java.sh; fi
+for class in esa390/cobol/Cobol72 esa390/c/GuestC esa390/c/TcpConnection esa390/fortran/Fortran77 esa390/fortran/F77Format esa390/dasd/HostIO; do
+  test -s "target/java-classes/$class.class" || { echo "Missing current Java class $class" >&2; exit 1; }
+done
 mode=${1:-auto}
 echo "[2/3] AOT + $name"
 if [ "$mode" = --lein ] || { [ "$mode" = auto ] && [ ! -f "runtime/clojure.jar" ] && [ ! -f "$name" ]; }; then
@@ -26,11 +29,7 @@ work=$(mktemp -d "$PWD/target/aot.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/classes"
 (cd "$work/classes" && archive xf "$runtime" clojure)
-cp -R target/classes/esa390/dasd "$work/"
-mkdir -p "$work/classes/esa390"
-mv "$work/dasd" "$work/classes/esa390/"
-cp -R target/classes/esa390/c "$work/classes/esa390/"
-cp -R target/classes/esa390/fortran "$work/classes/esa390/"
+cp -R target/java-classes/. "$work/classes/"
 java -Dclojure.compile.path="$work/classes" -cp "$work/classes:src:CICS/src:CMS:native:examples:CICS:VSE:MVS" clojure.main -e "(compile 'esa390.es9000)"
 for dir in src CICS/src CMS native examples CICS VSE MVS; do
   if [ -d "$dir" ]; then

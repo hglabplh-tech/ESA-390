@@ -1,0 +1,7 @@
+      PROGRAM F77
+      INTEGER I
+      WRITE(6,100) 7,12,2.5
+  100 FORMAT(3HID:,I4.3,1X,SP,I4,SS,/,F7.2)
+      WRITE(6,200) (I,I=1,5)
+  200 FORMAT(2(I3))
+      END

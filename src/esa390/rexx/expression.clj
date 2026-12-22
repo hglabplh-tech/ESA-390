@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.rexx.expression
   (:refer-clojure :exclude [num])
-  (:require [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files])
+  (:require [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
   (:import [java.math BigInteger]))
 
 
@@ -69,6 +69,7 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (let [words #(vec (re-seq #"\S+" x))]
     (case f
+      "SOCKET" (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) "45 EOPNOTSUPP SOCKET unavailable")
       ("DIAG" "DIAGRC") (let [verbose (= "?" y)
                                params (if verbose (into [x] (drop 2 args)) args)]
                            (try ((p/check (:diag ctx) "CMS session required") f params)

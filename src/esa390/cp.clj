@@ -9,7 +9,7 @@
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
             [esa390.classic :as disk] [esa390.dasd :as dasd] [esa390.jcl :as jcl]
             [esa390.interpreter :as vm] [esa390.cms :as cms] [esa390.svc :as svc])
-  (:import [esa390.fortran Fortran77 Fortran77$Devices] [java.nio.file Files StandardCopyOption] [esa390.dasd HostIO]
+  (:import [esa390.cobol Cobol72 Cobol72$Devices] [esa390.fortran Fortran77 Fortran77$Devices] [java.nio.file Files StandardCopyOption] [esa390.dasd HostIO]
            [java.nio.file StandardOpenOption] [java.util UUID] [java.io Closeable]))
 
 
@@ -1037,13 +1037,71 @@
                    (swap! (:live cp) assoc-in [tok :busy] false)))))))
 
 
+(defn- ^{:static true :edit "2026-12-22"} cobol-compile!
+  "Compile a CMS COBOL member into a validated interpreter TEXT deck."
+  [cp tok arg args]
+  (let [name (name! (s/upper-case (or arg "")))
+        [_ mode] (re-matches #"([A-Z])1?" (s/upper-case (or args "A")))
+        _ (ensure! mode "COBOL name [mode]")
+        id (str name " TEXT " mode)
+        source (cms-command cp tok (str "TYPE " name " COBOL " mode))
+        deck (Cobol72/compile source)]
+    (assert-writable! cp tok id)
+    (cms-command cp tok (str "WRITE " id) deck)
+    {:rc 0 :output [id]}))
+
+
+(defn- ^{:static true :edit "2026-12-22"} cobol-run!
+  "Run one COBOL deck with fresh working storage and the current CMS console."
+  [cp tok deck]
+  (let [output (atom []) size (atom 0)
+        devices (reify Cobol72$Devices
+                  (input [_] (when-let [f (:input rx/*io*)] (f)))
+                  (print [_ line]
+                    (ensure! (and (< (count @output) 4000) (<= (swap! size + (count line)) 1048576)) "Output limit")
+                    (swap! output conj line)
+                    (when-let [echo (:echo rx/*io*)] (echo line)))
+                  (resolve [_ assignment output]
+                    (locking cp
+                      (let [id (if (s/starts-with? assignment "DD:")
+                                 (get-in (session cp tok) [:cms-options :dd (subs assignment 3)])
+                                 assignment)]
+                        (ensure! id "Undefined COBOL FILEDEF")
+                        (when output (assert-writable! cp tok id))
+                        id)))
+                  (read [_ id]
+                    (locking cp
+                      (when (seq (cms-command cp tok (str "FILELIST " id)))
+                        (cms-command cp tok (str "TYPE " id)))))
+                  (write [_ id records]
+                    (locking cp
+                      (assert-writable! cp tok id)
+                      (when-let [len (and (seq (cms-command cp tok (str "FILELIST " id)))
+                                          (:lrecl (stored-member cp tok id)))]
+                        (ensure! (every? #(<= (count %) len) (s/split-lines records)) "Record too long"))
+                      (cms-command cp tok (str "WRITE " id) records))))]
+    (locking cp
+      (ensure! (not (:busy (session cp tok))) "CPU busy")
+      (swap! (:live cp) assoc-in [tok :busy] true))
+    (try
+      {:rc (Cobol72/run deck devices) :response @output}
+      (finally (locking cp
+                 (when (get @(:live cp) tok)
+                   (swap! (:live cp) assoc-in [tok :busy] false)))))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} start-loaded
   "Start the previously loaded program entry."
   [cp tok label args]
   (let [loaded (ensure! (:loaded (session cp tok)) "LOAD or LOADMOD first")]
-    (if-let [deck (:fortran loaded)]
-      (do (ensure! (or (nil? label) (= label "*")) "Use START for FORTRAN")
+    (cond
+      (:cobol loaded)
+      (do (ensure! (or (nil? label) (= label "*")) "Use START for COBOL")
+          (cobol-run! cp tok (:cobol loaded)))
+      (:fortran loaded)
+      (let [deck (:fortran loaded)] (ensure! (or (nil? label) (= label "*")) "Use START for FORTRAN")
           (fortran-run! cp tok deck))
+      :else
       (let [addr (if (or (nil? label) (= label "*")) (:entry loaded)
                    (ensure! (get (:symbols loaded) label) "Unknown entry point"))
             image (assoc loaded :entry addr :args args)
@@ -1090,11 +1148,17 @@
                                          (if (or (file-mode cp tok n "TEXT") (not (file-mode cp tok n "TXT"))) "TEXT" "TXT"))))]
                (let [ir? (and explicit? (= fmt "IR"))
                      decks (when-not ir? (mapv read-deck names))]
-                 (if (and (seq decks) (s/starts-with? (first decks) Fortran77/MAGIC))
+                 (cond
+                   (and (seq decks) (s/starts-with? (first decks) Cobol72/MAGIC))
+                   (do (ensure! (and (= :cms (:system me)) (= 1 (count decks))) "COBOL LOAD requires one CMS deck")
+                       (swap! (:live cp) assoc-in [tok :loaded] {:name a :cobol (Cobol72/load (first decks))})
+                       {:rc 0 :name a :type :cobol})
+                   (and (seq decks) (s/starts-with? (first decks) Fortran77/MAGIC))
                    (do (ensure! (= :cms (:system me)) "CMS required")
                        (let [program (Fortran77/link decks)]
                          (swap! (:live cp) assoc-in [tok :loaded] {:name a :fortran program}))
                        {:rc 0 :name a :type :fortran})
+                   :else
                    (new-load cp tok a
                      (if ir?
                        (do (ensure! (= 1 (count names)) "LOAD name (IR")
@@ -1106,7 +1170,7 @@
       (let [direct? (and (#{"MODUL" "MODULE"} op) a (file-mode cp tok a "TEXT"))
             _ (when direct? (loader! cp tok (str "LOAD " a)))
             image (ensure! (:loaded (session cp tok)) "LOAD first")
-            _ (ensure! (not (:fortran image)) "FORTRAN uses LOAD or RUN")
+            _ (ensure! (not (or (:fortran image) (:cobol image))) "Interpreted language decks use LOAD or RUN")
             target (name! (or a (:name image))) mode (or (first opts) "A")]
         (ensure! (and (<= (count opts) 1) (re-matches #"[A-Z]" mode)) "GENMOD [name [mode]]")
         (cms-command cp tok (str "WRITE " target " MODULE " mode) (module/encode image))
@@ -1405,6 +1469,8 @@
             (do (ensure! (and args (<= (count args) 65536)) "Member text required")
                 (commit! cp (assoc-in db (conj path [id (if (= op "CEXEC") "EXEC" "C")]) args))))))
 
+      (and (#{"COBOL" "COBOL72" "FCOBOL"} op) (= :cms (:system (session cp tok))))
+      (locking cp (cobol-compile! cp tok arg args))
       (and (#{"FORTVS" "FORT77" "FORTRAN"} op) (= :cms (:system (session cp tok))))
       (locking cp (fortran-compile! cp tok arg args))
       (= op "CRUN")

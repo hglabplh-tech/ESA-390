@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$0")"
 sh build-java.sh
-sh build-uberjar.sh "$@"
+ESA390_JAVA_READY=1 sh build-uberjar.sh "$@"

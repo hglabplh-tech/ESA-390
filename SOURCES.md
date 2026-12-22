@@ -131,6 +131,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [java/esa390/c/NamedIpc.java](java/esa390/c/NamedIpc.java) | /** Station-owned named IPC registry. Its object identity is an IPL generation. */ |
 | [java/esa390/c/Streams.java](java/esa390/c/Streams.java) | /** Buffered FILE library. All external operations pass through the current guest driver. */ |
 | [java/esa390/c/TcpConnection.java](java/esa390/c/TcpConnection.java) | /** An owned, nonblocking socket with bounded operations. No host socket IDs escape to the guest. */ |
+| [java/esa390/cobol/Cobol72.java](java/esa390/cobol/Cobol72.java) | /** A bounded, independent COBOL-72 interpreter. TEXT is a portable ESA390 deck. */ |
 | [java/esa390/dasd/ClassicDisk.java](java/esa390/dasd/ClassicDisk.java) | /** Uncompressed single-file Hercules 3390 and 512-byte 3370 images. */ |
 | [java/esa390/dasd/Het.java](java/esa390/dasd/Het.java) | /** HET physical chunks. The existing tape layer handles decompression. */ |
 | [java/esa390/dasd/HostIO.java](java/esa390/dasd/HostIO.java) | JAVA |
@@ -148,6 +149,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [test/esa390/accounts.clj](test/esa390/accounts.clj) | Regression tests for accounts. |
 | [test/esa390/boot_test.clj](test/esa390/boot_test.clj) | Regression tests for boot. |
 | [test/esa390/cics_install_test.clj](test/esa390/cics_install_test.clj) | Regression tests for cics install. |
+| [test/esa390/cobol_test.clj](test/esa390/cobol_test.clj) | compile, load, terminal and decimal arithmetic regression tests. |
 | [test/esa390/command_test.clj](test/esa390/command_test.clj) | See COMMAND-LINES.md in the project root. |
 | [test/esa390/core_test.clj](test/esa390/core_test.clj) | Regression tests for core. |
 | [test/esa390/cp_test.clj](test/esa390/cp_test.clj) | Regression tests for cp. |
@@ -227,20 +229,28 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/CLIENT.PANEL](CMS/CLIENT.PANEL) | PANEL |
 | [CMS/CMDSTEM.EXEC](CMS/CMDSTEM.EXEC) | /* REXX - per-command and persistent result stems */ |
 | [CMS/CMSG.EXEC](CMS/CMSG.EXEC) | /* REXX */ |
+| [CMS/COBDEMO.COBOL](CMS/COBDEMO.COBOL) | COBOL |
+| [CMS/COBFILE.COBOL](CMS/COBFILE.COBOL) | COBOL |
+| [CMS/COBREAD.COBOL](CMS/COBREAD.COBOL) | COBOL |
 | [CMS/COLORS.EXEC](CMS/COLORS.EXEC) | /* REXX - show a compiled panel and keep the hidden field private. */ |
 | [CMS/COLORS.PANEL](CMS/COLORS.PANEL) | PANEL |
 | [CMS/COUNT.REXX](CMS/COUNT.REXX) | /* REXX - Sum the integers from one to the argument. */ |
 | [CMS/DDFILE.C](CMS/DDFILE.C) | /* C-DEVICES.md: bind OUT with FILEDEF or ALLOC before running. */ |
+| [CMS/DEMO77.FORTRAN](CMS/DEMO77.FORTRAN) | FORTRAN |
 | [CMS/DIAGALL.EXEC](CMS/DIAGALL.EXEC) | /* REXX - local DIAG code discovery and payloads */ |
 | [CMS/DIAGDEMO.EXEC](CMS/DIAGDEMO.EXEC) | /* REXX - console request, response prefix and storage size */ |
+| [CMS/DOT77.FORTRAN](CMS/DOT77.FORTRAN) | FORTRAN |
+| [CMS/ENTRY77.FORTRAN](CMS/ENTRY77.FORTRAN) | FORTRAN |
 | [CMS/FILELIST.EXEC](CMS/FILELIST.EXEC) | /* FILELIST — open a transient directory, accepting the complete file filter */ |
 | [CMS/FLACT.XEDIT](CMS/FLACT.XEDIT) | /* Invoked for the prefix of a selected file */ |
 | [CMS/FLINIT.XEDIT](CMS/FLINIT.XEDIT) | /* DIRECTORY profile: FILELIST default keys */ |
+| [CMS/FMT77.FORTRAN](CMS/FMT77.FORTRAN) | FORTRAN |
 | [CMS/GETPAIR.EXEC](CMS/GETPAIR.EXEC) | /* REXX - right to left within each row, then the next row. */ |
 | [CMS/GRAPH.EXEC](CMS/GRAPH.EXEC) | /* REXX */ |
 | [CMS/HELLO.EXEC](CMS/HELLO.EXEC) | /* REXX - Write a greeting from the CMS command environment. */ |
 | [CMS/HETUNZIP.EXEC](CMS/HETUNZIP.EXEC) | /* REXX - concatenate records per tape file and preserve binary bytes. */ |
 | [CMS/HIGH.C](CMS/HIGH.C) | /* C-DEVICES.md: requires more than 16 MiB of configured storage. */ |
+| [CMS/IO77.FORTRAN](CMS/IO77.FORTRAN) | FORTRAN |
 | [CMS/ISPFDEMO.EXEC](CMS/ISPFDEMO.EXEC) | /* REXX - show a local ISPEXEC panel */ |
 | [CMS/ISPFVM.PANEL](CMS/ISPFVM.PANEL) | PANEL |
 | [CMS/KEYSET.XEDIT](CMS/KEYSET.XEDIT) | /* REXX - persistent personal XEDIT keys */ |
@@ -255,6 +265,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/RETVAL.EXEC](CMS/RETVAL.EXEC) | /* REXX - return numbers as strings without losing leading zeros. */ |
 | [CMS/RXPANEL.EXEC](CMS/RXPANEL.EXEC) | /* REXX interactive 3278-2 example */ |
 | [CMS/SHOWPAIR.C](CMS/SHOWPAIR.C) | /* Print the populated fields in screen order. See RETURNS.md. */ |
+| [CMS/SOCKDEMO.EXEC](CMS/SOCKDEMO.EXEC) | /* REXX: IBM-style outbound client. Start a local echo service first. */ |
 | [CMS/STAMP.XEDIT](CMS/STAMP.XEDIT) | /* Prefix the current record with its line number */ |
 | [CMS/STEMCALL.C](CMS/STEMCALL.C) | /* Display data even when the EXEC returns a warning. */ |
 | [CMS/TCPDEMO.C](CMS/TCPDEMO.C) | /* TCPIP.md — run against an operator-enabled echo server. */ |

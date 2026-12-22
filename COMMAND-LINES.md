@@ -161,3 +161,14 @@ Regenerate the index after a build with the following command.
     java -cp target/ESA390-0.65.0.jar clojure.main tools/command-index.clj
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+
+## Language compiler commands
+
+CMS supports `FORTVS name [mode]` / `FORTRAN` / `FORT77` for
+[FORTRAN 77](FORTRAN.md), and `COBOL name [mode]` / `COBOL72` /
+`FCOBOL` for the initial [COBOL-72 interpreter](COBOL.md).
+Both produce validated language-specific TEXT decks. Use LOAD and
+START or RUN. [COBOL file I/O](COBOL-FILES.md) supports logical
+CMS file assignments through FILEDEF. Neither compiler claims native
+IBM object compatibility.

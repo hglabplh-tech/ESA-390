@@ -1,0 +1,12 @@
+/* REXX */
+address TCPIP 'CONNECT 127.0.0.1:7000' WITH OUTPUT STEM sock.
+if rc <> 0 then exit rc
+handle = sock.1
+address TCPIP 'SEND' handle 'hello' WITH OUTPUT STEM sent.
+if rc <> 0 then exit rc
+address TCPIP 'RECV' handle '5' WITH OUTPUT STEM reply.
+saved = rc
+address TCPIP 'CLOSE' handle
+if saved <> 0 then exit saved
+say reply.1
+exit rc

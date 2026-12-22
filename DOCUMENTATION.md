@@ -1,5 +1,12 @@
 # ESA/390 documentation
 
+[COBOL sequential files](COBOL-FILES.md) · [Release 0.73.0](RELEASE-0.73.0.md)
+
+[COBOL-72](COBOL.md) · [Release 0.72.0](RELEASE-0.72.0.md)
+
+[Release 0.71.0](RELEASE-0.71.0.md) · [CMS User Guide](CMS-GUIDE.md)
+[0.70.1 build hotfix](RELEASE-0.70.1.md)
+
 [Release 0.70.0](RELEASE-0.70.0.md) · [Cross-guest panel compiler](PANEL-COMPILE.md) · [TCP/IP](TCPIP.md) · [Pipelines](PIPE.md) · [FORTRAN 77](FORTRAN.md)
 
 [Release 0.65.0: PF profiles, TSO named IPC, DIAG, ISPF and DOS VSAM](RELEASE-0.65.0.md) · [PF profiles](PF-PROFILES.md) · [ISPF](ISPF.md) · [DIAG](DIAG.md) · [DOS VSAM](DOS-VSAM.md)

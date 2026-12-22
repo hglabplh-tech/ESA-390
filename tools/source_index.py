@@ -23,7 +23,7 @@ lines = ['# ESA/390 source index', '',
 for directory in ['src','CICS/src','java','test','CICS/test','tools','CICS/kernel','CMS','MVS','VSE','examples','native']:
     group = []
     for path in sorted((root/directory).rglob('*')):
-        if not path.is_file() or path.suffix.lower() not in {'.clj','.java','.c','.h','.asm','.assemble','.exec','.xedit','.mac','.rexx','.jcl','.panel','.py','.sh'}:
+        if not path.is_file() or path.suffix.lower() not in {'.clj','.java','.c','.cobol','.fortran','.h','.asm','.assemble','.exec','.xedit','.mac','.rexx','.jcl','.panel','.py','.sh'}:
             continue
         text = path.read_text(errors='replace')
         title = next((x.strip('; *') for x in text.splitlines()[:12] if x.startswith((';; ','/** ','/* ','* '))), '')

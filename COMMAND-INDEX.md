@@ -1,10 +1,10 @@
-# Command coverage in ESA/390 0.65.0
+# Command coverage in ESA/390 0.73.0
 
 See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for operand restrictions, references and security boundaries. A handler means some functionality is implemented. An alias shares a handler. Reference-only names are not counted as executable. The index covers command names, not all operands, subcommands, optional products or external EXECs.
 
 ## CMS
 
-138 supported spellings including 25 aliases in the alias table. 90 of 180 names in the reference inventory have a route.
+144 supported spellings including 25 aliases in the alias table. 90 of 180 names in the reference inventory have a route.
 
 | Verb | In reference inventory | Implementation |
 |---|---|---|
@@ -25,6 +25,8 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | CMDCALL | Yes | Reference only |
 | CMSBATCH | Yes | Reference only |
 | CMSFORMAT | — | Handler |
+| COBOL | — | Handler |
+| COBOL72 | — | Handler |
 | COMPARE | Yes | Handler |
 | CONWAIT | Yes | Reference only |
 | COPY | — | Handler |
@@ -76,6 +78,7 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | EXECOS | Yes | Reference only |
 | EXECSTAT | Yes | Alias of EXECLIST |
 | EXECUPDT | Yes | Reference only |
+| FCOBOL | — | Handler |
 | FETCH | Yes | Reference only |
 | FILE | — | Handler |
 | FILEATTR | Yes | Handler |
@@ -90,6 +93,9 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | FLST | Yes | Alias of FILELIST |
 | FLVIEW | — | Handler |
 | FORMAT | Yes | Alias of CMSFORMAT |
+| FORT77 | — | Handler |
+| FORTRAN | — | Handler |
+| FORTVS | — | Handler |
 | FREE | — | Handler |
 | GENCMD | Yes | Reference only |
 | GENDIRT | Yes | Reference only |
@@ -239,7 +245,7 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 
 ## TSO
 
-73 supported spellings including 19 aliases in the alias table. 29 of 41 names in the reference inventory have a route.
+75 supported spellings including 19 aliases in the alias table. 29 of 41 names in the reference inventory have a route.
 
 | Verb | In reference inventory | Implementation |
 |---|---|---|
@@ -290,6 +296,8 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | OUT | — | Alias of OUTPUT |
 | OUTDES | Yes | Reference only |
 | OUTPUT | Yes | Handler |
+| PANELC | — | Handler |
+| PANELD | — | Handler |
 | PASSWORD | — | Handler |
 | PDF | — | Alias of ISPF |
 | PRINT | — | Handler |

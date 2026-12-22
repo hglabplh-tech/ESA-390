@@ -136,3 +136,19 @@ The sequential-file portion of milestone 1 is now implemented.
 See [COBOL-FILES.md](COBOL-FILES.md) for SELECT, FILEDEF, FD, sequential
 OPEN/READ/WRITE/CLOSE, file-status handling and the new CMS example.
 Grouped records and OCCURS remain separate future milestones.
+
+## Structured data (0.74.0)
+
+See [COBOL-DATA.md](COBOL-DATA.md) for hierarchical level numbers,
+fixed OCCURS, one-based subscripts, REDEFINES shared storage and
+88-level condition names.
+
+## Computational and edited numeric items (0.75.0)
+
+See [COBOL-NUMERIC.md](COBOL-NUMERIC.md) for COMP, COMP-3, actual binary
+and packed storage layouts, mixed arithmetic and numeric editing.
+
+## Separately compiled programs (0.76.0)
+
+See [COBOL-CALL.md](COBOL-CALL.md) for compile-time COPY, runtime CALL,
+PROCEDURE DIVISION USING, LINKAGE SECTION, argument storage and return codes.

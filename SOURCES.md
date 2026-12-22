@@ -229,9 +229,15 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/CLIENT.PANEL](CMS/CLIENT.PANEL) | PANEL |
 | [CMS/CMDSTEM.EXEC](CMS/CMDSTEM.EXEC) | /* REXX - per-command and persistent result stems */ |
 | [CMS/CMSG.EXEC](CMS/CMSG.EXEC) | /* REXX */ |
+| [CMS/COBARGS.COPY](CMS/COBARGS.COPY) | COPY |
+| [CMS/COBCALL.COBOL](CMS/COBCALL.COBOL) | COBOL |
 | [CMS/COBDEMO.COBOL](CMS/COBDEMO.COBOL) | COBOL |
 | [CMS/COBFILE.COBOL](CMS/COBFILE.COBOL) | COBOL |
+| [CMS/COBITEM.COPY](CMS/COBITEM.COPY) | COPY |
+| [CMS/COBNUM.COBOL](CMS/COBNUM.COBOL) | COBOL |
 | [CMS/COBREAD.COBOL](CMS/COBREAD.COBOL) | COBOL |
+| [CMS/COBSUB.COBOL](CMS/COBSUB.COBOL) | COBOL |
+| [CMS/COBTABLE.COBOL](CMS/COBTABLE.COBOL) | COBOL |
 | [CMS/COLORS.EXEC](CMS/COLORS.EXEC) | /* REXX - show a compiled panel and keep the hidden field private. */ |
 | [CMS/COLORS.PANEL](CMS/COLORS.PANEL) | PANEL |
 | [CMS/COUNT.REXX](CMS/COUNT.REXX) | /* REXX - Sum the integers from one to the argument. */ |

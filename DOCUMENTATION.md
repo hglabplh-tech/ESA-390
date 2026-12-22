@@ -1,5 +1,11 @@
 # ESA/390 documentation
 
+[COBOL COPY and CALL](COBOL-CALL.md) · [Release 0.76.0](RELEASE-0.76.0.md)
+
+[COBOL numeric storage](COBOL-NUMERIC.md) · [Release 0.75.0](RELEASE-0.75.0.md)
+
+[COBOL data layout](COBOL-DATA.md) · [Release 0.74.0](RELEASE-0.74.0.md)
+
 [COBOL sequential files](COBOL-FILES.md) · [Release 0.73.0](RELEASE-0.73.0.md)
 
 [COBOL-72](COBOL.md) · [Release 0.72.0](RELEASE-0.72.0.md)

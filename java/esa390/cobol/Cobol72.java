@@ -2,9 +2,12 @@
 package esa390.cobol;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
+import java.util.function.Function;
 
 /** A bounded, independent COBOL-72 interpreter. TEXT is a portable ESA390 deck. */
 public final class Cobol72 {
@@ -20,10 +23,12 @@ public final class Cobol72 {
         default String read(String id) { throw new UnsupportedOperationException("No file adapter"); }
         /** Commit a sequential output member, subject to guest disk protection. */
         default void write(String id, String records) { throw new UnsupportedOperationException("No file adapter"); }
+        /** Resolve an authorized, already compiled guest TEXT deck by its logical name. */
+        default String program(String name) { return null; }
     }
     private static final Set<String> VERBS = Set.of("MOVE","DISPLAY","ACCEPT","ADD","SUBTRACT",
-        "MULTIPLY","DIVIDE","COMPUTE","IF","PERFORM","GO","STOP","OPEN","READ","WRITE","CLOSE");
-    private static final Pattern TOKEN = Pattern.compile("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[+-]?\\d+(?:\\.\\d+)?|[A-Za-z][A-Za-z0-9-]*|>=|<=|<>|[.,()=<>+*/-]");
+        "MULTIPLY","DIVIDE","COMPUTE","IF","PERFORM","GO","STOP","OPEN","READ","WRITE","CLOSE","SET","CALL","GOBACK","EXIT");
+    private static final Pattern TOKEN = Pattern.compile("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[+-]?\\d+(?:\\.\\d+)?|[A-Za-z][A-Za-z0-9-]*|>=|<=|<>|[.,()=<>+*/$-]");
     private static final int MAX_SOURCE = 262144, MAX_FIELDS = 1024, MAX_STEPS = 100000;
 
     private static void check(boolean ok, String message) {
@@ -56,14 +61,42 @@ public final class Cobol72 {
         Matcher m = TOKEN.matcher(source); int end=0;
         while(m.find()) {
             check(source.substring(end,m.start()).isBlank(),"invalid source near "+source.substring(end,m.start()));
-            String x=m.group(); a.add(quoted(x)?x:x.toUpperCase(Locale.ROOT)); end=m.end();
+            String x=m.group();
+            if(x.equals(".")&&m.end()<source.length()&&!Character.isWhitespace(source.charAt(m.end())))x="~.";
+            a.add(quoted(x)?x:x.toUpperCase(Locale.ROOT)); end=m.end();
         }
         check(source.substring(end).isBlank(),"invalid trailing source"); a.add("<EOF>"); return a;
     }
-    /** Parse source and generate a validated, reloadable guest TEXT deck. */
-    public static String compile(String source) {
-        String text=normalize(source); new Parser(text).program();
-        return MAGIC+text;
+    /** Parse source without COPY resolution. */
+    public static String compile(String source) { return compile(source,null); }
+    /** Expand authorized COPY members before validating and storing a self-contained deck. */
+    public static String compile(String source,Function<String,String> copies) {
+        String text=expand(normalize(source),copies,new LinkedHashSet<>());
+        new Parser(text).program();return MAGIC+text;
+    }
+    private static String expand(String source,Function<String,String> copies,Set<String> active) {
+        Matcher m=TOKEN.matcher(source);StringBuilder out=new StringBuilder();int previous=0;
+        while(m.find()){
+            if(!m.group().equalsIgnoreCase("COPY"))continue;
+            int start=m.start(),end=m.end();
+            check(m.find()&&source.substring(end,m.start()).isBlank(),"COPY member expected");
+            String member=m.group();
+            member=(quoted(member)?unquote(member):member).toUpperCase(Locale.ROOT);
+            check(member.matches("[A-Z0-9@$#]{1,8}"),"invalid COPY member name");
+            end=m.end();
+            check(m.find()&&m.group().equals(".")&&source.substring(end,m.start()).isBlank(),"COPY member. expected");
+            check(copies!=null,"COPY requires a member resolver");
+            check(active.size()<16&&active.add(member),"recursive or deeply nested COPY "+member);
+            try{
+                String body=copies.apply(member);check(body!=null,"missing COPY member "+member);
+                String expanded=expand(normalize(body),copies,active);
+                out.append(source,previous,start).append(' ').append(expanded).append('\n');
+                check(out.length()<=MAX_SOURCE,"expanded COPY source limit");
+            }finally{active.remove(member);}
+            previous=m.end();
+        }
+        out.append(source,previous,source.length());check(out.length()<=MAX_SOURCE,"expanded COPY source limit");
+        return out.toString();
     }
     /** Validate a single deck when loading, even if the guest edited it. */
     public static String load(String deck) {
@@ -74,26 +107,123 @@ public final class Cobol72 {
     public static int run(String deck, Devices devices) {
         load(deck);
         Program p=new Parser(deck.substring(MAGIC.length())).program();
-        return new Machine(p,devices).run();
+        check(p.using.isEmpty(),"main program cannot require linkage parameters");
+        RunContext ctx=new RunContext(devices);Machine main=ctx.create(p);
+        try{return main.execute(List.of());}catch(Halt h){return h.rc;}
     }
 
-    private record Picture(int digits,int scale,int width,boolean signed,boolean numeric) {
+    private enum Usage { DISPLAY, BINARY, PACKED }
+
+    private record Picture(int digits,int scale,int width,boolean signed,boolean numeric,Usage usage,String edit) {
+        Picture representation(Usage u) {
+            check(u==Usage.DISPLAY||numeric&&edit==null,"COMP/COMP-3 requires an unedited numeric picture");
+            check(u!=Usage.BINARY||digits<=18,"COMP supports 1–18 decimal digits");
+            return new Picture(digits,scale,width,signed,numeric,u,edit);
+        }
+        int storageWidth(){
+            return switch(usage){
+                case BINARY->digits<=4?2:digits<=9?4:8;
+                case PACKED->(digits+2)/2;
+                case DISPLAY->width+(numeric&&signed&&edit==null?1:0);
+            };
+        }
         Object store(Object value) {
             if (!numeric) {
                 String s=render(value);
                 return (s+" ".repeat(width)).substring(0,width);
             }
             BigDecimal n=decimal(value).setScale(scale,RoundingMode.DOWN);
-            // COBOL receiving field keeps low-order digits for unrounded MOVE.
             n=n.remainder(BigDecimal.TEN.pow(digits-scale));
             if(!signed) n=n.abs();
             return n;
         }
+        String digits(BigDecimal n){
+            String d=n.abs().movePointRight(scale).toBigInteger().toString();
+            return "0".repeat(Math.max(0,digits-d.length()))+d;
+        }
         String display(Object value) {
             if(!numeric) return value.toString();
             BigDecimal n=(BigDecimal)value;
-            String s=n.abs().movePointRight(scale).toBigInteger().toString();
-            return (signed?(n.signum()<0?"-":"+"):"")+"0".repeat(Math.max(0,digits-s.length()))+s;
+            if(edit==null)return (signed?(n.signum()<0?"-":"+"):"")+digits(n);
+            return edited(n);
+        }
+        String edited(BigDecimal n){
+            String ds=digits(n);int at=0;boolean significant=false,fraction=false;
+            if(n.signum()==0&&edit.matches("[Z,]+(?:\\.Z+)?"))return " ".repeat(edit.length());
+            if(n.signum()==0&&edit.matches("[*,]+(?:\\.\\*+)?"))return edit.replaceAll("[^.]","*");
+            char fill=edit.indexOf('*')>=0?'*':' ';
+            StringBuilder out=new StringBuilder();
+            for(int i=0;i<edit.length();i++){
+                char c=edit.charAt(i);
+                if(c=='9'||c=='Z'||c=='*'){
+                    char d=ds.charAt(at++);
+                    if(d!='0'||c=='9'||fraction)significant=true;
+                    out.append(significant?d:fill);
+                }else if(c=='.'){out.append('.');fraction=true;significant=true;}
+                else if(c==',')out.append(significant?',':fill);
+                else if(c=='B')out.append(' ');
+                else if(c=='+'||c=='-')out.append(n.signum()<0?'-':c=='+'?'+':' ');
+                else if(c=='C'||c=='D'){out.append(n.signum()<0?edit.substring(i,i+2):"  ");i++;}
+                else out.append(c);
+            }
+            return out.toString();
+        }
+        byte[] encode(Object value){
+            Object v=store(value);
+            if(usage==Usage.DISPLAY)return bytes(display(v));
+            BigDecimal n=(BigDecimal)v;
+            if(usage==Usage.BINARY){
+                byte[] result=new byte[storageWidth()];long x=n.movePointRight(scale).longValueExact();
+                for(int i=result.length-1;i>=0;i--){result[i]=(byte)x;x>>=8;}
+                return result;
+            }
+            String ds=digits(n);
+            int length=storageWidth(),pad=length*2-digits-1;
+            byte[] result=new byte[length];
+            for(int k=0;k<digits;k++){
+                int pos=k+pad,num=ds.charAt(k)-'0';
+                if((pos&1)==0)result[pos/2]=(byte)(num<<4);else result[pos/2]|=(byte)num;
+            }
+            result[length-1]|=(byte)(signed?(n.signum()<0?0xD:0xC):0xF);
+            return result;
+        }
+        Object decode(byte[] data){
+            if(usage==Usage.BINARY){
+                BigInteger v=signed?new BigInteger(data):new BigInteger(1,data);
+                return new BigDecimal(v,scale);
+            }
+            if(usage==Usage.PACKED){
+                int sign=data[data.length-1]&15;
+                check(sign==0xC||sign==0xD||sign==0xF,"invalid packed-decimal sign");
+                check(signed||sign!=0xD,"negative unsigned packed decimal");
+                int pad=data.length*2-digits-1;
+                check(pad==0||((data[0]>>>4)&15)==0,"invalid packed-decimal pad");
+                StringBuilder n=new StringBuilder();
+                for(int k=0;k<digits;k++){
+                    int p=k+pad,d=(data[p/2]>>((p&1)==0?4:0))&15;
+                    check(d<=9,"invalid packed-decimal digit");n.append(d);
+                }
+                return new BigDecimal(new BigInteger((sign==0xD?"-":"")+n),scale);
+            }
+            String text=new String(data,StandardCharsets.ISO_8859_1);
+            if(!numeric)return text;
+            if(edit==null){
+                check(text.matches(signed?"[+-][0-9]{"+digits+"}":"[0-9]{"+digits+"}"),"invalid numeric DISPLAY data");
+                return new BigDecimal(text).movePointLeft(scale);
+            }
+            // De-edit the numeric digit positions. Validate the rest by reformatting.
+            StringBuilder n=new StringBuilder();boolean neg=false;
+            for(int i=0;i<edit.length();i++){
+                char c=edit.charAt(i),d=text.charAt(i);
+                if(c=='9'||c=='Z'||c=='*'){
+                    check(d>='0'&&d<='9'||c!='9'&&(d==' '||d=='*'),"invalid edited numeric digit");
+                    n.append(d==' '||d=='*'?'0':d);
+                }else if(c=='+'||c=='-'){if(d=='-')neg=true;}
+                else if(c=='C'||c=='D'){if(d==c)neg=true;i++;}
+            }
+            BigDecimal v=new BigDecimal(new BigInteger((neg?"-":"")+n),scale);
+            check(edited(v).equals(text),"invalid numeric-edited data");
+            return v;
         }
     }
     private static BigDecimal decimal(Object x) {
@@ -103,13 +233,84 @@ public final class Cobol72 {
     private static String render(Object x) {
         return x instanceof BigDecimal d ? d.stripTrailingZeros().toPlainString():String.valueOf(x);
     }
-    private record Field(Picture pic,Object initial) {}
+    /** All DISPLAY storage is byte-addressed. Latin-1 is the guest text bridge,
+     * not a claim of native EBCDIC data-set encoding. */
+    private static byte[] bytes(String text) {
+        byte[] b=text.getBytes(StandardCharsets.ISO_8859_1);
+        check(new String(b,StandardCharsets.ISO_8859_1).equals(text),"non-Latin-1 text");
+        return b;
+    }
+    private static final class Field {
+        final String name;
+        final int level, occurs;
+        final boolean table;
+        final Field parent, overlay;
+        final Picture pic;
+        final Object initial;
+        final List<Field> children=new ArrayList<>();
+        int offset, size, total;
+        Field(String name,int level,int occurs,boolean table,Field parent,Field overlay,Picture pic,Object initial) {
+            this.name=name;this.level=level;this.occurs=occurs;this.table=table;this.parent=parent;
+            this.overlay=overlay;this.pic=pic;this.initial=initial;
+        }
+        List<Field> dimensions() {
+            List<Field> dims=new ArrayList<>();
+            for(Field f=this;f!=null;f=f.parent)if(f.table)dims.add(0,f);
+            return dims;
+        }
+        Field root(){Field f=this;while(f.parent!=null)f=f.parent;return f;}
+        boolean group(){return pic==null;}
+        boolean textRecord(){return group()?children.stream().allMatch(Field::textRecord):pic.usage==Usage.DISPLAY;}
+        int storageWidth(){return group()?size:pic.storageWidth();}
+    }
+    private record Ref(Field field,List<Expr> indices) {
+        int offset(Machine m){
+            int o=field.offset;List<Field> dims=field.dimensions();
+            for(int j=0;j<dims.size();j++){
+                int k=decimal(indices.get(j).get(m)).intValueExact();
+                Field d=dims.get(j);check(k>=1&&k<=d.occurs,"subscript out of range: "+d.name);
+                o+=(k-1)*d.size;
+            }
+            return o;
+        }
+    }
+    private record Range(Object low,Object high) {}
+    private record Condition(Field field,List<Range> ranges) {}
+    private record CondRef(Condition condition,Ref ref) {}
+    private record Address(byte[] data,int offset,int length) {
+        Address content(){return new Address(Arrays.copyOfRange(data,offset,offset+length),0,length);}
+    }
+    private record CallArg(Ref ref,boolean content) {}
+    private static int compare(Object a,Object b){
+        return a instanceof BigDecimal&&b instanceof BigDecimal?decimal(a).compareTo(decimal(b)):
+            render(a).stripTrailing().compareTo(render(b).stripTrailing());
+    }
+    private static final int MAX_STORAGE=1024*1024;
+    private static int layout(List<Field> siblings,int base){
+        int next=base;
+        for(Field f:siblings){
+            f.offset=f.overlay==null?next:f.overlay.offset;
+            if(f.group()){
+                check(!f.children.isEmpty(),"empty group "+f.name);
+                f.size=layout(f.children,f.offset)-f.offset;
+            }else{
+                check(f.children.isEmpty(),"elementary field has children "+f.name);
+                f.size=f.storageWidth();
+            }
+            long total=(long)f.size*f.occurs;
+            check(total<=MAX_STORAGE&&f.offset+total<=MAX_STORAGE,"working storage limit");
+            f.total=(int)total;
+            if(f.overlay!=null)check(f.total<=f.overlay.total,"REDEFINES exceeds original "+f.name);
+            else next=f.offset+f.total;
+        }
+        return next;
+    }
     @FunctionalInterface private interface Expr { Object get(Machine m); }
     @FunctionalInterface private interface Statement { void exec(Machine m); }
     private record Selection(String assignment,String status) {}
     private record FileSpec(Selection select,String record,int width) {}
-    private record Program(Map<String,Field> fields, List<Statement> code, Map<String,Integer> labels,
-                           Map<String,FileSpec> files) {}
+    private record Program(String id,Map<String,Field> fields, List<Statement> code, Map<String,Integer> labels,
+                           Map<String,FileSpec> files,List<Field> roots,int storageSize,List<Field> linkage,List<Field> using) {}
     private static final class FileState {
         final String id,mode;
         final List<String> rows;
@@ -121,6 +322,9 @@ public final class Cobol72 {
         final List<String> t;
         int i, depth;
         final Map<String,Field> fields = new LinkedHashMap<>();
+        final Map<String,Condition> conditions=new LinkedHashMap<>();
+        final List<Field> roots=new ArrayList<>(), linkage=new ArrayList<>(), using=new ArrayList<>();
+        int filler;
         final List<Statement> code = new ArrayList<>();
         final Map<String,Integer> labels = new LinkedHashMap<>();
         final Set<String> targets = new HashSet<>();
@@ -130,18 +334,88 @@ public final class Cobol72 {
         Parser(String s) { t=tokenize(s); }
         String peek(){return t.get(i);}
         String look(int n){return t.get(Math.min(t.size()-1,i+n));}
-        boolean at(String s){return peek().equals(s);}
+        boolean at(String s){return peek().equals(s)||s.equals(".")&&peek().equals("~.");}
         String take(){String s=peek();check(!s.equals("<EOF>"),"unexpected end of source");i++;return s;}
         boolean eat(String s){if(at(s)){i++;return true;}return false;}
         void expect(String s){check(eat(s),"expected "+s+", got "+peek());}
         String name(){String s=take();check(s.matches("[A-Z][A-Z0-9-]*")&&!VERBS.contains(s),"invalid name "+s);return s;}
-        String field(){String n=name();check(fields.containsKey(n),"unknown field "+n);return n;}
+        Ref ref(Field f){
+            List<Expr> indices=new ArrayList<>();
+            if(eat("(")){
+                do{indices.add(expression());eat(",");}while(!at(")")&&indices.size()<f.dimensions().size());
+                expect(")");
+            }
+            check(indices.size()==f.dimensions().size(),"wrong number of subscripts for "+f.name);
+            return new Ref(f,List.copyOf(indices));
+        }
+        Ref field(){String n=name();Field f=fields.get(n);check(f!=null,"unknown field "+n);return ref(f);}
+        Ref scalar(Field f){check(f.dimensions().isEmpty(),"table requires subscripts "+f.name);return new Ref(f,List.of());}
+        CondRef condition(){String n=name();Condition c=conditions.get(n);check(c!=null,"unknown condition "+n);return new CondRef(c,ref(c.field));}
+        void unique(String n){check(!fields.containsKey(n)&&!conditions.containsKey(n)&&fields.size()+conditions.size()<MAX_FIELDS,"duplicate/too many fields "+n);}
+        List<Field> dataEntries(boolean fileRecord){
+            List<Field> result=new ArrayList<>(),stack=new ArrayList<>();
+            Field last=null;
+            while(peek().matches("[0-9]{2}")){
+                int level=Integer.parseInt(take());
+                if(fileRecord&&!result.isEmpty()&&level==1){i--;break;}
+                if(level==88){
+                    check(last!=null&&!last.group(),"88 requires elementary parent");
+                    String n=name();unique(n);if(!eat("VALUE"))expect("VALUES");if(!eat("IS"))eat("ARE");
+                    List<Range> r=new ArrayList<>();
+                    do{Object a=literal();Object b=(eat("THRU")||eat("THROUGH"))?literal():a;
+                       Object x=last.pic.store(a),y=last.pic.store(b);check(compare(x,y)<=0,"reversed 88 range");
+                       r.add(new Range(x,y));eat(",");}while(!at("."));
+                    expect(".");conditions.put(n,new Condition(last,List.copyOf(r)));continue;
+                }
+                check(level>=1&&(level<=49||level==77),"unsupported data level "+level);
+                while(!stack.isEmpty()&&stack.get(stack.size()-1).level>=level)stack.remove(stack.size()-1);
+                Field parent=(level==1||level==77||stack.isEmpty())?null:stack.get(stack.size()-1);
+                check(parent==null?(level==1||level==77):parent.group()&&parent.level!=77,"invalid hierarchy");
+                check(!fileRecord||level!=77,"FD level 77 not allowed");
+                String n=name();if(n.equals("FILLER"))n="$FILLER"+(++filler);unique(n);
+                Field overlay=null;int occurs=1;boolean table=false;Picture pic=null;Object initial=null;Usage rep=Usage.DISPLAY;boolean specifiedUsage=false;
+                if(eat("REDEFINES")){
+                    overlay=fields.get(name());
+                    check(overlay!=null&&overlay.parent==parent&&overlay.level==level&&!overlay.table,
+                          "REDEFINES requires previous sibling at same level");
+                    List<Field> sib=parent==null?result:parent.children;
+                    check(sib.contains(overlay)&&sib.indexOf(overlay)>=0,"REDEFINES target outside section");
+                }
+                while(!at(".")){
+                    if(eat("OCCURS")){check(!table&&overlay==null,"invalid OCCURS");table=true;occurs=count();eat("TIMES");}
+                    else if(eat("PIC")||eat("PICTURE")){check(pic==null,"duplicate PICTURE");eat("IS");pic=picture();}
+                    else if(at("USAGE")||Set.of("DISPLAY","COMP","COMPUTATIONAL","COMP-3","COMPUTATIONAL-3","BINARY","PACKED-DECIMAL").contains(peek())){
+                        check(!specifiedUsage,"duplicate USAGE");specifiedUsage=true;
+                        if(eat("USAGE"))eat("IS");
+                        rep=switch(take()){case "DISPLAY"->Usage.DISPLAY;case "COMP","COMPUTATIONAL","BINARY"->Usage.BINARY;
+                            case "COMP-3","COMPUTATIONAL-3","PACKED-DECIMAL"->Usage.PACKED;
+                            default->throw new IllegalArgumentException("COBOL72: unsupported USAGE");};
+                    }
+                    else if(eat("VALUE")){check(initial==null,"duplicate VALUE");eat("IS");initial=literal();}
+                    else throw new IllegalArgumentException("COBOL72: unsupported data clause "+peek());
+                }
+                expect(".");
+                check(level!=77||pic!=null,"77 must be elementary");
+                check(level!=77||!table,"77 cannot OCCUR");
+                check(level!=1||!table,"01 OCCURS is not supported");
+                check(pic!=null||initial==null,"group VALUE not supported");
+                check(pic!=null||!specifiedUsage,"group USAGE not supported");
+                if(pic!=null)pic=pic.representation(rep);
+                if(initial!=null){for(Field a=parent;a!=null;a=a.parent)check(a.overlay==null,"VALUE in REDEFINES");
+                    check(overlay==null,"VALUE in REDEFINES");initial=pic.store(initial);}
+                Field f=new Field(n,level,occurs,table,parent,overlay,pic,initial);
+                fields.put(n,f);if(parent==null)result.add(f);else parent.children.add(f);
+                if(level==1||level==77)stack.clear();
+                stack.add(f);last=f;
+            }
+            return result;
+        }
         int count(){String x=take();check(x.matches("\\d{1,4}"),"invalid repetition");int n=Integer.parseInt(x);check(n>=1&&n<=1024,"picture size limit");return n;}
         Picture picture(){
             StringBuilder p=new StringBuilder();
-            while(!Set.of("VALUE","USAGE","DISPLAY",".","<EOF>").contains(peek())){
-                String x=take();
-                check(x.matches("[S9VXA]+"),"unsupported picture "+x);
+            while(!Set.of("VALUE","USAGE","DISPLAY","OCCURS","COMP","COMPUTATIONAL","COMP-3","COMPUTATIONAL-3","BINARY","PACKED-DECIMAL",".","<EOF>").contains(peek())){
+                String x=take();if(x.equals("~."))x=".";
+                check(x.matches("[S9VXA0Z*+,$./BCRD-]+"),"unsupported picture "+x);
                 for(int j=0;j<x.length();j++) {
                     int n=1;
                     if(j==x.length()-1&&eat("(")){n=count();expect(")");}
@@ -150,15 +424,27 @@ public final class Cobol72 {
                 }
             }
             String x=p.toString();
-            if(x.matches("[XA]+")) return new Picture(0,0,x.length(),false,false);
-            check(x.matches("S?9+V?9*"),"only DISPLAY X/A and S9...V9 pictures supported");
-            int d=(int)x.chars().filter(c->c=='9').count(), v=x.indexOf('V');
-            check(d<=31 && (v<0 || v<x.length()-1),"numeric picture size");
-            return new Picture(d,v<0?0:x.length()-v-1,d,x.startsWith("S"),true);
+            if(x.matches("[XA]+"))return new Picture(0,0,x.length(),false,false,Usage.DISPLAY,null);
+            if(x.matches("S?9+V?9*")){
+                int d=(int)x.chars().filter(c->c=='9').count(),v=x.indexOf('V');
+                check(d<=31&&(v<0||v<x.length()-1),"numeric picture size");
+                return new Picture(d,v<0?0:x.length()-v-1,d,x.startsWith("S"),true,Usage.DISPLAY,null);
+            }
+            // Numeric editing subset: fixed sign/currency, Z or *, insertion, decimal and CR/DB.
+            check(x.matches("[9Z*+,$./B0-]+(?:CR|DB)?"),"unsupported numeric-edited picture "+x);
+            int dot=x.indexOf('.'),d=(int)x.chars().filter(c->c=='9'||c=='Z'||c=='*').count();
+            boolean allSuppressed=x.matches("[Z,]+(?:\\.Z+)?")||x.matches("[*,]+(?:\\.\\*+)?");
+            int scale=dot<0?0:(int)x.substring(dot+1).chars().filter(c->c=='9'||c=='Z'||c=='*').count();
+            check(d>0&&d<=31&&(dot<0||x.lastIndexOf('.')==dot&&scale>0&&(allSuppressed||x.substring(dot+1).matches("9+(?:[+-]|CR|DB)?"))),"invalid edited decimal picture");
+            check(!(x.contains("Z")&&x.contains("*")),"mixed zero suppression");
+            check(x.chars().filter(c->c=='+'||c=='-').count()+(x.endsWith("CR")||x.endsWith("DB")?1:0)<=1&&x.chars().filter(c->c=='$').count()<=1,"floating signs/currency not supported");
+            check(!x.matches(".*9[Z*].*"),"suppression must precede mandatory digits");
+            boolean signed=x.contains("+")||x.contains("-")||x.endsWith("CR")||x.endsWith("DB");
+            return new Picture(d,scale,x.length(),signed,true,Usage.DISPLAY,x);
         }
         Program program(){
             if(!eat("IDENTIFICATION")) expect("ID");
-            expect("DIVISION");expect(".");expect("PROGRAM-ID");expect(".");name();expect(".");
+            expect("DIVISION");expect(".");expect("PROGRAM-ID");expect(".");String programId=name();expect(".");
             if(eat("ENVIRONMENT")) {
                 expect("DIVISION");expect(".");
                 if(eat("INPUT-OUTPUT")){
@@ -187,34 +473,46 @@ public final class Cobol72 {
                     expect("SECTION");expect(".");
                     while(eat("FD")){
                         String f=name();check(selects.containsKey(f)&&!files.containsKey(f),"FD requires a unique SELECT "+f);
-                        if(eat("RECORD")){expect("CONTAINS");int n=count();eat("CHARACTERS");expect(".");expect("01");
-                            String record=name();if(!eat("PIC"))expect("PICTURE");Picture pic=picture();
-                            check(!pic.numeric&&pic.width==n,"FD RECORD CONTAINS must match PIC X size");
-                            expect(".");addFile(f,record,pic);
-                        }else{
-                            expect(".");expect("01");String record=name();if(!eat("PIC"))expect("PICTURE");
-                            Picture pic=picture();check(!pic.numeric,"FD requires a text DISPLAY record");
-                            expect(".");addFile(f,record,pic);
-                        }
+                        int expected=0;
+                        if(eat("RECORD")){expect("CONTAINS");expected=count();eat("CHARACTERS");}
+                        expect(".");
+                        List<Field> record=dataEntries(true);
+                        check(record.size()==1&&record.get(0).level==1,"FD requires one level 01 record");
+                        Field root=record.get(0);check(root.textRecord()&&(root.group()||!root.pic.numeric),"FD requires a DISPLAY text record or group");roots.add(root);layout(record,0);
+                        check(expected==0||root.size==expected,"FD RECORD CONTAINS mismatch");
+                        recordOwners.put(root.name,f);files.put(f,new FileSpec(selects.get(f),root.name,root.size));
                     }
                 }
-                if(eat("WORKING-STORAGE")) {expect("SECTION");expect(".");
-                while(!at("PROCEDURE")){
-                    String level=take();check(level.equals("01")||level.equals("77"),"only elementary 01/77 items supported");
-                    String n=name();check(!fields.containsKey(n)&&fields.size()<MAX_FIELDS,"duplicate/too many fields "+n);
-                    if(!eat("PIC"))expect("PICTURE");eat("IS");
-                    Picture pic=picture();
-                    if(eat("USAGE")){eat("IS");expect("DISPLAY");}else eat("DISPLAY");
-                    Object initial=pic.numeric?BigDecimal.ZERO:"";
-                    if(eat("VALUE")) {eat("IS");initial=literal();}
-                    expect(".");fields.put(n,new Field(pic,pic.store(initial)));
-                }}
+                if(eat("WORKING-STORAGE")) {expect("SECTION");expect(".");roots.addAll(dataEntries(false));}
+                if(eat("LINKAGE")){
+                    expect("SECTION");expect(".");linkage.addAll(dataEntries(false));layout(linkage,0);
+                    for(Field f:fields.values())if(linkage.contains(f.root())){
+                        check(f.initial==null,"VALUE not permitted in LINKAGE");
+                        check(f.parent!=null||f.overlay==null,"LINKAGE root REDEFINES not supported");
+                    }
+                }
             }
+            unique("RETURN-CODE");
+            Field rc=new Field("RETURN-CODE",77,1,false,null,null,
+                new Picture(9,0,9,true,true,Usage.BINARY,null),BigDecimal.ZERO);
+            fields.put(rc.name,rc);roots.add(rc);
+            int storageSize=layout(roots,0);
             check(files.keySet().equals(selects.keySet()),"SELECT requires matching FD");
             for(Selection sel:selects.values())if(sel.status!=null){
-                Field fs=fields.get(sel.status);check(fs!=null&&!fs.pic.numeric&&fs.pic.width==2&&!recordOwners.containsKey(sel.status),"FILE STATUS requires PIC XX");
+                Field fs=fields.get(sel.status);check(fs!=null&&!fs.group()&&!fs.pic.numeric&&fs.pic.width==2&&fs.dimensions().isEmpty()&&!recordOwners.containsKey(sel.status),"FILE STATUS requires PIC XX");
             }
-            expect("PROCEDURE");expect("DIVISION");expect(".");
+            expect("PROCEDURE");expect("DIVISION");
+            if(eat("USING")){
+                while(!at(".")){
+                    if(eat("BY"))expect("REFERENCE");
+                    String n=name();Field f=fields.get(n);
+                    check(linkage.contains(f)&&!using.contains(f),"USING requires distinct LINKAGE roots");
+                    using.add(f);eat(",");
+                }
+                check(!using.isEmpty()&&using.size()<=32,"invalid PROCEDURE USING count");
+            }
+            check(using.size()==linkage.size()&&using.containsAll(linkage),"LINKAGE roots must appear in PROCEDURE USING");
+            expect(".");
             while(!at("<EOF>")){
                 if(!VERBS.contains(peek())){
                     String n=name();if(eat("SECTION")){}expect(".");
@@ -226,12 +524,7 @@ public final class Cobol72 {
             }
             check(!code.isEmpty(),"empty PROCEDURE DIVISION");
             for(String target:targets)check(labels.containsKey(target),"unknown paragraph "+target);
-            return new Program(fields,code,labels,files);
-        }
-        void addFile(String f,String record,Picture pic){
-            check(!fields.containsKey(record)&&fields.size()<MAX_FIELDS,"duplicate/too many data items "+record);
-            fields.put(record,new Field(pic,pic.store("")));
-            recordOwners.put(record,f);files.put(f,new FileSpec(selects.get(f),record,pic.width));
+            return new Program(programId,fields,code,labels,files,List.copyOf(roots),storageSize,List.copyOf(linkage),List.copyOf(using));
         }
         String file(){String f=name();check(files.containsKey(f),"unknown file "+f);return f;}
         Object literal(){
@@ -247,7 +540,7 @@ public final class Cobol72 {
             if(quoted(x)||number(x)||Set.of("ZERO","ZEROS","ZEROES","SPACE","SPACES").contains(x)){
                 Object v=literal();return m->v;
             }
-            String n=field();return m->m.values.get(n);
+            Ref n=field();return m->m.get(n);
         }
         Expr factor(){
             if(eat("(")){Expr e=expression();expect(")");return e;}
@@ -278,40 +571,50 @@ public final class Cobol72 {
             String verb=take();
             switch(verb){
                 case "MOVE": {
-                    Expr v=atom();expect("TO");List<String> dst=new ArrayList<>();
+                    Expr v=atom();expect("TO");List<Ref> dst=new ArrayList<>();
                     do{dst.add(field());eat(",");}while(!boundary());
-                    return m->{Object q=v.get(m);for(String n:dst)m.put(n,q);};
+                    return m->{Object q=v.get(m);for(Ref n:dst)m.put(n,q);};
                 }
                 case "DISPLAY": {
                     List<Expr> a=new ArrayList<>();
                     do {
-                        if(fields.containsKey(peek())){String n=field();a.add(m->fields.get(n).pic.display(m.values.get(n)));}
+                        if(fields.containsKey(peek())){Ref n=field();a.add(m->m.display(n));}
                         else a.add(atom());
                         eat(",");
                     }while(!boundary());
                     return m->{StringBuilder b=new StringBuilder();for(Expr e:a)b.append(render(e.get(m)));m.io.print(b.toString());};
                 }
                 case "ACCEPT": {
-                    String dst=field();return m->{String s=m.io.input();check(s!=null,"end of input");m.put(dst,s);};
+                    Ref dst=field();return m->{String s=m.io.input();check(s!=null,"end of input");m.put(dst,s);};
                 }
                 case "ADD": case "SUBTRACT": case "MULTIPLY": case "DIVIDE": {
                     Expr v=atom();expect(switch(verb){case "ADD"->"TO";case "SUBTRACT"->"FROM";case "MULTIPLY"->"BY";default->"INTO";});
-                    String dst=field();String result=eat("GIVING")?field():dst;
-                    return m->{BigDecimal a=decimal(m.values.get(dst)),b=decimal(v.get(m));
+                    Ref dst=field();Ref result=eat("GIVING")?field():dst;
+                    return m->{BigDecimal a=decimal(m.get(dst)),b=decimal(v.get(m));
                         m.put(result,switch(verb){case "ADD"->a.add(b);case "SUBTRACT"->a.subtract(b);case "MULTIPLY"->a.multiply(b);default->a.divide(b,31,RoundingMode.DOWN);});};
                 }
                 case "COMPUTE": {
-                    String dst=field();expect("=");Expr e=expression();return m->m.put(dst,e.get(m));
+                    Ref dst=field();expect("=");Expr e=expression();return m->m.put(dst,e.get(m));
                 }
                 case "IF": {
-                    Expr a=atom();eat("IS");boolean not=eat("NOT");String op=take();
+                    boolean prefixNot=eat("NOT");
+                    if(conditions.containsKey(peek())){
+                        CondRef c=condition();List<Statement> yes=branch(),no=eat("ELSE")?branch():List.of();
+                        return m->{for(Statement st:(m.test(c)!=prefixNot?yes:no)){m.step();st.exec(m);}};
+                    }
+                    Expr a=atom();eat("IS");boolean not=eat("NOT")!=prefixNot;String op=take();
                     if(op.equals("EQUAL")){eat("TO");op="=";}
                     else if(op.equals("GREATER")||op.equals("LESS")){eat("THAN");op=op.equals("GREATER")?">":"<";}
                     final String cmp=op;check(Set.of("=","<>",">","<",">=","<=").contains(cmp),"invalid relation");
                     Expr b=atom();List<Statement> yes=branch(),no=eat("ELSE")?branch():List.of();
-                    return m->{Object x=a.get(m),y=b.get(m);int c=x instanceof BigDecimal&&y instanceof BigDecimal?decimal(x).compareTo(decimal(y)):render(x).stripTrailing().compareTo(render(y).stripTrailing());
+                    return m->{Object x=a.get(m),y=b.get(m);int c=compare(x,y);
                         boolean ok=switch(cmp){case "="->c==0;case "<>"->c!=0;case ">"->c>0;case "<"->c<0;case ">="->c>=0;default->c<=0;};
                         for(Statement s:(ok!=not?yes:no)){m.step();s.exec(m);}};
+                }
+                case "SET": {
+                    List<CondRef> cs=new ArrayList<>();do{cs.add(condition());eat(",");}while(!at("TO"));
+                    expect("TO");expect("TRUE");
+                    return m->{for(CondRef c:cs)m.put(c.ref,c.condition.ranges.get(0).low);};
                 }
                 case "PERFORM": {
                     String n=name();targets.add(n);
@@ -325,33 +628,82 @@ public final class Cobol72 {
                     String f=file();return m->m.open(f,mode);
                 }
                 case "READ": {
-                    String f=file();String dst=eat("INTO")?field():null;
+                    String f=file();Ref dst=eat("INTO")?field():null;
                     List<Statement> atEnd=List.of();
                     if(eat("AT")){expect("END");atEnd=branch();}
                     final List<Statement> onEnd=atEnd;
                     return m->{String status=m.read(f,dst);if(status.equals("10"))for(Statement st:onEnd){m.step();st.exec(m);}};
                 }
                 case "WRITE": {
-                    String record=field(),f=recordOwners.get(record);check(f!=null,"WRITE requires an FD record");
+                    Ref record=field();String f=recordOwners.get(record.field.name);check(f!=null,"WRITE requires an FD record");
                     Expr from=eat("FROM")?atom():null;
                     return m->{if(from!=null)m.put(record,from.get(m));m.write(f);};
                 }
                 case "CLOSE": {String f=file();return m->m.close(f);}
+                case "CALL": {
+                    Expr target=atom();List<CallArg> args=new ArrayList<>();
+                    if(eat("USING")){
+                        boolean content=false;
+                        while(!boundary()){
+                            if(eat("BY")){
+                                if(eat("REFERENCE"))content=false;
+                                else {expect("CONTENT");content=true;}
+                            }
+                            args.add(new CallArg(field(),content));eat(",");
+                            check(args.size()<=32,"CALL argument limit");
+                        }
+                        check(!args.isEmpty(),"CALL USING requires arguments");
+                    }
+                    return m->{
+                        List<Address> actual=new ArrayList<>();
+                        String name=render(target.get(m)).trim().toUpperCase(Locale.ROOT);
+                        for(CallArg a:args){Address v=m.address(a.ref);actual.add(a.content?v.content():v);}
+                        int rc=m.ctx.call(name,actual);m.put(m.scalar("RETURN-CODE"),BigDecimal.valueOf(rc));
+                    };
+                }
+                case "GOBACK": return m->{throw new Return();};
+                case "EXIT": {expect("PROGRAM");return m->{throw new Return();};}
                 case "GO": {eat("TO");String n=name();targets.add(n);return m->{throw new Jump(n);};}
-                case "STOP": {expect("RUN");return m->{throw new Halt();};}
+                case "STOP": {expect("RUN");return m->{throw new Halt(m.returnCode());};}
                 default: throw new IllegalArgumentException("COBOL72: unsupported statement "+verb);
             }
         }
     }
     private static final class Jump extends RuntimeException {final String label;Jump(String n){label=n;}}
-    private static final class Halt extends RuntimeException {}
+    private static final class Halt extends RuntimeException {final int rc;Halt(int rc){this.rc=rc;}}
+    private static final class Return extends RuntimeException {}
+    private static final class RunContext {
+        final Devices io;final Map<String,Machine> modules=new LinkedHashMap<>();
+        int steps,depth,allocated;
+        RunContext(Devices io){this.io=Objects.requireNonNull(io);}
+        Machine create(Program p){
+            check(modules.size()<64&&allocated+p.storageSize<=16*1024*1024,"run-unit storage limit");
+            check(!modules.containsKey(p.id),"duplicate program id "+p.id);
+            allocated+=p.storageSize;
+            Machine m=new Machine(p,this);modules.put(p.id,m);return m;
+        }
+        int call(String name,List<Address> args){
+            check(name.matches("[A-Z0-9@$#]{1,8}"),"invalid CALL target");
+            Machine m=modules.get(name);
+            if(m==null){
+                String deck=io.program(name);check(deck!=null,"CALL target not found "+name);
+                check(deck.startsWith(MAGIC)&&deck.length()<=MAX_SOURCE+MAGIC.length()+1,"invalid called TEXT deck");
+                Program p=new Parser(deck.substring(MAGIC.length())).program();
+                check(p.id.equals(name),"CALL target PROGRAM-ID mismatch "+name);
+                m=create(p);
+            }
+            return m.execute(args);
+        }
+    }
     private static final class Machine {
-        final Program p; final Devices io; final Map<String,Object> values=new HashMap<>();
+        final Program p; final Devices io;final RunContext ctx; final byte[] memory;
+        final Map<Field,Address> bindings=new HashMap<>();
+        boolean active;
         final Map<String,FileState> openFiles=new LinkedHashMap<>();
-        int steps, calls;
+        int calls;
         String status(String f,String value){
             String key=p.files.get(f).select.status;
-            if(key!=null)put(key,value);
+            if(key!=null)put(scalar(key),value);
             else check(value.equals("00")||value.equals("10"),"file "+f+" status "+value);
             return value;
         }
@@ -374,19 +726,19 @@ public final class Cobol72 {
             }catch(RuntimeException e){status(f,"30");return;}
             openFiles.put(f,new FileState(id,mode,rows));status(f,"00");
         }
-        String read(String f,String dst){
+        String read(String f,Ref dst){
             FileState state=openFiles.get(f);
             if(state==null||!state.mode.equals("INPUT"))return status(f,"47");
             if(state.pos>=state.rows.size())return status(f,"10");
             FileSpec spec=p.files.get(f);String row=state.rows.get(state.pos++);
-            put(spec.record,row);
-            if(dst!=null)put(dst,values.get(spec.record));
+            put(scalar(spec.record),row);
+            if(dst!=null)put(dst,get(scalar(spec.record)));
             return status(f,row.length()>spec.width?"04":"00");
         }
         void write(String f){
             FileState state=openFiles.get(f);
             if(state==null||!state.mode.equals("OUTPUT")){status(f,"48");return;}
-            FileSpec spec=p.files.get(f);String row=render(values.get(spec.record));
+            FileSpec spec=p.files.get(f);String row=render(get(scalar(spec.record)));
             if(row.contains("\n")||row.contains("\r")||state.rows.size()>=65536||
                state.size+row.length()+1>4*1024*1024){status(f,"30");return;}
             state.rows.add(row);state.size+=row.length()+1;status(f,"00");
@@ -400,9 +752,53 @@ public final class Cobol72 {
             }
             status(f,"00");
         }
-        Machine(Program p,Devices io){this.p=p;this.io=Objects.requireNonNull(io);p.fields.forEach((k,v)->values.put(k,v.initial));}
-        void step(){check(++steps<=MAX_STEPS,"instruction limit");}
-        void put(String n,Object v){values.put(n,p.fields.get(n).pic.store(v));}
+        Machine(Program p,RunContext ctx){
+            this.p=p;this.ctx=ctx;this.io=ctx.io;memory=new byte[p.storageSize];
+            Arrays.fill(memory,(byte)' ');for(Field f:p.roots)init(f,0);
+        }
+        void init(Field f,int shift){
+            if(f.overlay!=null)return;
+            for(int k=0;k<f.occurs;k++){
+                int delta=shift+k*f.size;
+                if(f.group())for(Field c:f.children)init(c,delta);
+                else store(f,f.offset+delta,f.initial!=null?f.initial:f.pic.numeric?BigDecimal.ZERO:"");
+            }
+        }
+        Ref scalar(String n){return new Ref(p.fields.get(n),List.of());}
+        void step(){check(++ctx.steps<=MAX_STEPS,"run-unit instruction limit");}
+        Address address(Ref r){
+            Field f=r.field,root=f.root();int at=r.offset(this);
+            if(p.linkage.contains(root)){
+                Address base=bindings.get(root);check(base!=null,"unbound LINKAGE "+root.name);
+                int rel=at-root.offset;check(rel>=0&&rel+f.size<=base.length,"LINKAGE extent exceeded");
+                return new Address(base.data,base.offset+rel,f.size);
+            }
+            return new Address(memory,at,f.size);
+        }
+        String raw(Address a){return new String(a.data,a.offset,a.length,StandardCharsets.ISO_8859_1);}
+        Object get(Ref r){
+            Field f=r.field;Address a=address(r);
+            if(f.group())return raw(a);
+            return f.pic.decode(Arrays.copyOfRange(a.data,a.offset,a.offset+a.length));
+        }
+        String display(Ref r){
+            Field f=r.field;
+            if(f.group()||f.pic.edit!=null)return raw(address(r));
+            return f.pic.display(get(r));
+        }
+        void store(Field f,int at,Object value){store(f,new Address(memory,at,f.size),value);}
+        void store(Field f,Address a,Object value){
+            byte[] data;
+            if(f.group()){String x=render(value);data=bytes((x+" ".repeat(f.size)).substring(0,f.size));}
+            else data=f.pic.encode(value);
+            check(data.length==a.length,"field storage width");
+            System.arraycopy(data,0,a.data,a.offset,a.length);
+        }
+        void put(Ref r,Object v){store(r.field,address(r),v);}
+        int returnCode(){return decimal(get(scalar("RETURN-CODE"))).intValueExact();}
+        boolean test(CondRef c){
+            Object v=get(c.ref);for(Range r:c.condition.ranges)if(compare(v,r.low)>=0&&compare(v,r.high)<=0)return true;return false;
+        }
         void perform(String n){
             check(++calls<=64,"PERFORM nesting limit");
             try {
@@ -411,20 +807,31 @@ public final class Cobol72 {
                 for(int j=start;j<end;j++){step();p.code.get(j).exec(this);}
             }finally{calls--;}
         }
-        int run(){
-            int pc=0;
-            try{
-                while(pc<p.code.size()){
-                    step();
-                    try{p.code.get(pc++).exec(this);}catch(Jump j){pc=p.labels.get(j.label);}
-                }
-            }catch(Halt h){ /* normal STOP RUN */ }
-            int rc=0;
+        int finish(int rc){
             for(String f:new ArrayList<>(openFiles.keySet())){
                 close(f);String key=p.files.get(f).select.status;
-                if(key!=null&&!values.get(key).equals("00"))rc=8;
+                if(rc==0&&key!=null&&!get(scalar(key)).equals("00"))rc=8;
             }
             return rc;
+        }
+        int execute(List<Address> args){
+            check(!active&&ctx.depth<32,"recursive or deeply nested CALL to "+p.id);
+            check(args.size()==p.using.size(),"CALL argument count mismatch "+p.id);
+            for(int j=0;j<args.size();j++)check(args.get(j).length==p.using.get(j).size,"CALL argument length mismatch "+p.using.get(j).name);
+            for(int j=0;j<args.size();j++)bindings.put(p.using.get(j),args.get(j));
+            active=true;ctx.depth++;
+            try{
+                put(scalar("RETURN-CODE"),BigDecimal.ZERO);
+                int pc=0;
+                try{
+                    while(pc<p.code.size()){
+                        step();
+                        try{p.code.get(pc++).exec(this);}catch(Jump j){pc=p.labels.get(j.label);}
+                    }
+                }catch(Return r){ /* return to caller */ }
+                catch(Halt h){throw new Halt(finish(h.rc));}
+                return finish(returnCode());
+            }finally{active=false;ctx.depth--;bindings.clear();openFiles.clear();}
         }
     }
 }

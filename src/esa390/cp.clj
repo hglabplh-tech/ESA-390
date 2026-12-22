@@ -1045,7 +1045,14 @@
         _ (ensure! mode "COBOL name [mode]")
         id (str name " TEXT " mode)
         source (cms-command cp tok (str "TYPE " name " COBOL " mode))
-        deck (Cobol72/compile source)]
+        deck (Cobol72/compile source
+                              (reify java.util.function.Function
+                                (apply [_ member]
+                                  (let [n (name! member)
+                                        m (or (when (some #{(str n " COPY " mode)}
+                                                          (cms-command cp tok (str "FILELIST " mode))) mode)
+                                              (file-mode cp tok n "COPY"))]
+                                    (when m (cms-command cp tok (str "TYPE " n " COPY " m)))))))]
     (assert-writable! cp tok id)
     (cms-command cp tok (str "WRITE " id) deck)
     {:rc 0 :output [id]}))
@@ -1073,6 +1080,11 @@
                     (locking cp
                       (when (seq (cms-command cp tok (str "FILELIST " id)))
                         (cms-command cp tok (str "TYPE " id)))))
+                  (program [_ member]
+                    (locking cp
+                      (let [n (name! member)]
+                        (when-let [m (file-mode cp tok n "TEXT")]
+                          (cms-command cp tok (str "TYPE " n " TEXT " m))))))
                   (write [_ id records]
                     (locking cp
                       (assert-writable! cp tok id)

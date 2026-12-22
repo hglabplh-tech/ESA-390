@@ -1,4 +1,10 @@
-# ESA/390 0.73.0
+# ESA/390 0.76.0
+
+[Release 0.76.0](RELEASE-0.76.0.md) · [COBOL COPY and subprogram linkage](COBOL-CALL.md)
+
+[Release 0.75.0](RELEASE-0.75.0.md) · [COBOL numeric storage and editing](COBOL-NUMERIC.md)
+
+[Release 0.74.0](RELEASE-0.74.0.md) · [COBOL data layout](COBOL-DATA.md)
 
 [Release 0.73.0 — COBOL-72 sequential file I/O](RELEASE-0.73.0.md) · [COBOL files](COBOL-FILES.md)
 

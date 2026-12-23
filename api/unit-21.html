@@ -1,220 +1,112 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cc</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cc</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cc.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-59.html'>esa390.floating-point</a><article id='L148'><h2><a href='#L148'>branch</a></h2><small>Public · line 148</small><pre>(branch [cpu [op _ _ mask target]])</pre><p>Evaluate the jump condition and determine the continuation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} branch
-  &quot;Evaluate the jump condition and determine the continuation.&quot;
-  [cpu [op _ _ mask target]]
-  (when (and (psw/matches? cpu mask) (not (and (= op :BCR) (zero? target))))
-    (let [addr (case op :BC (ea cpu target) :BCR (ea cpu [0 target])
-                     (:BRC :BRCL) (+ (nth (:locations cpu) (:pc cpu)) (* 2 target)))
-          dest (get (:address-index cpu) addr)]
-      (when (nil? dest) (throw (ex-info &quot;Unknown branch target&quot; {:address addr})))
-      (assoc cpu :next-pc dest))))</pre></details></article><article id='L248'><h2><a href='#L248'>check-pairs</a></h2><small>Public · line 248</small><pre>(check-pairs [r s])</pre><p>Checks the permitted pairing of the registers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check-pairs
-  &quot;Checks the permitted pairing of the registers.&quot;
-  [r s]
-  (when (or (odd? r) (odd? s))
-    (throw (ex-info &quot;Even register pair required&quot; {:registers [r s]}))))</pre></details></article><article id='L60'><h2><a href='#L60'>cmp</a></h2><small>Public · line 60</small><pre>(cmp [cpu a b])</pre><p>Sets the CC after comparing both operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cmp
-  &quot;Sets the CC after comparing both operands.&quot;
-  [cpu a b] (psw/set-cc! cpu (sign (compare a b))))</pre></details></article><article id='L269'><h2><a href='#L269'>compare-long</a></h2><small>Public · line 269</small><pre>(compare-long [cpu [op _ _ r s addr]])</pre><p>Compares long memory areas over register pairs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} compare-long
-  &quot;Compares long memory areas over register pairs.&quot;
-  [cpu [op _ _ r s addr]]
-  (check-pairs r s)
-  (let [classic (= op :CLCL)
-        mask (if classic 0xffffff 0xffffffff)
-        length-of #(bit-and mask (reg cpu (inc %)))
-        n (length-of r) m (length-of s)
-        a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
-        pad (if classic (first (octets (reg cpu (inc s)))) (bit-and 255 (ea cpu addr)))
-        advance (fn [state idx base len i]
-                  (let [k (min i len)]
-                    (-&gt; state (put-r idx (ea cpu [(+ base k)]))
-                        (put-r (inc idx) (- (reg cpu (inc idx)) k)))))]
-    (loop [i 0]
-      (let [x (if (&lt; i n) (first (read-b cpu (+ a i) 1)) pad)
-            y (if (&lt; i m) (first (read-b cpu (+ b i) 1)) pad)]
-        (if (and (= x y) (&lt; i (max n m))) (recur (inc i))
-          (cmp (-&gt; cpu (advance r a n i) (advance s b m i)) x y))))))</pre></details></article><article id='L255'><h2><a href='#L255'>compare-swap</a></h2><small>Public · line 255</small><pre>(compare-swap [cpu [op _ _ r s addr]])</pre><p>Compares the memory value with the register and executes the conditional exchange.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} compare-swap
-  &quot;Compares the memory value with the register and executes the conditional exchange.&quot;
-  [cpu [op _ _ r s addr]]
-  (let [a (ea cpu addr) n (if (= op :CS) 4 8)
-        _ (when (= n 8) (check-pairs r s))
-        _ (when-not (zero? (mod a n)) (throw (ex-info &quot;Unaligned operand&quot; {:address a})))
-        data (read-b cpu a n)
-        as-bytes (fn [idx] (vec (mapcat #(octets (reg cpu %)) (range idx (+ idx (quot n 4))))))]
-    (if (= data (as-bytes r))
-      (psw/set-cc! (write-b cpu a (as-bytes s)) 0)
-      (psw/set-cc! (reduce-kv #(put-r %1 (+ r %2) (number-of %3))
-                              cpu (vec (partition 4 data))) 1))))</pre></details></article><article id='L205'><h2><a href='#L205'>decimal-op</a></h2><small>Public · line 205</small><pre>(decimal-op [cpu [op _ _ [d n b] [e m c]]])</pre><p>Processes packed decimal values and sets the result status.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decimal-op
-  &quot;Processes packed decimal values and sets the result status.&quot;
-  [cpu [op _ _ [d n b] [e m c]]]
-  (let [a (ea cpu [d b])
-        x (if (= op :ZAP) 0N (packed (read-b cpu a n)))
-        y (packed (read-b cpu (ea cpu [e c]) m))]
-    (if (= op :CP) (cmp cpu x y)
-      (let [v ((if (= op :SP) - +) x y)
-            digits (str (abs v))
-            width (dec (* 2 n))
-            overflow (&gt; (count digits) width)
-            ds (take-last width (concat (repeat width 0) (map #(Character/digit ^char % 10) digits)))
-            data (mapv (fn [[h l]] (+ (* h 16) l))
-                       (partition 2 (concat ds [(if (and (neg? v) (or overflow (some pos? ds))) 13 12)])))]
-        (psw/set-cc! (write-b cpu a data) (if overflow 3 (sign v)))))))</pre></details></article><article id='L22'><h2><a href='#L22'>ea</a></h2><small>Public · line 22</small><pre>(ea [cpu [d &amp; rs]])</pre><p>Calculates the effective address from shift and participating registers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ea
-  &quot;Calculates the effective address from shift and participating registers.&quot;
-  [cpu [d &amp; rs]]
-  (bit-and (if (= 1 (:amode31 (psw/snapshot cpu))) 0x7fffffff 0xffffff)
-           (reduce + d (map #(reg cpu %) (remove zero? rs)))))</pre></details></article><article id='L70'><h2><a href='#L70'>fixed</a></h2><small>Public · line 70</small><pre>(fixed [cpu r v])</pre><p>Processes the fixed point result including overflow.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fixed
-  &quot;Processes the fixed point result including overflow.&quot;
-  [cpu r v]
-  (psw/set-cc! (put-r cpu r v) (if (&lt;= -2147483648 v 2147483647) (sign v) 3)))</pre></details></article><article id='L222'><h2><a href='#L222'>fp-compare</a></h2><small>Public · line 222</small><pre>(fp-compare [cpu [op fmt _ r operand]])</pre><p>Compares floating point operands and sets the CC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fp-compare
-  &quot;Compares floating point operands and sets the CC.&quot;
-  [cpu [op fmt _ r operand]]
-  (let [a (nth (:fpr cpu) r)
-        b (if (= fmt :RX)
-            (fp/decode (read-b cpu (ea cpu operand) (if (= op :CE) 4 8)))
-            (nth (:fpr cpu) operand))]
-    (if (or (Double/isNaN (double a)) (Double/isNaN (double b)))
-      (psw/set-cc! cpu 3) (cmp cpu a b))))</pre></details></article><article id='L306'><h2><a href='#L306'>fp-sign</a></h2><small>Public · line 306</small><pre>(fp-sign [cpu [op _ _ r s]])</pre><p>Treats sign and CC of floating point value.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fp-sign
-  &quot;Treats sign and CC of floating point value.&quot;
-  [cpu [op _ _ r s]]
-  (let [x (nth (:fpr cpu) s)
-        v (case (subs (name op) 0 2)
-            &quot;LT&quot; x &quot;LC&quot; (- x) &quot;LP&quot; (abs x) &quot;LN&quot; (- (abs x)))]
-    (psw/set-cc! (assoc-in cpu [:fpr r] v) (if (Double/isNaN (double v)) 3 (sign v)))))</pre></details></article><article id='L76'><h2><a href='#L76'>integer-op</a></h2><small>Public · line 76</small><pre>(integer-op [cpu [op fmt _ r operand]])</pre><p>Processes integer operands and updates the PSW according to the command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} integer-op
-  &quot;Processes integer operands and updates the PSW according to the command.&quot;
-  [cpu [op fmt _ r operand]]
-  (let [a (long (reg cpu r))
-        b (long (case fmt
-                  :RR (reg cpu operand)
-                  :RRE (reg cpu operand)
-                  :RI operand
-                  (:RX :RXE) (let [addr (ea cpu operand)]
-                        (case op
-                          (:AH :SH :CH :LH) (unchecked-short (number-of (read-b cpu addr 2)))
-                          :LA addr
-                          :ST a
-                          (unchecked-int (number-of (read-b cpu addr 4)))))))]
-    (case op
-      (:L :LH :LR :LHI :LA) (put-r cpu r b)
-      :ST (write-b cpu (ea cpu operand) (octets a))
-      (:C :CR :CH :CHI) (cmp cpu a b)
-      (:CL :CLR) (cmp cpu (u a) (u b))
-      (:A :AH :AHI :AR) (fixed cpu r (+ a b))
-      (:S :SH :SR) (fixed cpu r (- a b))
-      :LTR (fixed cpu r b)
-      :LCR (fixed cpu r (- b))
-      :LPR (fixed cpu r (Math/abs b))
-      :LNR (fixed cpu r (- (Math/abs b)))
-      (:AL :ALR :ALC :ALCR :SL :SLR :SLB :SLBR)
-      (let [sub (#{:SL :SLR :SLB :SLBR} op)
-            carry (if (#{:ALC :ALCR :SLB :SLBR} op)
-                    (quot (psw/cc cpu) 2) (if sub 1 0))
-            sum (+ (u a) (if sub (u (bit-not b)) (u b)) carry)]
-        (psw/set-cc! (put-r cpu r sum)
-                     (+ (if (&gt; sum 0xffffffff) 2 0) (if (zero? (u sum)) 0 1))))
-      (let [v ((case op (:N :NR) bit-and (:O :OR) bit-or (:X :XR) bit-xor) a b)]
-        (logic (put-r cpu r v) [v])))))</pre></details></article><article id='L65'><h2><a href='#L65'>logic</a></h2><small>Public · line 65</small><pre>(logic [cpu data])</pre><p>Evaluates the result of a logical operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} logic
-  &quot;Evaluates the result of a logical operation.&quot;
-  [cpu data] (psw/set-cc! cpu (if (every? zero? data) 0 1)))</pre></details></article><article id='L136'><h2><a href='#L136'>masked</a></h2><small>Public · line 136</small><pre>(masked [cpu [op _ _ r m addr]])</pre><p>Processes only the register bytes selected by mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} masked
-  &quot;Processes only the register bytes selected by mask.&quot;
-  [cpu [op _ _ r m addr]]
-  (let [idx (filterv #(bit-test m (- 3 %)) (range 4))
-        bs (octets (reg cpu r))
-        data (read-b cpu (ea cpu addr) (count idx))]
-    (if (= op :CLM) (cmp cpu (mapv bs idx) data)
-        (psw/set-cc! (put-r cpu r (number-of (reduce #(assoc %1 (first %2) (second %2))
-                                                     bs (map vector idx data))))
-                     (cond (every? zero? data) 0 (&gt; (first data) 127) 1 :else 2)))))</pre></details></article><article id='L45'><h2><a href='#L45'>number-of</a></h2><small>Public · line 45</small><pre>(number-of [bs])</pre><p>Summarizes bytes in big-endian order to a number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} number-of
-  &quot;Summarizes bytes in big-endian order to a number.&quot;
-  [bs] (reduce #(+ (* 256 %1) %2) 0 bs))</pre></details></article><article id='L50'><h2><a href='#L50'>octets</a></h2><small>Public · line 50</small><pre>(octets [v])</pre><p>Decomposes a full word into four bytes in memory order.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} octets
-  &quot;Decomposes a full word into four bytes in memory order.&quot;
-  [v] (mapv #(bit-and 255 (bit-shift-right v %)) [24 16 8 0]))</pre></details></article><article id='L195'><h2><a href='#L195'>packed</a></h2><small>Public · line 195</small><pre>(packed [data])</pre><p>Processed packed decimal digits.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} packed
-  &quot;Processed packed decimal digits.&quot;
-  [data]
-  (let [digits (mapcat #(vector (quot % 16) (mod % 16)) data)
-        s (last digits)]
-    (when (or (&lt; s 10) (some #(&gt; % 9) (butlast digits)))
-      (throw (ex-info &quot;Invalid packed decimal&quot; {:bytes data})))
-    (* (if (#{11 13} s) -1 1) (reduce #(+ (*' %1 10) %2) 0N (butlast digits)))))</pre></details></article><article id='L164'><h2><a href='#L164'>program-mask</a></h2><small>Public · line 164</small><pre>(program-mask [cpu [op _ _ r]])</pre><p>Transfers mask fields between PSW and register.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} program-mask
-  &quot;Transfers mask fields between PSW and register.&quot;
-  [cpu [op _ _ r]]
-  (let [v (reg cpu r)]
-    (if (= op :SPM)
-      (do (swap! (:psw cpu) merge (zipmap (cons :cc flags)
-               (cons (bit-and 3 (bit-shift-right v 28))
-                     (map #(bit-and 1 (bit-shift-right v %)) [27 26 25 24])))) cpu)
-      (let [p (psw/snapshot cpu)]
-        (put-r cpu r (bit-or (bit-and v 0xffffff)
-                             (bit-shift-left (reduce #(+ (* 2 %1) (p %2)) (:cc p) flags) 24)))))))</pre></details></article><article id='L17'><h2><a href='#L17'>put-r</a></h2><small>Public · line 17</small><pre>(put-r [cpu r n])</pre><p>Replaces the destination register in the returned CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} put-r
-  &quot;Replaces the destination register in the returned CPU state.&quot;
-  [cpu r n] (assoc-in cpu [:gpr r] (unchecked-int n)))</pre></details></article><article id='L29'><h2><a href='#L29'>read-b</a></h2><small>Public · line 29</small><pre>(read-b [cpu a n])</pre><p>Reads a limited byte range from the guest memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-b
-  &quot;Reads a limited byte range from the guest memory.&quot;
-  [cpu a n]
-  (let [mem (:memory cpu)]
-    (when (&gt; (+ a n) (count mem))
-      (throw (ex-info &quot;Storage outside :memory&quot; {:address a :length n})))
-    (mapv #(bit-and 255 (nth mem %)) (range a (+ a n)))))</pre></details></article><article id='L12'><h2><a href='#L12'>reg</a></h2><small>Public · line 12</small><pre>(reg [cpu r])</pre><p>Read the general register indicated.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reg
-  &quot;Read the general register indicated.&quot;
-  [cpu r] (unchecked-int (nth (:gpr cpu) r)))</pre></details></article><article id='L177'><h2><a href='#L177'>shifts</a></h2><small>Public · line 177</small><pre>(shifts [cpu [op _ _ r addr]])</pre><p>Shifts bits taking into account the target width.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} shifts
-  &quot;Shifts bits taking into account the target width.&quot;
-  [cpu [op _ _ r addr]]
-  (let [n (bit-and 63 (ea cpu addr))
-        pair (#{:SLDA :SRDA} op)
-        _ (when (and pair (odd? r)) (throw (ex-info &quot;Even register required&quot; {:r r})))
-        a (if pair (bit-or (bit-shift-left (reg cpu r) 32) (u (reg cpu (inc r)))) (reg cpu r))
-        width (if pair 64 32)
-        left (#{:SLA :SLDA} op)
-        v (if left (.shiftLeft (biginteger a) n) (.shiftRight (biginteger a) n))
-        overflow (&gt; (.bitLength v) (dec width))
-        result (bit-or (bit-and (.longValue v) (if pair Long/MAX_VALUE Integer/MAX_VALUE))
-                       (if (neg? a) (if pair Long/MIN_VALUE Integer/MIN_VALUE) 0))
-        state (if pair (-&gt; cpu (put-r r (bit-shift-right result 32)) (put-r (inc r) result))
-                  (put-r cpu r result))]
-    (psw/set-cc! state (if overflow 3 (sign result)))))</pre></details></article><article id='L55'><h2><a href='#L55'>sign</a></h2><small>Public · line 55</small><pre>(sign [v])</pre><p>Assigns zero, negative and positive to the CC values 0, 1 and 2.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} sign
-  &quot;Assigns zero, negative and positive to the CC values 0, 1 and 2.&quot;
-  [v] (cond (zero? v) 0 (neg? v) 1 :else 2))</pre></details></article><article id='L112'><h2><a href='#L112'>storage</a></h2><small>Public · line 112</small><pre>(storage [cpu [op fmt _ x y]])</pre><p>Processes memory operands and sets the condition code of the respective operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} storage
-  &quot;Processes memory operands and sets the condition code of the respective operation.&quot;
-  [cpu [op fmt _ x y]]
-  (let [[d len base] x
-        si (= fmt :SI)
-        a (ea cpu (if si x [d base]))
-        n (if si 1 len)
-        left (read-b cpu a n)
-        right (if si [y] (read-b cpu (ea cpu y) n))]
-    (case op
-      (:CLC :CLI) (cmp cpu left right)
-      :TM (let [v (bit-and (first left) y)]
-            (psw/set-cc! cpu (cond (zero? v) 0 (= v y) 3 :else 1)))
-      :MVI (write-b cpu a right)
-      (:NI :OI :XI :NC :OC :XC)
-      (let [f ({:NI bit-and :NC bit-and :OI bit-or :OC bit-or :XI bit-xor :XC bit-xor} op)
-            b (when-not si (ea cpu y))
-            result (reduce (fn [out i]
-                             (let [j (when b (- (+ b i) a))]
-                               (conj out (f (left i) (if (and j (&lt;= 0 j) (&lt; j i))
-                                                      (out j) (right i)))))) [] (range n))]
-        (logic (write-b cpu a result) result)))))</pre></details></article><article id='L233'><h2><a href='#L233'>test-mask</a></h2><small>Public · line 233</small><pre>(test-mask [cpu [op _ _ r mask]])</pre><p>Checks the positions selected by the bit mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} test-mask
-  &quot;Checks the positions selected by the bit mask.&quot;
-  [cpu [op _ _ r mask]]
-  (let [v (bit-and mask (bit-shift-right (reg cpu r) (if (= op :TMH) 16 0)))]
-    (psw/set-cc! cpu (cond (zero? v) 0 (= v mask) 3
-                           (zero? (bit-and v (Integer/highestOneBit mask))) 1 :else 2))))</pre></details></article><article id='L241'><h2><a href='#L241'>test-set</a></h2><small>Public · line 241</small><pre>(test-set [cpu [_ _ _ addr]])</pre><p>Checks the memory byte and marks it as occupied.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} test-set
-  &quot;Checks the memory byte and marks it as occupied.&quot;
-  [cpu [_ _ _ addr]]
-  (let [a (ea cpu addr) b (first (read-b cpu a 1))]
-    (psw/set-cc! (write-b cpu a [255]) (quot b 128))))</pre></details></article><article id='L290'><h2><a href='#L290'>translate-test</a></h2><small>Public · line 290</small><pre>(translate-test [cpu [_ _ _ [d n b] table]])</pre><p>Find the first byte marked by the translation table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} translate-test
-  &quot;Find the first byte marked by the translation table.&quot;
-  [cpu [_ _ _ [d n b] table]]
-  (let [a (ea cpu [d b]) t (ea cpu table)]
-    (loop [i 0]
-      (if (= i n) (psw/set-cc! cpu 0)
-        (let [x (first (read-b cpu (+ a i) 1))
-              code (first (read-b cpu (+ t x) 1))]
-          (if (zero? code) (recur (inc i))
-            (psw/set-cc!
-              (-&gt; cpu (put-r 1 (bit-or (if (= 1 (:amode31 (psw/snapshot cpu))) 0
-                                         (bit-and 0xff000000 (reg cpu 1))) (+ a i)))
-                  (put-r 2 (bit-or (bit-and 0xffffff00 (reg cpu 2)) code)))
-              (if (= i (dec n)) 2 1))))))))</pre></details></article><article id='L7'><h2><a href='#L7'>u</a></h2><small>Public · line 7</small><pre>(u [x])</pre><p>Limits a value to the lower 32 bits.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} u
-  &quot;Limits a value to the lower 32 bits.&quot;
-  [x] (bit-and 0xffffffff x))</pre></details></article><article id='L38'><h2><a href='#L38'>write-b</a></h2><small>Public · line 38</small><pre>(write-b [cpu a data])</pre><p>Replaces the addressed guest bytes and delivers the new CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} write-b
-  &quot;Replaces the addressed guest bytes and delivers the new CPU state.&quot;
-  [cpu a data]
-  (read-b cpu a (count data))
-  (assoc cpu :memory (reduce-kv #(assoc %1 (+ a %2) %3) (if (vector? (:memory cpu)) (:memory cpu) (vec (:memory cpu))) (vec data))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.c90</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.c90</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/c90.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-24.html'>esa390.cfront</a> · <a href='unit-28.html'>esa390.cms</a> · <a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-66.html'>esa390.host-io</a> · <a href='unit-102.html'>esa390.rexx.runtime</a><article id='L105'><h2><a href='#L105'>compile-source</a></h2><small>Public · line 105</small><pre>(compile-source [source native?])
+(compile-source [source native? target])</pre><p>Use the same checked backend on all guests. Select a native supervisor exit for the target.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} compile-source
+  &quot;Use the same checked backend on all guests. Select a native supervisor exit for the target.&quot;
+  ([source native?] (compile-source source native? :cms))
+  ([source native? target]
+   (when-not (and (#{:cms :mvs :vse} target) (string? source) (&lt;= 1 (count source) 65536))
+     (throw (ex-info &quot;Invalid C program or target&quot; {})))
+   (cond
+     native? (gcc-source source true target)
+     (re-find #&quot;#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t|asm_call|pthread_[A-Za-z0-9_]+|sem_[A-Za-z0-9_]+|mvs_[A-Za-z0-9_]+)\b&quot; source)
+     (runtime-source source target)
+     (System/getProperty &quot;esa390.cc&quot;) (gcc-source source false target)
+     :else (try (lower (front/parse source) target)
+                (catch Exception _ (runtime-source source target))))))</pre></details></article><article id='L60'><h2><a href='#L60'>gcc-source</a></h2><small>Public · line 60</small><pre>(gcc-source [source native? target])</pre><p>Use a trusted operator-selected compiler, never a guest shell command. Limit compilation time and inputs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} gcc-source
+  &quot;Use a trusted operator-selected compiler, never a guest shell command. Limit compilation time and inputs.&quot;
+  [source native? target]
+  (let [cc (System/getProperty &quot;esa390.cc&quot;)]
+    (when-not (and cc (.isAbsolute (io/file cc)) (.canExecute (io/file cc)))
+      (throw (ex-info &quot;Set -Desa390.cc=/absolute/path/to/s390x-linux-gnu-gcc&quot; {})))
+    (when (or (&gt; (count source) 65536) (re-find #&quot;#|%:|\?\?|_Pragma|__asm|__attribute__&quot; source))
+      (throw (ex-info &quot;Use plain C90 without preprocessing directives&quot; {})))
+    (hio/call!
+     (fn []
+       (let [dir (.toFile (Files/createTempDirectory &quot;esa-cc-&quot; (make-array java.nio.file.attribute.FileAttribute 0)))
+             file #(io/file dir %)]
+         (try
+           (spit (file &quot;guest.c&quot;) (str (when-not native? &quot;extern int rexx(const char *); extern int svc(int,int,int);\n&quot;) source))
+           (let [args (into [cc &quot;-std=c90&quot; &quot;-pedantic-errors&quot; &quot;-m31&quot; &quot;-march=z900&quot; &quot;-nostdinc&quot; &quot;-S&quot; &quot;-o&quot; &quot;guest.s&quot; &quot;guest.c&quot;]
+                            (if native? [&quot;-fexec-charset=IBM1047&quot;] [&quot;-fdump-tree-gimple=guest.ir&quot;]))
+                 proc (.start (doto (ProcessBuilder. ^java.util.List args) (.directory dir)
+                                (.redirectErrorStream true) (.redirectOutput (file &quot;log&quot;))))]
+             (when-not (.waitFor proc 15 TimeUnit/SECONDS)
+               (doseq [child (.toList (.descendants proc))] (.destroyForcibly child))
+               (.destroyForcibly proc) (throw (ex-info &quot;Compiler timeout&quot; {})))
+             (when-not (zero? (.exitValue proc)) (throw (ex-info (s/join &quot;\n&quot; (take 5 (s/split-lines (slurp (file &quot;log&quot;))))) {})))
+             (if native? (slurp (file &quot;guest.s&quot;)) (lower (slurp (file &quot;guest.ir&quot;)) target)))
+           (finally (doseq [f (.listFiles dir)] (.delete f)) (.delete dir))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>lower</a></h2><small>Public · line 9</small><pre>(lower [text target])</pre><p>Translate a deliberately small, checked subset of GCC GIMPLE. Reject any unrecognized statement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} lower
+  &quot;Translate a deliberately small, checked subset of GCC GIMPLE. Reject any unrecognized statement.&quot;
+  [text target]
+  (let [data (atom {}) labels (atom {}) lines (atom []) params (atom [])
+        fresh (fn [m prefix k] (or (get @m k) (let [v (str prefix (count @m))] (swap! m assoc k v) v)))
+        cell #(fresh data &quot;V&quot; %) label #(fresh labels &quot;L&quot; %)
+        emit #(swap! lines conj (str &quot;         &quot; %))
+        load! (fn [reg x]
+                (when-not (re-matches #&quot;(?:-?[0-9]+|[A-Za-z_][A-Za-z0-9_]*|D\.[0-9]+)&quot; x)
+                  (throw (ex-info &quot;Unsupported C operand&quot; {:operand x})))
+                (emit (str &quot;L &quot; reg &quot;,&quot; (cell x))))
+        code (vec (remove empty? (map s/trim (s/split-lines text))))]
+    (when-not (and (= &quot;int main ()&quot; (first code)) (= 1 (count (filter #{&quot;{&quot;} code))) (= &quot;}&quot; (last code)))
+      (throw (ex-info &quot;Guest output requires one int main(void)&quot; {})))
+    (doseq [line (rest code)]
+      (let [match #(re-matches % line)]
+        (cond
+          (or (s/starts-with? line &quot;//&quot;) (#{&quot;{&quot; &quot;}&quot;} line) (match #&quot;int [\w.]+;&quot;)) nil
+          (match #&quot;&lt;D\.\d+&gt;:&quot;) (swap! lines conj (str (label (subs line 0 (dec (count line)))) &quot; DS 0H&quot;))
+          (match #&quot;goto &lt;D\.\d+&gt;;&quot;) (emit (str &quot;B &quot; (label (subs line 5 (dec (count line))))))
+          (match #&quot;if .*&quot;) (let [[_ a op b y n] (match #&quot;if \((\S+) (\S+) (\S+)\) goto (&lt;D\.\d+&gt;); else goto (&lt;D\.\d+&gt;);&quot;)
+                                 branch ({&quot;==&quot; &quot;BE&quot; &quot;!=&quot; &quot;BNE&quot; &quot;&lt;&quot; &quot;BL&quot; &quot;&gt;&quot; &quot;BH&quot; &quot;&lt;=&quot; &quot;BNH&quot; &quot;&gt;=&quot; &quot;BNL&quot;} op)]
+                              (when-not branch (throw (ex-info &quot;Unsupported C comparison&quot; {})))
+                              (load! 2 a) (load! 3 b) (emit &quot;CR 2,3&quot;)
+                              (emit (str branch &quot; &quot; (label y))) (emit (str &quot;B &quot; (label n))))
+          (match #&quot;return \S+;&quot;) (do (load! 15 (subs line 7 (dec (count line)))) (emit (str &quot;SVC &quot; ({:cms 246 :mvs 3 :vse 14} target))))
+          :else
+          (let [[_ dest expr] (match #&quot;(?:(\S+) = )?(.+);&quot;)
+                rex (and expr (re-matches #&quot;rexx \(\&quot;([A-Za-z0-9@$# ]+)\&quot;\)&quot; expr))
+                svc (and expr (re-matches #&quot;svc \((\d+), (\S+), (\S+)\)&quot; expr))]
+            (cond
+              rex (let [k (str &quot;P&quot; (count @params)) words (s/split (s/upper-case (second rex)) #&quot; +&quot;)]
+                    (when-not (every? #(&lt;= 1 (count %) 8) words) (throw (ex-info &quot;CMS tokens must fit CL8&quot; {})))
+                    (emit (str &quot;LA 1,&quot; k)) (emit (if (= target :cms) &quot;SVC 202&quot; &quot;SVC 203&quot;))
+                    (swap! params into (concat [(str k &quot; DC CL8'REXX'&quot;)] (map #(str &quot;         DC CL8'&quot; % &quot;'&quot;) words)
+                                               [&quot;         DC X'FFFFFFFFFFFFFFFF'&quot;])))
+              svc (let [[_ n a b] svc]
+                    (when-not (&lt;= 0 (parse-long n) 255) (throw (ex-info &quot;SVC out of range&quot; {})))
+                    (load! 0 a) (load! 1 b) (emit (str &quot;SVC &quot; n)))
+              dest (let [[_ a op b] (re-matches #&quot;(\S+)(?: ([-+*&amp;|^]) (\S+))?&quot; expr)]
+                     (when-not a (throw (ex-info (str &quot;Unsupported expression &quot; expr) {})))
+                     (load! 15 a)
+                     (when op (load! 3 b) (emit (str ({&quot;+&quot; &quot;AR&quot; &quot;-&quot; &quot;SR&quot; &quot;*&quot; &quot;MSR&quot; &quot;&amp;&quot; &quot;NR&quot; &quot;|&quot; &quot;OR&quot; &quot;^&quot; &quot;XR&quot;} op) &quot; 15,3&quot;))))
+              :else (throw (ex-info (str &quot;Unsupported GIMPLE &quot; line) {})))
+            (when dest (emit (str &quot;ST 15,&quot; (cell dest))))))))
+    (let [src (s/join &quot;\n&quot; (concat [&quot;CMAIN CSECT&quot; &quot;         USING CMAIN,12&quot;] @lines
+                                   (for [[k v] @data] (str v &quot; DC F'&quot; (or (parse-long k) 0) &quot;'&quot;))
+                                   @params [&quot;         END CMAIN&quot;]))]
+      (asm/assemble src) src)))</pre></details></article><article id='L120'><h2><a href='#L120'>rexx-service</a></h2><small>Public · line 120</small><pre>(rexx-service [lookup output])</pre><p>Private SVC 203 resolves a local EXEC. Batch scripts can return a code and write SAY lines, without CP access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} rexx-service
+  &quot;Private SVC 203 resolves a local EXEC. Batch scripts can return a code and write SAY lines, without CP access.&quot;
+  [lookup output]
+  (fn [cpu _]
+    (let [[op name &amp; args] (cms/tokens cpu (cms/reg cpu 1))]
+      (when-not (and (= op &quot;REXX&quot;) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; (or name &quot;&quot;)))
+        (throw (ex-info &quot;Invalid C REXX parameter list&quot; {})))
+      (let [source (lookup name)
+            r (binding [rx/*io* {:input (constantly nil) :source-id (str &quot;BATCH EXEC &quot; name)}]
+                (script/execute :rexx source args (constantly {:rc -3})))]
+        (doseq [line (:output r)] (output (str line)))
+        (assoc-in cpu [:gpr 15] (:rc r))))))</pre></details></article><article id='L86'><h2><a href='#L86'>runtime-source</a></h2><small>Public · line 86</small><pre>(runtime-source [source target])</pre><p>Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} runtime-source
+  &quot;Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload.&quot;
+  [source target]
+  (esa390.c.GuestC. source)
+  (let [data (.getBytes ^String source &quot;UTF-8&quot;)
+        _ (when (&gt; (alength data) 65536) (throw (ex-info &quot;C payload limit&quot; {})))
+        hex (.formatHex (java.util.HexFormat/of) data)
+        listing (s/join &quot;\n&quot;
+                  (concat [&quot;CMAIN CSECT&quot; &quot;         USING CMAIN,12&quot; &quot;         AMODE 31&quot;
+                           (if (re-find #&quot;(?i)#\s*pragma\s+rmode\s*\(\s*any\s*\)&quot; source) &quot;         RMODE ANY&quot; &quot;         RMODE 24&quot;)
+                           &quot;         LA 1,CSOURCE&quot; &quot;         SVC 254&quot;
+                           (str &quot;         SVC &quot; ({:cms 246 :mvs 3 :vse 14} target))
+                           (str &quot;CSOURCE DC F'&quot; (alength data) &quot;'&quot;)]
+                          (for [part (partition-all 52 hex)] (str &quot;         DC X'&quot; (apply str part) &quot;'&quot;))
+                          [&quot;         END CMAIN&quot;]))]
+    (asm/assemble listing)
+    listing))</pre></details></article></html>

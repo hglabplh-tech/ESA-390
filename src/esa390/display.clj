@@ -1,7 +1,7 @@
 ;; display.clj — Graphical 3270 session.
 ;; MAINTENANCE.md
 (ns esa390.display
-  (:require [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
+  (:require [esa390.app-icon :as icon] [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel SwingUtilities Timer]
            [java.awt Font Color Dimension RenderingHints]
            [java.awt.event KeyAdapter KeyEvent ActionListener WindowAdapter]))
@@ -128,7 +128,7 @@
                                      (windowClosed [_] (.stop timer))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
          (.add frame panel) (.pack frame) (.setResizable frame false)
-         (.setVisible frame true) (focus!) (.start timer))))))
+         (icon/install! frame) (.setVisible frame true) (focus!) (.start timer))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} panel-dialog!

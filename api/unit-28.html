@@ -1,179 +1,164 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.command</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.command</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/command.clj</p><a href='unit-34.html'>esa390.cms.pipeline</a> · <a href='unit-39.html'>esa390.commands</a> · <a href='unit-100.html'>esa390.rexx.parse</a><article id='L35'><h2><a href='#L35'>check</a></h2><small>Public · line 35</small><pre>(check [v msg])</pre><p>Validate complete syntax before requesting I/O.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} check
-  &quot;Validate complete syntax before requesting I/O.&quot;
-  [v msg] (when-not v (throw (ex-info msg {:rc 8}))) v)</pre></details></article><article id='L140'><h2><a href='#L140'>execute!</a></h2><small>Public · line 140</small><pre>(execute! [{:keys [me native! device change! program! vars store], :as ctx} line])</pre><p>Dispatch a CMS line with a private option table and optional implicit EXEC search.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} execute!
-  &quot;Dispatch a CMS line with a private option table and optional implicit EXEC search.&quot;
-  [{:keys [me native! device change! program! vars store] :as ctx} line]
-  (let [[raw tail] (cmd/split-line line)
-        state (:cms-options me)
-        verb (get-in state [:synonyms raw] raw)
-        op (if (and (= &quot;OFF&quot; (get state &quot;ABBREV&quot;)) (#{&quot;ACC&quot; &quot;REL&quot; &quot;L&quot; &quot;LISTF&quot; &quot;FL&quot; &quot;ER&quot; &quot;COPYF&quot; &quot;Q&quot; &quot;T&quot;} verb)) verb (aliases verb verb))
-        [a more] (s/split (s/upper-case (s/trim (or tail &quot;&quot;))) #&quot;\s+&quot; 2)
-        normalized (str op (when tail (str &quot; &quot; tail)))]
-    (case op
-      (&quot;CP&quot; &quot;CMS&quot; &quot;MVS&quot;) (cmd/unknown &quot;CMS&quot; op #{})
-      &quot;CLRSCRN&quot; ((:clear! ctx))
-      &quot;LABELDEF&quot; (cond
-                   (empty? a) (:labels state {})
-                   (= more &quot;CLEAR&quot;) (do (change! update :labels dissoc a) :ok)
-                   more (do (change! assoc-in [:labels a] more) :ok)
-                   :else (get-in state [:labels a]))
-      &quot;SAVEFD&quot; (let [dest (id (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))]
-                 (check (empty? (native! (str &quot;FILELIST &quot; dest))) &quot;Target exists&quot;)
-                 (store dest (s/join &quot;\n&quot; (for [[dd file] (sort (:dd state))] (str &quot;FILEDEF &quot; dd &quot; DISK &quot; file)))))
-      &quot;FINDSTAK&quot; (or (some (fn [[i text]] (when (s/includes? (str text) (or tail &quot;&quot;)) (inc i)))
-                           (map-indexed vector @(:queue ctx))) 0)
-      (&quot;NAMES&quot; &quot;NAMEFIND&quot;)
-      (let [book (str (:uid me) &quot; NAMES A&quot;)
-            entries (if (seq (native! (str &quot;FILELIST &quot; book))) (s/split-lines (native! (str &quot;TYPE &quot; book))) [])]
-        (if (= op &quot;NAMES&quot;) (vec entries)
-          (vec (filter #(s/includes? (s/upper-case %) (s/upper-case (or tail &quot;&quot;))) entries))))
-      (&quot;STORMAP&quot; &quot;SUBPMAP&quot;) {:storage (device &quot;QUERY STORAGE&quot;)
-                             :module (select-keys (:loaded me) [:name :entry])
-                             :bytes (count (get-in me [:loaded :bytes]))}
-      (&quot;NUCXLOAD&quot; &quot;PRELOAD&quot;) (let [obj ((:module ctx) a)]
-                                (check (not (or (supported a) (cmd/cp-verbs a))) &quot;Reserved name&quot;)
-                                (check (&lt; (count (:extensions state)) 32) &quot;Too many extensions&quot;)
-                                (change! assoc-in [:extensions a] obj) :ok)
-      &quot;NUCXDROP&quot; (do (check (get-in state [:extensions a]) &quot;Not loaded&quot;)
-                     (change! update :extensions dissoc a) :ok)
-      &quot;NUCXMAP&quot; (vec (sort (keys (:extensions state))))
-      &quot;PIPE&quot; (pipeline ctx tail)
-      &quot;DEFAULTS&quot; (merge options (select-keys state (keys options)))
-      &quot;VALIDATE&quot; (id (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))
-      &quot;MACLIST&quot; (native! (str &quot;FILELIST * XEDIT &quot; (or tail &quot;*&quot;)))
-      &quot;SENDFILE&quot; (let [[n t m to uid extra] (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;)]
-                   (check (and (= to &quot;TO&quot;) uid (nil? extra)) &quot;SENDFILE name type mode TO userid&quot;)
-                   ((:send-file ctx) (id [n t m] &quot;A&quot;) uid))
-      &quot;HELP&quot; (cmd/help &quot;CMS&quot; supported cmd/cms-reference tail)
-      &quot;QUERY&quot; (if (s/blank? a) (s/join &quot; &quot; (sort queries)) (query ctx a more))
-      (&quot;USERID&quot; &quot;IDENTIFY&quot; &quot;TIME&quot; &quot;DATE&quot; &quot;VMSIZE&quot;) (query ctx op nil)
-      (&quot;GETFMADR&quot; &quot;DEVTYPE&quot;)
-      (let [[addr disk] (check (or (get (:modes me) a) (some #(when (= a (first %)) %) (vals (:modes me)))) &quot;Mode not accessed&quot;)]
-        (if (= op &quot;GETFMADR&quot;) addr
-          (cond-&gt; (select-keys disk [:kind :units :mode :volume])
-            (contains? (:read-modes me) a) (assoc :mode &quot;R&quot;))))
-      &quot;SET&quot; (cond
-              (#{&quot;EMSG&quot; &quot;SMSG&quot;} a) (device normalized)
-              (options a) (do (check (if (= a &quot;CMSTYPE&quot;) (#{&quot;RT&quot; &quot;HT&quot;} more) (#{&quot;ON&quot; &quot;OFF&quot;} more)) &quot;Invalid CMS setting&quot;)
-                              (change! assoc a more) :ok)
-              :else (cmd/unknown &quot;CMS SET&quot; a (set (keys options))))
-      (&quot;FILEDEF&quot; &quot;FINIS&quot;)
-      (cond (s/blank? a) (:dd state {})
-            (or (= op &quot;FINIS&quot;) (= more &quot;CLEAR&quot;))
-            (do (if (= a &quot;*&quot;) (change! assoc :dd {}) (change! update :dd dissoc a)) :ok)
-            (nil? more) (get-in state [:dd a])
-            :else (let [[kind spec] (cmd/split-line more)]
-                    (check (and (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; a) (= kind &quot;DISK&quot;)) &quot;FILEDEF dd DISK name type mode&quot;)
-                    (change! assoc-in [:dd a] (id (s/split (or spec &quot;&quot;) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))) :ok))
-      &quot;LISTIO&quot; (:dd state {})
-      &quot;GLOBAL&quot; (if tail (do (change! assoc-in [:global a] more) :ok) (:global state {}))
-      &quot;GLOBALV&quot; (let [[name value] (s/split (or (second (cmd/split-line tail)) &quot;&quot;) #&quot;\s+&quot; 2)
-                      k (s/upper-case name)]
-                  (case a
-                    &quot;SET&quot; (do (change! assoc-in [:values k] (or value &quot;&quot;)) :ok)
-                    &quot;GET&quot; (let [x (get-in state [:values k] &quot;&quot;)] (if vars (do (p/assign vars k x) :ok) x))
-                    &quot;PUT&quot; (do (check vars &quot;REXX required&quot;) (change! assoc-in [:values k] (p/value vars k)) :ok)
-                    &quot;LIST&quot; (:values state {})
-                    &quot;DELETE&quot; (do (change! update :values dissoc k) :ok)
-                    (cmd/unknown &quot;GLOBALV&quot; a #{})))
-      &quot;SYNONYM&quot; (if (nil? tail) (:synonyms state {})
-                  (do (check (and (seq a) (or (= more &quot;OFF&quot;) (supported more))) &quot;SYNONYM name command|OFF&quot;)
-                      (if (= more &quot;OFF&quot;) (change! update :synonyms dissoc a) (change! assoc-in [:synonyms a] more)) :ok))
-      (&quot;MOVEFILE&quot; &quot;COMPARE&quot; &quot;SORT&quot; &quot;COPYAPP&quot; &quot;COUNT&quot; &quot;STATEW&quot; &quot;FIND&quot; &quot;APPEND&quot;) (file-op ctx op tail)
-      &quot;CREATE&quot; (if (= a &quot;FILE&quot;) (file-op ctx op more) (cmd/unknown &quot;CMS&quot; normalized #{}))
-      &quot;FILEATTR&quot; (query ctx op (s/upper-case (or tail &quot;&quot;)))
-      (&quot;MODMAP&quot; &quot;PROGMAP&quot;) (select-keys (:loaded me) [:name :entry :symbols :size])
-      (&quot;PEEK&quot; &quot;MAKEBUF&quot; &quot;DROPBUF&quot; &quot;DESBUF&quot; &quot;FILESTCK&quot; &quot;STACK&quot; &quot;SENTRIES&quot;) (stack-op ctx op tail)
-      &quot;TELL&quot; (device (str &quot;MSG &quot; tail))
-      &quot;RDRLIST&quot; (device &quot;QUERY RDR&quot;)
-      &quot;READCARD&quot; (if tail ((:read-card ctx) (id (s/split (s/upper-case tail) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))) (device &quot;READ RDR&quot;))
-      &quot;EXECIO&quot; (throw (ex-info &quot;Use EXECIO in REXX&quot; {:rc 8}))
-      (cond
-        (or (spool op) (and (= op &quot;START&quot;) (cmd/spool-devices a))) (device normalized)
-        (or (native op) (s/ends-with? op &quot;.EXEC&quot;) (s/ends-with? op &quot;.XEDIT&quot;)) (native! normalized)
-        (get-in state [:extensions op]) ((:invoke ctx) op (get-in state [:extensions op]) tail)
-        (and program! (not= &quot;OFF&quot; (get state &quot;IMPEX&quot;)) (program! op)) ((:run-program! ctx) op tail)
-        (:fallback ctx) ((:fallback ctx))
-        :else (cmd/unknown &quot;CMS&quot; op cmd/cms-reference)))))</pre></details></article><article id='L80'><h2><a href='#L80'>file-op</a></h2><small>Public · line 80</small><pre>(file-op [{:keys [me native! store stored assert-write]} op args])</pre><p>Run record operations through CPFS. Never erase a source during MOVEFILE until the copy succeeds.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} file-op
-  &quot;Run record operations through CPFS. Never erase a source during MOVEFILE until the copy succeeds.&quot;
-  [{:keys [me native! store stored assert-write]} op args]
-  (let [mode (:current-mode me &quot;A&quot;) words (s/split (s/upper-case (or args &quot;&quot;)) #&quot;\s+&quot;)
-        source (id (take 3 words) mode)
-        read! #(native! (str &quot;TYPE &quot; %))
-        destination #(id (mapv (fn [a b] (if (= b &quot;=&quot;) a b)) (take 3 words) (drop 3 words)) mode)]
-    (case op
-      &quot;CREATE&quot; (do (check (&lt;= (count words) 3) &quot;CREATE FILE name type [mode]&quot;)
-                   (check (empty? (native! (str &quot;FILELIST &quot; source))) &quot;Target exists&quot;) (store source &quot;&quot;))
-      &quot;COUNT&quot; (count (s/split-lines (read! source)))
-      &quot;STATEW&quot; (do (stored source) (assert-write source) (str source &quot; writable&quot;))
-      &quot;FIND&quot; (let [pattern (nth (s/split args #&quot;\s+&quot; 4) 3 nil)]
-               (check pattern &quot;FIND name type mode text&quot;)
-               (vec (keep-indexed (fn [i line] (when (s/includes? line pattern) [(inc i) line]))
-                                  (s/split-lines (read! source)))))
-      (&quot;COMPARE&quot; &quot;MOVEFILE&quot; &quot;COPYAPP&quot; &quot;SORT&quot;)
-      (let [_ (check (= 6 (count words)) &quot;Expected two fully qualified file names&quot;)
-            dest (destination)]
-        (case op
-          &quot;COMPARE&quot; (if (= (read! source) (read! dest)) {:rc 0 :equal true} {:rc 4 :equal false})
-          &quot;MOVEFILE&quot; (do (assert-write source) (native! (str &quot;COPYFILE &quot; source &quot; &quot; dest))
-                         (native! (str &quot;ERASE &quot; source)))
-          &quot;SORT&quot; (do (check (empty? (native! (str &quot;FILELIST &quot; dest))) &quot;Target exists&quot;)
-                     (store dest (s/join &quot;\n&quot; (sort (s/split-lines (read! source))))))
-          &quot;COPYAPP&quot; (let [old (read! dest)] (store dest (str old (when (seq old) &quot;\n&quot;) (read! source))))))
-      &quot;APPEND&quot; (let [text (nth (s/split args #&quot;\s+&quot; 4) 3 nil) old (read! source)]
-                 (check text &quot;APPEND name type mode text&quot;)
-                 (store source (str old (when (seq old) &quot;\n&quot;) text))))))</pre></details></article><article id='L132'><h2><a href='#L132'>filedd</a></h2><small>Public · line 132</small><pre>(filedd [me line])</pre><p>Expand an EXECIO DD operand against the session's current FILEDEF table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} filedd
-  &quot;Expand an EXECIO DD operand against the session's current FILEDEF table.&quot;
-  [me line]
-  (if-let [[_ head dd rest] (re-matches #&quot;(?i)(EXECIO\s+(?:\*|\d+)\s+DISK[RW]\s+)(\S+)(\s*(?:\d+\s*)?(?:\(.*)?)&quot; (s/trim line))]
-    (str head (check (get-in me [:cms-options :dd (s/upper-case dd)]) &quot;Undefined FILEDEF&quot;) rest)
-    line))</pre></details></article><article id='L40'><h2><a href='#L40'>id</a></h2><small>Public · line 40</small><pre>(id [tokens mode])</pre><p>Qualify a CMS file name in the active file mode.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} id
-  &quot;Qualify a CMS file name in the active file mode.&quot;
-  [tokens mode]
-  (let [[n t m extra] tokens]
-    (check (and (nil? extra) n t (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; n)
-                (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; t) (re-matches #&quot;[A-Z]1?&quot; (or m mode)))
-           &quot;Expected name type [mode]&quot;)
-    (str n &quot; &quot; t &quot; &quot; (first (or m mode)))))</pre></details></article><article id='L126'><h2><a href='#L126'>pipeline</a></h2><small>Public · line 126</small><pre>(pipeline [{:keys [me], :as ctx} text])</pre><p>Process a checked CMS record pipeline with the current session's device callbacks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pipeline
-  &quot;Process a checked CMS record pipeline with the current session's device callbacks.&quot;
-  [{:keys [me] :as ctx} text]
-  (pipe/execute! ctx #(id (s/split (s/upper-case (or % &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;)) text))</pre></details></article><article id='L50'><h2><a href='#L50'>query</a></h2><small>Public · line 50</small><pre>(query [{:keys [me device native! stored]} a more])</pre><p>Resolve CMS query operands without consulting operator authority.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} query
-  &quot;Resolve CMS query operands without consulting operator authority.&quot;
-  [{:keys [me device native! stored]} a more]
-  (let [state (:cms-options me)]
-    (case a
-      (&quot;CMSLEVEL&quot; &quot;CMSREL&quot;) &quot;ESA390 CMS 0.52.0&quot;
-      (&quot;USERID&quot; &quot;IDENTIFY&quot;) (:uid me)
-      &quot;SYSTEM&quot; (:system me)
-      &quot;PROFILE&quot; (:profile me)
-      &quot;LANGUAGE&quot; @(:language me)
-      &quot;EMSG&quot; @(:emsg me)
-      &quot;SMSG&quot; (:accept? me)
-      &quot;TIME&quot; (str (java.time.Instant/now))
-      &quot;DATE&quot; (str (java.time.LocalDate/now))
-      (&quot;STORAGE&quot; &quot;VMSIZE&quot;) (device &quot;QUERY STORAGE&quot;)
-      &quot;DISK&quot; (device &quot;QUERY DISK&quot;)
-      (&quot;DISKS&quot; &quot;ACCESSED&quot;) (native! &quot;QUERY DISKS&quot;)
-      &quot;SEARCH&quot; (s/join &quot; &quot; (sort (keys (:modes me))))
-      (&quot;EXEC&quot; &quot;EXECLOAD&quot;) (native! &quot;EXECLIST&quot;)
-      &quot;FILEDEF&quot; (if more (get (:dd state) more) (:dd state {}))
-      &quot;FILEATTR&quot; (let [name (id (s/split (or more &quot;&quot;) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))
-                       member (stored name)]
-                   (merge {:id name :recfm &quot;F&quot; :lrecl 80}
-                          (when (map? member) (select-keys member [:recfm :lrecl]))))
-      &quot;SYNONYM&quot; (:synonyms state {})
-      &quot;GLOBAL&quot; (:global state {})
-      (&quot;RDR&quot; &quot;PRT&quot; &quot;PUN&quot; &quot;READER&quot; &quot;PRINTER&quot; &quot;PUNCH&quot;) (device (str &quot;QUERY &quot; a))
-      (if (options a) (get state a (options a)) (cmd/unknown &quot;CMS QUERY&quot; a queries)))))</pre></details></article><article id='L111'><h2><a href='#L111'>stack-op</a></h2><small>Public · line 111</small><pre>(stack-op [{:keys [queue me change! native!]} op tail])</pre><p>Use the REXX queue for terminal stack services within a session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} stack-op
-  &quot;Use the REXX queue for terminal stack services within a session.&quot;
-  [{:keys [queue me change! native!]} op tail]
-  (let [marks (get-in me [:cms-options :marks] [])]
-    (case op
-      &quot;SENTRIES&quot; (count @queue)
-      &quot;PEEK&quot; (first @queue)
-      &quot;STACK&quot; (do (swap! queue conj (or tail &quot;&quot;)) :ok)
-      &quot;FILESTCK&quot; (do (swap! queue into (s/split-lines (native! (str &quot;TYPE &quot; tail)))) :ok)
-      &quot;DESBUF&quot; (do (reset! queue []) (change! assoc :marks []) :ok)
-      &quot;MAKEBUF&quot; (do (change! assoc :marks (conj marks (count @queue))) (inc (count marks)))
-      &quot;DROPBUF&quot; (do (check (seq marks) &quot;No buffer&quot;) (swap! queue #(vec (take (peek marks) %)))
-                    (change! assoc :marks (pop marks)) :ok))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms.clj</p><a href='unit-10.html'>esa390.PSW</a><article id='L55'><h2><a href='#L55'>addr</a></h2><small>Private · line 55</small><pre>(addr [cpu v])</pre><p>Select 24 or 31 address bits according to PSW.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} addr
+  &quot;Select 24 or 31 address bits according to PSW.&quot;
+  [cpu v] (if (= 1 (:amode31 (psw/snapshot cpu))) (lo31 v) (lo24 v)))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Private · line 8</small><pre>(check [ok message data])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok message data]
+  (when-not ok (throw (ex-info message data))))</pre></details></article><article id='L114'><h2><a href='#L114'>decode-202</a></h2><small>Public · line 114</small><pre>(decode-202 [cpu])</pre><p>Evaluates call type and parameters of SVC 202.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-202
+  &quot;Evaluates call type and parameters of SVC 202.&quot;
+  [cpu]
+  (let [r1 (reg cpu 1) t (hi r1) p (lo24 r1)
+        ia (or (get (:locations cpu) (:pc cpu)) (:ia (psw/snapshot cpu)))]
+    (check (&lt; -1 ia 0x1000000) &quot;SVC 202 must be below 16 MiB&quot; {:ia ia})
+    (check (not= 6 t) &quot;Immediate command is not a SVC 202 call&quot; {:type t})
+    (check (pos? p) &quot;Missing R1 PLIST address&quot; {:r1 r1})
+    (assoc (params cpu t p (get cpu :cms-eplist? (boolean (#{1 3 5 11} t))))
+           :phase :before-svc :ia ia :r1 r1)))</pre></details></article><article id='L78'><h2><a href='#L78'>eplist</a></h2><small>Public · line 78</small><pre>(eplist [cpu a])</pre><p>Decodes the extended parameter list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} eplist
+  &quot;Decodes the extended parameter list.&quot;
+  [cpu a]
+  (check (pos? a) &quot;Missing EPLIST pointer&quot; {:address a})
+  (let [[cmd start end] (map #(word cpu (+ a %)) [0 4 8])]
+    {:address a :eplcmd cmd :eplargbg start :eplargnd end
+     :arguments (text cpu (storage cpu start (- end start)))}))</pre></details></article><article id='L50'><h2><a href='#L50'>hi</a></h2><small>Private · line 50</small><pre>(hi [v])</pre><p>Read the highest byte of the register.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hi
+  &quot;Read the highest byte of the register.&quot;
+  [v] (unsigned-bit-shift-right v 24))</pre></details></article><article id='L303'><h2><a href='#L303'>install</a></h2><small>Public · line 303</small><pre>(install [cpu])</pre><p>Select this profile before installing VM-specific overrides.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
+  &quot;Select this profile before installing VM-specific overrides.&quot;
+  [cpu]
+  (assoc cpu :svc-catalog catalog :svc-table jump-table))</pre></details></article><article id='L40'><h2><a href='#L40'>lo24</a></h2><small>Private · line 40</small><pre>(lo24 [v])</pre><p>Isolates the lower 24 address bits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} lo24
+  &quot;Isolates the lower 24 address bits.&quot;
+  [v] (bit-and 0xffffff v))</pre></details></article><article id='L45'><h2><a href='#L45'>lo31</a></h2><small>Private · line 45</small><pre>(lo31 [v])</pre><p>Removes the top flag of a 31-bit address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} lo31
+  &quot;Removes the top flag of a 31-bit address.&quot;
+  [v] (bit-and 0x7fffffff v))</pre></details></article><article id='L94'><h2><a href='#L94'>params</a></h2><small>Private · line 94</small><pre>(params [cpu type p extended?])</pre><p>Determines the parameters of the guest call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} params
+  &quot;Determines the parameters of the guest call.&quot;
+  [cpu type p extended?]
+  (let [layout (get cpu :cms-layout
+                    (cond (#{2 5 16 254 255} type) :opaque
+                          (#{0 1 3 4 11 12 13 14} type) :tokens
+                          :else :opaque))
+        base {:call-type type :kind (get call-types type :unknown)
+              :plist p :layout layout :r0 (reg cpu 0)}
+        parsed (case layout
+                 :tokens (let [ts (tokens cpu p)]
+                           (check (not (str/blank? (first ts))) &quot;Missing command&quot; {:plist p})
+                           {:command (first ts) :tokens ts})
+                 :opaque {}
+                 :header {:header (storage cpu p 8)}
+                 (throw (ex-info &quot;Unknown CMS layout&quot; {:layout layout})))]
+    (cond-&gt; (merge base parsed)
+      extended? (assoc :eplist (eplist cpu (reg cpu 0))))))</pre></details></article><article id='L143'><h2><a href='#L143'>pending</a></h2><small>Private · line 143</small><pre>(pending [cpu ir args])</pre><p>Stores a decoded job for later execution.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pending
+  &quot;Stores a decoded job for later execution.&quot;
+  [cpu ir args]
+  (let [call (assoc (:last-svc cpu) :profile :vm-cms :stub? true :args args
+                    :ir ir :gpr (:gpr cpu) :psw (psw/snapshot cpu))]
+    (when (:strict-svc? cpu) (throw (ex-info &quot;CMS execution not implemented&quot; call)))
+    (assoc cpu :last-svc call)))</pre></details></article><article id='L220'><h2><a href='#L220'>pointer</a></h2><small>Private · line 220</small><pre>(pointer [cpu r])</pre><p>Masks a register content to the guest address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pointer
+  &quot;Masks a register content to the guest address.&quot;
+  [cpu r] (addr cpu (reg cpu r)))</pre></details></article><article id='L126'><h2><a href='#L126'>program-entry</a></h2><small>Public · line 126</small><pre>(program-entry [cpu])</pre><p>Inspect a CMS-created callee frame. Never infer it from pre-SVC R13.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} program-entry
+  &quot;Inspect a CMS-created callee frame. Never infer it from pre-SVC R13.&quot;
+  [cpu]
+  (let [a (addr cpu (reg cpu 13))
+        _ (check (pos? a) &quot;Missing USERSAVE&quot; {:r13 a})
+        [t user _ _ flags] (storage cpu (+ a 96) 5)
+        cms? (bit-test flags 7)
+        ext? (if cms? (bit-test flags 4)
+                 (get cpu :cms-eplist? (boolean (#{1 3 5 11} t))))]
+    (check (not (bit-test flags 0)) &quot;64-bit linkage not supported&quot; {:flags flags})
+    (cond-&gt; (assoc (params cpu t (addr cpu (reg cpu 1)) ext?)
+                   :phase :callee-entry :usersave a :useuflg user :usemflg flags
+                   :cmscall? cms? :caller-amode (if (bit-test flags 6) 31 24)
+                   :entry-r12 (reg cpu 12) :return-r14 (reg cpu 14) :entry-r15 (reg cpu 15))
+      (bit-test flags 5) (assoc :scblock (reg cpu 2)))))</pre></details></article><article id='L14'><h2><a href='#L14'>reg</a></h2><small>Public · line 14</small><pre>(reg [cpu r])</pre><p>Read the general register indicated.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reg
+  &quot;Read the general register indicated.&quot;
+  [cpu r]
+  (let [v (get (:gpr cpu) r)]
+    (check (and (integer? v) (&lt;= -2147483648 v 4294967295))
+           &quot;Missing or invalid ESA register&quot; {:register r :value v})
+    (bit-and v 0xffffffff)))</pre></details></article><article id='L23'><h2><a href='#L23'>storage</a></h2><small>Public · line 23</small><pre>(storage [cpu a n])</pre><p>Validates the requested guest area and normalizes its bytes to 0 to 255.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} storage
+  &quot;Validates the requested guest area and normalizes its bytes to 0 to 255.&quot;
+  [cpu a n]
+  (let [mem (:memory cpu)]
+    (check (and (integer? a) (integer? n) (&lt;= 0 n 65536) (&lt;= 0 a (count mem))
+                (&lt;= n (- (count mem) a)))
+           &quot;CMS storage range unavailable&quot; {:address a :length n :size (count mem)})
+    (mapv (fn [i] (let [v (nth mem i)]
+                    (check (and (integer? v) (&lt;= -128 v 255)) &quot;Invalid byte&quot; {:address i})
+                    (bit-and 255 v))) (range a (+ a n)))))</pre></details></article><article id='L225'><h2><a href='#L225'>svc-000</a></h2><small>Public · line 225</small><pre>(svc-000 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 000 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-000
+  &quot;Decodes the registers and parameters for CMS-SVC 000 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:iob (pointer cpu 1) :optional-r0 (reg cpu 0)}))</pre></details></article><article id='L186'><h2><a href='#L186'>svc-001</a></h2><small>Public · line 186</small><pre>(svc-001 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 001 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-001
+  &quot;Decodes the registers and parameters for CMS-SVC 001 and notes the job in the CPU state.&quot;
+  [cpu ir]
+  (let [r0 (reg cpu 0) r1 (reg cpu 1) n (lo31 r0)]
+    (pending cpu ir {:count n :long? (bit-test r0 31)
+                     :ecbs (cond (zero? n) []
+                                 (bit-test r1 31) (wait-list cpu (addr cpu (bit-not r1)))
+                                 :else [{:address (addr cpu r1) :value (word cpu (addr cpu r1))}])})))</pre></details></article><article id='L196'><h2><a href='#L196'>svc-002</a></h2><small>Public · line 196</small><pre>(svc-002 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 002 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-002
+  &quot;Decodes the registers and parameters for CMS-SVC 002 and notes the job in the CPU state.&quot;
+  [cpu ir]
+  (let [r1 (reg cpu 1) a (addr cpu r1)
+        indirect (bit-test r1 31) e (if indirect (addr cpu (word cpu a)) a)]
+    (pending cpu ir (cond-&gt; {:post-code (reg cpu 0) :ecb e :old-value (word cpu e)}
+                      indirect (assoc :ascb (word cpu (+ a 4)) :erret (word cpu (+ a 8)))))))</pre></details></article><article id='L230'><h2><a href='#L230'>svc-003</a></h2><small>Public · line 230</small><pre>(svc-003 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 003 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-003
+  &quot;Decodes the registers and parameters for CMS-SVC 003 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:return-code (reg cpu 15)}))</pre></details></article><article id='L235'><h2><a href='#L235'>svc-004</a></h2><small>Public · line 235</small><pre>(svc-004 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 004 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-004
+  &quot;Decodes the registers and parameters for CMS-SVC 004 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:getmain-list (pointer cpu 1)}))</pre></details></article><article id='L240'><h2><a href='#L240'>svc-005</a></h2><small>Public · line 240</small><pre>(svc-005 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 005 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-005
+  &quot;Decodes the registers and parameters for CMS-SVC 005 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:freemain-list (pointer cpu 1)}))</pre></details></article><article id='L245'><h2><a href='#L245'>svc-006</a></h2><small>Public · line 245</small><pre>(svc-006 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 006 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-006
+  &quot;Decodes the registers and parameters for CMS-SVC 006 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:link-list (pointer cpu 15) :user-r1 (reg cpu 1)}))</pre></details></article><article id='L250'><h2><a href='#L250'>svc-007</a></h2><small>Public · line 250</small><pre>(svc-007 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 007 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-007
+  &quot;Decodes the registers and parameters for CMS-SVC 007 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:xctl-list (pointer cpu 15)}))</pre></details></article><article id='L255'><h2><a href='#L255'>svc-008</a></h2><small>Public · line 255</small><pre>(svc-008 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 008 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-008
+  &quot;Decodes the registers and parameters for CMS-SVC 008 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:load-r0 (reg cpu 0) :dcb-and-flags (reg cpu 1)}))</pre></details></article><article id='L260'><h2><a href='#L260'>svc-009</a></h2><small>Public · line 260</small><pre>(svc-009 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 009 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-009
+  &quot;Decodes the registers and parameters for CMS-SVC 009 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:name (text cpu (storage cpu (pointer cpu 0) 8))}))</pre></details></article><article id='L205'><h2><a href='#L205'>svc-010</a></h2><small>Public · line 205</small><pre>(svc-010 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 010 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-010
+  &quot;Decodes the registers and parameters for CMS-SVC 010 and notes the job in the CPU state.&quot;
+  [cpu ir]
+  (let [r0 (reg cpu 0) r1 (reg cpu 1) get? (bit-test r1 31)]
+    (pending cpu ir (cond-&gt; {:operation (if get? :getmain :freemain)
+                             :subpool (hi r0) :length (lo24 r0)}
+                      (not get?) (assoc :area (lo24 r1))))))</pre></details></article><article id='L214'><h2><a href='#L214'>svc-011</a></h2><small>Public · line 214</small><pre>(svc-011 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 011 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-011
+  &quot;Decodes the registers and parameters for CMS-SVC 011 and notes the job in the CPU state.&quot;
+  [cpu ir]
+  (pending cpu ir {:result-field (reg cpu 0) :options (bit-and 255 (reg cpu 1))}))</pre></details></article><article id='L265'><h2><a href='#L265'>svc-013</a></h2><small>Public · line 265</small><pre>(svc-013 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 013 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-013
+  &quot;Decodes the registers and parameters for CMS-SVC 013 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:abend-r1 (reg cpu 1) :reason-r0 (reg cpu 0)}))</pre></details></article><article id='L270'><h2><a href='#L270'>svc-014</a></h2><small>Public · line 270</small><pre>(svc-014 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 014 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-014
+  &quot;Decodes the registers and parameters for CMS-SVC 014 and notes the job in the CPU state.&quot;
+  [cpu ir] (pending cpu ir {:pica (pointer cpu 1)}))</pre></details></article><article id='L152'><h2><a href='#L152'>svc-202</a></h2><small>Public · line 152</small><pre>(svc-202 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 202 and records the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-202
+  &quot;Decodes the registers and parameters for CMS-SVC 202 and records the job in the CPU state.&quot;
+  [cpu ir]
+  (let [{:keys [command plist eplist] :as args} (decode-202 cpu)]
+    ;; TODO enqueue the requested command, provide linkage and return R15.
+    (pending cpu ir args)))</pre></details></article><article id='L160'><h2><a href='#L160'>svc-203</a></h2><small>Public · line 160</small><pre>(svc-203 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 203 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-203
+  &quot;Decodes the registers and parameters for CMS-SVC 203 and notes the job in the CPU state.&quot;
+  [cpu ir]
+  ;; No public raw ABI assumed.
+  (pending cpu ir {:phase :before-svc :layout :opaque}))</pre></details></article><article id='L167'><h2><a href='#L167'>svc-204</a></h2><small>Public · line 167</small><pre>(svc-204 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 204 and records the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-204
+  &quot;Decodes the registers and parameters for CMS-SVC 204 and records the job in the CPU state.&quot;
+  [cpu ir]
+  ;; A VM may supply a macro-specific decoder.
+  (let [args (if-let [decode (:cms-decode-204 cpu)] (decode cpu ir)
+               {:phase :before-svc :layout :opaque :r0 (reg cpu 0) :r1 (reg cpu 1)})]
+    (pending cpu ir args)))</pre></details></article><article id='L60'><h2><a href='#L60'>text</a></h2><small>Private · line 60</small><pre>(text [cpu bs])</pre><p>Decodes bytes with the CMS character set.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes bytes with the CMS character set.&quot;
+  [cpu bs]
+  (String. (byte-array (map unchecked-byte bs)) ^String (get cpu :cms-charset &quot;Cp037&quot;)))</pre></details></article><article id='L66'><h2><a href='#L66'>tokens</a></h2><small>Public · line 66</small><pre>(tokens [cpu a])</pre><p>Read the command fields of the parameter list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tokens
+  &quot;Read the command fields of the parameter list.&quot;
+  [cpu a]
+  ;; Only for the fenced command PLIST convention. Binary lists are separate.
+  (loop [p a out []]
+    (check (and (&lt; (count out) 4096) (&lt; (count out) (get cpu :cms-scan-limit 256)))
+           &quot;Missing PLIST fence within VM limit&quot; {:plist a})
+    (let [b (storage cpu p 8)]
+      (if (every? #(= 255 %) b)
+        out (recur (+ p 8) (conj out (str/replace (text cpu b) #&quot; +$&quot; &quot;&quot;)))))))</pre></details></article><article id='L275'><h2><a href='#L275'>unknown</a></h2><small>Public · line 275</small><pre>(unknown [cpu ir])</pre><p>Identifies an unknown CMS request.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unknown
+  &quot;Identifies an unknown CMS request.&quot;
+  [cpu ir] (pending cpu ir {:layout :opaque}))</pre></details></article><article id='L176'><h2><a href='#L176'>wait-list</a></h2><small>Private · line 176</small><pre>(wait-list [cpu a])</pre><p>Read the list of events of a WAIT call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} wait-list
+  &quot;Read the list of events of a WAIT call.&quot;
+  [cpu a]
+  (loop [p a out []]
+    (check (&lt; (count out) 1024) &quot;Unterminated ECB list&quot; {:address a})
+    (let [w (word cpu p) e (addr cpu w)
+          result (conj out {:address e :value (word cpu e)})]
+      (if (bit-test w 31) result (recur (+ p 4) result)))))</pre></details></article><article id='L35'><h2><a href='#L35'>word</a></h2><small>Public · line 35</small><pre>(word [cpu a])</pre><p>Read four guestbytes as a full word.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} word
+  &quot;Read four guestbytes as a full word.&quot;
+  [cpu a] (reduce #(+ (* 256 %1) %2) 0 (storage cpu a 4)))</pre></details></article></html>

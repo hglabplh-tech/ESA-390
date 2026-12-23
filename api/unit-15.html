@@ -1,50 +1,5 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.attributes3270</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.attributes3270</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/attributes3270.clj</p><article id='L132'><h2><a href='#L132'>field-order</a></h2><small>Public · line 132</small><pre>(field-order [basic xa])</pre><p>Writes SF for simple fields and SFE for fields with type-value pairs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} field-order
-  &quot;Writes SF for simple fields and SFE for fields with type-value pairs.&quot;
-  [basic xa]
-  (if (seq xa)
-    (into [41 (inc (count xa)) 192 basic] (mapcat identity (sort xa)))
-    [29 basic]))</pre></details></article><article id='L79'><h2><a href='#L79'>option</a></h2><small>Public · line 79</small><pre>(option [flag])</pre><p>Determines the type and value of an ISPF-like field option.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} option
-  &quot;Determines the type and value of an ISPF-like field option.&quot;
-  [flag]
-  (let [[_ key arg] (re-matches #&quot;([A-Z]+)\(([A-Z0-9-]+)\)&quot; flag)
-        n (when arg (parse-long arg))
-        invalid #(throw (ex-info &quot;Invalid panel attribute&quot; {:flag flag}))]
-    (case key
-      (&quot;COLOR&quot; &quot;BGCOLOR&quot;)
-      (let [bg (= key &quot;BGCOLOR&quot;)
-            n (or n (palette-index arg))
-            idx (.indexOf colors (get {&quot;TURQUOISE&quot; &quot;TURQ&quot; &quot;GRAY&quot; &quot;GREY&quot; &quot;PALETURQUOISE&quot; &quot;PALETURQ&quot;} arg arg))]
-        (cond (and n (&lt;= 0 n 255)) [(if bg 226 225) n]
-              (&gt;= idx 0) [(if bg 69 66) (+ 240 idx)]
-              :else (invalid)))
-      &quot;OUTLINE&quot; [194 (or ({&quot;BOX&quot; 15 &quot;LEFT&quot; 8 &quot;OVER&quot; 4 &quot;RIGHT&quot; 2 &quot;UNDER&quot; 1 &quot;NONE&quot; 0} arg)
-                          (when (and n (&lt;= 0 n 15)) n) (invalid))]
-      &quot;CHARSET&quot; [67 (if (and n (&lt;= 0 n 254)) n (invalid))]
-      &quot;VALIDATE&quot; [193 (if (and n (&lt;= 0 n 7)) n (invalid))]
-      (or (some (fn [[k [label vals]]]
-                  (when (= label key)
-                    (some (fn [[b text]] (when (= arg text) [k b])) vals))) properties)
-          (invalid)))))</pre></details></article><article id='L120'><h2><a href='#L120'>options</a></h2><small>Public · line 120</small><pre>(options [xa])</pre><p>Re-establishes the canonical spelling of all supported extended fields.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} options
-  &quot;Re-establishes the canonical spelling of all supported extended fields.&quot;
-  [xa]
-  (for [[k v] (sort xa)]
-    (let [[label vals] (properties k)
-          key (or label ({66 &quot;COLOR&quot; 69 &quot;BGCOLOR&quot; 225 &quot;COLOR&quot; 226 &quot;BGCOLOR&quot;
-                          67 &quot;CHARSET&quot; 193 &quot;VALIDATE&quot; 194 &quot;OUTLINE&quot;} k))
-          value (cond vals (vals v) (#{66 69} k) (get colors (- v 240)) (and (#{225 226} k) (&gt;= v 16)) (extended (- v 16)) :else v)]
-      (when-not (and key value) (throw (ex-info &quot;Unsupported attribute&quot; {:type k :value v})))
-      (str key &quot;(&quot; value &quot;)&quot;))))</pre></details></article><article id='L103'><h2><a href='#L103'>parse</a></h2><small>Public · line 103</small><pre>(parse [flags])</pre><p>Combines mandatory field bits and discards conflicting presentation specifications.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse
-  &quot;Combines mandatory field bits and discards conflicting presentation specifications.&quot;
-  [flags]
-  (let [aliases {&quot;BLINK&quot; &quot;HILITE(BLINK)&quot; &quot;REVERSE&quot; &quot;HILITE(REVERSE)&quot; &quot;USCORE&quot; &quot;HILITE(USCORE)&quot;
-                 &quot;UNDERSCORE&quot; &quot;HILITE(USCORE)&quot; &quot;HILITE(UNDERSCORE)&quot; &quot;HILITE(USCORE)&quot;}
-        basic #{&quot;-&quot; &quot;NUMERIC&quot; &quot;BRIGHT&quot; &quot;HIDDEN&quot; &quot;CURSOR&quot; &quot;MDT&quot; &quot;SKIP&quot; &quot;SELECTABLE&quot; &quot;PROTECTED&quot; &quot;UNPROT&quot;
-                &quot;INTENS(LOW)&quot; &quot;INTENS(HIGH)&quot; &quot;INTENS(NON)&quot; &quot;TYPE(INPUT)&quot; &quot;TYPE(OUTPUT)&quot;}
-        bits {&quot;REQUIRED&quot; 2 &quot;ENTRY&quot; 2 &quot;FILL&quot; 4 &quot;TRIGGER&quot; 1}
-        validation (reduce bit-or 0 (keep bits flags))
-        pairs (map #(option (get aliases % %)) (remove #(or (basic %) (bits %)) flags))
-        xa (into (sorted-map) pairs)]
-    (when (or (not= (count xa) (count pairs)) (and (xa 66) (xa 225)) (and (xa 69) (xa 226))
-              (and (pos? validation) (xa 193)))
-      (throw (ex-info &quot;Conflicting extended attributes&quot; {})))
-    (cond-&gt; xa (pos? validation) (assoc 193 validation))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.assets</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.assets</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/assets.clj</p><a href='unit-66.html'>esa390.host-io</a><article id='L7'><h2><a href='#L7'>resource</a></h2><small>Public · line 7</small><pre>(resource [path])</pre><p>Removes the first path component because each resource directory is a class path root, and separates the same file names into subfolders, such as MVS/samples/HELLO.EXEC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} resource
+  &quot;Removes the first path component because each resource directory is a class path root, and separates the same file names into subfolders, such as MVS/samples/HELLO.EXEC.&quot;
+  [path] (io/resource (second (s/split path #&quot;/&quot; 2))))</pre></details></article><article id='L12'><h2><a href='#L12'>text</a></h2><small>Public · line 12</small><pre>(text [path])</pre><p>Read a found resource as text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Read a found resource as text.&quot;
+  [path] (hio/read-text (or (resource path) path) :encoding &quot;UTF-8&quot;))</pre></details></article></html>

@@ -1,452 +1,466 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.execute</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.execute</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/execute.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-21.html'>esa390.cc</a> · <a href='unit-59.html'>esa390.floating-point</a> · <a href='unit-87.html'>esa390.object-deck</a> · <a href='unit-91.html'>esa390.privileged</a><article id='L129'><h2><a href='#L129'>arithmetic</a></h2><small>Public · line 129</small><pre>(arithmetic [cpu [op fmt _ r x]])</pre><p>Calculates the arithmetic register result.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} arithmetic
-  &quot;Calculates the arithmetic register result.&quot;
-  [cpu [op fmt _ r x]]
-  (let [b (long (case fmt (:RR :RRE) (reg cpu x) :RI x
-                      (:RX :RXE) (let [a (ea cpu x)]
-                                   (if (= op :MH) (unchecked-short (number-of (read-b cpu a 2))) (word cpu a)))))]
-    (case op
-      (:MHI :MH :MS :MSR) (put-r cpu r (* (long (reg cpu r)) b))
-      (:M :MR :ML :MLR)
-      (do (check-pairs r r)
-          (let [a (reg cpu (inc r))]
-            (put-pair cpu r (if (#{:ML :MLR} op) (unchecked-multiply (u a) (u b)) (* (long a) b)))))
-      (:D :DR :DL :DLR)
-      (let [a (long (pair cpu r)) unsigned (#{:DL :DLR} op)]
-        (require! (not (zero? b)) &quot;Divide by zero&quot;)
-        (let [q (if unsigned (Long/divideUnsigned a (u b)) (quot a b))
-              rem1 (if unsigned (Long/remainderUnsigned a (u b)) (rem a b))]
-          (require! (if unsigned (&lt;= 0 q 0xffffffff) (&lt;= -2147483648 q 2147483647)) &quot;Quotient overflow&quot;)
-          (-&gt; cpu (put-r r rem1) (put-r (inc r) q)))))))</pre></details></article><article id='L290'><h2><a href='#L290'>binary-number</a></h2><small>Private · line 290</small><pre>(binary-number [bs])</pre><p>Reconstruct the binary number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} binary-number
-  &quot;Reconstruct the binary number.&quot;
-  [bs]
-  (let [buf (java.nio.ByteBuffer/wrap (byte-array (map unchecked-byte bs)))]
-    (if (= 4 (count bs)) (.getFloat buf) (.getDouble buf))))</pre></details></article><article id='L337'><h2><a href='#L337'>checksum</a></h2><small>Public · line 337</small><pre>(checksum [cpu [_ _ _ r s]])</pre><p>Update the checksum over the memory area.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} checksum
-  &quot;Update the checksum over the memory area.&quot;
-  [cpu [_ _ _ r s]]
-  (check-pairs s s)
-  (let [a (ea cpu [(reg cpu s)]) n (u (reg cpu (inc s)))
-        sum (reduce (fn [acc bytes]
-                      (let [x (+ acc (number-of bytes))] (+ (u x) (bit-shift-right x 32))))
-                    (u (reg cpu r)) (partition 4 4 (repeat 0) (read-b cpu a n)))]
-    (-&gt; cpu (put-r r sum) (put-r s (ea cpu [(+ a n)])) (put-r (inc s) 0) (psw/set-cc! 0))))</pre></details></article><article id='L236'><h2><a href='#L236'>combine-digits</a></h2><small>Private · line 236</small><pre>(combine-digits [ds])</pre><p>Packs two digits per byte.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} combine-digits
-  &quot;Packs two digits per byte.&quot;
-  [ds] (map (fn [[a b]] (+ (* 16 a) b)) (partition 2 ds)))</pre></details></article><article id='L60'><h2><a href='#L60'>control</a></h2><small>Public · line 60</small><pre>(control [cpu [op fmt _ r s x :as ir]])</pre><p>Process the control flow and, where applicable, the return register.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} control
-  &quot;Process the control flow and, where applicable, the return register.&quot;
-  [cpu [op fmt _ r s x :as ir]]
-  (let [length (count (deck/encode ir)) ret (+ (here cpu) length)
-        rel #(+ (here cpu) (* 2 %))
-        rr (= fmt :RR)
-        target (fn [] (case fmt :RR (reg cpu s) :RX (ea cpu s) (:RI-rel :RIL) (rel s)))
-        branch? (or (not rr) (not (zero? s)))]
-    (case op
-      (:BAL :BALR :BAS :BASR :BRAS :BRASL)
-      (let [out (put-r cpu r (link cpu op ret length))]
-        (if branch? (jump out (target)) out))
-      (:BASSM :BSM)
-      (let [t (reg cpu s) a31 (bit-test t 31)
-            out (cond (= op :BASSM) (put-r cpu r (link cpu op ret length))
-                      (zero? r) cpu
-                      :else (put-r cpu r (bit-or (bit-and (reg cpu r) 0x7fffffff)
-                                                 (bit-shift-left (:amode31 (psw/snapshot cpu)) 31))))]
-        (if-not branch? out
-          (let [pc (index-of cpu (bit-and t (if a31 0x7fffffff 0xffffff)))]
-            (swap! (:psw cpu) assoc :amode31 (if a31 1 0)) (assoc out :next-pc pc))))
-      :LARL (put-r cpu r (ea cpu [(rel s)]))
-      (:BCT :BCTR :BRCT)
-      (let [v (unchecked-int (dec (long (reg cpu r)))) out (put-r cpu r v)]
-        (if (and branch? (not (zero? v))) (jump out (target)) out))
-      (:BXH :BXLE :BRXH :BRXLE)
-      (let [n (unchecked-int (+ (long (reg cpu r)) (reg cpu s)))
-            limit (reg cpu (bit-or s 1)) out (put-r cpu r n)]
-        (if ((if (#{:BXH :BRXH} op) &gt; &lt;=) n limit)
-          (jump out (if (= fmt :RS) (ea cpu x) (rel x))) out)))))</pre></details></article><article id='L248'><h2><a href='#L248'>conversion</a></h2><small>Public · line 248</small><pre>(conversion [cpu [op _ _ r addr]])</pre><p>Converts between the formats set by the opcode.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} conversion
-  &quot;Converts between the formats set by the opcode.&quot;
-  [cpu [op _ _ r addr]]
-  (let [a (ea cpu addr)]
-    (if (= op :CVD) (write-b cpu a (decimal-bytes 8 (long (reg cpu r))))
-      (let [x (packed (read-b cpu a 8))]
-        (require! (&lt;= -2147483648 x 2147483647) &quot;Conversion overflow&quot;)
-        (put-r cpu r (long x))))))</pre></details></article><article id='L258'><h2><a href='#L258'>decimal</a></h2><small>Public · line 258</small><pre>(decimal [cpu [op _ _ [d n b] [e m c] rnd]])</pre><p>Processes the decimal fields of the command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decimal
-  &quot;Processes the decimal fields of the command.&quot;
-  [cpu [op _ _ [d n b] [e m c] rnd]]
-  (let [a (ea cpu [d b]) dest (read-b cpu a n)
-        src (when c (read-b cpu (ea cpu [e c]) m))
-        write #(write-b cpu a %)]
-    (case op
-      :PACK (write (combine-digits (concat (fit (dec (* n 2)) (map #(mod % 16) src)) [(quot (last src) 16)])))
-      :UNPK (let [ds (nibbles src) v (mapv #(+ 240 %) (fit n (butlast ds)))]
-              (write (assoc v (dec n) (+ (* 16 (last ds)) (mod (last v) 16)))))
-      :MVO (write (combine-digits (concat (fit (dec (* 2 n)) (nibbles src)) [(mod (last dest) 16)])))
-      :TP (let [ds (nibbles dest)]
-            (psw/set-cc! cpu (+ (if (&lt; (last ds) 10) 1 0) (if (some #(&gt; % 9) (butlast ds)) 2 0))))
-      :SRP (let [s (mod (ea cpu [e m]) 64) k (if (&gt; s 31) (- s 64) s)
-                 x (packed dest) scale #(.pow java.math.BigInteger/TEN (int %))
-                 _ (require! (&lt;= rnd 9) &quot;Invalid round digit&quot;)
-                 v (if (neg? k) (* (if (neg? x) -1 1)
-                                    (quot (+ (abs x) (* rnd (bigint (scale (dec (- k)))))) (bigint (scale (- k)))))
-                       (* x (bigint (scale k))))]
-             (psw/set-cc! (write (decimal-bytes n v))
-                          (if (&gt;= (abs v) (scale (dec (* n 2)))) 3 (sign v))))
-      (:MP :DP)
-      (let [x (packed dest) y (packed src)]
-        (require! (and (&lt; m n) (&lt;= m 8)) &quot;Invalid decimal lengths&quot;)
-        (if (= op :MP)
-          (do (require! (every? zero? (take m dest)) &quot;Missing multiply prefix&quot;)
-              (write (decimal-bytes n (* x y))))
-          (let [_ (require! (not (zero? y)) &quot;Decimal division by zero&quot;) q (quot x y)]
-            (require! (&lt; (count (str (abs q))) (* 2 (- n m))) &quot;Decimal quotient overflow&quot;)
-            (write (concat (decimal-bytes (- n m) q) (decimal-bytes m (rem x y))))))))))</pre></details></article><article id='L241'><h2><a href='#L241'>decimal-bytes</a></h2><small>Private · line 241</small><pre>(decimal-bytes [n x])</pre><p>Forms the byte sequence of the decimal field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decimal-bytes
-  &quot;Forms the byte sequence of the decimal field.&quot;
-  [n x]
-  (combine-digits (concat (fit (dec (* n 2)) (map #(Character/digit ^char % 10) (str (abs x))))
-                          [(if (neg? x) 13 12)])))</pre></details></article><article id='L556'><h2><a href='#L556'>edit</a></h2><small>Public · line 556</small><pre>(edit [cpu [op _ _ [disp n base] src]])</pre><p>Formats decimal data based on the editing pattern.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edit
-  &quot;Formats decimal data based on the editing pattern.&quot;
-  [cpu [op _ _ [disp n base] src]]
-  (let [a (ea cpu [disp base]) b (ea cpu src)
-        pat (read-b cpu a n) fill (first pat)]
-    (loop [i 0 j 0 significant false cc 0 mark nil out []]
-      (if (= i n)
-        (let [result (write-b cpu a out)]
-          (psw/set-cc!
-           (if (and (= op :EDMK) mark)
-             (put-r result 1 (bit-or (if (= 1 (:amode31 (psw/snapshot cpu))) 0
-                                       (bit-and 0xff000000 (reg cpu 1))) mark))
-             result) cc))
-        (let [p (pat i)]
-          (case p
-            34 (recur (inc i) j false 0 mark (conj out fill))
-            (32 33)
-            (let [x (value-at (:memory cpu) (+ b (quot j 2)))
-                  digit (if (even? j) (quot x 16) (mod x 16))
-                  _ (require! (&lt; digit 10) &quot;Invalid edit digit&quot;)
-                  sign-nibble (when (and (even? j) (&gt; (mod x 16) 9)) (mod x 16))
-                  positive (and sign-nibble (not (#{11 13} sign-nibble)))
-                  show (or significant (pos? digit))
-                  cc2 (if (or (pos? digit) (pos? cc)) (if positive 2 1) 0)]
-              (recur (inc i) (+ j (if sign-nibble 2 1)) (and (not positive) (or show (= p 33)))
-                     cc2 (if (and (not significant) (pos? digit)) (+ a i) mark)
-                     (conj out (if show (+ 240 digit) fill))))
-            (recur (inc i) j significant cc mark (conj out (if significant p fill)))))))))</pre></details></article><article id='L488'><h2><a href='#L488'>execute-target</a></h2><small>Public · line 488</small><pre>(execute-target [cpu [_ _ _ r addr]])</pre><p>Executes the destination command designated by EX.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute-target
-  &quot;Executes the destination command designated by EX.&quot;
-  [cpu [_ _ _ r addr]]
-  (let [i (index-of cpu (ea cpu addr))
-        [op fmt _ :as ir] (get (:esa390.interpreter/program cpu) i)
-        _ (require! (and op (not= op :EX)) &quot;Invalid EX target&quot;)
-        _ (privilege/authorize! cpu op)
-        bits (if (zero? r) 0 (bit-and 255 (reg cpu r)))
-        b (bit-or bits (second (deck/encode ir)))
-        target (if (zero? bits) ir
-                 (case fmt
-                   :SS (assoc-in ir [3 1] (inc b))
-                   :SS2 (-&gt; ir (assoc-in [3 1] (inc (quot b 16))) (assoc-in [4 1] (inc (mod b 16))))
-                   :SI (assoc ir 4 b)
-                   :RR (assoc ir 3 (quot b 16) 4 (mod b 16))
-                   :RX (-&gt; ir (assoc 3 (quot b 16)) (assoc-in [4 1] (mod b 16)))
-                   (throw (ex-info &quot;Unsupported EX modifier&quot; {:ir ir}))))]
-    ((requiring-resolve (symbol &quot;esa390.handlers&quot; (str &quot;op-&quot; (.toLowerCase (name op))))) cpu target)))</pre></details></article><article id='L226'><h2><a href='#L226'>fit</a></h2><small>Private · line 226</small><pre>(fit [n xs])</pre><p>Adjusts the value to the target field width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} fit
-  &quot;Adjusts the value to the target field width.&quot;
-  [n xs] (take-last n (concat (repeat n 0) xs)))</pre></details></article><article id='L508'><h2><a href='#L508'>float-extra</a></h2><small>Public · line 508</small><pre>(float-extra [cpu [op _ _ r s t mode]])</pre><p>Processes further floating point operations.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} float-extra
-  &quot;Processes further floating point operations.&quot;
-  [cpu [op _ _ r s t mode]]
-  (let [f #(double (nth (:fpr cpu) %))
-        small #(double (float %))
-        store #(assoc-in cpu [:fpr r] %)]
-    (case op
-      (:TCEB :TCDB :TCXB)
-      (let [x (f r)
-            neg-bit (if (neg? (Double/doubleToRawLongBits x)) 1 0)
-            position (cond (zero? x) 11 (Double/isInfinite x) 5 (Double/isNaN x) 3
-                           (&lt; (abs x) (if (= op :TCEB) Float/MIN_NORMAL Double/MIN_NORMAL)) 7
-                           :else 9)]
-        (psw/set-cc! cpu (if (bit-test (ea cpu s) (- position neg-bit)) 1 0)))
-      (:THDR :THDER) (let [x (f s)]
-                       (require! (Double/isFinite x) &quot;Non-finite HFP conversion&quot;)
-                       (psw/set-cc! (store (fp/decode (fp/encode :D (str x)))) (sign x)))
-      (:TBDR :TBEDR) (store (if (= op :TBEDR) (small (f t)) (f t)))
-      (:DIDBR :DIEBR)
-      (let [x (f r) y (f t)
-            _ (require! (and (Double/isFinite x) (Double/isFinite y) (not (zero? y))
-                             (distinct? r s t)) &quot;Invalid divide-to-integer operands&quot;)
-            z (/ x y)
-            q (case mode 1 (* (Math/signum z) (Math/floor (+ 0.5 (abs z))))
-                    5 (if (neg? z) (Math/ceil z) (Math/floor z))
-                    6 (Math/ceil z) 7 (Math/floor z) (Math/rint z))
-            cast (if (= op :DIEBR) small identity)]
-        (-&gt; (store (cast (- x (* y q)))) (assoc-in [:fpr s] (cast q)) (psw/set-cc! 0))))))</pre></details></article><article id='L418'><h2><a href='#L418'>floating</a></h2><small>Public · line 418</small><pre>(floating [cpu ir])</pre><p>Processes floating point operands according to the selected command family.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} floating
-  &quot;Processes floating point operands according to the selected command family.&quot;
-  [cpu ir]
-  (if (hfp-ops (first ir)) (hfp cpu ir) (jvm-floating cpu ir)))</pre></details></article><article id='L368'><h2><a href='#L368'>guard-add</a></h2><small>Private · line 368</small><pre>(guard-add [width a b])</pre><p>Add the mantissas with protection site.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} guard-add
-  &quot;Add the mantissas with protection site.&quot;
-  [width a b]
-  ;; Align at the larger characteristic, keeping one hexadecimal guard digit.
-  (let [characteristic #(if (zero? %) -64 (- (mod (first (hfp-format width % false)) 128) 64))
-        scale (- (max (characteristic a) (characteristic b)) ({4 7 8 15 16 29} width))
-        base (.pow 16M (int (abs scale)))
-        unit (if (neg? scale) (.divide 1M base) base)
-        align #(.multiply unit (.divide ^java.math.BigDecimal % unit 0 java.math.RoundingMode/DOWN))]
-    (+ (align a) (align b))))</pre></details></article><article id='L39'><h2><a href='#L39'>here</a></h2><small>Private · line 39</small><pre>(here [cpu])</pre><p>Determines the current instruction address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} here
-  &quot;Determines the current instruction address.&quot;
-  [cpu] (nth (:locations cpu) (:pc cpu)))</pre></details></article><article id='L380'><h2><a href='#L380'>hfp</a></h2><small>Private · line 380</small><pre>(hfp [cpu [op fmt _ r s t]])</pre><p>Processes hexadecimal floating point commands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hfp
-  &quot;Processes hexadecimal floating point commands.&quot;
-  [cpu [op fmt _ r s t]]
-  (let [id (name op)
-        width (cond (#{:LDE :LDER :LXE :LXER :ME :MER :MEER :MEE :SQE :SQER :MAE :MAER :MSE :MSER :HER :STE} op) 4
-                    (#{:LXD :LXDR :MXDR :MXD :LRER :LEDR :SQD :SQDR :MAD :MADR :MSD :MSDR :HDR :STD} op) 8
-                    (#{:LRDR :LDXR :LEXR :LXR :AXR :SXR :MXR :DXR :SQXR} op) 16
-                    (= (second id) \E) 4 :else 8)
-        out (cond (#{:LRER :LEDR :LEXR :CEFR :LZER} op) 4
-                  (#{:LDE :LDER :ME :MER :LRDR :LDXR :CDFR :LZDR} op) 8
-                  (#{:LXD :LXDR :LXE :LXER :MXD :MXDR :CXFR :LZXR} op) 16
-                  :else width)
-        f #(hfp-number width (bigdec (nth (:fpr cpu) %)))
-        operand (if (= fmt :RXF) t s)
-        y (delay (if (vector? operand) (fp/decode (read-b cpu (ea cpu operand) width)) (f operand)))
-        x (delay (f r))
-        mc (java.math.MathContext. 96 java.math.RoundingMode/DOWN)]
-    (if (#{:STE :STD} op)
-      (write-b cpu (ea cpu s) (hfp-format width @x false))
-      (let [v (cond
-                (#{:CEFR :CDFR :CXFR} op) (bigdec (reg cpu s))
-                (.startsWith id &quot;LZ&quot;) 0M
-                (.startsWith id &quot;L&quot;) @y
-                (.startsWith id &quot;SQ&quot;) (.sqrt ^java.math.BigDecimal @y mc)
-                (.startsWith id &quot;H&quot;) (/ @y 2M)
-                (.startsWith id &quot;A&quot;) (guard-add width @x @y)
-                (.startsWith id &quot;S&quot;) (guard-add width @x (- @y))
-                (.startsWith id &quot;D&quot;) (do (require! (not (zero? @y)) &quot;HFP divide by zero&quot;)
-                                         (.divide ^java.math.BigDecimal @x @y mc))
-                (.startsWith id &quot;MA&quot;) (+ @x (* (f s) @y))
-                (.startsWith id &quot;MS&quot;) (- (* (f s) @y) @x)
-                :else (* @x @y))
-            exact (fp/decode (hfp-format out v (#{:LRER :LRDR :LEDR :LDXR :LEXR} op)))
-            result (assoc-in cpu [:fpr r] exact)]
-        (if (#{:AE :AER :AD :ADR :AXR :SE :SER :SD :SDR :SXR} op)
-          (psw/set-cc! result (sign exact)) result)))))</pre></details></article><article id='L357'><h2><a href='#L357'>hfp-format</a></h2><small>Private · line 357</small><pre>(hfp-format [kind x rounded])</pre><p>Select the hexadecimal floating point format.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hfp-format
-  &quot;Select the hexadecimal floating point format.&quot;
-  [kind x rounded]
-  (fp/encode (case kind 4 :EH 8 :DH 16 :LH) (str x (if rounded &quot;R1&quot; &quot;R5&quot;))))</pre></details></article><article id='L363'><h2><a href='#L363'>hfp-number</a></h2><small>Private · line 363</small><pre>(hfp-number [width x])</pre><p>Decodes the hexadecimal floating point number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hfp-number
-  &quot;Decodes the hexadecimal floating point number.&quot;
-  [width x] (fp/decode (hfp-format width x false)))</pre></details></article><article id='L33'><h2><a href='#L33'>index-of</a></h2><small>Private · line 33</small><pre>(index-of [cpu a])</pre><p>Assigns a machine address to the IR index.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} index-of
-  &quot;Assigns a machine address to the IR index.&quot;
-  [cpu a]
-  (or (get (:address-index cpu) a) (throw (ex-info &quot;Not an instruction boundary&quot; {:address a}))))</pre></details></article><article id='L44'><h2><a href='#L44'>jump</a></h2><small>Private · line 44</small><pre>(jump [cpu a])</pre><p>Sets the execution position to the released jump target.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} jump
-  &quot;Sets the execution position to the released jump target.&quot;
-  [cpu a] (assoc cpu :next-pc (index-of cpu (ea cpu [a]))))</pre></details></article><article id='L297'><h2><a href='#L297'>jvm-floating</a></h2><small>Private · line 297</small><pre>(jvm-floating [cpu [op fmt _ r s t]])</pre><p>Uses the floating point representation of the JVM.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} jvm-floating
-  &quot;Uses the floating point representation of the JVM.&quot;
-  [cpu [op fmt _ r s t]]
-  (let [id (name op) f #(double (nth (:fpr cpu) %))
-        size (if (re-find #&quot;^(?:SQ|M[AS]|L[DX]|M[DX]|C)[E]|^[A-Z]E|^[SU]TE|^[AS]U&quot; id) 4 8)
-        arg (if (= fmt :RXF) t s)
-        src (fn [] (if (vector? arg)
-                     (let [data (read-b cpu (ea cpu arg) size)]
-                       (double (if (.contains id &quot;B&quot;) (binary-number data) (fp/decode data))))
-                     (f arg)))
-        store #(assoc-in cpu [:fpr r] %)
-        result #(if (re-find #&quot;^(?:[AS]E|MEE|DE|SQE|LE|CE|FIE|MAE|MSE|HER|LRER)&quot; id)
-                  (double (float %)) (double %))
-        status #(psw/set-cc! (store (result %)) (if (Double/isNaN (result %)) 3 (sign (result %))))
-        round (fn [x mode] (case mode 1 (* (Math/signum (double x)) (Math/floor (+ 0.5 (abs x))))
-                                5 (if (neg? x) (Math/ceil x) (Math/floor x))
-                                6 (Math/ceil x) 7 (Math/floor x) (Math/rint x)))]
-    (cond
-      (#{:STE :STD} op) (write-b cpu (ea cpu s) (fp/encode (if (= op :STE) :E :D) (str (f r))))
-      (#{:CDB :CEB :KDB :KEB} op) (let [x (f r) y (src)]
-                                    (if (or (Double/isNaN x) (Double/isNaN y)) (psw/set-cc! cpu 3) (cmp cpu x y)))
-      (.startsWith id &quot;LZ&quot;) (store 0.0)
-      (.startsWith id &quot;L&quot;) (store (result (src)))
-      (.startsWith id &quot;H&quot;) (store (result (* 0.5 (src))))
-      (.startsWith id &quot;CF&quot;) (let [v (round (f (or t s)) (if t s 0))]
-                              (if (&lt;= -2147483648 v 2147483647)
-                                (psw/set-cc! (put-r cpu r (long v)) (sign v))
-                                (psw/set-cc! (put-r cpu r (if (pos? v) Integer/MAX_VALUE Integer/MIN_VALUE)) 3)))
-      (.startsWith id &quot;C&quot;) (store (result (reg cpu s)))
-      (.startsWith id &quot;FI&quot;) (store (result (round (f (or t s)) (if t s 0))))
-      (.startsWith id &quot;SQ&quot;) (store (result (Math/sqrt (src))))
-      (.startsWith id &quot;A&quot;) (status (+ (f r) (src)))
-      (.startsWith id &quot;S&quot;) (status (- (f r) (src)))
-      (.startsWith id &quot;D&quot;) (store (result (/ (f r) (src))))
-      (.startsWith id &quot;MA&quot;) (store (result (+ (f r) (* (f s) (src)))))
-      (.startsWith id &quot;MS&quot;) (store (result (- (* (f s) (src)) (f r))))
-      (.startsWith id &quot;M&quot;) (store (result (* (f r) (src))))
-      :else (throw (ex-info &quot;Floating instruction&quot; {:op op})))))</pre></details></article><article id='L49'><h2><a href='#L49'>link</a></h2><small>Private · line 49</small><pre>(link [cpu op ret length])</pre><p>Secures the return information for the jump.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} link
-  &quot;Secures the return information for the jump.&quot;
-  [cpu op ret length]
-  (let [p (psw/snapshot cpu)]
-    (cond (= 1 (:amode31 p)) (bit-or 0x80000000 ret)
-          (#{:BAL :BALR} op)
-          (bit-or ret (bit-shift-left (quot length 2) 30)
-                  (bit-shift-left (reduce #(+ (* 2 %1) (p %2)) (:cc p) esa390.cc/flags) 24))
-          :else (bit-and 0xffffff ret))))</pre></details></article><article id='L92'><h2><a href='#L92'>load-store</a></h2><small>Public · line 92</small><pre>(load-store [cpu [op _ _ r x]])</pre><p>Transfers operands between memory and registers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load-store
-  &quot;Transfers operands between memory and registers.&quot;
-  [cpu [op _ _ r x]]
-  (let [v (reg cpu r) a (if (vector? x) (ea cpu x) 0)]
-    (case op
-      :IC (put-r cpu r (bit-or (bit-and v 0xffffff00) (first (read-b cpu a 1))))
-      :STC (write-b cpu a [(bit-and 255 v)])
-      :STH (write-b cpu a (drop 2 (octets v)))
-      :LRVR (put-r cpu r (Integer/reverseBytes (reg cpu x)))
-      :LRV (put-r cpu r (Integer/reverseBytes (word cpu a)))
-      :LRVH (put-r cpu r (unchecked-short (number-of (reverse (read-b cpu a 2)))))
-      :STRV (write-b cpu a (reverse (octets v)))
-      :STRVH (write-b cpu a (take 2 (reverse (octets v))))
-      :LAE (-&gt; cpu (put-r r a) (assoc-in [:ar r] (if (and (= 1 (:asc (psw/snapshot cpu))) (pos? (last x)))
-                                                  (get-in cpu [:ar (last x)] 0) 0)))
-      :EAR (put-r cpu r (get-in cpu [:ar x] 0))
-      :SAR (assoc-in cpu [:ar r] (reg cpu x))
-      :CPYA (assoc-in cpu [:ar r] (get-in cpu [:ar x] 0)))))</pre></details></article><article id='L184'><h2><a href='#L184'>move-long</a></h2><small>Public · line 184</small><pre>(move-long [cpu [op _ _ r s addr]])</pre><p>Copies long areas according to register pairs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} move-long
-  &quot;Copies long areas according to register pairs.&quot;
-  [cpu [op _ _ r s addr]]
-  (check-pairs r s)
-  (let [classic (= op :MVCL) mask (if classic 0xffffff 0xffffffff)
-        a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
-        n (bit-and mask (reg cpu (inc r))) m (bit-and mask (reg cpu (inc s)))
-        k (min n m) unit (if (= op :MVCLU) 2 1)
-        pad (if classic [(first (octets (reg cpu (inc s))))]
-              (take-last unit (octets (ea cpu addr))))]
-    (require! (or (= unit 1) (and (even? m) (even? n))) &quot;Odd Unicode length&quot;)
-    (if (&lt; b a (+ b k)) (psw/set-cc! cpu 3)
-      (do (require! (&lt;= (+ a n) (count (:memory cpu))) &quot;Destination outside memory&quot;)
-          (-&gt; (write-b cpu a (concat (read-b cpu b k) (take (- n k) (cycle pad))))
-              (put-r r (ea cpu [(+ a n)])) (put-r (inc r) (- (reg cpu (inc r)) n))
-              (put-r s (ea cpu [(+ b k)])) (put-r (inc s) (- (reg cpu (inc s)) k))
-              (cmp n m))))))</pre></details></article><article id='L117'><h2><a href='#L117'>multiple</a></h2><small>Public · line 117</small><pre>(multiple [cpu [op _ _ r s addr]])</pre><p>Transfers a sequence of registers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} multiple
-  &quot;Transfers a sequence of registers.&quot;
-  [cpu [op _ _ r s addr]]
-  (let [a (ea cpu addr) regs (mapv #(mod (+ r %) 16) (range (inc (mod (- s r) 16))))
-        bank (case op (:LM :STM :STCM) :gpr (:LAM :STAM) :ar (:LCTL :STCTL) :cr)]
-    (when (= bank :cr) (supervisor cpu))
-    (cond (= op :STCM) (write-b cpu a (keep-indexed (fn [i b] (when (bit-test s (- 3 i)) b))
-                                                   (octets (reg cpu r))))
-          (#{:STM :STAM :STCTL} op) (write-b cpu a (mapcat #(octets (get-in cpu [bank %] 0)) regs))
-          :else (reduce-kv (fn [out i k] (assoc-in out [bank k] (word cpu (+ a (* 4 i))))) cpu regs))))</pre></details></article><article id='L231'><h2><a href='#L231'>nibbles</a></h2><small>Private · line 231</small><pre>(nibbles [xs])</pre><p>Decompose bytes into half-bytes.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} nibbles
-  &quot;Decompose bytes into half-bytes.&quot;
-  [xs] (mapcat #(vector (quot % 16) (mod % 16)) xs))</pre></details></article><article id='L14'><h2><a href='#L14'>pair</a></h2><small>Private · line 14</small><pre>(pair [cpu r])</pre><p>Read a register pair.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pair
-  &quot;Read a register pair.&quot;
-  [cpu r]
-  (check-pairs r r)
-  (bit-or (bit-shift-left (reg cpu r) 32) (u (reg cpu (inc r)))))</pre></details></article><article id='L21'><h2><a href='#L21'>put-pair</a></h2><small>Private · line 21</small><pre>(put-pair [cpu r v])</pre><p>Distributes the result to two registers.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} put-pair
-  &quot;Distributes the result to two registers.&quot;
-  [cpu r v]
-  (check-pairs r r)
-  (-&gt; cpu (put-r r (bit-shift-right v 32)) (put-r (inc r) v)))</pre></details></article><article id='L9'><h2><a href='#L9'>require!</a></h2><small>Private · line 9</small><pre>(require! [ok msg])</pre><p>Raise an error if the required condition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} require!
-  &quot;Raise an error if the required condition fails.&quot;
-  [ok msg] (when-not ok (throw (ex-info msg {:interrupt :program}))))</pre></details></article><article id='L150'><h2><a href='#L150'>shift</a></h2><small>Public · line 150</small><pre>(shift [cpu [op _ _ r x y]])</pre><p>Shifts the register contents by the calculated number of digits.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} shift
-  &quot;Shifts the register contents by the calculated number of digits.&quot;
-  [cpu [op _ _ r x y]]
-  (let [n (bit-and 63 (ea cpu (or y x)))]
-    (case op
-      :SLL (put-r cpu r (bit-shift-left (reg cpu r) n))
-      :SRL (put-r cpu r (unsigned-bit-shift-right (u (reg cpu r)) n))
-      :SLDL (put-pair cpu r (bit-shift-left (pair cpu r) n))
-      :SRDL (put-pair cpu r (unsigned-bit-shift-right (pair cpu r) n))
-      :RLL (put-r cpu r (Integer/rotateLeft (reg cpu x) n)))))</pre></details></article><article id='L169'><h2><a href='#L169'>string-op</a></h2><small>Public · line 169</small><pre>(string-op [cpu [op _ _ [d n b] y]])</pre><p>Performs the addressed drawing operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} string-op
-  &quot;Performs the addressed drawing operation.&quot;
-  [cpu [op _ _ [d n b] y]]
-  (let [a (ea cpu [d b]) src (ea cpu y) mem (if (vector? (:memory cpu)) (:memory cpu) (vec (:memory cpu)))]
-    (read-b cpu a n)
-    (assoc cpu :memory
-           (reduce (fn [m i]
-                     (let [p (+ a i) old (value-at m p)
-                           x (value-at m (case op :MVCIN (- src i) :TR (+ src old) (+ src i)))]
-                       (assoc m p (case op
-                                    :MVN (bit-or (bit-and 240 old) (bit-and 15 x))
-                                    :MVZ (bit-or (bit-and 15 old) (bit-and 240 x)) x))))
-                   mem (range n)))))</pre></details></article><article id='L203'><h2><a href='#L203'>strings</a></h2><small>Public · line 203</small><pre>(strings [cpu [op _ _ r s]])</pre><p>Processes the memory areas of a string instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} strings
-  &quot;Processes the memory areas of a string instruction.&quot;
-  [cpu [op _ _ r s]]
-  (let [a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
-        end (bit-and (reg cpu 0) 255)]
-    (loop [i 0]
-      (let [p (+ a i) q (+ b i)]
-        (cond
-          (and (= op :SRST) (&gt;= q a)) (psw/set-cc! cpu 2)
-          (= i 8192) (psw/set-cc! (cond-&gt; (put-r (if (= op :MVST) (write-b cpu a (read-b cpu b i)) cpu) s q) (not= op :SRST) (put-r r p)) 3)
-          :else
-          (let [v (value-at (:memory cpu) q)]
-            (case op
-              :SRST (if (= v end) (psw/set-cc! (put-r cpu r q) 1) (recur (inc i)))
-              :MVST (if (= v end) (psw/set-cc! (put-r (write-b cpu a (read-b cpu b (inc i))) r p) 1)
-                         (recur (inc i)))
-              :CLST (let [w (value-at (:memory cpu) p)]
-                      (cond (not= w v) (psw/set-cc! (-&gt; cpu (put-r r p) (put-r s q))
-                                                   (cond (= w end) 1 (= v end) 2 (&lt; w v) 1 :else 2))
-                            (= w end) (psw/set-cc! cpu 0)
-                            :else (recur (inc i)))))))))))</pre></details></article><article id='L112'><h2><a href='#L112'>supervisor</a></h2><small>Private · line 112</small><pre>(supervisor [cpu])</pre><p>Passes the guest request to the supervisor.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} supervisor
-  &quot;Passes the guest request to the supervisor.&quot;
-  [cpu] (require! (zero? (:problem (psw/snapshot cpu))) &quot;Privileged operation&quot;))</pre></details></article><article id='L434'><h2><a href='#L434'>system</a></h2><small>Public · line 434</small><pre>(system [cpu [op _ _ r s :as ir]])</pre><p>Processes the machine-specific system instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} system
-  &quot;Processes the machine-specific system instruction.&quot;
-  [cpu [op _ _ r s :as ir]]
-  (let [p (psw/snapshot cpu)
-        a (when (vector? r) (ea cpu r))
-        mask (+ (* 64 (:per p)) (* 4 (:dat p)) (* 2 (:io p)) (:external p))
-        change (fn [k v] (swap! (:psw cpu) assoc k v) cpu)
-        load64 #(reduce (fn [x b] (bit-or (bit-shift-left x 8) b)) 0 (read-b cpu a 8))
-        page #(unsigned-bit-shift-right (u (reg cpu s)) 12)]
-    (when-not (#{:EFPC :EPSW :IAC :LFPC :SAM24 :SAM31 :SFPC :SRNM :STCK :STFPC :TAM} op)
-      (supervisor cpu))
-    (case op
-      :TAM (psw/set-cc! cpu (:amode31 p))
-      :SAM24 (change :amode31 0)
-      :SAM31 (change :amode31 1)
-      :IPK (put-r cpu 2 (bit-or (bit-and (reg cpu 2) 0xffffff0f) (* 16 (:key p))))
-      :SPKA (change :key (bit-and 15 (quot a 16)))
-      (:SAC :SACF) (change :asc (bit-and 3 (quot a 256)))
-      :IAC (put-r cpu r (bit-or (bit-and (reg cpu r) 0xfffffcff) (* 256 (:asc p))))
-      :EPSW (let [hi (number-of [mask (+ (* 16 (:key p)) 8 (* 4 (:machine-check p)) (* 2 (:wait p)) (:problem p))
-                                 (+ (* 64 (:asc p)) (reduce #(+ (* 2 %1) (p %2)) (:cc p) esa390.cc/flags)) 0])]
-              (cond-&gt; (put-r cpu r hi) (pos? s) (put-r s (+ (* 0x80000000 (:amode31 p)) (here cpu) 4))))
-      :LPSW (let [next (psw/load-ipl (read-b cpu a 8))
-                  out (if (= 1 (:wait next)) (assoc cpu :halted? true) (assoc cpu :next-pc (index-of cpu (:ia next))))]
-              (reset! (:psw cpu) next) out)
-      (:SSM :STNSM :STOSM)
-      (let [x (case op :SSM (first (read-b cpu a 1)) :STNSM (bit-and mask s) :STOSM (bit-or mask s))
-            out (if (= op :SSM) cpu (write-b cpu a [mask]))]
-        (require! (zero? (bit-and x 0xb8)) &quot;Invalid system mask&quot;)
-        (swap! (:psw cpu) merge (zipmap [:per :dat :io :external] (map #(if (bit-test x %) 1 0) [6 2 1 0]))) out)
-      :EFPC (put-r cpu r (:fpc cpu 0))
-      :SFPC (assoc cpu :fpc (reg cpu r))
-      :LFPC (assoc cpu :fpc (word cpu a))
-      :STFPC (write-b cpu a (octets (:fpc cpu 0)))
-      :SRNM (assoc cpu :fpc (bit-or (bit-and -4 (:fpc cpu 0)) (bit-and a 3)))
-      :STAP (write-b cpu a (take-last 2 (octets (:cpu-id cpu 0))))
-      :STIDP (write-b cpu a (wide (:cpu-serial cpu 0)))
-      :SPX (assoc cpu :prefix (bit-and 0x7ffff000 (word cpu a)))
-      :STPX (write-b cpu a (octets (:prefix cpu 0)))
-      :STCK (psw/set-cc! (write-b cpu a (wide (unchecked-add (tod) (:clock-offset cpu 0)))) 0)
-      :SCK (psw/set-cc! (assoc cpu :clock-offset (unchecked-subtract (load64) (tod))) 0)
-      :SCKC (assoc cpu :clock-comparator (load64))
-      :STCKC (write-b cpu a (wide (:clock-comparator cpu 0)))
-      :SPT (assoc cpu :timer (load64) :timer-start (tod))
-      :STPT (write-b cpu a (wide (unchecked-subtract (:timer cpu 0) (unchecked-subtract (tod) (:timer-start cpu (tod))))))
-      :LURA (put-r cpu r (word cpu (u (reg cpu s))))
-      :STURA (write-b cpu (u (reg cpu s)) (octets (reg cpu r)))
-      :SSKE (assoc-in cpu [:storage-keys (page)] (bit-and 254 (reg cpu r)))
-      (:ISKE :IVSK) (put-r cpu r (bit-or (bit-and -256 (reg cpu r))
-                                        (bit-and (if (= op :ISKE) 254 248) (get-in cpu [:storage-keys (page)] 0))))
-      :RRBE (let [v (get-in cpu [:storage-keys (page)] 0)]
-              (psw/set-cc! (assoc-in cpu [:storage-keys (page)] (bit-and v 251)) (bit-and 3 (quot v 2)))))))</pre></details></article><article id='L429'><h2><a href='#L429'>tod</a></h2><small>Private · line 429</small><pre>(tod [])</pre><p>Determines the value of the emulated time of day.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} tod
-  &quot;Determines the value of the emulated time of day.&quot;
-  [] (unchecked-multiply (long (+ 2208988800000 (System/currentTimeMillis))) 4096000))</pre></details></article><article id='L538'><h2><a href='#L538'>unicode-compare</a></h2><small>Public · line 538</small><pre>(unicode-compare [cpu [_ _ _ r s addr]])</pre><p>Compares Unicode characters in guest memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unicode-compare
-  &quot;Compares Unicode characters in guest memory.&quot;
-  [cpu [_ _ _ r s addr]]
-  (check-pairs r s)
-  (let [a (ea cpu [(reg cpu r)]) b (ea cpu [(reg cpu s)])
-        n (u (reg cpu (inc r))) m (u (reg cpu (inc s)))
-        pad (bit-and 65535 (ea cpu addr))
-        advance (fn [c regno start len i]
-                  (let [k (min len i)]
-                    (-&gt; c (put-r regno (ea cpu [(+ start k)])) (put-r (inc regno) (- len k)))))]
-    (require! (and (even? n) (even? m)) &quot;Odd unicode length&quot;)
-    (loop [i 0]
-      (let [x (if (&lt; i n) (number-of (read-b cpu (+ a i) 2)) pad)
-            y (if (&lt; i m) (number-of (read-b cpu (+ b i) 2)) pad)]
-        (if (and (= x y) (&lt; i (max n m))) (recur (+ i 2))
-          (cmp (-&gt; cpu (advance r a n i) (advance s b m i)) x y))))))</pre></details></article><article id='L162'><h2><a href='#L162'>value-at</a></h2><small>Private · line 162</small><pre>(value-at [mem a])</pre><p>Read the operand at the effective address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} value-at
-  &quot;Read the operand at the effective address.&quot;
-  [mem a]
-  (require! (&lt; -1 a (count mem)) &quot;Addressing exception&quot;)
-  (bit-and 255 (nth mem a)))</pre></details></article><article id='L424'><h2><a href='#L424'>wide</a></h2><small>Private · line 424</small><pre>(wide [x])</pre><p>Treats operands of extended width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} wide
-  &quot;Treats operands of extended width.&quot;
-  [x] (concat (octets (bit-shift-right x 32)) (octets x)))</pre></details></article><article id='L28'><h2><a href='#L28'>word</a></h2><small>Private · line 28</small><pre>(word [cpu a])</pre><p>Read a full word.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} word
-  &quot;Read a full word.&quot;
-  [cpu a] (unchecked-int (number-of (read-b cpu a 4))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.es9000</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.es9000</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/es9000.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-32.html'>esa390.cms.grid</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-42.html'>esa390.console</a> · <a href='unit-43.html'>esa390.controller3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-52.html'>esa390.display</a> · <a href='unit-66.html'>esa390.host-io</a> · <a href='unit-70.html'>esa390.ipl</a> · <a href='unit-73.html'>esa390.lab</a> · <a href='unit-77.html'>esa390.login</a> · <a href='unit-83.html'>esa390.mvs.ispf</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-103.html'>esa390.rights</a> · <a href='unit-108.html'>esa390.state</a> · <a href='unit-113.html'>esa390.syslog</a> · <a href='unit-118.html'>esa390.transfer</a><article id='L535'><h2><a href='#L535'>-main</a></h2><small>Public · line 535</small><pre>(-main [&amp; args])</pre><p>Selects graphical console or text operation and the CP directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+  &quot;Selects graphical console or text operation and the CP directory.&quot;
+  [&amp; args]
+  (if (= &quot;--terminal&quot; (first args))
+    (ctrl/client! (or (second args) &quot;127.0.0.1&quot;) (Integer/parseInt (nth args 2 &quot;3270&quot;)))
+    (let [dir (store/location args (if (assets/resource &quot;native/cp249.ckd&quot;)
+                                    (str (System/getProperty &quot;user.home&quot;) &quot;/.esa390/cp-home&quot;) &quot;cp-home&quot;))
+        root (java.io.File. dir)
+        _ (when-not (.isFile (java.io.File. root &quot;cp.edn&quot;))
+            (.mkdirs (.getParentFile root))
+            (lab/create! dir))
+        image (io/file root &quot;cp249.ckd&quot;)
+        _ (check (not (.exists (io/file root &quot;.initializing&quot;))) &quot;Incomplete state directory&quot;)
+        _ (when-not (.isFile image)
+            (hio/call! (fn [] (java.nio.file.Files/copy (.toPath (io/file @assets/ipl-file)) (.toPath image)
+                                                         (make-array java.nio.file.CopyOption 0)))))
+        m (machine dir)]
+    (swap! m assoc :image (str image))
+    (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (when-let [host (:cp @m)] (.close host))) &quot;CP-shutdown&quot;))
+    (if (or (some #{&quot;--text&quot;} args) (java.awt.GraphicsEnvironment/isHeadless))
+      (try (println help-text)
+           (loop [] (print &quot;==&gt; &quot;) (flush)
+             (when-let [line (read-line)]
+               (when-not (and (nil? (:transaction @m)) (= &quot;EXIT&quot; (s/upper-case line)))
+                 (try (let [r (binding [rx/*io* {:echo rx/print-line :input read-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
+                 (recur))))
+           (finally (stop! m) (shutdown-agents)))
+      (SwingUtilities/invokeLater #(desktop! m))))))</pre></details></article><article id='L18'><h2><a href='#L18'>check</a></h2><small>Private · line 18</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L388'><h2><a href='#L388'>connection-cycle</a></h2><small>Public · line 388</small><pre>(connection-cycle [root login-cmd local?])</pre><p>Bind one controller connection to an ordinary guest grid and the existing authentication route.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} connection-cycle
+  &quot;Bind one controller connection to an ordinary guest grid and the existing authentication route.&quot;
+  [root login-cmd local?]
+  (let [m (guest-machine root) {:keys [worker cp]} @m
+        closed (atom false)
+        ui (edt! #(console-panel m nil))
+        make-grid (fn [] (grid/terminal m (:output ui) (:submit ui) (:busy ui)))
+        login (edt! make-grid)
+        driver (fn [screen input _] ((:panel login) screen input))
+        ask (fn [panel preset auth]
+              (loop []
+                (when-let [values (signin/credentials! driver panel preset)]
+                  (let [chars (.toCharArray (get values :pass &quot;&quot;))
+                        result (try (auth (s/upper-case (s/trim (get values :user &quot;&quot;))) chars)
+                                    (catch Exception _ nil)
+                                    (finally (java.util.Arrays/fill chars (char 0))))]
+                    (or result (when-not @closed (recur)))))))]
+    (swap! m assoc :grid login :remote true :local-window local?)
+    (.execute worker
+      (fn []
+        (try
+          (let [reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state cp))) (second (s/split login-cmd #&quot;\s+&quot;)) %)
+                                         :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
+                                         :panel-driver driver}] (issue! m (if (s/starts-with? login-cmd &quot;TSO&quot;) login-cmd &quot;LOGIN&quot;) nil))]
+            (if-not (or (:tok @m) (:tso @m)) (reset! closed true)
+              (edt! (fn []
+                      (when-not @closed
+                        ((:close login))
+                        (let [v (make-grid)]
+                          (.append (:output ui) (str reply &quot;\n&quot;))
+                          (swap! m assoc :grid v :connected true)
+                          ((:start v))))))))
+          (catch Exception _ (reset! closed true)))))
+    {:model #(edt! (fn [] ((:model (:grid @m)))))
+     :handle (fn [&amp; args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
+     :closed #(or @closed (not (.isOpen (:channel cp))))
+     :again #(and (:connected @m) (not (:tso @m)) (nil? (get @(:live cp) (:tok @m))))
+     :close (fn [] (reset! closed true)
+              (edt! #((:close (:grid @m))))
+              (.execute worker #(disconnect! m)))}))</pre></details></article><article id='L289'><h2><a href='#L289'>console-panel</a></h2><small>Public · line 289</small><pre>(console-panel [m frame])</pre><p>Gives commands to the windowworker, only the interface and the dialogs run on the swing thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} console-panel
+  &quot;Gives commands to the windowworker, only the interface and the dialogs run on the swing thread.&quot;
+  [m frame]
+  (let [{:keys [guest? worker]} @m
+        output (JTextArea. 23 84) input (JTextField.)
+        header (JLabel. (if guest? &quot;  VM / CMS      LOGON&quot; &quot;  PROCESSOR 00       ESA/390       DASD 249       POWER OFF&quot;))
+        body (JPanel. (BorderLayout. 0 10)) bottom (JPanel. (BorderLayout. 0 8))
+        buttons (JPanel. (FlowLayout. FlowLayout/LEFT))
+        bg (Color. 7 22 26) cyan (Color. 127 222 232) green (Color. 155 245 172)
+        font (Font. &quot;Monospaced&quot; Font/PLAIN 16)
+        busy (atom false)
+        append (fn [txt] (.append output (str txt &quot;\n&quot;))
+                 (.setCaretPosition output (.getLength (.getDocument output))))
+        submit (fn [line]
+                 (let [cmd (s/upper-case (s/trim line)) login? (re-matches #&quot;LOG(?:IN|ON)(?:\s+\S+)?&quot; cmd)]
+                   (.setText input &quot;&quot;)
+                   (cond
+                     (and (not guest?) (re-matches #&quot;(?:START +)?SCREEN(?: +[0-9]+)?&quot; cmd))
+                     (try (let [n (or (some-&gt; (re-find #&quot;[0-9]+&quot; cmd) parse-long) 1)]
+                            (check (&lt;= 1 n 30) &quot;START SCREEN [1-30]&quot;)
+                            (dotimes [_ n] (open-window! m &quot;LOGIN&quot;)))
+                          (catch Exception e (append (.getMessage e))))
+                     (and (not (:remote @m)) (not (:tso @m)) (re-matches #&quot;TSO(?:\s+\S+)?&quot; cmd))
+                     (try (open-window! m
+                                         (if (and (= cmd &quot;TSO&quot;) (= :mvs (:system @m))) (str &quot;TSO &quot; (:uid @m)) cmd))
+                          (catch Exception e (append (.getMessage e))))
+                     (and (not (:remote @m)) login? (not (:tso @m))) (try (open-window! m (s/replace-first cmd #&quot;^LOGON&quot; &quot;LOGIN&quot;))
+                                 (catch Exception e (append (.getMessage e))))
+                     (or (s/blank? cmd) @busy) nil
+                     :else
+                     (do
+                       (reset! busy true)
+                       (.setEnabled input false)
+                       (.execute worker
+                        (fn []
+                          (let [old (or (:tok @m) (:tso @m))
+                                before (and old (get-in @(:live (:cp @m)) [old :editor]))
+                                reply (try
+                                        (binding [rx/*io*
+                                                  {:echo (fn [x] (SwingUtilities/invokeLater #(append x)))
+                                                   :tso-login (when (:remote @m)
+                                                                (fn [guest auth]
+                                                                  (let [driver (fn [screen input _] ((get-in @m [:grid :panel]) screen input))]
+                                                                    (when-let [v (signin/ask! driver (display/tso-panel guest) nil)]
+                                                                      (let [chars (.toCharArray (get v :pass &quot;&quot;))]
+                                                                        (try (auth (s/upper-case (:user v)) chars)
+                                                                             (finally (java.util.Arrays/fill chars (char 0)))))))))
+                                                   :input (or (get-in @m [:grid :input]) (fn [] (edt! #(rexx-input frame))))
+                                                   :panel-driver (fn [screen terminal _]
+                                                                   (if-let [show (get-in @m [:grid :panel])]
+                                                                     (show screen terminal)
+                                                                     (edt! #(binding [display/*owner* frame]
+                                                                              (display/panel-dialog! screen terminal)))))}]
+                                          (cond
+                                            (and guest? (not (:grid @m)) (not (:tso @m)) (#{&quot;UPLOAD&quot; &quot;DOWNLOAD&quot;} cmd))
+                                            (when-let [params (edt! #(transfer/choose! frame (:cp @m) (:tok @m) cmd))]
+                                              (apply transfer/transfer! params))
+                                            :else (issue! m line (if-let [panel (get-in @m [:grid :panel])]
+                                                                  #(signin/password! (fn [screen terminal _] (panel screen terminal)) %)
+                                                                  #(secret! frame %)))))
+                                        (catch Exception e
+                                          (when-let [host (:cp @m)]
+                                            (log/record! host (:uid @m) &quot;ERROR&quot; (str &quot;CONSOLE &quot; (.getSimpleName (class e)))))
+                                          (str &quot;CHECK    &quot; (.getMessage e))))
+                                {:keys [tok uid phase system cp transaction]} @m]
+                            (when (and (not (:grid @m)) tok (not before) (get-in @(:live cp) [tok :editor]))
+                              (display/open! cp tok :command))
+                            (SwingUtilities/invokeLater
+                             (fn []
+                               (reset! busy false)
+                               (.setEnabled input true)
+                               (if (= :clear-screen reply) (.setText output &quot;&quot;)
+                                (append (str &quot;\n==&gt; &quot; (if (:tso @m) line (commands/safe-password-line line)) &quot;\n&quot; (cond (:language reply) (str &quot;RC &quot; (:rc reply))
+                                                             (and (:grid @m) (re-find #&quot;^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)&quot; cmd) (vector? reply))
+                                                             (if (seq reply) (s/join &quot;\n&quot; reply) &quot;No files&quot;)
+                                                             (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) &quot;&quot;
+                                                             :else reply))))
+                               (.setText header (if-let [t (:tso @m)] (str &quot;TSO  &quot; (:guest t) &quot;  &quot; (:id t)) (str (if guest? &quot;  SESSION   &quot; &quot;  OPERATOR   &quot;) uid &quot;   &quot;
+                                                    (if transaction &quot;CICS&quot; (s/upper-case (name (or system phase)))))))
+                               (.setVisible buttons (and (not (:tso @m)) (nil? transaction) (not (#{:vse :mvs} system))))
+                               (when (and frame guest? old (nil? tok) (not (:tso @m))) (.dispose frame))
+                               (.requestFocusInWindow (or (get-in @m [:grid :view]) input)))))))))))
+        listener (fn [f] (reify ActionListener (actionPerformed [_ _] (f))))]
+    (doseq [p [body bottom buttons input output header]]
+      (.setBackground p bg) (.setFont p font) (.setForeground p cyan))
+    (.setEditable output false) (.setLineWrap output true) (.setForeground output green)
+    (.setCaretColor input cyan)
+    (.setText output (if guest? &quot;&quot; (str &quot;SYSTEM OPERATOR   •   POWER ON   /   IPL 249   /   LOGON\n\n&quot; help-text &quot;\n&quot;)))
+    (.setBorder body (BorderFactory/createEmptyBorder 16 16 14 16))
+    (.addActionListener input (listener #(submit (.getText input))))
+    (doseq [label (if guest? [&quot;SCREEN&quot; &quot;UPLOAD&quot; &quot;DOWNLOAD&quot; &quot;STATUS&quot; &quot;HELP&quot; &quot;LOGOFF&quot;]
+                      [&quot;POWER ON&quot; &quot;SYSTEM RESET&quot; &quot;IPL 249&quot; &quot;STATUS&quot; &quot;LOGON&quot; &quot;SCREEN 5&quot; &quot;HELP&quot; &quot;POWER OFF&quot;])]
+      (let [b (JButton. label)] (.addActionListener b (listener #(submit label))) (.add buttons b)))
+    (.add bottom buttons BorderLayout/NORTH) (.add bottom input BorderLayout/CENTER)
+    (.add body header BorderLayout/NORTH) (.add body (JScrollPane. output) BorderLayout/CENTER)
+    (.add body bottom BorderLayout/SOUTH)
+    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))</pre></details></article><article id='L528'><h2><a href='#L528'>desktop!</a></h2><small>Public · line 528</small><pre>(desktop! [m])</pre><p>Starts the standalone operator window with its own command worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} desktop!
+  &quot;Starts the standalone operator window with its own command worker.&quot;
+  [m]
+  (swap! m assoc :worker (worker &quot;Operator&quot;))
+  (show-console! m nil))</pre></details></article><article id='L254'><h2><a href='#L254'>disconnect!</a></h2><small>Public · line 254</small><pre>(disconnect! [m])</pre><p>Separates only the sessions belonging to the window, even with waiting terminal input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} disconnect!
+  &quot;Separates only the sessions belonging to the window, even with waiting terminal input.&quot;
+  [m]
+  (let [{:keys [cp tok transaction worker]} @m]
+    (when (:tso @m) (tso-command! m &quot;LOGOFF&quot; nil))
+    (when cp
+      (locking cp
+        (doseq [t (distinct (remove nil? [tok (:tok transaction)]))]
+          (when-let [uid (get-in @(:live cp) [t :uid])]
+            (log/record! cp uid &quot;INFO&quot; &quot;DISCONNECT&quot;)
+            (when-let [state (get-in @(:live cp) [t :mvs-state])] (swap! state assoc :ready false))
+            (swap! (:live cp) dissoc t)))
+        (.notifyAll cp)))
+    (swap! m dissoc :tok :uid :system :transaction)
+    (when worker (.shutdown worker))))</pre></details></article><article id='L227'><h2><a href='#L227'>edt!</a></h2><small>Public · line 227</small><pre>(edt! [f])</pre><p>Creates swing components only on the Event Dispatch Thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edt!
+  &quot;Creates swing components only on the Event Dispatch Thread.&quot;
+  [f]
+  (if (SwingUtilities/isEventDispatchThread) (f)
+    (let [task (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable f)]
+      (SwingUtilities/invokeLater task)
+      (try (.get task) (catch java.util.concurrent.ExecutionException e (throw (.getCause e)))))))</pre></details></article><article id='L197'><h2><a href='#L197'>field-dialog!</a></h2><small>Private · line 197</small><pre>(field-dialog! [frame title field])</pre><p>Only holds the associated document. Other guest windows remain operable during input.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} field-dialog!
+  &quot;Only holds the associated document. Other guest windows remain operable during input.&quot;
+  [frame title field]
+  (let [pane (JOptionPane. field JOptionPane/QUESTION_MESSAGE JOptionPane/OK_CANCEL_OPTION)
+        dialog (.createDialog pane frame title)]
+    (try
+      (.setModalityType dialog java.awt.Dialog$ModalityType/DOCUMENT_MODAL)
+      (.setVisible dialog true)
+      (= JOptionPane/OK_OPTION (.getValue pane))
+      (finally (.dispose dialog)))))</pre></details></article><article id='L245'><h2><a href='#L245'>guest-machine</a></h2><small>Public · line 245</small><pre>(guest-machine [root])</pre><p>Shares CP, IPL and region with the main console. login, tokens and dialog state remain private.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} guest-machine
+  &quot;Shares CP, IPL and region with the main console. login, tokens and dialog state remain private.&quot;
+  [root]
+  (let [state @root]
+    (check (and (:cp state) (= :running (:phase state))) &quot;IPL 249 first&quot;)
+    (atom (assoc (select-keys state [:dir :cp :image :phase :cics :region-cache])
+                 :guest? true :worker (worker &quot;Logon&quot;)))))</pre></details></article><article id='L73'><h2><a href='#L73'>issue!</a></h2><small>Public · line 73</small><pre>(issue! [m line secret])</pre><p>Distributes the input based on the boot phase and the active CMS, VSE or CICS context.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} issue!
+  &quot;Distributes the input based on the boot phase and the active CMS, VSE or CICS context.&quot;
+  [m line secret]
+  (locking m
+    (let [{:keys [phase dir cp tok image cics]} @m
+          input (s/trim line) cmd (s/upper-case input)
+          [op a b] (s/split cmd #&quot;\s+&quot; 3)
+          pwd (commands/password-request cmd)]
+      (cond
+        (and (not (:guest? @m)) (= op &quot;NET3270&quot;))
+        (do (check (and cp (nil? tok)) &quot;Use the operator console after IPL&quot;)
+            (case a
+              &quot;STOP&quot; (do (when-let [f (get-in @m [:listener :stop])] (f))
+                         (swap! m dissoc :listener) &quot;3270 OFFLINE&quot;)
+              &quot;START&quot; (let [[port host] (s/split (or (nth (s/split input #&quot;\s+&quot; 3) 2 nil) &quot;3270&quot;) #&quot;\s+&quot;)]
+                        (check (nil? (:listener @m)) &quot;Already listening&quot;)
+                        (let [l (ctrl/listen (or host &quot;127.0.0.1&quot;) (Integer/parseInt port) #(remote-session m))]
+                          (swap! m assoc :listener l)
+                          (str &quot;3270 LISTENING &quot; (:port l))))
+              (str &quot;3270 &quot; (or (get-in @m [:listener :port]) &quot;OFFLINE&quot;))))
+        (and (:remote @m) (not (:local-window @m)) tok (#{&quot;UPLOAD&quot; &quot;DOWNLOAD&quot; &quot;SCREEN&quot; &quot;TAPE&quot; &quot;LOGIN&quot; &quot;LOGON&quot;} op))
+        (throw (ex-info &quot;Local console required&quot; {}))
+        (:tso @m) (tso-command! m input secret)
+        (and (= op &quot;MVSINIT&quot;) tok (= :mvs (:system @m)) a (nil? b))
+        (secret #(cp/tso! cp (:uid @m) :init tok a %))
+        (= op &quot;TSO&quot;)
+        (let [guest (or a (when (= :mvs (:system @m)) (:uid @m)))
+              _ (check (and cp guest) &quot;TSO guest [userid]&quot;)
+              auth (fn [id chars]
+                     (let [session (cp/tso! cp guest :login nil id chars)]
+                       (swap! m assoc :tso (assoc session :guest guest))
+                       (str guest &quot; TSO &quot; (:id session) &quot;\nREADY&quot;)))]
+          (cond (:tso-login rx/*io*) ((:tso-login rx/*io*) guest auth)
+                b (secret #(auth b %))
+                :else (do (print &quot;Userid&gt; &quot;) (flush)
+                          (let [id (read-line)] (secret #(auth id %))))))
+        (and tok (= :mvs (:system @m)) (#{&quot;IPL&quot; &quot;SETCPU&quot; &quot;SETSLICE&quot;} op)) (cp/command! cp tok input)
+        (and (:guest? @m) (or (#{&quot;POWER&quot; &quot;IPL&quot; &quot;SYSRESET&quot; &quot;SYSTEM&quot; &quot;SHUTDOWN&quot;} op)
+                               (and (not tok) (not (#{&quot;LOGIN&quot; &quot;LOGON&quot;} op)))))
+        (throw (ex-info &quot;Operator console required&quot; {}))
+        pwd
+        (let [{:keys [userid route qualified]} pwd]
+          (check userid &quot;Usage: PASSWORD userid (enter the password in the separate protected prompt)&quot;)
+          (check cp &quot;IPL 249 first&quot;)
+          (check secret &quot;Password prompt required&quot;)
+          (if tok
+            (secret #(cp/set-password! cp tok userid % route))
+            (do (check (and (not qualified) (#{&quot;MAIN&quot; &quot;OPERATOR&quot;} userid)
+                            (get-in @(:state cp) [:users userid :protected])
+                            (nil? (get-in @(:state cp) [:users userid :credential])))
+                       &quot;Initial password only. Use trusted CP console for changes&quot;)
+                (secret #(cp/password! cp userid %)))))
+        (and tok (= op &quot;CP&quot;) (= a &quot;MSG&quot;))
+        (cp/command! cp tok input)
+        (:transaction @m) (session/command! m cmd)
+        (and tok cp (= op &quot;CICS&quot;) (nil? b) (or (nil? a) (get-in @(:state cp) [:users a :cics])))
+        (session/enter! m a secret)
+        (and (= op &quot;TAPE&quot;) (= a &quot;MOUNT&quot;))
+        (do (check (and cp tok b) &quot;CMS login and TAPE MOUNT path required&quot;)
+            (cp/mount-het! cp tok (last (s/split input #&quot;\s+&quot; 3))))
+        (#{&quot;UPLOAD&quot; &quot;DOWNLOAD&quot;} op) (transfer/command! cp tok input)
+        (and tok (cp/editing? cp tok) (not= op &quot;SCREEN&quot;)) (cp/interactive! cp tok line)
+        (and (= &quot;HELP&quot; cmd) (nil? tok)) help-text
+        (and (= &quot;STATUS&quot; cmd) (not= :mvs (:system @m))) (str &quot;CPU 00    &quot; (s/upper-case (name phase))
+                              (when cp &quot;\nDASD 0249  ONLINE    IPL COMPLETE    ENTRY 00000400\nCONTROL PROGRAM ACTIVE    3278-2 AVAILABLE&quot;)
+                              (when tok (str &quot;\nCMS USER  &quot; (:uid @m))))
+        (and (not (:guest? @m)) (nil? tok) (= &quot;QUERY STATE&quot; cmd))
+        (str dir (when cp (str &quot;    Generation &quot; @(:saved (:runtime cp)))))
+        (#{&quot;SHUTDOWN&quot; &quot;POWER OFF&quot;} cmd) (stop! m)
+        (= &quot;POWER ON&quot; cmd) (do (check (= phase :off) &quot;Already powered&quot;)
+                               (swap! m assoc :phase :ready) &quot;CHECKS COMPLETE  /  DEVICE 249 READY&quot;)
+        (#{&quot;SYSTEM RESET&quot; &quot;SYSRESET&quot;} cmd)
+        (do (check (not= phase :off) &quot;POWER ON first&quot;) (stop! m)
+            (swap! m assoc :phase :ready) &quot;RESET COMPLETE&quot;)
+        (or (= &quot;IPL&quot; op) (and (= &quot;LOAD&quot; op) (not tok)))
+        (do (check (= phase :ready) &quot;Power on or reset first&quot;)
+            (check (#{&quot;249&quot; &quot;0249&quot;} a) &quot;Only 249 is configured&quot;)
+            (let [boot (ipl/load! image) host (cp/open! dir)]
+              (reset! (:archive (:runtime host)) true)
+              (swap! m assoc :cp host :region-cache (atom {}) :boot boot :phase :running :cics (delay (region/disk-region host (str dir &quot;/cics.img&quot;))))
+              &quot;IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE&quot;))
+        :else
+        (do
+          (check cp &quot;IPL 249 first&quot;)
+          (case op
+            (&quot;LOGIN&quot; &quot;LOGON&quot;) (do (check (not tok) &quot;Log off first&quot;)
+                        (let [auth (fn [uid chars]
+                                     (let [t (cp/logon! cp uid chars)
+                                           system (cp/command! cp t &quot;QUERY SYSTEM&quot;)]
+                                       (swap! m assoc :tok t :uid uid :system system)
+                                       (str uid (case system :mvs &quot;  MVS IPL REQUIRED&quot; :vse &quot;  DOS/VSE READY&quot; &quot;  CMS READY&quot;))))]
+                          (if a (secret #(auth a %))
+                            (cond (:login rx/*io*) ((:login rx/*io*) auth)
+                              (SwingUtilities/isEventDispatchThread) (display/login! auth) :else
+                              (do (print &quot;Username&gt; &quot;) (flush)
+                                  (let [uid (s/upper-case (read-line))] (secret #(auth uid %))))))))
+            (do (check tok &quot;LOGIN required&quot;)
+                (case op
+                  &quot;LOGOFF&quot; (do (try (cp/command! cp tok &quot;LOGOFF&quot;)
+                                    (finally (when-not (get @(:live cp) tok) (swap! m dissoc :tok :uid :system)))) &quot;LOGOFF&quot;)
+                  &quot;PRINT3270&quot; (let [screen (if-let [f (get-in @m [:grid :model])] (edt! f) (cp/screen cp tok))
+                                    record (ctrl/stream screen)]
+                                (cp/print-stream! cp tok record))
+                  &quot;SCREEN&quot; (do (display/open! cp tok (if (= a &quot;GUEST&quot;) :guest :command)) &quot;3270 ATTACHED&quot;)
+                  &quot;RUNASM&quot; (cp/execute! cp tok (assets/text (case a &quot;FORTRAN&quot; &quot;examples/fortran.asm&quot;
+                                                           &quot;OPERATOR&quot; &quot;examples/operator.asm&quot;)))
+                  &quot;VSEDEMO&quot; (lab/vse-demo! cp tok)
+                  &quot;PANELDEMO&quot; (lab/install-demo! cp tok)
+                  &quot;PANEL&quot; (do (when-not (:grid @m) (display/open! cp tok :guest))
+                              (let [work (cp/launch! cp tok (if a (cp/command! cp tok (str &quot;TYPE &quot; a &quot; ASSEMBLE A&quot;)) (assets/text &quot;examples/panel.asm&quot;)))]
+                                (swap! m assoc :job work) &quot;PANEL STARTED   /   PF3 TO RETURN&quot;))
+                  &quot;RESULT&quot; (when-let [job (:job @m)] (if (.isDone job) (.get job) &quot;WAITING&quot;))
+                  &quot;CICSDEMO&quot; (case a
+                           &quot;STATUS&quot; (do (check (rights/allowed? @(:state cp) (:uid @m) &quot;CICS STATUS&quot; [] &quot;DIRECT&quot;) &quot;Operator required&quot;)
+                                        (dissoc (region/snapshot @cics) :file :cwa))
+                           &quot;DEMO&quot; (do (display/open! cp tok :guest)
+                                      (swap! m assoc :job (future (region/run! @cics tok &quot;T001&quot; a)))
+                                      &quot;DEMO STARTED   /   PF3 TO RETURN&quot;)
+                           (let [result (region/run! @cics tok &quot;T001&quot; a)]
+                             (when (and (not (:remote @m)) (= a &quot;SHOW&quot;) (zero? (:rc result))) (display/open! cp tok :guest))
+                             result))
+                  (cp/interactive! cp tok input)))))))))</pre></details></article><article id='L278'><h2><a href='#L278'>login-dialog!</a></h2><small>Private · line 278</small><pre>(login-dialog! [frame auth &amp; [panel]])</pre><p>Copies the hidden input only until authentication on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} login-dialog!
+  &quot;Copies the hidden input only until authentication on the session worker.&quot;
+  [frame auth &amp; [panel]]
+  (when-let [[uid chars] (edt! #(binding [display/*owner* frame]
+                                  (display/login! (fn [id value] [id (aclone value)]) panel)))]
+    (try (auth uid chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L13'><h2><a href='#L13'>machine</a></h2><small>Public · line 13</small><pre>(machine [dir])</pre><p>Creates the console state before POWER ON.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} machine
+  &quot;Creates the console state before POWER ON.&quot;
+  [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))</pre></details></article><article id='L446'><h2><a href='#L446'>open-window!</a></h2><small>Public · line 446</small><pre>(open-window! [root cmd])</pre><p>Create a controller-backed local guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} open-window!
+  &quot;Create a controller-backed local guest.&quot;
+  [root cmd]
+  (check (= :running (:phase @root)) &quot;IPL 249 first&quot;)
+  (ctrl/local! #(remote-session root cmd true)))</pre></details></article><article id='L209'><h2><a href='#L209'>password</a></h2><small>Private · line 209</small><pre>(password [frame f])</pre><p>Captures the password separately from the command text and deletes the input buffer even when it is canceled.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} password
+  &quot;Captures the password separately from the command text and deletes the input buffer even when it is canceled.&quot;
+  [frame f]
+  (let [field (JPasswordField. 24)]
+    (try
+      (when (field-dialog! frame &quot;Password&quot; field)
+        (let [v (.getPassword field)]
+          (try (f v) (finally (java.util.Arrays/fill ^chars v (char 0))))))
+      (finally (.setText field &quot;&quot;)))))</pre></details></article><article id='L430'><h2><a href='#L430'>remote-session</a></h2><small>Public · line 430</small><pre>(remote-session [root])
+(remote-session [root cmd local?])</pre><p>Recycle the guest after logout while retaining the window and TCP connection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} remote-session
+  &quot;Recycle the guest after logout while retaining the window and TCP connection.&quot;
+  ([root] (remote-session root &quot;LOGIN&quot; false))
+  ([root cmd local?]
+   (let [cycle! #(connection-cycle root % local?)
+         current (atom (cycle! cmd))]
+     {:closed (fn []
+                (when ((:again @current))
+                  ((:close @current))
+                  (reset! current (cycle! (if (s/starts-with? cmd &quot;TSO&quot;) cmd &quot;LOGIN&quot;))))
+                ((:closed @current)))
+      :model #((:model @current))
+      :handle (fn [&amp; args] (apply (:handle @current) args))
+      :close #((:close @current))})))</pre></details></article><article id='L220'><h2><a href='#L220'>rexx-input</a></h2><small>Private · line 220</small><pre>(rexx-input [frame])</pre><p>Delivers an input to the calling REXX program of the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rexx-input
+  &quot;Delivers an input to the calling REXX program of the session.&quot;
+  [frame]
+  (let [field (JTextField. 32)]
+    (when (field-dialog! frame &quot;REXX input&quot; field) (.getText field))))</pre></details></article><article id='L271'><h2><a href='#L271'>secret!</a></h2><small>Private · line 271</small><pre>(secret! [frame f])</pre><p>Read the password in the window and perform the expensive check on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} secret!
+  &quot;Read the password in the window and perform the expensive check on the session worker.&quot;
+  [frame f]
+  (when-let [chars (edt! #(password frame aclone))]
+    (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L453'><h2><a href='#L453'>show-console!</a></h2><small>Public · line 453</small><pre>(show-console! [m login])</pre><p>Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} show-console!
+  &quot;Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.&quot;
+  [m login]
+  (let [guest? (:guest? @m)
+        frame (JFrame. (if guest? &quot;VM / CMS  ·  Logon&quot; &quot;ES/9000  ·  Operator&quot;))
+        {:keys [body input output header buttons submit busy]} (console-panel m frame)
+        executor (:worker @m)
+        monitor (javax.swing.Timer. 250
+                 (reify ActionListener
+                   (actionPerformed [_ _]
+                     (let [{:keys [tok cp]} @m]
+                       (when (and guest? (or (not (.isOpen (:channel cp)))
+                                             (and tok (not (get @(:live cp) tok)))))
+                         (.dispose frame))))))]
+    (.setContentPane frame body)
+    (.setDefaultCloseOperation frame WindowConstants/DISPOSE_ON_CLOSE)
+    (.addWindowListener frame
+      (proxy [WindowAdapter] []
+        (windowIconified [_] (when-let [v (get-in @m [:grid :visible])] (reset! v false)))
+        (windowDeiconified [_] (when-let [v (get-in @m [:grid :visible])] (reset! v true)))
+        (windowClosed [_]
+          (when-let [close (get-in @m [:grid :close])] (close))
+
+          (.stop monitor)
+          (.execute executor (fn [] (if guest? (disconnect! m) (do (stop! m) (.shutdown executor))))))))
+    (.pack frame) (.setLocationByPlatform frame true) (icon/install! frame) (.setVisible frame true)
+    (if guest?
+      (do
+        (.setEnabled input false) (.setVisible buttons false) (.start monitor)
+        (.execute executor
+          (fn []
+            (try
+              (let [terminal (edt! (fn []
+                                      (let [v (grid/terminal m output submit busy)]
+                                        (swap! m assoc :grid v)
+                                        (.setContentPane frame (:view v)) (.pack frame) (if (.isDisplayable frame) ((:start v)) ((:close v))) v)))
+                    driver (fn [screen input _] ((:panel terminal) screen input))
+                    ask (fn [panel preset auth]
+                          (loop [error? false]
+                            (let [_ (when error? (edt! #(.setTitle frame &quot;Logon failed  /  Retry or ESC&quot;)))]
+                              (when-let [values (signin/credentials! driver panel (when-not error? preset))]
+                                (let [chars (.toCharArray (get values :pass &quot;&quot;))
+                                      result (try (auth (s/upper-case (s/trim (get values :user &quot;&quot;))) chars)
+                                                  (catch Exception _ nil)
+                                                  (finally (java.util.Arrays/fill chars (char 0))))]
+                                  (if result result (recur true)))))))
+                    tso? (s/starts-with? login &quot;TSO&quot;)
+                    preset (when-not tso? (second (s/split login #&quot;\s+&quot;)))
+                    reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state (:cp @m)))) preset %)
+                                             :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
+                                             :input (:input terminal) :panel-driver driver}]
+                            (issue! m (if tso? login &quot;LOGIN&quot;) #(signin/password! driver %)))]
+                (SwingUtilities/invokeLater
+                 (fn []
+                   (if-not (or (:tok @m) (:tso @m)) (.dispose frame)
+                     (let [title (if-let [t (:tso @m)] (str &quot;TSO  &quot; (:guest t) &quot;  &quot; (:id t)) (str (case (:system @m) :mvs &quot;MVS&quot; :vse &quot;DOS/VSE&quot; &quot;VM/CMS&quot;) &quot;  ·  &quot; (:uid @m)))]
+                       (.setTitle frame title) (.setText header (str &quot;  &quot; title))
+                       (.append output (str reply &quot;\n&quot;))
+                       (.setVisible buttons (and (not (:tso @m)) (not (#{:vse :mvs} (:system @m)))))
+                       (.setEnabled input true)
+                       (if (.isDisplayable frame)
+                         (let [_ ((:close terminal)) terminal (grid/terminal m output submit busy)]
+                           (swap! m assoc :grid terminal)
+                           (.setContentPane frame (:view terminal))
+                           (.pack frame)
+                           (reset! (:visible terminal) (zero? (bit-and JFrame/ICONIFIED (.getExtendedState frame))))
+                           ((:start terminal)))
+                         (.requestFocusInWindow input)))))))
+              (catch Exception e
+                (SwingUtilities/invokeLater
+                 (fn [] (when (.isDisplayable frame) (JOptionPane/showMessageDialog frame (.getMessage e)) (.dispose frame)))))))))
+      (.requestFocusInWindow input))
+    frame))</pre></details></article><article id='L23'><h2><a href='#L23'>stop!</a></h2><small>Public · line 23</small><pre>(stop! [m])</pre><p>Wait for the CP to finish writing shutdown.zip before switching off.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stop!
+  &quot;Wait for the CP to finish writing shutdown.zip before switching off.&quot;
+  [m]
+  (locking m
+    (when-let [stop (get-in @m [:listener :stop])] (stop))
+    (when-let [cp (:cp @m)] (.close cp))
+    (swap! m #(assoc (select-keys % [:dir :image :worker]) :phase :off))
+    &quot;POWER OFF&quot;))</pre></details></article><article id='L52'><h2><a href='#L52'>tso-command!</a></h2><small>Private · line 52</small><pre>(tso-command! [m input secret])</pre><p>Holds the TSO input in the guest and requests passwords separately from the command text.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} tso-command!
+  &quot;Holds the TSO input in the guest and requests passwords separately from the command text.&quot;
+  [m input secret]
+  (let [original input input (s/replace-first input #&quot;(?i)^(?:TSO|MVS)\s+&quot; &quot;&quot;)
+        cmd (s/upper-case input) {:keys [cp tso]} @m {:keys [guest token]} tso
+        send #(cp/tso! cp guest :command token cmd %)]
+    (if (= cmd &quot;LOGOFF&quot;)
+      (do (try (cp/tso! cp guest :logout token &quot;&quot; nil) (catch Exception _ nil))
+          (swap! m dissoc :tso) &quot;TSO LOGOFF&quot;)
+      (let [r (if (re-matches #&quot;(?:ADDUSER\s+\S+(?:\s+SPECIAL)?|ALTUSER\s+\S+\s+PASSWORD|PASSWORD)&quot; cmd)
+                (secret send)
+                (ispf/command! #(cp/tso! cp guest :context token &quot;&quot; nil)
+                               #(cp/tso! cp guest :command token % nil)
+                               #(cp/tso! cp guest :spool token % nil) original))]
+        (when (and (= cmd &quot;PASSWORD&quot;) r) (swap! m dissoc :tso))
+        (str r (when (:tso @m) &quot;\nREADY&quot;))))))</pre></details></article><article id='L236'><h2><a href='#L236'>worker</a></h2><small>Public · line 236</small><pre>(worker [label])</pre><p>One serial command stream per window. The CP processor pool remains available for guest programs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} worker
+  &quot;One serial command stream per window. The CP processor pool remains available for guest programs.&quot;
+  [label]
+  (java.util.concurrent.Executors/newSingleThreadExecutor
+   (reify java.util.concurrent.ThreadFactory
+     (newThread [_ runnable] (doto (Thread. runnable (str &quot;ESA390-&quot; label &quot;-&quot; (java.util.UUID/randomUUID)))
+                               (.setDaemon true))))))</pre></details></article></html>

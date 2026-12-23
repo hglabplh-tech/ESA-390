@@ -1,83 +1,213 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cfront</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cfront</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cfront.clj</p><article id='L14'><h2><a href='#L14'>parse</a></h2><small>Public · line 14</small><pre>(parse [text])</pre><p>Reduce one main function to the checked integer statements consumed by the common backend.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} parse
-  &quot;Reduce one main function to the checked integer statements consumed by the common backend.&quot;
-  [text]
-  (let [ts (tokens text) pos (atom 0) next-id (atom 0) names (atom #{}) out (atom [])
-        peek! #(get ts @pos)
-        fail #(throw (ex-info (str &quot;C token &quot; (inc @pos) &quot; near &quot; (or (peek!) &quot;EOF&quot;) &quot; expected &quot; %) {}))
-        pop! #(let [x (or (peek!) (fail &quot;token&quot;))] (swap! pos inc) x)
-        accept #(when (= % (peek!)) (pop!))
-        expect #(or (accept %) (fail %))
-        fresh #(str &quot;D.&quot; (swap! next-id inc))
-        label #(str &quot;&lt;&quot; (fresh) &quot;&gt;&quot;)
-        emit #(swap! out conj %)
-        assign (fn [id x] (emit (str id &quot; = &quot; x &quot;;&quot;)) id)
-        prec {&quot;|&quot; 1 &quot;^&quot; 2 &quot;&amp;&quot; 3 &quot;+&quot; 4 &quot;-&quot; 4 &quot;*&quot; 5}]
-    (letfn [(variable [] (let [x (pop!)] (or (@names x) (fail &quot;declared int&quot;))))
-            (primary []
-              (cond
-                (accept &quot;(&quot;) (let [x (expr 1)] (expect &quot;)&quot;) x)
-                (accept &quot;-&quot;) (assign (fresh) (str &quot;0 - &quot; (primary)))
-                (accept &quot;rexx&quot;) (do (expect &quot;(&quot;)
-                                    (let [x (pop!)] (expect &quot;)&quot;) (assign (fresh) (str &quot;rexx (&quot; x &quot;)&quot;))))
-                (accept &quot;svc&quot;) (do (expect &quot;(&quot;)
-                                   (let [n (pop!) _ (expect &quot;,&quot;) a (expr 1) _ (expect &quot;,&quot;) b (expr 1)]
-                                     (expect &quot;)&quot;) (assign (fresh) (str &quot;svc (&quot; n &quot;, &quot; a &quot;, &quot; b &quot;)&quot;))))
-                (re-matches #&quot;(0|[1-9]\d*)&quot; (or (peek!) &quot;&quot;))
-                (let [v (pop!)] (when-not (parse-long v) (fail &quot;integer literal&quot;)) v)
-                :else (variable)))
-            (expr [minp]
-              (loop [a (primary)]
-                (if-let [p (and (&gt;= (prec (peek!) 0) minp) (prec (peek!)))]
-                  (let [op (pop!) b (expr (inc p))] (recur (assign (fresh) (str a &quot; &quot; op &quot; &quot; b))))
-                  a)))
-            (update-var []
-              (let [a (variable) op (pop!)]
-                (case op
-                  &quot;=&quot; (assign a (expr 1))
-                  (&quot;++&quot; &quot;--&quot;) (assign a (str a &quot; &quot; (first op) &quot; 1&quot;))
-                  (&quot;+=&quot; &quot;-=&quot; &quot;*=&quot;) (assign a (str a &quot; &quot; (first op) &quot; &quot; (expr 1)))
-                  (fail &quot;assignment&quot;))))
-            (condition [yes no]
-              (let [x (expr 1) op (pop!) y (expr 1)]
-                (when-not (#{&quot;==&quot; &quot;!=&quot; &quot;&lt;=&quot; &quot;&gt;=&quot; &quot;&lt;&quot; &quot;&gt;&quot;} op) (fail &quot;comparison&quot;))
-                (emit (str &quot;if (&quot; x &quot; &quot; op &quot; &quot; y &quot;) goto &quot; yes &quot;; else goto &quot; no &quot;;&quot;))))
-            (stmt []
-              (cond
-                (accept &quot;{&quot;) (loop [] (when-not (accept &quot;}&quot;) (stmt) (recur)))
-                (accept &quot;int&quot;)
-                (loop []
-                  (let [n (pop!)]
-                    (when-not (and (re-matches #&quot;[A-Za-z_]\w*&quot; n) (not (@names n))
-                                   (not (#{&quot;svc&quot; &quot;rexx&quot; &quot;int&quot; &quot;return&quot; &quot;while&quot; &quot;if&quot; &quot;for&quot;} n)))
-                      (fail &quot;new variable&quot;))
-                    (swap! names conj n)
-                    (when (accept &quot;=&quot;) (assign n (expr 1)))
-                    (if (accept &quot;,&quot;) (recur) (expect &quot;;&quot;))))
-                (accept &quot;return&quot;) (do (emit (str &quot;return &quot; (expr 1) &quot;;&quot;)) (expect &quot;;&quot;))
-                (accept &quot;if&quot;)
-                (let [yes (label) no (label) end (label)]
-                  (expect &quot;(&quot;) (condition yes no) (expect &quot;)&quot;)
-                  (emit (str yes &quot;:&quot;)) (stmt) (emit (str &quot;goto &quot; end &quot;;&quot;))
-                  (emit (str no &quot;:&quot;)) (when (accept &quot;else&quot;) (stmt)) (emit (str end &quot;:&quot;)))
-                (#{&quot;while&quot; &quot;for&quot;} (peek!))
-                (let [for? (= &quot;for&quot; (pop!)) start (label) body (label) end (label)]
-                  (expect &quot;(&quot;)
-                  (when for? (update-var) (expect &quot;;&quot;))
-                  (emit (str start &quot;:&quot;)) (condition body end)
-                  (let [saved @out]
-                    (when for? (expect &quot;;&quot;) (update-var))
-                    (let [increment (subvec @out (count saved))]
-                      (reset! out saved) (expect &quot;)&quot;)
-                      (emit (str body &quot;:&quot;)) (stmt) (swap! out into increment)
-                      (emit (str &quot;goto &quot; start &quot;;&quot;)) (emit (str end &quot;:&quot;)))))
-                :else (do (if (#{&quot;svc&quot; &quot;rexx&quot;} (peek!)) (primary) (update-var)) (expect &quot;;&quot;))))]
-      (expect &quot;int&quot;) (expect &quot;main&quot;) (expect &quot;(&quot;) (accept &quot;void&quot;) (expect &quot;)&quot;)
-      (when-not (= &quot;{&quot; (peek!)) (fail &quot;function body&quot;))
-      (stmt)
-      (when (peek!) (fail &quot;end of file&quot;))
-      (when-not (some #(s/starts-with? % &quot;return &quot;) @out) (fail &quot;return statement&quot;))
-      (s/join &quot;\n&quot; (concat [&quot;int main ()&quot; &quot;{&quot;] @out [&quot;return 0;&quot; &quot;}&quot;])))))</pre></details></article><article id='L7'><h2><a href='#L7'>tokens</a></h2><small>Private · line 7</small><pre>(tokens [text])</pre><p>Scan every character. The last alternative catches unsupported punctuation for a precise error.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} tokens
-  &quot;Scan every character. The last alternative catches unsupported punctuation for a precise error.&quot;
-  [text]
-  (let [raw (re-seq #&quot;(?s)/\*.*?\*/|\&quot;[^\&quot;\\\n]*\&quot;|[A-Za-z_]\w*|\d+|\+\+|--|[-+*/&amp;|^!=&lt;&gt;]=|\S&quot; text)]
-    (vec (remove #(s/starts-with? % &quot;/*&quot;) raw))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cdevices</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cdevices</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cdevices.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-22.html'>esa390.cc</a> · <a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-69.html'>esa390.interpreter</a> · <a href='unit-72.html'>esa390.jcl</a> · <a href='unit-85.html'>esa390.mvs.storage</a> · <a href='unit-89.html'>esa390.panel-stream</a> · <a href='unit-100.html'>esa390.rexx.panel</a> · <a href='unit-101.html'>esa390.rexx.parse</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-111.html'>esa390.subsystem3270</a> · <a href='unit-121.html'>esa390.vsam</a><article id='L209'><h2><a href='#L209'>batch</a></h2><small>Public · line 209</small><pre>(batch [files emit &amp; [mvs lookup named-ipc]])</pre><p>Restrict batch access to assigned DDs, SYSIN and the job output collector.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} batch
+  &quot;Restrict batch access to assigned DDs, SYSIN and the job output collector.&quot;
+  [files emit &amp; [mvs lookup named-ipc]]
+  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(local-exec (lookup %) emit (if mvs {:initial-env &quot;MVS&quot; :default-env &quot;COMMAND&quot; :tcpip-enabled true} {:tcpip-enabled true}))
+           :input #(if-let [dd (files &quot;SYSIN&quot;)] (dataset dd &quot;r&quot; nil emit) (byte-array 0))
+           :reader #(map (fn [b] (String. ^bytes b &quot;Cp037&quot;)) (jcl/input (files &quot;SYSIN&quot;)))
+           :publish (fn [n rows]
+                      (if-let [dd (files (if (= n &quot;PUNCH&quot;) &quot;SYSPUNCH&quot; &quot;SYSPRINT&quot;))]
+                        (dataset dd &quot;w&quot; (raw (s/join &quot;\n&quot; rows)) emit)
+                        (do (check (= n &quot;PRINTER&quot;) &quot;Assign SYSPUNCH&quot;) (doseq [row rows] (emit row)))))
+           :resolve (fn [n m b]
+                      (let [[_ dd] (re-matches #&quot;DD:([A-Z0-9@$#]{1,8})&quot; n)]
+                        (dataset (or (files dd) (when (= dd &quot;SYSPRINT&quot;) {:spool true})) m b emit)))}))</pre></details></article><article id='L84'><h2><a href='#L84'>call-assembler</a></h2><small>Public · line 84</small><pre>(call-assembler [source args])</pre><p>Call a bounded single-section integer subroutine in private problem-state memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} call-assembler
+  &quot;Call a bounded single-section integer subroutine in private problem-state memory.&quot;
+  [source args]
+  (check (and (&lt;= 1 (count source) 8192) (&lt;= (count args) 16)) &quot;Assembler helper limits&quot;)
+  (let [{:keys [instructions bytes locations entry sections]} (asm/assemble source {:max-image 49152})
+        start (.indexOf locations entry) end (count bytes)
+        ;; Only pure register, storage and control-flow instructions; no SVC or I/O.
+        allowed #{:LA :L :LR :LHI :LH :ST :STH :STC :LM :STM :A :AH :AHI :AR :S :SH :SR
+                  :M :MH :MS :MSR :CR :C :CH :CHI :LTR :NR :N :OR :O :XR :X
+                  :SLL :SRL :SLA :SRA :MVC :CLC :MVI :CLI :BCR :BC :BAS :BASR :BAL :BALR :BCT :BCTR}
+        _ (check (and (nil? sections) (&lt;= 0 start) (&lt;= 1 end 49152)
+                      (every? #(allowed (first %)) instructions)) &quot;Invalid assembler helper&quot;)
+        plist 49152 data 49408 save 49664
+        cpu (-&gt; (vm/initial-state)
+                (assoc :pc start :psw (psw/new-psw {:problem 1 :amode31 1})
+                       :program-locations (conj locations end)
+                       :memory (into (vec bytes) (repeat (- 65536 end) 0)))
+                (cc/put-r 0 (count args)) (cc/put-r 1 (if (seq args) plist 0))
+                (cc/put-r 13 save) (cc/put-r 14 end) (cc/put-r 15 entry))
+        cpu (reduce (fn [c [i value]]
+                      (let [p (+ data (* 4 i))]
+                        (-&gt; c (cc/write-b p (cc/octets value))
+                            (cc/write-b (+ plist (* 4 i))
+                                        (cc/octets (if (= i (dec (count args))) (bit-or p 0x80000000) p))))))
+                    cpu (map-indexed vector args))
+        ;; A return must branch explicitly to the private return address.
+        returned (atom false)
+        result (vm/run instructions {:cpu cpu :max-steps 10000
+                                     :trace (fn [before ir after]
+                                              (when (= (count instructions) (:pc after))
+                                                (reset! returned (and (= :BCR (first ir))
+                                                                      (= [15 14] (subvec ir 3))
+                                                                      (= end (bit-and 0x7fffffff (cc/reg before 14)))))))})]
+    (check @returned &quot;Assembler helper must return with BR 14&quot;)
+    (cc/reg result 15)))</pre></details></article><article id='L10'><h2><a href='#L10'>check</a></h2><small>Public · line 10</small><pre>(check [x msg])</pre><p>Reject a request before the backing device changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} check
+  &quot;Reject a request before the backing device changes.&quot;
+  [x msg] (when-not x (throw (ex-info msg {}))) x)</pre></details></article><article id='L174'><h2><a href='#L174'>dataset</a></h2><small>Public · line 174</small><pre>(dataset [{:keys [volume name status vsam spool dummy], :as dd} mode data emit])</pre><p>Resolve a checked sequential DD or a VSAM scan/append stream on an already mounted volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} dataset
+  &quot;Resolve a checked sequential DD or a VSAM scan/append stream on an already mounted volume.&quot;
+  [{:keys [volume name status vsam spool dummy] :as dd} mode data emit]
+  (check dd &quot;Unknown DD&quot;)
+  (when (or (= status &quot;MOD&quot;) (s/starts-with? mode &quot;a&quot;))
+    (check (not (s/includes? mode &quot;+&quot;)) &quot;Use separate DD read and append streams&quot;))
+  (when (writable? mode)
+    (check (and (not= status &quot;SHR&quot;) (or volume spool dummy)) &quot;Read-only DD&quot;))
+  (let [bin (s/includes? mode &quot;b&quot;)
+        append? (or (s/starts-with? mode &quot;a&quot;) (= status &quot;MOD&quot;))
+        len (or (when volume (:lrecl (d/info volume name))) (:lrecl dd) (if spool 132 80))]
+    (cond
+      vsam
+      (with-open [h (vs/open volume name)]
+        (when (writable? mode) (check (#{&quot;a&quot; &quot;ab&quot;} mode) &quot;VSAM permits scan or append&quot;))
+        (cond data (let [spec (.-spec h)
+                         org (str (.org spec))
+                         step (if (= org &quot;LDS&quot;) 4096 1)
+                         first-address (if (#{&quot;KSDS&quot; &quot;ESDS&quot;} org) 0
+                                         (if-let [row (last (vs/scan h))]
+                                           (+ step (:address row)) (if (= org &quot;LDS&quot;) 0 1)))
+                         rows (records data bin (.max spec) (not= (.average spec) (.max spec)))]
+                     (doseq [[i row] (map-indexed vector rows)]
+                       (vs/put! h (+ first-address (* step i)) row))
+                     nil)
+              append? (byte-array 0)
+              :else (join-records (map #(byte-array (map unchecked-byte (:data %))) (vs/scan h)) bin)))
+      data
+      (let [rows (records data bin len (or spool (and volume (= &quot;V&quot; (:recfm (d/info volume name))))))]
+        (doseq [row (:spool (jcl/output! (cond-&gt; dd append? (assoc :status &quot;MOD&quot;)) rows))] (emit row))
+        (when-not (or append? spool) (byte-array 0)))
+      (or (s/starts-with? mode &quot;w&quot;) append?) (byte-array 0)
+      :else (join-records (jcl/input dd) bin))))</pre></details></article><article id='L134'><h2><a href='#L134'>device</a></h2><small>Public · line 134</small><pre>(device [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc]}])</pre><p>Bind standard streams and spool names to a guest. Delegate private filenames to its resolver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} device
+  &quot;Bind standard streams and spool names to a guest. Delegate private filenames to its resolver.&quot;
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc]}]
+  (reify Streams$Device
+    (namedIpc [_] named-ipc)
+    (openTcp [_ endpoint] (TcpConnection/open endpoint))
+    (assemble [_ source args]
+      (try (int-array [(call-assembler source args)])
+           (catch Exception _ (int-array 0))))
+    (cics [_ index data key] ((check cics &quot;No CICS task&quot;) index data key))
+    (invoke [_ op member stem]
+      (try
+        (let [id (s/upper-case member)]
+          (when-not (= op &quot;system&quot;) (check (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; id) &quot;Invalid member&quot;))
+          (into-array String (map str (case op
+                                        &quot;system&quot; [(if mvs 0 8)]
+                                        &quot;panel&quot; (into [0] ((check panel &quot;Panel unavailable&quot;) id))
+                                        &quot;rexx&quot; (strings ((check exec &quot;EXEC unavailable&quot;) id) stem)))))
+        (catch Exception _ (into-array String [&quot;8&quot;]))))
+    (transfer [_ name mode data]
+      (let [bin (s/includes? mode &quot;b&quot;) write? (writable? mode)
+            name (get {&quot;RDR&quot; &quot;READER&quot; &quot;PUN&quot; &quot;PUNCH&quot; &quot;PRT&quot; &quot;PRINTER&quot;} name name)]
+        (case name
+          (&quot;STDOUT&quot; &quot;STDERR&quot; &quot;CONSOLE&quot; &quot;TERM3270&quot; &quot;STDIN&quot;)
+          (cond data (do (doseq [row (lines data)] (emit row)) (byte-array 0))
+                (and (s/starts-with? mode &quot;r&quot;) input) (input)
+                :else (byte-array 0))
+          &quot;READER&quot; (do (check (and reader (not write?)) &quot;Reader is input only&quot;)
+                       (join-records (map #(d/encode % 80) (reader)) bin))
+          (&quot;PUNCH&quot; &quot;PRINTER&quot;)
+          (let [width (if (= name &quot;PUNCH&quot;) 80 132)]
+            (check (and write? (not (s/includes? mode &quot;+&quot;)) publish) &quot;Output device unavailable&quot;)
+            (when (and data (pos? (alength ^bytes data)))
+              (let [rows (if bin (mapv #(String. ^bytes % &quot;Cp037&quot;) (records data true width false)) (lines data))]
+                (check (every? #(&lt;= (count %) width) rows) &quot;Spool record too long&quot;)
+                (publish name rows)))
+            (byte-array 0))
+          (resolve name mode data))))))</pre></details></article><article id='L121'><h2><a href='#L121'>fullword-args</a></h2><small>Public · line 121</small><pre>(fullword-args [cpu ptr n])</pre><p>Read a conventional high-bit-terminated pointer vector of signed scalar fullwords.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} fullword-args
+  &quot;Read a conventional high-bit-terminated pointer vector of signed scalar fullwords.&quot;
+  [cpu ptr n]
+  (check (and (&lt;= 0 n 16) (or (zero? n) (and (pos? ptr) (zero? (mod ptr 4))))) &quot;Invalid C argument list&quot;)
+  (int-array
+   (for [i (range n)
+         :let [word (cc/number-of (cc/read-b cpu (+ ptr (* 4 i)) 4))
+               addr (bit-and word 0x7fffffff)]]
+     (do (check (and (= (= i (dec n)) (bit-test word 31))
+                     (pos? addr) (zero? (mod addr 4))) &quot;Invalid C argument pointer&quot;)
+         (unchecked-int (cc/number-of (cc/read-b cpu addr 4)))))))</pre></details></article><article id='L32'><h2><a href='#L32'>join-records</a></h2><small>Public · line 32</small><pre>(join-records [rows binary?])</pre><p>Concatenate fixed binary records or newline-terminate each decoded text record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} join-records
+  &quot;Concatenate fixed binary records or newline-terminate each decoded text record.&quot;
+  [rows binary?]
+  (let [out (ByteArrayOutputStream.)]
+    (doseq [^bytes row rows]
+      (check (&lt;= (+ (.size out) (alength row)) 4194304) &quot;Input too large&quot;)
+      (.writeBytes out (if binary? row (raw (str (s/trimr (String. row &quot;Cp037&quot;)) &quot;\n&quot;)))))
+    (.toByteArray out)))</pre></details></article><article id='L25'><h2><a href='#L25'>lines</a></h2><small>Public · line 25</small><pre>(lines [data])</pre><p>Convert a text stream to logical records, preserving empty records but not a phantom final line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} lines
+  &quot;Convert a text stream to logical records, preserving empty records but not a phantom final line.&quot;
+  [data]
+  (let [t (text data)]
+    (if (empty? t) [] (s/split (s/replace-first t #&quot;\r?\n$&quot; &quot;&quot;) #&quot;\r?\n&quot; -1))))</pre></details></article><article id='L67'><h2><a href='#L67'>local-exec</a></h2><small>Public · line 67</small><pre>(local-exec [source emit io])</pre><p>Run a linked EXEC without granting a batch job access to a CP session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} local-exec
+  &quot;Run a linked EXEC without granting a batch job access to a CP session.&quot;
+  [source emit io]
+  (binding [rx/*io* (merge {:input (constantly nil) :say emit} io)]
+    (script/execute :rexx source [] (constantly {:rc -3}))))</pre></details></article><article id='L15'><h2><a href='#L15'>raw</a></h2><small>Public · line 15</small><pre>(raw [text])</pre><p>Encode one-byte guest stream characters.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} raw
+  &quot;Encode one-byte guest stream characters.&quot;
+  [^String text] (.getBytes text &quot;ISO-8859-1&quot;))</pre></details></article><article id='L42'><h2><a href='#L42'>records</a></h2><small>Public · line 42</small><pre>(records [data binary? length variable?])</pre><p>Require complete binary records and enforce the logical length of each text record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} records
+  &quot;Require complete binary records and enforce the logical length of each text record.&quot;
+  [^bytes data binary? length variable?]
+  (if binary?
+    (do (check (and (pos? length) (zero? (mod (alength data) length))) &quot;Partial binary record&quot;)
+        (mapv #(java.util.Arrays/copyOfRange data (int %) (int (+ % length))) (range 0 (alength data) length)))
+    (mapv #(do (check (&lt;= (count %) length) &quot;Record too long&quot;)
+               (d/encode % (if variable? (count %) length))) (lines data))))</pre></details></article><article id='L252'><h2><a href='#L252'>service</a></h2><small>Public · line 252</small><pre>(service [driver &amp; [cancelled?]])</pre><p>Run a normal or callable length-prefixed C payload in a private checked arena.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} service
+  &quot;Run a normal or callable length-prefixed C payload in a private checked arena.&quot;
+  [driver &amp; [cancelled?]]
+  (let [cancel (reify java.util.function.BooleanSupplier
+                 (getAsBoolean [_] (boolean (when cancelled? (cancelled?)))))]
+    (fn [cpu _]
+      (let [p (cc/reg cpu 1) length (unchecked-int (cc/number-of (cc/read-b cpu p 4)))
+          callable? (neg? length) n (Math/abs (long length))
+          _ (check (and (not (neg? p)) (&lt;= 1 n 65536)) &quot;C payload length&quot;)
+          bytes (byte-array (map unchecked-byte (cc/read-b cpu (+ p 4) n)))
+          start (max (+ p 4 n) (or (last (:program-locations cpu)) 0))
+          _ (check (empty? (some-&gt; cpu :allocated deref)) &quot;Release supervisor storage before C entry&quot;)
+          program (GuestC. (String. bytes &quot;UTF-8&quot;))
+          heap (Heap. start (count (:memory cpu)))
+          rc (if callable?
+               (.runWithArgs program heap driver (fullword-args cpu (cc/reg cpu 2) (cc/reg cpu 0)) cancel)
+               (.run program heap driver cancel))]
+        (cc/put-r cpu 15 rc)))))</pre></details></article><article id='L57'><h2><a href='#L57'>show-panel</a></h2><small>Public · line 57</small><pre>(show-panel [source driver])
+(show-panel [source driver compiled?])</pre><p>Decode an editable guest panel and collect visible input in C row-major order.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} show-panel
+  &quot;Decode an editable guest panel and collect visible input in C row-major order.&quot;
+  ([source driver] (show-panel source driver false))
+  ([source driver compiled?]
+  (let [fields (:fields ((if compiled? ps/decode ps/parse-source) source))
+        screen (t/build-panel fields)
+        reply (t/panel-result screen (driver screen fields))]
+    (rp/filled fields (:values reply) false))))</pre></details></article><article id='L224'><h2><a href='#L224'>storage-service</a></h2><small>Public · line 224</small><pre>(storage-service [cpu [_ _ _ code]])</pre><p>Allocate aligned storage below (4) or above (120) the line. Release with 5 or 120 and zero length.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} storage-service
+  &quot;Allocate aligned storage below (4) or above (120) the line. Release with 5 or 120 and zero length.&quot;
+  [cpu [_ _ _ code]]
+  (let [p (cc/reg cpu 1) n (cc/reg cpu 0) above (= code 120)
+        limit (count (:memory cpu)) start (max 8 (* 8 (quot (+ 7 (or (last (:program-locations cpu)) 4096)) 8)))
+        free (or (:free cpu) (atom (sorted-map start (- limit start))))
+        busy (or (:allocated cpu) (atom {}))
+        state (assoc cpu :free free :allocated busy)
+        ok (cc/put-r state 15 0)]
+    (locking free
+      (if (or (= code 5) (and above (zero? n)))
+        (if-let [len (and (or (not above) (&gt;= p Heap/LINE)) (@busy p))]
+          (do (swap! busy dissoc p) (swap! free storage/release p len) ok)
+          (cc/put-r state 15 8))
+        (let [size (* 8 (quot (+ n 7) 8))
+              [a len addr] (first (for [[base length] @free
+                                        :let [pos (if above (max Heap/LINE base) base)]
+                                        :when (and (pos? n) (&lt;= (+ pos size) (min (+ base length) (if above limit Heap/LINE))))]
+                                    [base length pos]))]
+          (if addr
+            (do (swap! free #(cond-&gt; (dissoc % a)
+                               (&lt; a addr) (assoc a (- addr a))
+                               (&lt; (+ addr size) (+ a len)) (assoc (+ addr size) (- (+ a len) addr size))))
+                (swap! busy assoc addr size)
+                (cc/put-r ok 1 addr))
+            (cc/put-r state 15 4)))))))</pre></details></article><article id='L74'><h2><a href='#L74'>strings</a></h2><small>Private · line 74</small><pre>(strings [{:keys [rc variables]} stem])</pre><p>Copy a counted REXX stem while keeping its exit code separate from all data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} strings
+  &quot;Copy a counted REXX stem while keeping its exit code separate from all data.&quot;
+  [{:keys [rc variables]} stem]
+  (if (empty? stem) [rc]
+    (let [prefix (parse/stem-name stem)
+          n (parse-long (get variables (str prefix 0) &quot;&quot;))]
+      (check (and n (&lt;= 0 n 4096)) &quot;Invalid stem count&quot;)
+      (into [rc] (for [i (range 1 (inc n))] (get variables (str prefix i) &quot;&quot;))))))</pre></details></article><article id='L20'><h2><a href='#L20'>text</a></h2><small>Public · line 20</small><pre>(text [data])</pre><p>Decode stream characters without invoking the platform charset.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} text
+  &quot;Decode stream characters without invoking the platform charset.&quot;
+  [^bytes data] (String. data &quot;ISO-8859-1&quot;))</pre></details></article><article id='L52'><h2><a href='#L52'>writable?</a></h2><small>Public · line 52</small><pre>(writable? [mode])</pre><p>Identify every mode that can modify a stream, including update modes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} writable?
+  &quot;Identify every mode that can modify a stream, including update modes.&quot;
+  [mode] (or (not (s/starts-with? mode &quot;r&quot;)) (s/includes? mode &quot;+&quot;)))</pre></details></article></html>

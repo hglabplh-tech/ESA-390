@@ -1,83 +1,53 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.directives</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.directives</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/directives.clj</p><a href='unit-59.html'>esa390.floating-point</a><article id='L118'><h2><a href='#L118'>bits</a></h2><small>Private · line 118</small><pre>(bits [{:keys [type value length]}])</pre><p>Creates the desired bit sequence.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bits
-  &quot;Creates the desired bit sequence.&quot;
-  [{:keys [type value length]}]
-  (check (re-matches (if (= type :X) #&quot;[0-9a-fA-F]+&quot; #&quot;[01]+&quot;) value) &quot;Ungültige Ziffer&quot; value)
-  (digits value (if (= type :X) 16 2) length))</pre></details></article><article id='L71'><h2><a href='#L71'>chars-data</a></h2><small>Private · line 71</small><pre>(chars-data [{:keys [value length]}])</pre><p>Coded character constants.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} chars-data
-  &quot;Coded character constants.&quot;
-  [{:keys [value length]}]
-  (let [cs (java.nio.charset.Charset/forName &quot;Cp037&quot;)
-        _ (check (.canEncode (.newEncoder cs) ^String value) &quot;Kein Cp037-Zeichen&quot; value)
-        bs (mapv #(bit-and 255 %) (.getBytes ^String value cs))]
-    (vec (take (or length (count bs)) (concat bs (repeat 64))))))</pre></details></article><article id='L21'><h2><a href='#L21'>check</a></h2><small>Public · line 21</small><pre>(check [ok msg x])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [ok msg x] (when-not ok (throw (ex-info msg {:value x}))))</pre></details></article><article id='L50'><h2><a href='#L50'>data-spec</a></h2><small>Public · line 50</small><pre>(data-spec [token])</pre><p>Analyses type and repetition of a data definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} data-spec
-  &quot;Analyses type and repetition of a data definition.&quot;
-  [token]
-  (let [[_ n t l val addr] (re-matches #&quot;(?i)(\d*)(AD|FD|EH|DH|LH|[A-Z])(?:L(\d+))?(?:'(.*)'|\((.*)\))?&quot; token)]
-    (check t &quot;Ungültige Datendefinition&quot; token)
-    (let [k (keyword (s/upper-case t))
-          len (when l (Long/parseLong l))]
-      (when len (check (&lt;= 1 len 0xffffff) &quot;Ungültige Länge&quot; token))
-      {:type k :repeat (if (empty? n) 1 (Long/parseLong n))
-       :length len :align (if len 1 (min 8 (widths k 1)))
-       :value (if val (s/replace val &quot;''&quot; &quot;'&quot;) addr) :source token})))</pre></details></article><article id='L136'><h2><a href='#L136'>data-unit</a></h2><small>Public · line 136</small><pre>(data-unit [hooks {:keys [type length value directive], :as spec}])</pre><p>Determines the length and content of a single data unit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} data-unit
-  &quot;Determines the length and content of a single data unit.&quot;
-  [hooks {:keys [type length value directive] :as spec}]
-  (if (and (= directive :DS) (not (contains? hooks [:DS type])))
-    (do (check (or (widths type) (data-hooks type)) &quot;Unbekannter DS-Typ&quot; spec)
-        (repeat (or length (widths type 1)) 0))
-    (let [hook (get hooks [directive type] (get hooks type))]
-      (check (and hook (or (= directive :DS) (some? value))) &quot;DC-Wert oder Daten-Hook fehlt&quot; spec)
-      (let [v (vec (hook spec))]
-        (check (every? #(and (integer? %) (&lt;= 0 % 255)) v) &quot;Byte erwartet&quot; spec)
-        v))))</pre></details></article><article id='L102'><h2><a href='#L102'>decimal-data</a></h2><small>Private · line 102</small><pre>(decimal-data [{:keys [type length value]}])</pre><p>Coded the decimal constant.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decimal-data
-  &quot;Coded the decimal constant.&quot;
-  [{:keys [type length value]}]
-  (check (re-matches #&quot;[+-]?\d+&quot; value) &quot;Dezimalzahl erwartet&quot; value)
-  (let [x (s/replace value #&quot;^[+-]&quot; &quot;&quot;)
-        neg (s/starts-with? value &quot;-&quot;)
-        z (= type :Z)
-        n (or length (if z (count x) (inc (quot (count x) 2))))]
-    (if z
-      (do (check (&lt;= (count x) n) &quot;Zonenüberlauf&quot; value)
-          (let [v (mapv #(+ 240 (Character/digit ^char % 10)) (str (apply str (repeat (- n (count x)) &quot;0&quot;)) x))]
-            (update v (dec n) - (if neg 32 48))))
-      (do (check (&lt; (count x) (* 2 n)) &quot;Packüberlauf&quot; value)
-          (digits (str x (if neg &quot;D&quot; &quot;C&quot;)) 16 n)))))</pre></details></article><article id='L80'><h2><a href='#L80'>digits</a></h2><small>Private · line 80</small><pre>(digits [x radix len])</pre><p>Read the sequence of the digits of the constant.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} digits
-  &quot;Read the sequence of the digits of the constant.&quot;
-  [x radix len]
-  (let [n (java.math.BigInteger. ^String x (int radix))
-        size (or len (max 1 (quot (+ 7 (* (count x) (if (= radix 16) 4 1))) 8)))]
-    (check (&lt;= (.bitLength n) (* 8 size)) &quot;Datenüberlauf&quot; x)
-    (mapv #(bit-and 255 (.intValue (.shiftRight n (* 8 %)))) (reverse (range size)))))</pre></details></article><article id='L89'><h2><a href='#L89'>numeric</a></h2><small>Private · line 89</small><pre>(numeric [{:keys [type length value]}])</pre><p>Determines the numerical constant value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} numeric
-  &quot;Determines the numerical constant value.&quot;
-  [{:keys [type length value]}]
-  (let [size (or length (widths type))]
-    (check (&lt;= 1 size 8) &quot;Ungültige Ganzzahlbreite&quot; size)
-    (vec (mapcat
-      (fn [x]
-        (let [n (biginteger x)]
-          (check (&lt; (.bitLength n) (* 8 size)) &quot;Vorzeichenüberlauf&quot; x)
-          (digits x 10 size)))
-      (s/split value #&quot;,&quot; -1)))))</pre></details></article><article id='L63'><h2><a href='#L63'>parse</a></h2><small>Public · line 63</small><pre>(parse [label op args])</pre><p>Break down the directive into its components.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse
-  &quot;Break down the directive into its components.&quot;
-  [label op args]
-  (let [fields (if (s/blank? args) [] (split-fields args))]
-    (cond-&gt; {:directive op :id (directives op) :label label :args fields}
-      (#{:DC :DS} op) (assoc :data (mapv data-spec fields)))))</pre></details></article><article id='L26'><h2><a href='#L26'>split-fields</a></h2><small>Public · line 26</small><pre>(split-fields [line])</pre><p>Separates fields by observing the constant syntax.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split-fields
-  &quot;Separates fields by observing the constant syntax.&quot;
-  [line]
-  (loop [xs (seq line) quoted false depth 0 field &quot;&quot; result []]
-    (let [c (first xs)]
-      (cond
-        (or (nil? c) (and (not quoted) (= c \;)))
-        (do (check (and (not quoted) (zero? depth)) &quot;Offenes Feld&quot; line)
-            (conj result (s/trim field)))
-        (= c \') (recur (next xs) (not quoted) depth (str field c) result)
-        quoted (recur (next xs) true depth (str field c) result)
-        (= c \() (recur (next xs) false (inc depth) (str field c) result)
-        (= c \)) (do (check (pos? depth) &quot;Überzählige Klammer&quot; line)
-                     (recur (next xs) false (dec depth) (str field c) result))
-        (and (zero? depth) (= c \,))
-        (recur (next xs) false depth &quot;&quot; (conj result (s/trim field)))
-        :else (recur (next xs) quoted depth (str field c) result)))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.desktop-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.desktop-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/desktop_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-32.html'>esa390.cms.grid</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-56.html'>esa390.es9000</a> · <a href='unit-77.html'>esa390.login</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L19'><h2><a href='#L19'>desktop</a></h2><small>Test · line 19</small><pre>(desktop [])</pre><p>Check desktop session startup and lifecycle.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check desktop session startup and lifecycle.&quot;} desktop
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
+         (c &quot;MSG OPERATOR INSTALL CMS MAIN ABC&quot;)
+         (c &quot;ACCESS 191 A&quot;)
+         (c &quot;LOGINPANEL NEW SITE A1&quot;)
+         (cp/xedit! h main &quot;QUIT&quot; nil)
+         (is (= 0 (:rc (c &quot;MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1&quot;))))
+         (is (= (login/template) (:login-screen @(:state h))))
+         (c &quot;MSG OPERATOR CREATE USER DEV 1M&quot;)
+         (c &quot;MSG OPERATOR INSTALL CMS DEV ABC&quot;)
+         (let [tok (accounts/login h &quot;DEV&quot;)
+               run #(cp/command! h tok %) xe #(cp/xedit! h tok % nil)
+               stroke #(cp/terminal! h tok :stroke %1 %2 false)
+               press #(cp/editor-key! h tok %)]
+           (is (thrown? Exception (run &quot;MSG OPERATOR SET LOGIN SCREEN TO DEFAULT&quot;)))
+           (run &quot;CD B1&quot;)
+           (run &quot;WRITE DEMO DATA Hello there&quot;)
+           (run &quot;COPYFILE DEMO DATA B = = C1&quot;)
+           (run &quot;RENAME DEMO DATA C TEST = C&quot;)
+           (is (= &quot;Hello there&quot; (run &quot;TYPE TEST DATA C1&quot;)))
+           (run &quot;COPYFILE FILELIST EXEC P = = B&quot;)
+           (is (thrown? Exception (run &quot;RENAME FILELIST EXEC P1 BAD = P&quot;)))
+           (run &quot;WRITE C XEDIT A /* REXX */\nsay 'CUSTOM C'\nexit 0&quot;)
+           (run &quot;XEDIT NEW DATA&quot;)
+           (is (= [&quot;CUSTOM C&quot;] (:output (xe &quot;C&quot;))))
+           (is (= 167 (:cursor (cp/screen h tok))))
+           (is (:ins? (cp/screen h tok)))
+           (stroke :text &quot;abc&quot;) (stroke 37 nil)
+           (stroke 155 nil) (is (not (:ins? (cp/screen h tok))))
+           (stroke 155 nil) (is (:ins? (cp/screen h tok)))
+           (stroke :text &quot;X&quot;)
+           (stroke 40 nil) (stroke 40 nil) (stroke :text &quot;end&quot;)
+           (press 6)
+           (is (= &quot;abXc\n\n   end&quot; (run &quot;TYPE NEW DATA B1&quot;)))
+           (press 4)
+           (is (= 1766 (:cursor (cp/screen h tok))))
+           (press 2)
+           (is (= 167 (:cursor (cp/screen h tok))))
+           (xe &quot;PFX 1 CC 2 CC 3 I&quot;)
+           (xe &quot;FILE&quot;)
+           (is (= &quot;abXc\n\n   end\nabXc\n\n&quot; (run &quot;TYPE NEW DATA B1&quot;))))))
+     (with-open [h (cp/open! root)]
+       (is (= (login/template) (:login-screen @(:state h))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>signon</a></h2><small>Test · line 9</small><pre>(signon [])</pre><p>Drive the sign-on screen using simulated input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive the sign-on screen using simulated input.&quot;} signon
+  (let [driver (fn [screen send _]
+                 (send :text &quot;Temporary12345&quot;)
+                 (is (not (.contains (str (t/display (screen))) &quot;Temporary&quot;)))
+                 (send :press :enter))]
+    (is (= {:user &quot;MAIN&quot; :pass &quot;Temporary12345&quot;} (login/ask! driver (login/panel nil) &quot;MAIN&quot;)))
+    (is (thrown? Exception (login/panel &quot;FIELD USER 2 2 8 CURSOR\nFIELD PASS 4 2 54 -&quot;)))
+    (is (= (apply str (repeat 90 &quot;A&quot;)) (grid/enter-line (apply str (repeat 90 &quot;A&quot;)))))))</pre></details></article></html>

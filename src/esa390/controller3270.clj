@@ -1,6 +1,6 @@
 ;; controller3270.clj — ESA terminal transport and text printer. See EXTENSIONS.md.
 (ns esa390.controller3270
-  (:require [esa390.subsystem3270 :as t] [esa390.display :as display]
+  (:require [esa390.app-icon :as icon] [esa390.subsystem3270 :as t] [esa390.display :as display]
             [clojure.string :as s] [clojure.edn :as edn])
   (:import [java.net ServerSocket Socket InetAddress]
            [java.io DataInputStream DataOutputStream Closeable]
@@ -234,7 +234,7 @@
              (windowClosed [_] (.removeKeyEventDispatcher manager dispatcher) (.close sock))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
          (.setContentPane frame view) (.pack frame) (.setLocationByPlatform frame true)
-         (.setVisible frame true) (focus!)
+         (icon/install! frame) (.setVisible frame true) (focus!)
          (deliver ready frame)
          (daemon
           (fn []

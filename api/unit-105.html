@@ -1,18 +1,66 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.source</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.source</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/source.clj</p><a href='unit-50.html'>esa390.directives</a><article id='L6'><h2><a href='#L6'>synonyms</a></h2><small>Public · line 6</small><pre>(synonyms [source])</pre><p>Replaces synonyms in the order of their OPSYN definitions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} synonyms
-  &quot;Replaces synonyms in the order of their OPSYN definitions.&quot;
-  [source]
-  (loop [[line &amp; more] (s/split-lines source) table {} out []]
-    (if-not line (s/join &quot;\n&quot; out)
-      (let [[_ a b] (re-matches #&quot;(?i)\s*([A-Z@#$][A-Z0-9@#$]*)\s+OPSYN(?:\s+(\w+))?\s*&quot; line)]
-        (if a
-          (recur more (assoc table (s/upper-case a) (when b (get table (s/upper-case b) (s/upper-case b)))) out)
-          (let [[_ prefix first-op tail] (re-matches #&quot;(\s*)(\S+)(.*)&quot; line)
-                [_ space op rest] (when tail (re-matches #&quot;(\s+)(\S+)(.*)&quot; tail))
-                key1 (some-&gt; first-op s/upper-case) key2 (some-&gt; op s/upper-case)
-                emit (fn [key] (or (table key) (throw (ex-info &quot;Deleted operation&quot; {:op key}))))]
-            (recur more table
-                   (conj out (cond
-                               (re-find #&quot;^\s*([;*]|$)&quot; line) line
-                               (contains? table key1) (str prefix (emit key1) tail)
-                               (contains? table key2) (str prefix first-op space (emit key2) rest)
-                               :else line)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.sections</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.sections</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/sections.clj</p><a href='unit-51.html'>esa390.directives</a> · <a href='unit-95.html'>esa390.relocations</a><article id='L57'><h2><a href='#L57'>assemble</a></h2><small>Public · line 57</small><pre>(assemble [parts build])</pre><p>Link the results of the individual assembler sections.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Link the results of the individual assembler sections.&quot;
+  [parts build]
+  (let [names (set (keep :name parts))
+        raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)
+        exported (reduce (fn [m p]
+                           (reduce (fn [a [sym dom]]
+                                     (if (and (= dom :code) (not= sym (:section p))
+                                              (not (.startsWith (name sym) &quot;@@LIT&quot;)))
+                                       (do (d/check (not (contains? a sym)) &quot;Duplicate symbol&quot; sym)
+                                           (assoc a sym [(:section p) (get-in p [:symbols sym])]))
+                                       a)) m (:domains p))) {} raw)
+        sections (mapv #(dissoc (rel/patch (assoc % :exports exported)) :exports) raw)
+        target (first (:args (:end (first parts))))
+        owners (if (and target (not (re-matches #&quot;\d+&quot; target)))
+                 (filter #(contains? (:symbols %) (keyword (s/upper-case target))) sections)
+                 [(first sections)])
+        _ (d/check (= 1 (count owners)) &quot;Ambiguous or missing entry&quot; target)
+        owner (first owners)
+        entry (cond (nil? target) 0 (re-matches #&quot;\d+&quot; target) (Long/parseLong target)
+                    :else (get-in owner [:symbols (keyword (s/upper-case target))]))]
+    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes owner))))) &quot;Invalid END address&quot; target)
+    (cond-&gt; (assoc (first sections) :entry entry :entry-section (:section owner)
+                   :ended (boolean (:end (first parts))))
+      (&gt; (count parts) 1) (assoc :sections sections))))</pre></details></article><article id='L7'><h2><a href='#L7'>counters</a></h2><small>Private · line 7</small><pre>(counters [rows])</pre><p>Manages the counters of the sections.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} counters
+  &quot;Manages the counters of the sections.&quot;
+  [rows]
+  (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
+        [order groups _]
+        (reduce (fn [[order groups k] r]
+                  (if (= :LOCTR (:directive r))
+                    (let [n (:label r)]
+                      (d/check n &quot;LOCTR requires a name&quot; r)
+                      (if (contains? groups n) [order groups n]
+                        [(conj order n) (assoc groups n [(d/parse n :DS &quot;0D&quot;)]) n]))
+                    [order (update groups k conj r) k]))
+                [[main] {main []} main] rows)]
+    (mapcat groups order)))</pre></details></article><article id='L43'><h2><a href='#L43'>dummy</a></h2><small>Public · line 43</small><pre>(dummy [st {:keys [label args directive]}])</pre><p>Calculates the field offsets of the DSECT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dummy
+  &quot;Calculates the field offsets of the DSECT.&quot;
+  [st {:keys [label args directive]}]
+  (d/check (and label (not (contains? (:externals st) label))) &quot;Duplicate or missing dummy name&quot; label)
+  (let [[length alignment]
+        (reduce (fn [[size a] x]
+                  (let [{:keys [align repeat length type]} (d/data-spec x)]
+                    [(+ size (mod (- size) align) (* repeat (or length (d/widths type 1)))) (max a align)]))
+                [0 1] args)]
+    (d/check (&lt;= 0 length 0xffffff) &quot;Invalid external dummy length&quot; args)
+    (-&gt; st (assoc-in [:externals label] directive)
+        (assoc-in [:dummy-info label] {:length length :alignment alignment}))))</pre></details></article><article id='L23'><h2><a href='#L23'>split</a></h2><small>Public · line 23</small><pre>(split [rows])</pre><p>Separates the source text at section changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split
+  &quot;Separates the source text at section changes.&quot;
+  [rows]
+  (let [[order groups _ end]
+        (reduce (fn [[order groups k end] r]
+                  (d/check (nil? end) &quot;Input after END&quot; r)
+                  (cond
+                    (= :END (:directive r)) [order groups k r]
+                    (#{:CSECT :RSECT :START} (:directive r))
+                    (let [n (or (:label r) :DEFAULT)]
+                      (cond
+                        (contains? groups n) [order groups n]
+                        (nil? k) [[n] {n (conj (get groups nil []) r)} n]
+                        :else [(conj order n) (assoc groups n [r]) n]))
+                    :else [order (update groups k (fnil conj []) r) k]))
+                [[] {} nil nil] rows)
+        names (if (seq order) order [nil])]
+    (mapv (fn [n] {:name n :rows (vec (counters (groups n))) :end end}) names)))</pre></details></article></html>

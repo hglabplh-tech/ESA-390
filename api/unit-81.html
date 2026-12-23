@@ -1,66 +1,34 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.command</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.command</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/command.clj</p><a href='unit-39.html'>esa390.commands</a> · <a href='unit-83.html'>esa390.mvs.station</a><article id='L81'><h2><a href='#L81'>allocation</a></h2><small>Public · line 81</small><pre>(allocation [text])</pre><p>Parse the short lab form or a DD allocation. Unknown attributes fail before creating a data set.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} allocation
-  &quot;Parse the short lab form or a DD allocation. Unknown attributes fail before creating a data set.&quot;
-  [text]
-  (let [raw (s/upper-case (s/trim (or text &quot;&quot;)))
-        [_ dd name disposition opts]
-        (re-matches #&quot;(?:FI|FILE|DDNAME)\(([A-Z@$#][A-Z0-9@$#]{0,7})\)\s+(?:DA|DATASET|DSNAME)\('?([A-Z0-9@$#.]+)'?\)\s+(NEW|SHR|OLD|MOD)(.*)&quot; raw)
-        [_ short fmt length] (re-matches #&quot;(\S+)(?:\s+([FV])\s+(\d{1,5}))?&quot; raw)
-        parts (when opts (remove empty? (s/split opts #&quot;\s+&quot;)))
-        option (fn [pattern] (some #(second (re-matches pattern %)) parts))]
-    (when-not (and (or name short)
-                   (every? #(re-matches #&quot;(?:CATALOG|RECFM\([FV]B?\)|LRECL\(\d{1,5}\)|TRACKS\(\d{1,4}\)|USING\([A-Z0-9@$#]+\))&quot; %) parts))
-      (throw (ex-info &quot;ALLOC name [F|V length] or ALLOC FI(dd) DA(name) NEW|SHR|OLD|MOD [RECFM(F) LRECL(80)]&quot; {})))
-    {:dd dd :name (or name short) :disp (or disposition &quot;NEW&quot;)
-     :using (option #&quot;USING\((.+)\)&quot;)
-     :attrs (cond-&gt; {}
-              (or fmt (option #&quot;RECFM\(([FV])B?\)&quot;)) (assoc :recfm (or fmt (option #&quot;RECFM\(([FV])B?\)&quot;)))
-              (or length (option #&quot;LRECL\((\d+)\)&quot;)) (assoc :lrecl (parse-long (or length (option #&quot;LRECL\((\d+)\)&quot;))))
-              (option #&quot;TRACKS\((\d+)\)&quot;) (assoc :tracks (parse-long (option #&quot;TRACKS\((\d+)\)&quot;))))}))</pre></details></article><article id='L24'><h2><a href='#L24'>console!</a></h2><small>Public · line 24</small><pre>(console! [state pool spec uid line])</pre><p>Resolve MVS system commands exclusively in the online guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} console!
-  &quot;Resolve MVS system commands exclusively in the online guest.&quot;
-  [state pool spec uid line]
-  (let [[op a b c] (s/split (s/upper-case (s/trim line)) #&quot;[ ,=]+&quot;)
-        check (fn [v msg] (when-not v (throw (ex-info msg {}))) v)]
-    (when-not (supported op) (cmd/unknown &quot;MVS&quot; op cmd/mvs-reference))
-    (when-not (#{&quot;HELP&quot; &quot;IPL&quot; &quot;USERID&quot; &quot;TIME&quot; &quot;CMDS&quot;} op) (check (:ready @state) &quot;IPL required&quot;))
-    (case op
-      &quot;HELP&quot; (cmd/help &quot;MVS&quot; supported cmd/mvs-reference a)
-      &quot;CMDS&quot; (cmd/help &quot;MVS&quot; supported cmd/mvs-reference nil)
-      &quot;DEVSERV&quot; (station/command! state pool spec &quot;D U&quot;)
-      &quot;QUIESCE&quot; (do (swap! state assoc :quiesced true) :quiesced)
-      &quot;RESET&quot; (do (check (= &quot;RESUME&quot; a) &quot;RESET RESUME&quot;) (swap! state dissoc :quiesced) :ready)
-      &quot;HALT&quot; (do (check (= &quot;EOD&quot; a) &quot;HALT EOD&quot;) (station/command! state pool spec &quot;Z EOD&quot;))
-      &quot;FORCE&quot; (do (check (and a (re-matches #&quot;[0-9]+&quot; a) (not b)) &quot;FORCE numeric-job-id&quot;)
-                  (station/command! state pool spec (str &quot;C &quot; a)))
-      &quot;MONITOR&quot; (do (check (= a &quot;JOBNAMES&quot;) &quot;MONITOR JOBNAMES&quot;)
-                    (swap! state assoc :monitor true :job-log []) :ok)
-      &quot;STOPMN&quot; (do (check (= a &quot;JOBNAMES&quot;) &quot;STOPMN JOBNAMES&quot;) (swap! state dissoc :monitor) :ok)
-      &quot;DUMP&quot; (let [snap (select-keys @state [:ipl :config :seq :quiesced :job-log])]
-               (assoc snap :jobs (mapv #(select-keys % [:id :name :owner :active :rc]) (vals (:jobs @state)))))
-      (&quot;SET&quot; &quot;MODIFY&quot; &quot;F&quot;) (let [[key value] (if (= op &quot;SET&quot;) [a b] (do (check (= a &quot;DISPATCH&quot;) &quot;F DISPATCH,CPU=n&quot;) [b c]))]
-                              (check (#{&quot;CPU&quot; &quot;SLICE&quot;} key) &quot;SET CPU=n or SET SLICE=n&quot;)
-                              (station/command! state pool spec (str &quot;SET&quot; key &quot; &quot; value)))
-      (&quot;LOG&quot; &quot;WRITLOG&quot; &quot;WRITELOG&quot;) (let [[_ text] (cmd/split-line line)]
-                          (if text
-                            (do (when (&gt; (count text) 256) (throw (ex-info &quot;Log entry too long&quot; {})))
-                                (swap! state update :console-log #(vec (take-last 200 (conj (or % []) text)))) :ok)
-                            (:console-log @state [])))
-      &quot;USERID&quot; uid
-      &quot;TIME&quot; (str (java.time.Instant/now))
-      (&quot;JOBS&quot; &quot;STATUS&quot;) (station/command! state pool spec &quot;D JOBS&quot;)
-      (if (supported op) (station/command! state pool spec line)
-        (cmd/unknown &quot;MVS&quot; op cmd/mvs-reference)))))</pre></details></article><article id='L60'><h2><a href='#L60'>cp-query</a></h2><small>Public · line 60</small><pre>(cp-query [ctx line])</pre><p>TSO never borrows the logged-on guest console's administrative authority.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} cp-query
-  &quot;TSO never borrows the logged-on guest console's administrative authority.&quot;
-  [ctx line]
-  (let [[op a] (cmd/split-line (cmd/cp-line line)) arg (s/upper-case (s/trim (or a &quot;&quot;)))]
-    (when-not (#{&quot;Q&quot; &quot;QUERY&quot;} op) (throw (ex-info &quot;CP command not authorized from TSO&quot; {:rc 8})))
-    (case arg
-      &quot;USERID&quot; (:guest ctx)
-      &quot;SYSTEM&quot; &quot;MVS&quot;
-      &quot;TIME&quot; (str (java.time.Instant/now))
-      &quot;STORAGE&quot; {:bytes (:storage ctx)}
-      (throw (ex-info &quot;CP query not authorized from TSO&quot; {:rc 8})))))</pre></details></article><article id='L73'><h2><a href='#L73'>decode</a></h2><small>Public · line 73</small><pre>(decode [line])</pre><p>Decode one guest command after environment selection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} decode
-  &quot;Decode one guest command after environment selection.&quot;
-  [line]
-  (let [[op tail] (cmd/split-line line)
-        [id args] (cmd/split-line tail)]
-    [(tso-alias op op) (not-empty id) args tail]))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/mvs_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a><article id='L8'><h2><a href='#L8'>finish</a></h2><small>Private · line 8</small><pre>(finish [read-job])</pre><p>Wait with time limit for the end of the test job.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finish
+  &quot;Wait with time limit for the end of the test job.&quot;
+  [read-job]
+  (loop [n 500]
+    (let [r (read-job)]
+      (if (and (:active r) (pos? n)) (do (Thread/sleep 10) (recur (dec n))) r))))</pre></details></article><article id='L16'><h2><a href='#L16'>guest</a></h2><small>Test · line 16</small><pre>(guest [])</pre><p>Run an installed MVS guest in a temporary CP directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run an installed MVS guest in a temporary CP directory.&quot;} guest
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
+         (c &quot;MSG OPERATOR INSTALL CMS MAIN AB&quot;)
+         (c &quot;ACCESS 191 A&quot;)
+         (c &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+         (c &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+         (let [t (accounts/login h &quot;MVSG&quot;) m #(cp/command! h t %)]
+           (is (= :mvs (m &quot;QUERY SYSTEM&quot;)))
+           (is (thrown? Exception (m &quot;S MULTI&quot;)))
+           (is (thrown? Exception (m &quot;IPL 251&quot;)))
+           (is (= &quot;MVS READY MVS001&quot; (m &quot;IPL 250&quot;)))
+           (is (= 1 (:id (m &quot;S MULTI&quot;))))
+           (let [r (finish #(m &quot;D JOB 1&quot;))]
+             (is (= 2 (:tasks r)))
+             (is (= [&quot;CHILD POST&quot; &quot;PARENT READY&quot;] (:output r))))
+           (m &quot;S DEMO&quot;)
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 2&quot;)))))
+           (c &quot;WRITE J1 JCL A //SUB JOB\n//GO EXEC PGM=MULTI&quot;)
+           (is (= 3 (:id (c &quot;SUBMIT J1 JCL A TO MVSG&quot;))))
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 3&quot;)))))
+           (c &quot;WRITE BAD ASSEMBLE A BAD CSECT\n USING BAD,12\n LA 1,ECB\n SVC 1\n SVC 3\nECB DC F'0'\n END BAD&quot;)
+           (is (= 4 (:id (c &quot;SUBMIT BAD ASSEMBLE A TO MVSG&quot;))))
+           (is (= &quot;WAIT deadlock&quot; (:error (finish #(m &quot;D JOB 4&quot;)))))
+           (is (= :stopped (m &quot;Z EOD&quot;))))))
+     (with-open [h (cp/open! root)]
+       (is (= &quot;MVS READY MVS001&quot; (cp/command! h (accounts/login h &quot;MVSG&quot;) &quot;IPL 250&quot;)))))))</pre></details></article></html>

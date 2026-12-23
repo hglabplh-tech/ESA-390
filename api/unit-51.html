@@ -1,179 +1,83 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.display</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.display</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/display.clj</p><a href='unit-15.html'>esa390.attributes3270</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-62.html'>esa390.graphics</a> · <a href='unit-76.html'>esa390.login</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L206'><h2><a href='#L206'>login!</a></h2><small>Public · line 206</small><pre>(login! [authenticate &amp; [custom-panel]])</pre><p>Submits the login data from the panel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} login!
-  &quot;Submits the login data from the panel.&quot;
-  [authenticate &amp; [custom-panel]]
-  (let [panel (or custom-panel (assoc (login-panel) :vm-login true))
-        driver (fn [screen input _] (panel-dialog! screen input))]
-    (when-let [values (signin/credentials! driver panel nil)]
-      (let [secret (.toCharArray (get values :pass &quot;&quot;))]
-        (try (authenticate (s/upper-case (s/trim (get values :user &quot;&quot;))) secret)
-             (finally (java.util.Arrays/fill secret (char 0))))))))</pre></details></article><article id='L174'><h2><a href='#L174'>login-panel</a></h2><small>Public · line 174</small><pre>(login-panel [])</pre><p>Creates the VM/CMS mask with a hidden password field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} login-panel
-  &quot;Creates the VM/CMS mask with a hidden password field.&quot;
-  []
-  (t/build-panel
-   (into (mapv (fn [n line] {:row n :col 17 :width (count line) :text line :bright true})
-              (range 4 9)
-              [&quot;V   V  M   M    /    CCC   M   M   SSSS&quot;
-               &quot;V   V  MM MM   /    C      MM MM  S    &quot;
-               &quot;V   V  M M M  /     C      M M M   SSS &quot;
-               &quot; V V   M   M /      C      M   M      S&quot;
-               &quot;  V    M   M/        CCC   M   M  SSSS &quot;])
-         [{:row 10 :col 32 :width 10 :text &quot;VM/CMS&quot;}
-          {:row 13 :col 10 :width 10 :text &quot;Username&quot;}
-          {:row 13 :col 23 :width 8 :input true :cursor true :id :user}
-          {:row 15 :col 10 :width 10 :text &quot;Password&quot;}
-          {:row 15 :col 23 :width 54 :input true :hidden true :id :pass}
-          {:row 21 :col 10 :width 58 :text &quot;ENTER  Log on      ESC  Cancel       CMS / DOS-VSE&quot;}])))</pre></details></article><article id='L72'><h2><a href='#L72'>open!</a></h2><small>Public · line 72</small><pre>(open! [host tok mode])</pre><p>Opens the graphical terminal window.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} open!
-  &quot;Opens the graphical terminal window.&quot;
-  [host tok mode]
-  (let [user (cp/command! host tok &quot;QUERY USERID&quot;)]
-    (SwingUtilities/invokeLater
-     (fn []
-       (let [frame (JFrame. (str &quot;ESA/390  ·  3270  ·  &quot; user))
-             view (atom (cp/screen host tok))
-             panel (proxy [JPanel] []
-                     (paintComponent [g] (esa390.display/paint g @view)))
-             refresh (fn [] (try (let [v (cp/screen host tok)]
-                                   (when (or (not (identical? v @view)) (seq (:extended v)) (seq (:characters v))) (reset! view v) (.repaint panel)))
-                                 (catch Exception _ (.dispose frame))))
-             timer (Timer. 120 (reify ActionListener (actionPerformed [_ _] (refresh))))
-             focus! (fn [] (SwingUtilities/invokeLater
-                            (fn [] (when (and (.isShowing panel) (.isFocused frame))
-                                     (.requestFocusInWindow panel)))))
-             edit (fn [&amp; args] (try (apply cp/terminal! host tok args) (catch Exception _ nil)) (refresh))]
-         (when (and (= mode :command) (not (cp/editing? host tok))) (edit :reset))
-         (.setPreferredSize panel (Dimension. 926 582))
-         (.setFocusable panel true) (.setFocusTraversalKeysEnabled panel false)
-         (.addKeyListener panel
-           (proxy [KeyAdapter] []
-             (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
-                                      (not (.isAltDown e))
-                                      (not (Character/isISOControl (.getKeyChar e))))
-                             (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
-             (keyPressed [e]
-               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
-                 (cond
-                   (and (= mode :command) (cp/editing? host tok)
-                        (or (= k 10) (= k 27) (and (number? k) (&lt;= 112 k 123))))
-                   (do (if (= k 27) (cp/xedit! host tok &quot;RESET&quot; nil)
-                         (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
-                       (refresh))
-                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 20 33 34 35 36 37 38 39 40 127 155 :toggle-prefix} k))
-                   (edit :stroke k nil (.isShiftDown e))
-                   (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
-                   (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))
-                   (= k 9) (edit :tab)
-                   (= k 8) (edit :backspace)
-                   (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                   (and (= mode :command) (= k 114)) (.dispose frame)
-                   (and (= mode :command) (= k 10))
-                   (try (submit host tok) (refresh) (catch Exception _ (edit :reset)))
-                   (and (= mode :command) (= k 27)) (edit :reset)
-                   (= mode :guest)
-                   (cond (and (.isAltDown e) (&lt;= 49 k 51)) (edit :press (keyword (str &quot;pa&quot; (- k 48))))
-                         (= k 10) (edit :press :enter)
-                         (= k 27) (edit :press :clear)
-                         (and (number? k) (&lt;= 112 k 123)) (edit :press (keyword (str &quot;pf&quot; (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
-         (.addWindowFocusListener frame (proxy [WindowAdapter] [] (windowGainedFocus [_] (focus!))))
-         (.addMouseListener panel (proxy [java.awt.event.MouseAdapter] [] (mousePressed [_] (focus!))))
-         (.addWindowListener frame (proxy [WindowAdapter] []
-                                     (windowOpened [_] (focus!))
-                                     (windowDeiconified [_] (focus!))
-                                     (windowClosed [_] (.stop timer))))
-         (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
-         (.add frame panel) (.pack frame) (.setResizable frame false)
-         (.setVisible frame true) (focus!) (.start timer))))))</pre></details></article><article id='L40'><h2><a href='#L40'>paint</a></h2><small>Public · line 40</small><pre>(paint [g screen])</pre><p>Draws the terminal from the current model.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} paint
-  &quot;Draws the terminal from the current model.&quot;
-  [g screen]
-  (.setRenderingHint g RenderingHints/KEY_TEXT_ANTIALIASING RenderingHints/VALUE_TEXT_ANTIALIAS_ON)
-  (.setColor g (Color. 6 19 18)) (.fillRect g 0 0 926 582)
-  (.setFont g (Font. &quot;Monospaced&quot; Font/PLAIN 18))
-  (let [lines (t/display screen) phase (odd? (quot (System/currentTimeMillis) 500))]
-    (doseq [i (range 1920)]
-      (paint-cell g screen i (nth (lines (quot i 80)) (mod i 80)) phase)))
-  (when (:graphics screen) (graphics/paint g (:graphics screen)))
-  (.setColor g (Color. 0x437567)) (.drawLine g 22 551 903 551)
-  (.setFont g (Font. &quot;Monospaced&quot; Font/PLAIN 14))
-  (.drawString g (format &quot;3278-2     %-8s                                                           %02d/%02d&quot;
-                         (cond (:locked? screen) &quot;LOCKED&quot; (:ins? screen) &quot;INSERT&quot; :else &quot;READY&quot;) (inc (quot (:cursor screen) 80))
-                         (inc (mod (:cursor screen) 80))) 23 572))</pre></details></article><article id='L15'><h2><a href='#L15'>paint-cell</a></h2><small>Private · line 15</small><pre>(paint-cell [g screen i ch blink-off])</pre><p>Draws a 3270 cell with reversible colors, flashing phase and field frame.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} paint-cell
-  &quot;Draws a 3270 cell with reversible colors, flashing phase and field frame.&quot;
-  [g screen i ch blink-off]
-  (let [x (+ 23 (* 11 (mod i 80))) y (+ 32 (* (quot i 80) 22))
-        a (t/attribute screen i) attrs (t/style screen i)
-        hilite (get attrs 65) outline (get attrs 194 0)
-        palette (fn [native local default]
-                  (get xa/rgb (or (get attrs local) (- (get attrs native 0) 240)) default))
-        fg (palette 66 225 (cond (= 8 (bit-and a 12)) 0xbafed2 (bit-test a 5) 0x58cf9a :else 0x77f6fa))
-        bg (palette 69 226 0x061312)
-        [fg bg] (if (= hilite 242) [bg fg] [fg bg])]
-    (when (and attrs (not= bg 0x061312))
-      (.setColor g (Color. (int bg))) (.fillRect g x (- y 17) 11 22))
-    (.setColor g (Color. (int fg)))
-    (when-not (and (= hilite 241) blink-off)
-      (.drawString g (str ch) (int x) (int y))
-      (when (or (= hilite 244) (bit-test outline 0)) (.drawLine g x (+ y 2) (+ x 10) (+ y 2)))
-      (when (bit-test outline 2) (.drawLine g x (- y 17) (+ x 10) (- y 17)))
-      (when (and (bit-test outline 3) (contains? (:fields screen) (mod (dec i) 1920)))
-        (.drawLine g x (- y 17) x (+ y 2)))
-      (when (and (bit-test outline 1) (contains? (:fields screen) (mod (inc i) 1920)))
-        (.drawLine g (+ x 10) (- y 17) (+ x 10) (+ y 2))))
-    (when (= i (:cursor screen)) (.fillRect g x (+ y 3) 11 2))))</pre></details></article><article id='L134'><h2><a href='#L134'>panel-dialog!</a></h2><small>Public · line 134</small><pre>(panel-dialog! [screen terminal])</pre><p>Shows protected and editable fields and waits for an AID button.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} panel-dialog!
-  &quot;Shows protected and editable fields and waits for an AID button.&quot;
-  [screen terminal]
-  ;; Modal Swing dispatch continues handling key events during a REXX DISPLAY.
-  (let [d (javax.swing.JDialog. ^java.awt.Window *owner*)
-        view (proxy [JPanel] [] (paintComponent [g] (esa390.display/paint g (screen))))
-        edit (fn [&amp; args] (try (apply terminal args)
-                              (when (:reply (screen)) (.dispose d))
-                              (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit))))
-               (.repaint view))]
-    (.setTitle d &quot;ESA/390   ·   REXX   ·   3278-2&quot;)
-    (.setModalityType d (if *owner* java.awt.Dialog$ModalityType/DOCUMENT_MODAL java.awt.Dialog$ModalityType/APPLICATION_MODAL))
-    (.setDefaultCloseOperation d JFrame/DO_NOTHING_ON_CLOSE)
-    (.addWindowListener d (proxy [WindowAdapter] [] (windowClosing [_] (edit :press :clear))
-                            (windowOpened [_] (.requestFocusInWindow view))))
-    (.setPreferredSize view (Dimension. 926 582))
-    (.setFocusable view true)
-    (.setFocusTraversalKeysEnabled view false)
-    (.addKeyListener view
-      (proxy [KeyAdapter] []
-        (keyTyped [e] (let [c (.getKeyChar e)]
-                        (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
-                          (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
-        (keyPressed [e]
-          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
-            (cond (and (:ispf-editor (screen)) (#{8 9 20 35 36 37 38 39 40 127 155 :toggle-prefix} k))
-                  (edit :stroke k nil (.isShiftDown e))
-                  (= k 9) (edit :tab)
-                  (= k 8) (edit :backspace)
-                  (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                  (and (.isAltDown e) (&lt;= 49 k 51)) (edit :press (keyword (str &quot;pa&quot; (- k 48))))
-                  (= k 10) (edit :press :enter)
-                  (= k 27) (edit :press :clear)
-                  (and (number? k) (&lt;= 112 k 123)) (edit :press (keyword (str &quot;pf&quot; (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))
-    (.add d view) (.pack d) (.setResizable d false) (.setLocationRelativeTo d *owner*)
-    (let [timer (Timer. 250 (reify ActionListener (actionPerformed [_ _] (.repaint view))))]
-      (.start timer)
-      (try (.setVisible d true) (finally (.stop timer))))))</pre></details></article><article id='L57'><h2><a href='#L57'>submit</a></h2><small>Private · line 57</small><pre>(submit [host tok])</pre><p>Passes the input to the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} submit
-  &quot;Passes the input to the session.&quot;
-  [host tok]
-  (let [t (cp/screen host tok)
-        line (s/trim (subs ((t/display t) 2) 14 79))]
-    (when (re-find #&quot;(?i)^(DEFINE|LOGOFF|ADMIN)\b&quot; line) (throw (ex-info &quot;Use console&quot; {})))
-    (let [result (try (if (s/blank? line) &quot;&quot; (cp/interactive! host tok line))
-                      (catch Exception e (.getMessage e)))
-          lines (if (:language result) (conj (:output result) (str &quot;RC &quot; (:rc result))) [(str result)])]
-      (when-not (cp/editing? host tok)
-       (cp/terminal! host tok :reset)
-      (swap! (:live host) assoc-in [tok :say-lines] [])
-      (doseq [line (take-last 17 lines)] (cp/screen-line! host tok line))))))</pre></details></article><article id='L193'><h2><a href='#L193'>tso-panel</a></h2><small>Public · line 193</small><pre>(tso-panel [guest])</pre><p>Defines the separate 3270 login with a non-display password field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tso-panel
-  &quot;Defines the separate 3270 login with a non-display password field.&quot;
-  [guest]
-  (t/build-panel
-   [{:row 4 :col 25 :width 30 :text &quot;M V S   /   T S O&quot; :bright true}
-    {:row 7 :col 10 :width 40 :text (str &quot;System  &quot; guest)}
-    {:row 11 :col 10 :width 10 :text &quot;Userid&quot;}
-    {:row 11 :col 23 :width 8 :input true :cursor true :id :user}
-    {:row 13 :col 10 :width 10 :text &quot;Password&quot;}
-    {:row 13 :col 23 :width 54 :input true :hidden true :id :pass}
-    {:row 21 :col 10 :width 58 :text &quot;ENTER  Log on      ESC  Cancel&quot;}]))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.directives</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.directives</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/directives.clj</p><a href='unit-60.html'>esa390.floating-point</a><article id='L118'><h2><a href='#L118'>bits</a></h2><small>Private · line 118</small><pre>(bits [{:keys [type value length]}])</pre><p>Creates the desired bit sequence.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bits
+  &quot;Creates the desired bit sequence.&quot;
+  [{:keys [type value length]}]
+  (check (re-matches (if (= type :X) #&quot;[0-9a-fA-F]+&quot; #&quot;[01]+&quot;) value) &quot;Ungültige Ziffer&quot; value)
+  (digits value (if (= type :X) 16 2) length))</pre></details></article><article id='L71'><h2><a href='#L71'>chars-data</a></h2><small>Private · line 71</small><pre>(chars-data [{:keys [value length]}])</pre><p>Coded character constants.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} chars-data
+  &quot;Coded character constants.&quot;
+  [{:keys [value length]}]
+  (let [cs (java.nio.charset.Charset/forName &quot;Cp037&quot;)
+        _ (check (.canEncode (.newEncoder cs) ^String value) &quot;Kein Cp037-Zeichen&quot; value)
+        bs (mapv #(bit-and 255 %) (.getBytes ^String value cs))]
+    (vec (take (or length (count bs)) (concat bs (repeat 64))))))</pre></details></article><article id='L21'><h2><a href='#L21'>check</a></h2><small>Public · line 21</small><pre>(check [ok msg x])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok msg x] (when-not ok (throw (ex-info msg {:value x}))))</pre></details></article><article id='L50'><h2><a href='#L50'>data-spec</a></h2><small>Public · line 50</small><pre>(data-spec [token])</pre><p>Analyses type and repetition of a data definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} data-spec
+  &quot;Analyses type and repetition of a data definition.&quot;
+  [token]
+  (let [[_ n t l val addr] (re-matches #&quot;(?i)(\d*)(AD|FD|EH|DH|LH|[A-Z])(?:L(\d+))?(?:'(.*)'|\((.*)\))?&quot; token)]
+    (check t &quot;Ungültige Datendefinition&quot; token)
+    (let [k (keyword (s/upper-case t))
+          len (when l (Long/parseLong l))]
+      (when len (check (&lt;= 1 len 0xffffff) &quot;Ungültige Länge&quot; token))
+      {:type k :repeat (if (empty? n) 1 (Long/parseLong n))
+       :length len :align (if len 1 (min 8 (widths k 1)))
+       :value (if val (s/replace val &quot;''&quot; &quot;'&quot;) addr) :source token})))</pre></details></article><article id='L136'><h2><a href='#L136'>data-unit</a></h2><small>Public · line 136</small><pre>(data-unit [hooks {:keys [type length value directive], :as spec}])</pre><p>Determines the length and content of a single data unit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} data-unit
+  &quot;Determines the length and content of a single data unit.&quot;
+  [hooks {:keys [type length value directive] :as spec}]
+  (if (and (= directive :DS) (not (contains? hooks [:DS type])))
+    (do (check (or (widths type) (data-hooks type)) &quot;Unbekannter DS-Typ&quot; spec)
+        (repeat (or length (widths type 1)) 0))
+    (let [hook (get hooks [directive type] (get hooks type))]
+      (check (and hook (or (= directive :DS) (some? value))) &quot;DC-Wert oder Daten-Hook fehlt&quot; spec)
+      (let [v (vec (hook spec))]
+        (check (every? #(and (integer? %) (&lt;= 0 % 255)) v) &quot;Byte erwartet&quot; spec)
+        v))))</pre></details></article><article id='L102'><h2><a href='#L102'>decimal-data</a></h2><small>Private · line 102</small><pre>(decimal-data [{:keys [type length value]}])</pre><p>Coded the decimal constant.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decimal-data
+  &quot;Coded the decimal constant.&quot;
+  [{:keys [type length value]}]
+  (check (re-matches #&quot;[+-]?\d+&quot; value) &quot;Dezimalzahl erwartet&quot; value)
+  (let [x (s/replace value #&quot;^[+-]&quot; &quot;&quot;)
+        neg (s/starts-with? value &quot;-&quot;)
+        z (= type :Z)
+        n (or length (if z (count x) (inc (quot (count x) 2))))]
+    (if z
+      (do (check (&lt;= (count x) n) &quot;Zonenüberlauf&quot; value)
+          (let [v (mapv #(+ 240 (Character/digit ^char % 10)) (str (apply str (repeat (- n (count x)) &quot;0&quot;)) x))]
+            (update v (dec n) - (if neg 32 48))))
+      (do (check (&lt; (count x) (* 2 n)) &quot;Packüberlauf&quot; value)
+          (digits (str x (if neg &quot;D&quot; &quot;C&quot;)) 16 n)))))</pre></details></article><article id='L80'><h2><a href='#L80'>digits</a></h2><small>Private · line 80</small><pre>(digits [x radix len])</pre><p>Read the sequence of the digits of the constant.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} digits
+  &quot;Read the sequence of the digits of the constant.&quot;
+  [x radix len]
+  (let [n (java.math.BigInteger. ^String x (int radix))
+        size (or len (max 1 (quot (+ 7 (* (count x) (if (= radix 16) 4 1))) 8)))]
+    (check (&lt;= (.bitLength n) (* 8 size)) &quot;Datenüberlauf&quot; x)
+    (mapv #(bit-and 255 (.intValue (.shiftRight n (* 8 %)))) (reverse (range size)))))</pre></details></article><article id='L89'><h2><a href='#L89'>numeric</a></h2><small>Private · line 89</small><pre>(numeric [{:keys [type length value]}])</pre><p>Determines the numerical constant value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} numeric
+  &quot;Determines the numerical constant value.&quot;
+  [{:keys [type length value]}]
+  (let [size (or length (widths type))]
+    (check (&lt;= 1 size 8) &quot;Ungültige Ganzzahlbreite&quot; size)
+    (vec (mapcat
+      (fn [x]
+        (let [n (biginteger x)]
+          (check (&lt; (.bitLength n) (* 8 size)) &quot;Vorzeichenüberlauf&quot; x)
+          (digits x 10 size)))
+      (s/split value #&quot;,&quot; -1)))))</pre></details></article><article id='L63'><h2><a href='#L63'>parse</a></h2><small>Public · line 63</small><pre>(parse [label op args])</pre><p>Break down the directive into its components.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse
+  &quot;Break down the directive into its components.&quot;
+  [label op args]
+  (let [fields (if (s/blank? args) [] (split-fields args))]
+    (cond-&gt; {:directive op :id (directives op) :label label :args fields}
+      (#{:DC :DS} op) (assoc :data (mapv data-spec fields)))))</pre></details></article><article id='L26'><h2><a href='#L26'>split-fields</a></h2><small>Public · line 26</small><pre>(split-fields [line])</pre><p>Separates fields by observing the constant syntax.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split-fields
+  &quot;Separates fields by observing the constant syntax.&quot;
+  [line]
+  (loop [xs (seq line) quoted false depth 0 field &quot;&quot; result []]
+    (let [c (first xs)]
+      (cond
+        (or (nil? c) (and (not quoted) (= c \;)))
+        (do (check (and (not quoted) (zero? depth)) &quot;Offenes Feld&quot; line)
+            (conj result (s/trim field)))
+        (= c \') (recur (next xs) (not quoted) depth (str field c) result)
+        quoted (recur (next xs) true depth (str field c) result)
+        (= c \() (recur (next xs) false (inc depth) (str field c) result)
+        (= c \)) (do (check (pos? depth) &quot;Überzählige Klammer&quot; line)
+                     (recur (next xs) false (dec depth) (str field c) result))
+        (and (zero? depth) (= c \,))
+        (recur (next xs) false depth &quot;&quot; (conj result (s/trim field)))
+        :else (recur (next xs) quoted depth (str field c) result)))))</pre></details></article></html>

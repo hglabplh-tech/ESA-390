@@ -1,173 +1,132 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.pipeline</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.pipeline</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/pipeline.clj</p><a href='unit-39.html'>esa390.commands</a> · <a href='unit-100.html'>esa390.rexx.parse</a><article id='L22'><h2><a href='#L22'>bounded</a></h2><small>Public · line 22</small><pre>(bounded [rows])</pre><p>Realize a stream within the interpreter's record and storage quota.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} bounded
-  &quot;Realize a stream within the interpreter's record and storage quota.&quot;
-  [rows]
-  (loop [xs (seq rows) n 0 size 0 out (transient [])]
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.module</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.module</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/module.clj</p><a href='unit-22.html'>esa390.cc</a> · <a href='unit-30.html'>esa390.cms.decode</a> · <a href='unit-74.html'>esa390.linkage</a> · <a href='unit-88.html'>esa390.object-deck</a> · <a href='unit-95.html'>esa390.relocations</a><article id='L25'><h2><a href='#L25'>binary</a></h2><small>Private · line 25</small><pre>(binary [v])</pre><p>Code the byte sequence as base64 for the CMS text format.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} binary
+  &quot;Code the byte sequence as base64 for the CMS text format.&quot;
+  [v] (.encodeToString (Base64/getEncoder) (d/raw v)))</pre></details></article><article id='L40'><h2><a href='#L40'>cards</a></h2><small>Public · line 40</small><pre>(cards [s])</pre><p>Break down the deck into individual object cards. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cards
+  &quot;Break down the deck into individual object cards. See docs/OBJECT-DECK.md.&quot;
+  [s]
+  (check (s/starts-with? s &quot;ESATEXT1 &quot;) &quot;Not a CMS binary TEXT file&quot;)
+  (let [data (unbinary (subs s 9))]
+    (check (and (seq data) (zero? (mod (count data) 80))) &quot;Expected 80-byte records&quot;)
+    (let [rows (mapv (fn [c]
+                       (let [kind (text (subvec c 1 4)) n (number c 10 2)]
+                         (check (and (= 2 (c 0)) (#{&quot;ESD&quot; &quot;TXT&quot; &quot;RLD&quot; &quot;END&quot;} kind)) &quot;Bad deck card&quot;)
+                         (when-not (= kind &quot;END&quot;) (check (&lt;= 1 n 56) &quot;Invalid OBJ data length&quot;))
+                         {:kind kind :id (number c 14 2) :addr (number c 5 3)
+                          :data (when-not (= kind &quot;END&quot;) (subvec c 16 (+ 16 n)))}))
+                     (map vec (partition 80 data)))]
+      (check (and (= &quot;END&quot; (:kind (last rows))) (= 1 (count (filter #(= &quot;END&quot; (:kind %)) rows)))) &quot;Missing or duplicate END&quot;)
+      rows)))</pre></details></article><article id='L10'><h2><a href='#L10'>check</a></h2><small>Public · line 10</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L139'><h2><a href='#L139'>encode</a></h2><small>Public · line 139</small><pre>(encode [{:keys [entry bytes symbols]}])</pre><p>Serializes the bound module. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
+  &quot;Serializes the bound module. See docs/OBJECT-DECK.md.&quot;
+  [{:keys [entry bytes symbols]}]
+  (str &quot;ESAMOD1 &quot; entry &quot; &quot; (binary bytes) &quot;\n&quot;
+       (s/join &quot;\n&quot; (map (fn [[k v]] (str k &quot; &quot; v)) (sort symbols)))))</pre></details></article><article id='L163'><h2><a href='#L163'>ir-file</a></h2><small>Public · line 163</small><pre>(ir-file [image deck])</pre><p>Stores executable IR including object deck for later binding with GENMOD.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ir-file
+  &quot;Stores executable IR including object deck for later binding with GENMOD.&quot;
+  [image deck]
+  (check (and (nil? (:sections image)) (seq (:instructions image))
+              (empty? (:externals image))) &quot;IR requires a single self-contained section&quot;)
+  (str &quot;ESAIR1 &quot; (pr-str [deck (:locations image) (:instructions image)])))</pre></details></article><article id='L77'><h2><a href='#L77'>link</a></h2><small>Public · line 77</small><pre>(link [sources capacity])</pre><p>Binds text sections and determines the entry address. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link
+  &quot;Binds text sections and determines the entry address. See docs/OBJECT-DECK.md.&quot;
+  [sources capacity]
+  (let [decks (mapv cards sources)
+        all (for [[idx rows] (map-indexed vector decks) row rows] (assoc row :deck idx))
+        syms (mapcat #(symbols (:deck %) %) (filter #(= &quot;ESD&quot; (:kind %)) all))
+        sections (filter #(#{0 4 5} (:kind %)) syms)
+        [size table] (reduce (fn [[n tab] {:keys [id length] :as sec}]
+                               (let [a (* 8 (quot (+ n 7) 8))]
+                                 (check (not (tab id)) &quot;Duplicate ESDID&quot;)
+                                 [(+ a length) (assoc tab id (assoc sec :base a))])) [0 {}] sections)
+        _ (check (&lt;= 1 size (min 0xfffffe capacity)) &quot;Insufficient CMS storage&quot;)
+        resolve-pos (fn [id offset n]
+                      (let [{:keys [base length origin]} (check (table id) &quot;Unknown section&quot;)
+                            a (- offset origin)]
+                        (check (&lt;= 0 a (- length n)) &quot;Address outside section&quot;)
+                        (+ base a)))
+        names (reduce (fn [m {:keys [kind id owner origin name]}]
+                        (if (or (#{2 10} kind) (empty? name)) m
+                          (do (check (not (contains? m name)) (str &quot;Duplicate symbol &quot; name))
+                              (assoc m name (if (= kind 1) (resolve-pos owner origin 0) (:base (table id)))))))
+                      {} syms)
+        refs (reduce (fn [m {:keys [kind id name origin]}]
+                       (case kind 1 m
+                             (2 10) (assoc m id (or (names name) (when (= kind 10) 0)
+                                                   (throw (ex-info (str &quot;Unresolved external &quot; name) {}))))
+                             (assoc m id (- (:base (table id)) origin)))) {} syms)
+        used (java.util.BitSet.)
+        mem (reduce (fn [v {:keys [deck addr id data]}]
+                      (let [a (resolve-pos [deck id] addr (count data)) end (+ a (count data))
+                            next (.nextSetBit used a)]
+                        (check (or (neg? next) (&gt;= next end)) &quot;Overlapping TXT&quot;)
+                        (.set used a end)
+                        (patch v a data))) (vec (repeat size 0)) (filter #(= &quot;TXT&quot; (:kind %)) all))
+        relocated
+        (reduce (fn [v {:keys [deck data]}]
+                  (check (zero? (mod (count data) 8)) &quot;Only full RLD fields supported&quot;)
+                  (reduce (fn [v row]
+                            (let [x (vec row) flags (x 4) n (inc (bit-and 3 (quot flags 4)))
+                                  _ (check (zero? (bit-and flags 225)) &quot;Unsupported RLD flags&quot;)
+                                  a (resolve-pos [deck (number x 2 2)] (number x 5 3) n)
+                                  delta (check (refs [deck (number x 0 2)]) &quot;Unknown RLD reference&quot;)
+                                  result ((if (bit-test flags 1) - +) (number v a n) delta)]
+                              (patch v a (rel/be n result)))) v (partition 8 data)))
+                mem (filter #(= &quot;RLD&quot; (:kind %)) all))
+        end (last (first decks)) entry (resolve-pos [0 (:id end)] (:addr end) 2)]
+    (check (and (even? entry) (.get used entry)) &quot;Invalid entry point&quot;)
+    {:entry entry :bytes relocated :symbols names :binary? true}))</pre></details></article><article id='L15'><h2><a href='#L15'>number</a></h2><small>Private · line 15</small><pre>(number [v p n])</pre><p>Read a numeric field of cards. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
+  &quot;Read a numeric field of cards. See docs/OBJECT-DECK.md.&quot;
+  [v p n] (cc/number-of (subvec v p (+ p n))))</pre></details></article><article id='L157'><h2><a href='#L157'>object-file</a></h2><small>Public · line 157</small><pre>(object-file [member image])</pre><p>Creates an FB80 deck for CMS and VSE linkage editor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-file
+  &quot;Creates an FB80 deck for CMS and VSE linkage editor.&quot;
+  [member image]
+  (text-file (mapcat identity (linkage/deck member image))))</pre></details></article><article id='L70'><h2><a href='#L70'>patch</a></h2><small>Private · line 70</small><pre>(patch [mem addr values])</pre><p>Apply the address corrections to the loaded text. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} patch
+  &quot;Apply the address corrections to the loaded text. See docs/OBJECT-DECK.md.&quot;
+  [mem addr values]
+  (check (&lt;= 0 addr (- (count mem) (count values))) &quot;Patch outside load area&quot;)
+  (reduce-kv #(assoc %1 (+ addr %2) %3) mem values))</pre></details></article><article id='L171'><h2><a href='#L171'>read-ir</a></h2><small>Public · line 171</small><pre>(read-ir [payload capacity])</pre><p>Checks the IR against the machine bytes and creates an index by command address.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-ir
+  &quot;Checks the IR against the machine bytes and creates an index by command address.&quot;
+  [payload capacity]
+  (check (s/starts-with? payload &quot;ESAIR1 &quot;) &quot;Invalid IR header&quot;)
+  (let [[deck offsets rows] (edn/read-string (subs payload 7))
+        {:keys [bytes entry] :as image} (link [deck] capacity)
+        program (zipmap offsets rows)]
+    (check (and (vector? rows) (= (count offsets) (count rows) (count program))
+                (contains? program entry)) &quot;Invalid IR locations&quot;)
+    (doseq [[a ir] program]
+      (check (and (integer? a) (even? a) (&lt;= 0 a (dec (count bytes))) (vector? ir))
+             &quot;Invalid IR address&quot;)
+      (let [raw (subvec bytes a (+ a (decode/size (bytes a))))]
+        (check (= raw (d/encode ir)) &quot;IR does not match object code&quot;)
+        (check (= ir (decode/decode raw)) &quot;Invalid IR opcode&quot;)))
+    (assoc image :ir program)))</pre></details></article><article id='L146'><h2><a href='#L146'>read-module</a></h2><small>Public · line 146</small><pre>(read-module [payload capacity])</pre><p>Read and check the persisted module. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-module
+  &quot;Read and check the persisted module. See docs/OBJECT-DECK.md.&quot;
+  [payload capacity]
+  (let [[head &amp; rows] (s/split-lines payload) [tag start b] (s/split head #&quot; &quot;)]
+    (check (= &quot;ESAMOD1&quot; tag) &quot;Invalid module header&quot;)
+    (let [bytes (unbinary b)
+          labels (into {} (for [line rows :let [[_ k v] (re-matches #&quot;([A-Z@#$][A-Z0-9@#$]{0,7}) (\d+)&quot; line)]]
+                            (do (check k &quot;Invalid symbol record&quot;) [k (Integer/parseInt v)])))]
+      (validate {:bytes bytes :entry (Integer/parseInt start) :symbols labels :binary? true} capacity))))</pre></details></article><article id='L57'><h2><a href='#L57'>symbols</a></h2><small>Private · line 57</small><pre>(symbols [idx {:keys [id data]}])</pre><p>Captures the external symbols of the deck. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} symbols
+  &quot;Captures the external symbols of the deck. See docs/OBJECT-DECK.md.&quot;
+  [idx {:keys [id data]}]
+  (check (zero? (mod (count data) 16)) &quot;Short ESD&quot;)
+  (loop [xs (partition 16 data) next-id id out []]
     (if-let [row (first xs)]
-      (let [row (str row) size (+ size 1 (count row))]
-        (check (and (&lt; n max-rows) (&lt;= size max-bytes)) &quot;PIPE record or storage quota&quot;)
-        (recur (next xs) (inc n) size (conj! out row)))
-      (persistent! out))))</pre></details></article><article id='L17'><h2><a href='#L17'>check</a></h2><small>Public · line 17</small><pre>(check [v msg])</pre><p>Reject unsupported or invalid pipeline operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} check
-  &quot;Reject unsupported or invalid pipeline operands.&quot;
-  [v msg] (when-not v (throw (ex-info msg {:rc 8}))) v)</pre></details></article><article id='L108'><h2><a href='#L108'>command-result</a></h2><small>Public · line 108</small><pre>(command-result [f env arg])</pre><p>Convert a CP or CMS command response to its independent RC and record stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} command-result
-  &quot;Convert a CP or CMS command response to its independent RC and record stream.&quot;
-  [f env arg]
-  (check (and f (not (s/blank? arg))) &quot;Missing command stage&quot;)
-  (check (not= &quot;PIPE&quot; (first (cmd/split-line arg))) &quot;Nested PIPE not supported&quot;)
-  (let [result (try (f env arg)
-                    (catch Exception e {:rc (or (:rc (ex-data e)) 8) :error (.getMessage e)}))
-        rc (get result :rc 0)
-        data (cond
-               (or (nil? result) (= :ok result)) nil
-               (and (map? result) (contains? result :rc)) (or (:error result) (:output result) (:response result) (:lines result) (:message result))
-               :else result)]
-    [rc (bounded (mapcat #(s/split (str %) #&quot;\n&quot; -1) (cond (nil? data) [] (sequential? data) data :else [data])))]))</pre></details></article><article id='L182'><h2><a href='#L182'>execute!</a></h2><small>Public · line 182</small><pre>(execute! [{:keys [me native! store queue vars pipe-command input tcp-stage], :as ctx} file text])</pre><p>Execute a linear pipeline using the same authorized CMS and CP session callbacks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} execute!
-  &quot;Execute a linear pipeline using the same authorized CMS and CP session callbacks.&quot;
-  [{:keys [me native! store queue vars pipe-command input tcp-stage] :as ctx} file text]
-  (check (&lt; *depth* 1) &quot;Nested PIPE not supported&quot;)
-  (binding [*depth* (inc *depth*)]
-    (let [[source &amp; tail] (stages text)
-          [op arg] (cmd/split-line source)
-          [rc rows] (case op
-                      (&quot;&lt;&quot; &quot;DISK&quot;) [0 (s/split (native! (str &quot;TYPE &quot; (file arg))) #&quot;\n&quot; -1)]
-                      &quot;LITERAL&quot; [0 [(literal arg)]]
-                      &quot;STACK&quot; [0 (first (reset-vals! queue []))]
-                      (&quot;CONSOLE&quot; &quot;CONS&quot;) [0 (if input (take max-rows (take-while some? (repeatedly input))) (first (reset-vals! queue [])))]
-                      &quot;STEM&quot; (let [stem (p/stem-name arg)]
-                               (check vars &quot;REXX required&quot;)
-                               [0 (mapv #(p/value vars (str stem %)) (range 1 (inc (number (p/value vars (str stem &quot;0&quot;))))))])
-                      &quot;VAR&quot; (do (check vars &quot;REXX required&quot;) [0 [(p/value vars (s/upper-case arg))]])
-                      (&quot;CP&quot; &quot;CMS&quot;) (command-result pipe-command op arg)
-                      (&quot;TCPIP&quot; &quot;TCPCLIENT&quot;) [0 (network-stage tcp-stage op arg [])]
-                      (cmd/unknown &quot;PIPE input&quot; op #{}))
-          result (loop [rows (bounded rows) parts tail]
-                   (if-let [stage (first parts)]
-                     (let [[op arg] (cmd/split-line stage) more (next parts)]
-                       (if-let [changed (if (#{&quot;TCPIP&quot; &quot;TCPCLIENT&quot;} op)
-                                          (network-stage tcp-stage op arg rows)
-                                          (transform op arg rows))]
-                         (recur (bounded changed) more)
-                         (do (check (nil? more) &quot;Output must be the final stage&quot;)
-                             (case op
-                               (&quot;CONSOLE&quot; &quot;CONS&quot;) (s/join &quot;\n&quot; rows)
-                               &quot;HOLE&quot; :ok
-                               (&quot;STACK&quot; &quot;QUEUE&quot;) (do (swap! queue #(bounded (concat % rows))) :ok)
-                               &quot;STEM&quot; (do (check vars &quot;REXX required&quot;) (p/collect! vars arg rows false) :ok)
-                               &quot;VAR&quot; (do (check vars &quot;REXX required&quot;) (check (&lt;= (count rows) 1) &quot;VAR requires one record&quot;)
-                                         (p/assign vars (s/upper-case arg) (or (first rows) &quot;&quot;)) :ok)
-                               (&quot;&gt;&quot; &quot;DISK&quot; &quot;&gt;&gt;&quot;) (let [dest (file arg) exists (seq (native! (str &quot;FILELIST &quot; dest)))]
-                                                   (when-not (= op &quot;&gt;&gt;&quot;) (check (not exists) &quot;Target exists&quot;))
-                                                   (store dest (s/join &quot;\n&quot; (bounded (concat (when (and exists (= op &quot;&gt;&gt;&quot;))
-                                                                                              (s/split (native! (str &quot;TYPE &quot; dest)) #&quot;\n&quot; -1)) rows)))))
-                               (cmd/unknown &quot;PIPE&quot; op #{})))))
-                     (s/join &quot;\n&quot; rows)))]
-      (if (zero? rc) result (cond-&gt; {:rc rc} (string? result) (assoc :output result))))))</pre></details></article><article id='L81'><h2><a href='#L81'>fields</a></h2><small>Public · line 81</small><pre>(fields [row spec])</pre><p>Extract a one-based inclusive column range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} fields
-  &quot;Extract a one-based inclusive column range.&quot;
-  [row spec]
-  (let [[_ a b] (re-matches #&quot;(\d+)(?:-(\d+|\*))?&quot; spec)
-        start (when a (number a))
-        end (if (= b &quot;*&quot;) (count row) (when a (number (or b a))))]
-    (check (and start (pos? start) (or (= b &quot;*&quot;) (&gt;= end start))) &quot;Invalid column range&quot;)
-    (subs row (min (count row) (dec start)) (min (count row) (max (dec start) end)))))</pre></details></article><article id='L58'><h2><a href='#L58'>literal</a></h2><small>Public · line 58</small><pre>(literal [arg])</pre><p>Remove optional quote or delimiter around a string argument.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} literal
-  &quot;Remove optional quote or delimiter around a string argument.&quot;
-  [arg]
-  (let [arg (or arg &quot;&quot;)]
-    (if (and (&gt;= (count arg) 2) (#{\' \&quot; \/} (first arg)) (= (first arg) (last arg)))
-      (subs arg 1 (dec (count arg))) arg)))</pre></details></article><article id='L169'><h2><a href='#L169'>network-stage</a></h2><small>Public · line 169</small><pre>(network-stage [driver op arg rows])</pre><p>Translate supported IBM TCPCLIENT address/port operands to the authorized TCP driver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} network-stage
-  &quot;Translate supported IBM TCPCLIENT address/port operands to the authorized TCP driver.&quot;
-  [driver op arg rows]
-  (check driver &quot;TCPIP unavailable&quot;)
-  (if (= op &quot;TCPCLIENT&quot;)
-    (let [[host port stack transport &amp; extra] (s/split (s/trim (or arg &quot;&quot;)) #&quot;\s+&quot;)]
-      (check (and host port (or (nil? stack) (= &quot;TCPIP&quot; (s/upper-case stack)))
-                  (or (nil? transport) (= &quot;TCP&quot; (s/upper-case transport))) (empty? extra))
-             &quot;TCPCLIENT IPv4 port [TCPIP [TCP]]&quot;)
-      (driver (str host &quot;:&quot; port) rows))
-    (driver arg rows)))</pre></details></article><article id='L66'><h2><a href='#L66'>number</a></h2><small>Public · line 66</small><pre>(number [arg])</pre><p>Read a bounded nonnegative integer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} number
-  &quot;Read a bounded nonnegative integer.&quot;
-  [arg]
-  (let [n (parse-long (or arg &quot;&quot;))]
-    (check (and n (&lt;= 0 n max-rows)) &quot;Invalid PIPE count&quot;) n))</pre></details></article><article id='L73'><h2><a href='#L73'>select-count</a></h2><small>Public · line 73</small><pre>(select-count [arg])</pre><p>Parse TAKE/DROP count and FIRST/LAST selection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} select-count
-  &quot;Parse TAKE/DROP count and FIRST/LAST selection.&quot;
-  [arg]
-  (let [[_ side n] (re-matches #&quot;(?i)(?:(FIRST|LAST)\s+)?(\d+)&quot; (or arg &quot;1&quot;))]
-    (check n &quot;Expected [FIRST|LAST] count&quot;)
-    [(= &quot;LAST&quot; (s/upper-case (or side &quot;&quot;))) (number n)]))</pre></details></article><article id='L91'><h2><a href='#L91'>specs</a></h2><small>Public · line 91</small><pre>(specs [row index arg])</pre><p>Build a record from column ranges, NUMBER and literals placed at columns or NEXT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} specs
-  &quot;Build a record from column ranges, NUMBER and literals placed at columns or NEXT.&quot;
-  [row index arg]
-  (let [tokens (re-seq #&quot;/[^/]*/|\S+&quot; (or arg &quot;&quot;))]
-    (check (and (seq tokens) (even? (count tokens))) &quot;SPECS requires item/position pairs&quot;)
-    (reduce (fn [out [item place]]
-              (let [part (cond
-                           (s/starts-with? item &quot;/&quot;) (literal item)
-                           (= &quot;NUMBER&quot; (s/upper-case item)) (str (inc index))
-                           :else (fields row item))
-                    col (if (= &quot;NEXT&quot; (s/upper-case place)) (count out) (dec (number place)))
-                    _ (check (and (&gt;= col 0) (&lt;= (+ col (count part)) max-rows)) &quot;SPECS output column limit&quot;)
-                    out (str out (apply str (repeat (max 0 (- (+ col (count part)) (count out))) \space)))]
-                (str (subs out 0 col) part (subs out (+ col (count part))))))
-            &quot;&quot; (partition 2 tokens))))</pre></details></article><article id='L33'><h2><a href='#L33'>stages</a></h2><small>Public · line 33</small><pre>(stages [text])</pre><p>Split top-level stages; quoted operands and slash-delimited strings protect separators.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} stages
-  &quot;Split top-level stages; quoted operands and slash-delimited strings protect separators.&quot;
-  [text]
-  (check (and (string? text) (&lt;= (count text) 16384)) &quot;PIPE command length limit&quot;)
-  (let [[_ sep tail] (re-matches #&quot;(?is)\s*\(\s*SEP(?:ARATOR)?\s+([^\s()])\s*\)\s*(.*)&quot; text)
-        sep (if sep (first sep) \|)
-        text (or tail text)]
-    (check (not (#{\' \&quot; \/} sep)) &quot;Invalid pipeline separator&quot;)
-    (loop [xs (seq text) part &quot;&quot; quote nil slash-left 0 out []]
-      (if-let [c (first xs)]
-        (cond
-          quote (recur (next xs) (str part c) (when-not (= c quote) quote) slash-left out)
-          (pos? slash-left) (recur (next xs) (str part c) nil (if (= c \/) (dec slash-left) slash-left) out)
-          (= c sep) (do (check (not (s/blank? part)) &quot;Empty PIPE stage&quot;)
-                         (check (&lt; (count out) 63) &quot;PIPE stage limit&quot;)
-                         (recur (next xs) &quot;&quot; nil 0 (conj out (s/trim part))))
-          (#{\' \&quot;} c) (recur (next xs) (str part c) c 0 out)
-          (and (= c \/)
-               (re-find #&quot;(?i)^\s*(LOCATE|NLOCATE|CHANGE|SPLIT|CHOP|SPECS?)\b&quot; part))
-          (recur (next xs) (str part c) nil (if (re-find #&quot;(?i)^\s*CHANGE\s*$&quot; part) 2 1) out)
-          :else (recur (next xs) (str part c) nil 0 out))
-        (do (check (and (nil? quote) (zero? slash-left) (not (s/blank? part))) &quot;Incomplete PIPE stage&quot;)
-            (conj out (s/trim part)))))))</pre></details></article><article id='L123'><h2><a href='#L123'>transform</a></h2><small>Public · line 123</small><pre>(transform [op arg rows])</pre><p>Apply one built-in filter to the current records.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} transform
-  &quot;Apply one built-in filter to the current records.&quot;
-  [op arg rows]
-  (case op
-    &quot;SORT&quot; (let [[direction range] (if (re-find #&quot;(?i)^(ASCENDING|DESCENDING)(?:\s|$)&quot; (or arg &quot;&quot;))
-                                    (s/split (s/upper-case arg) #&quot;\s+&quot; 2)
-                                    [&quot;ASCENDING&quot; arg])
-                 sorted (sort-by #(if (s/blank? range) % (fields % range)) rows)]
-             (if (= direction &quot;DESCENDING&quot;) (reverse sorted) sorted))
-    &quot;REVERSE&quot; (reverse rows)
-    &quot;UNIQUE&quot; (distinct rows)
-    (&quot;UPPER&quot; &quot;LOWER&quot; &quot;XLATE&quot; &quot;TRANSLATE&quot;) (let [mode (if (#{&quot;UPPER&quot; &quot;LOWER&quot;} op) op (s/upper-case (or arg &quot;UPPER&quot;)))]
-                                          (check (#{&quot;UPPER&quot; &quot;LOWER&quot;} mode) &quot;XLATE UPPER or LOWER&quot;)
-                                          (map (if (= mode &quot;UPPER&quot;) s/upper-case s/lower-case) rows))
-    &quot;LOCATE&quot; (filter #(s/includes? % (literal arg)) rows)
-    &quot;NLOCATE&quot; (remove #(s/includes? % (literal arg)) rows)
-    &quot;FIND&quot; (filter #(s/starts-with? % (literal arg)) rows)
-    &quot;NFIND&quot; (remove #(s/starts-with? % (literal arg)) rows)
-    (&quot;TAKE&quot; &quot;DROP&quot;) (let [[last? n] (select-count arg)]
-                      ((if last? (if (= op &quot;TAKE&quot;) take-last drop-last)
-                           (if (= op &quot;TAKE&quot;) take drop)) n rows))
-    &quot;COUNT&quot; (let [mode (s/upper-case (or arg &quot;LINES&quot;))]
-              [(str (case mode
-                      (&quot;LINES&quot; &quot;RECORDS&quot;) (count rows)
-                      (&quot;BYTES&quot; &quot;CHARS&quot;) (reduce + 0 (map count rows))
-                      &quot;WORDS&quot; (reduce + 0 (map #(count (re-seq #&quot;\S+&quot; %)) rows))
-                      (check false &quot;COUNT LINES, BYTES or WORDS&quot;)))])
-    &quot;CHOP&quot; (if (re-matches #&quot;\d+&quot; (or arg &quot;&quot;))
-             (let [n (number arg)] (map #(subs % 0 (min n (count %))) rows))
-             (let [pat (literal arg)] (check (seq pat) &quot;CHOP string or column&quot;)
-               (map #(if-let [i (s/index-of % pat)] (subs % 0 i) %) rows)))
-    &quot;STRIP&quot; (let [mode (s/upper-case (or arg &quot;BOTH&quot;))]
-              (check (#{&quot;BOTH&quot; &quot;LEADING&quot; &quot;TRAILING&quot;} mode) &quot;STRIP BOTH, LEADING or TRAILING&quot;)
-              (map (case mode &quot;LEADING&quot; s/triml &quot;TRAILING&quot; s/trimr s/trim) rows))
-    &quot;CHANGE&quot; (let [[_ old new] (re-matches #&quot;(?s)/([^/]+)/([^/]*)/&quot; (or arg &quot;&quot;))]
-               (check old &quot;CHANGE /old/new/&quot;) (map #(s/replace % old new) rows))
-    &quot;SPLIT&quot; (let [pat (literal arg)] (check (seq pat) &quot;SPLIT delimiter&quot;)
-              (mapcat #(s/split % (re-pattern (java.util.regex.Pattern/quote pat)) -1) rows))
-    &quot;JOIN&quot; (let [sep (literal arg)]
-             (check (&lt;= (+ (reduce + 0 (map count rows)) (* (max 0 (dec (count rows))) (count sep))) max-bytes) &quot;JOIN quota&quot;)
-             [(s/join sep rows)])
-    &quot;DUPLICATE&quot; (let [n (number (or arg &quot;1&quot;))] (mapcat #(repeat (inc n) %) rows))
-    (&quot;SPECS&quot; &quot;SPEC&quot;) (map-indexed #(specs %2 %1 arg) rows)
-    nil))</pre></details></article></html>
+      (let [v (vec row) k (v 8) ld (= k 1)
+            sym {:name (text (subvec v 0 8)) :kind k :id [idx next-id] :origin (number v 9 3)
+                 :length (number v 13 3) :owner [idx (number v 13 3)]}]
+        (check (#{0 1 2 4 5 10} k) &quot;Unsupported ESD type&quot;)
+        (recur (next xs) (if ld next-id (inc next-id)) (conj out sym))) out)))</pre></details></article><article id='L20'><h2><a href='#L20'>text</a></h2><small>Private · line 20</small><pre>(text [v])</pre><p>Decodes the character field of an object map. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes the character field of an object map. See docs/OBJECT-DECK.md.&quot;
+  [v] (s/trim (String. (d/raw v) &quot;Cp037&quot;)))</pre></details></article><article id='L35'><h2><a href='#L35'>text-file</a></h2><small>Public · line 35</small><pre>(text-file [bs])</pre><p>Packages 80-byte binary cards as base64 behind ESATEXT1.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text-file
+  &quot;Packages 80-byte binary cards as base64 behind ESATEXT1.&quot;
+  [bs] (str &quot;ESATEXT1 &quot; (binary bs)))</pre></details></article><article id='L30'><h2><a href='#L30'>unbinary</a></h2><small>Private · line 30</small><pre>(unbinary [s])</pre><p>Reconstructed bytes from Base64. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unbinary
+  &quot;Reconstructed bytes from Base64. See docs/OBJECT-DECK.md.&quot;
+  [s] (mapv #(bit-and 255 %) (.decode (Base64/getDecoder) ^String s)))</pre></details></article><article id='L127'><h2><a href='#L127'>validate</a></h2><small>Public · line 127</small><pre>(validate [image capacity])</pre><p>Checks the charged module before running. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} validate
+  &quot;Checks the charged module before running. See docs/OBJECT-DECK.md.&quot;
+  [image capacity]
+  (let [{:keys [entry bytes]} image]
+    (check (and (integer? entry) (even? entry) (&lt;= 0 entry (- (count bytes) 2))
+                (&lt;= (count bytes) capacity)) &quot;Invalid MODULE size or entry&quot;)
+    (let [n (decode/size (bytes entry))]
+      (check (&lt;= (+ entry n) (count bytes)) &quot;Short entry instruction&quot;)
+      (decode/decode (subvec bytes entry (+ entry n))))
+    image))</pre></details></article></html>

@@ -1,43 +1,90 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.classic</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.classic</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/classic.clj</p><a href='unit-47.html'>esa390.dasd</a><article id='L43'><h2><a href='#L43'>block</a></h2><small>Public · line 43</small><pre>(block [d index])</pre><p>Read an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block
-  &quot;Read an FBA block.&quot;
-  [^ClassicDisk d index] (unsigned (.block d (int index))))</pre></details></article><article id='L48'><h2><a href='#L48'>block!</a></h2><small>Public · line 48</small><pre>(block! [d index data])</pre><p>Writes an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block!
-  &quot;Writes an FBA block.&quot;
-  [^ClassicDisk d index data] (.block d (int index) (bytes-of data)))</pre></details></article><article id='L30'><h2><a href='#L30'>bytes-of</a></h2><small>Private · line 30</small><pre>(bytes-of [v])</pre><p>Converts the data into a Java byte field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bytes-of
-  &quot;Converts the data into a Java byte field.&quot;
-  [v]
-  (when-not (and (some? v) (every? #(and (integer? %) (&lt;= -128 % 255)) v))
-    (throw (ex-info &quot;Invalid bytes&quot; {})))
-  (byte-array (map unchecked-byte v)))</pre></details></article><article id='L8'><h2><a href='#L8'>ckd?</a></h2><small>Private · line 8</small><pre>(ckd? [kind])</pre><p>Differentiates track-oriented devices from FBA.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} ckd?
-  &quot;Differentiates track-oriented devices from FBA.&quot;
-  [kind] (case kind (:ckd :eckd) true :fba false))</pre></details></article><article id='L67'><h2><a href='#L67'>define-extent</a></h2><small>Public · line 67</small><pre>(define-extent [tracks first-track last-track access])</pre><p>Sets the limits of the permitted disk range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define-extent
-  &quot;Sets the limits of the permitted disk range.&quot;
-  [tracks first-track last-track access]
-  (when-not (and (every? integer? [tracks first-track last-track])
-                 (&lt;= 0 first-track last-track) (&lt; last-track tracks) (#{:r :rw} access))
-    (throw (ex-info &quot;Bad DEFINE EXTENT&quot; {})))
-  {:first first-track :last last-track :access access})</pre></details></article><article id='L13'><h2><a href='#L13'>format!</a></h2><small>Public · line 13</small><pre>(format! [path kind serial units])</pre><p>Initializes a disk image with device type and serial number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} format!
-  &quot;Initializes a disk image with device type and serial number.&quot;
-  [path kind serial units]
-  (ClassicDisk/format (.toPath (io/file path)) (ckd? kind) serial (int units)))</pre></details></article><article id='L76'><h2><a href='#L76'>locate-record</a></h2><small>Public · line 76</small><pre>(locate-record [extent c h r op])</pre><p>Positioned within the defined range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} locate-record
-  &quot;Positioned within the defined range.&quot;
-  [extent c h r op]
-  (let [t (+ (* 15 c) h)]
-    (when-not (and (every? integer? [c h r]) (&lt;= 0 h 14) (&lt;= 0 r 255)
-                   (&lt;= (:first extent) t (:last extent))
-                   (or (= op :read) (and (= op :write) (= :rw (:access extent)))))
-      (throw (ex-info &quot;LOCATE RECORD outside extent or access denied&quot; {:cchhr [c h r]})))
-    [c h r]))</pre></details></article><article id='L19'><h2><a href='#L19'>mount</a></h2><small>Public · line 19</small><pre>(mount [path kind writable?])</pre><p>Opens the image with the selected write protection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
-  &quot;Opens the image with the selected write protection.&quot;
-  ^ClassicDisk [path kind writable?]
-  (ClassicDisk. (.toPath (io/file path)) (ckd? kind) writable?))</pre></details></article><article id='L60'><h2><a href='#L60'>record!</a></h2><small>Public · line 60</small><pre>(record! [d c h r k data])</pre><p>Write the addressed CKD set.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record!
-  &quot;Write the addressed CKD set.&quot;
-  [^ClassicDisk d c h r k data]
-  (.store d (int c) (int h) (int r) (bytes-of k) (bytes-of data)))</pre></details></article><article id='L53'><h2><a href='#L53'>records</a></h2><small>Public · line 53</small><pre>(records [d c h])</pre><p>Read the records of the selected track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
-  &quot;Read the records of the selected track.&quot;
-  [^ClassicDisk d c h]
-  (mapv (fn [^ClassicDisk$Record r] {:id (.id r) :key (unsigned (.key r)) :data (unsigned (.data r))})
-        (.records d (int c) (int h))))</pre></details></article><article id='L25'><h2><a href='#L25'>units</a></h2><small>Public · line 25</small><pre>(units [d])</pre><p>Read the number of unit units.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} units
-  &quot;Read the number of unit units.&quot;
-  [^ClassicDisk d] (.-units d))</pre></details></article><article id='L38'><h2><a href='#L38'>unsigned</a></h2><small>Private · line 38</small><pre>(unsigned [v])</pre><p>Normalizes bytes to 0 to 255.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unsigned
-  &quot;Normalizes bytes to 0 to 255.&quot;
-  [v] (mapv #(bit-and 255 %) v))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cics-install-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cics-install-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cics_install_test.clj</p><a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-56.html'>esa390.es9000</a> · <a href='unit-73.html'>esa390.lab</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L52'><h2><a href='#L52'>c-directory</a></h2><small>Test · line 52</small><pre>(c-directory [])</pre><p>Install C and STREAM resources, restart, run a bound screen and remove resources safely.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Install C and STREAM resources, restart, run a bound screen and remove resources safely.&quot;} c-directory
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+           c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot;
+                       &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                       &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+         (is (= &quot;VSE&quot; (:vse (c &quot;CICS RUN CICSC&quot;))))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;CEDA DEFINE PROGRAM(HELLO) SOURCE(CICFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(FORM) STREAM(CLIENT)&quot;)))
+         (is (= :ok (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(FORM) PANEL(CLIENT)&quot;)))
+         (is (thrown? Exception (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(NEWFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE TRANSACTION(TEST) PROGRAM(HELLO) MAPSET(FORM)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE MAPSET(FORM)&quot;)))
+         (c &quot;QUIT&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;456&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 456&quot;] (:output (es/issue! m &quot;CICS START TEST&quot; nil)))))
+         (c &quot;CICS&quot;)
+         (c &quot;CEMT SET TRANS(TEST) DISABLED&quot;)
+         (is (thrown? Exception (c &quot;TEST&quot;)))
+         (c &quot;QUIT&quot;)
+         (is (thrown? Exception (c &quot;CMS CICS START TEST&quot;)))
+         (c &quot;ERASE CLIENT STREAM A&quot;) (c &quot;ERASE CICFORM C A&quot;)
+         (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;) (c &quot;CICS&quot;)
+         (is (= {:program &quot;HELLO&quot; :mapset &quot;FORM&quot; :enabled false} (c &quot;CEMT INQUIRE TRANS(TEST)&quot;)))
+         (c &quot;CEMT SET TRANS(TEST) ENABLED&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;123&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 123&quot;] (:output (c &quot;TEST&quot;)))))
+         (c &quot;CEDA ALTER TRANSACTION(TEST) MAPSET(NONE)&quot;)
+         (c &quot;CEDA DELETE MAPSET(FORM)&quot;)
+         (c &quot;CEDA DELETE TRANSACTION(TEST)&quot;)
+         (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)
+         (is (empty? (c &quot;LIST&quot;)))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>c-preprocessing</a></h2><small>Test · line 94</small><pre>(c-preprocessing [])</pre><p>Verify literal handling, rollback, response codes and unsupported CICS syntax.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify literal handling, rollback, response codes and unsupported CICS syntax.&quot;} c-preprocessing
+  (let [execute #(cics.cguest/execute (str &quot;int main(void){&quot; % &quot;}&quot;) 1048576)]
+    (is (= [&quot;EXEC CICS ABEND;&quot;] (:spool (execute &quot;/* EXEC CICS ABEND; */ puts(\&quot;EXEC CICS ABEND;\&quot;); EXEC CICS RETURN;&quot;))))
+    (is (= 12 (:rc (execute &quot;EXEC CICS ABEND;&quot;))))
+    (is (thrown? Exception (execute &quot;EXEC CICS UNKNOWN;&quot;)))
+    (is (= 13 (:rc (execute (str &quot;char msg[32]=\&quot;test\&quot;; int rc;&quot;
+                                 &quot;EXEC CICS WRITEQ TS QUEUE(\&quot;MESSAGE\&quot;) FROM(msg) LENGTH(32);&quot;
+                                 &quot;EXEC CICS SYNCPOINT ROLLBACK;&quot;
+                                 &quot;EXEC CICS READQ TS QUEUE(\&quot;MESSAGE\&quot;) INTO(msg) LENGTH(32) RESP(rc);&quot;
+                                 &quot;return rc;&quot;)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>deploy</a></h2><small>Test · line 8</small><pre>(deploy [])</pre><p>Deploy CICS to the configured guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Deploy CICS to the configured guest.&quot;} deploy
+ (sandbox
+  (fn [root]
+    (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+          c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+      (try
+        (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot; &quot;VSEDEMO&quot;
+                      &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                      &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+        (is (= 0 (:rc (c &quot;SUBMIT CICBUILD TO VSE&quot;))))
+        (is (.contains (c &quot;RECEIVE VSE&quot;) &quot;INSTALLED CICPAN&quot;))
+        (c &quot;CICS&quot;)
+        (is (= :ok (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CHANGE CLNT MISSING&quot;)))
+        (is (= :ok (c &quot;CHANGE CLNT CICPAN&quot;)))
+        (c &quot;QUIT&quot;) (c &quot;ERASE CICPAN ASSEMBLE A&quot;) (c &quot;ERASE CLIENT STREAM A&quot;)
+        (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;)
+         (is (= :ok (c (str &quot;PANELSRC LOCAL &quot; (slurp &quot;CMS/CLIENT.PANEL&quot;)))))
+         (is (= &quot;LOCAL STREAM&quot; (c &quot;PANELC LOCAL&quot;)))
+         (is (.startsWith (c &quot;PANELGET LOCAL STREAM&quot;) &quot;ESA3270 1&quot;))
+         (is (= &quot;BACK PANEL&quot; (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (is (thrown? Exception (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;PANELC LOCAL AS LOCALMAP&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(LOCAL2) STREAM(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(LOCAL2) PANEL(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCALMAP)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCAL2)&quot;)))
+        (is (= {&quot;CLNT&quot; &quot;CICPAN&quot;} (c &quot;LIST&quot;)))
+        (doseq [[key cmd] [[:enter &quot;SEARCH&quot;] [:pf3 &quot;EXIT&quot;] [:pa1 &quot;CANCEL&quot;]]]
+          (binding [rx/*io* {:panel-driver (fn [screen term! _]
+                              (is (.contains (nth (term/display (screen)) 1) &quot;Customer directory&quot;))
+                              (term! :text &quot;123&quot;) (term! :press key))}]
+            (let [result (c &quot;CLNT&quot;)]
+              (is (= 0 (:rc result)))
+              (is (= cmd (get-in result [:panel :command])))
+              (is (= &quot;CLNT&quot; (get-in result [:eib :trnid]))))))
+        (is (= :ok (c &quot;DROP CLNT&quot;)))
+        (is (empty? (c &quot;LIST&quot;)))
+        (is (thrown? Exception (c &quot;START CLNT&quot;)))
+        (finally (es/stop! m)))))))</pre></details></article></html>

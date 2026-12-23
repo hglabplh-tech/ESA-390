@@ -1,4 +1,6 @@
-# ESA/390 0.80.1
+# ESA/390 0.80.3
+
+[Portable Java build, application icon and startup](BUILD.md) · [Previous AOT hotfix](HOTFIX-0.80.2.md)
 
 [Release and verification guide](RELEASE-0.80.1.md) · [Documentation](DOCUMENTATION.md) · [Packaged API](api/index.html)
 

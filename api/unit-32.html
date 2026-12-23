@@ -1,90 +1,160 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.het</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.het</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/het.clj</p><a href='unit-65.html'>esa390.host-io</a><article id='L60'><h2><a href='#L60'>advance</a></h2><small>Private · line 60</small><pre>(advance [{:keys [path offset size modified], :as state} op])</pre><p>Opens only for the job and positions to the next block or file boundary.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} advance
-  &quot;Opens only for the job and positions to the next block or file boundary.&quot;
-  [{:keys [^File path offset size modified] :as state} op]
-  (io/call!
-   (fn []
-     (check (and (= size (.length path)) (= modified (.lastModified path))) &quot;Tape changed, remount&quot;)
-     (with-open [f (RandomAccessFile. path &quot;r&quot;)]
-       (.seek f offset)
-       (loop [p state out (ByteArrayOutputStream.)]
-         (let [[next kind data :as result] (record! f p)]
-           (cond
-             (and (= op &quot;FSF&quot;) (= kind :data)) (recur next out)
-             (= op &quot;EXTRACT&quot;)
-             (if (= kind :data)
-               (do (check (&lt;= (+ (.size out) (alength ^bytes data)) 3145719) &quot;File exceeds CMS binary limit&quot;)
-                   (.write out ^bytes data 0 (alength ^bytes data))
-                   (recur next out))
-               (if (pos? (.size out)) [next :data (.toByteArray out)] [next :mark nil]))
-             :else result)))))))</pre></details></article><article id='L15'><h2><a href='#L15'>bunzip</a></h2><small>Private · line 15</small><pre>(bunzip [raw])</pre><p>Uses the local decoder without shell for BZIP2 and limits output.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bunzip
-  &quot;Uses the local decoder without shell for BZIP2 and limits output.&quot;
-  [^bytes raw]
-  (check (.canExecute (File. &quot;/usr/bin/bzip2&quot;)) &quot;HET BZIP2 requires /usr/bin/bzip2&quot;)
-  (let [builder (ProcessBuilder. ^java.util.List [&quot;/usr/bin/bzip2&quot; &quot;-dc&quot;])
-        _ (.clear (.environment builder))
-        proc (.start (.redirectError builder java.lang.ProcessBuilder$Redirect/DISCARD))
-        writer (Thread. (fn []
-                          (try (with-open [out (.getOutputStream proc)] (.write out raw))
-                               (catch java.io.IOException _ nil))))]
-    (try
-      (.start writer)
-      (with-open [in (.getInputStream proc)]
-        (let [data (.readNBytes in 2097153)]
-          (check (&lt;= (alength data) 2097152) &quot;HET block exceeds 2 MiB&quot;)
-          (check (zero? (.waitFor proc)) &quot;Invalid HET BZIP2 block&quot;)
-          data))
-      (finally (.destroyForcibly proc) (.join writer)))))</pre></details></article><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [condition msg])</pre><p>Rejects faulty band data before the advancement.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Rejects faulty band data before the advancement.&quot;
-  [condition msg]
-  (when-not condition (throw (ex-info msg {}))))</pre></details></article><article id='L93'><h2><a href='#L93'>command</a></h2><small>Public · line 93</small><pre>(command [state line store!])</pre><p>Returns the following state and response, and the write callback must be successful before the advancement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command
-  &quot;Returns the following state and response, and the write callback must be successful before the advancement.&quot;
-  [state line store!]
-  (let [[_ op id] (re-matches #&quot;TAPE\s+(READ|EXTRACT|FSF|FSR|REWIND|STATUS|UNLOAD)(?:\s+([A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]))?&quot;
-                              (s/upper-case (s/trim line)))]
-    (check state &quot;No tape mounted on 181&quot;)
-    (check (and op (if (= op &quot;EXTRACT&quot;) id (or (nil? id) (= op &quot;READ&quot;)))) &quot;TAPE READ [name type mode] | FSR | FSF | REWIND | STATUS | UNLOAD&quot;)
-    (let [[p kind ^bytes data] (case op
-                                 &quot;STATUS&quot; [state :ready]
-                                 &quot;UNLOAD&quot; [nil :unloaded]
-                                 &quot;REWIND&quot; [(assoc state :file 1 :block 0 :offset 0 :previous 0) :bot]
-                                 (advance state op))
-          read? (and data (#{&quot;READ&quot; &quot;EXTRACT&quot;} op))]
-      (when (and read? id)
-        (store! id (str &quot;ESABIN1 &quot; (.encodeToString (Base64/getEncoder) data))))
-      [p (cond-&gt; (assoc (select-keys p [:file :block :offset]) :device &quot;181&quot; :status kind
-                        :rc (case kind :mark 4 :eot 8 0))
-           data (assoc :length (alength data))
-           (and read? id) (assoc :output id)
-           (and read? (nil? id)) (assoc :hex (apply str (map #(format &quot;%02X&quot; (bit-and 255 %)) (take 64 data)))))])))</pre></details></article><article id='L35'><h2><a href='#L35'>expand-block</a></h2><small>Private · line 35</small><pre>(expand-block [method raw])</pre><p>Unpacks the entire band block after the last segment with a fixed output limit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} expand-block
-  &quot;Unpacks the entire band block after the last segment with a fixed output limit.&quot;
-  [method ^bytes raw]
-  (case method
-    0 raw
-    1 (with-open [in (InflaterInputStream. (ByteArrayInputStream. raw))]
-        (let [data (.readNBytes in 2097153)]
-          (check (&lt;= (alength data) 2097152) &quot;HET block exceeds 2 MiB&quot;)
-          data))
-    2 (bunzip raw)
-    (throw (ex-info &quot;Reserved HET compression&quot; {}))))</pre></details></article><article id='L81'><h2><a href='#L81'>mount</a></h2><small>Public · line 81</small><pre>(mount [path])</pre><p>Check the local tape before inserting, and only the host console can select paths.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
-  &quot;Check the local tape before inserting, and only the host console can select paths.&quot;
-  [path]
-  (let [state (io/call! (fn []
-                          (let [f (.getCanonicalFile (File. ^String path))]
-                            (check (and (.isFile f) (pos? (.length f))) &quot;Expected nonempty HET file&quot;)
-                            {:path f :modified (.lastModified f) :size (.length f)
-                             :offset 0 :previous 0 :file 1 :block 0})))]
-    (advance state &quot;READ&quot;)
-    state))</pre></details></article><article id='L115'><h2><a href='#L115'>read-file</a></h2><small>Public · line 115</small><pre>(read-file [state])</pre><p>Read one mounted tape file through its next mark without exposing the host path.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} read-file
-  &quot;Read one mounted tape file through its next mark without exposing the host path.&quot;
-  [state]
-  (check state &quot;No tape mounted on 181&quot;)
-  (advance state &quot;EXTRACT&quot;))</pre></details></article><article id='L48'><h2><a href='#L48'>record!</a></h2><small>Private · line 48</small><pre>(record! [f state])</pre><p>Decode one physical HET chain before expanding its payload.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} record!
-  &quot;Decode one physical HET chain before expanding its payload.&quot;
-  [^RandomAccessFile f state]
-  (if-let [b (try (esa390.dasd.Het/read f (:previous state))
-                  (catch java.io.IOException e (throw (ex-info (.getMessage e) {} e))))]
-    (let [next (assoc state :offset (.next b) :previous (.previous b))]
-      (if-let [data (.data b)]
-        [(update next :block inc) :data (expand-block (.codec b) data)]
-        [(-&gt; next (assoc :block 0) (update :file inc)) :mark nil]))
-    [state :eot nil]))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.grid</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.grid</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/grid.clj</p><a href='unit-40.html'>esa390.commands</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-52.html'>esa390.display</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L10'><h2><a href='#L10'>command-screen</a></h2><small>Public · line 10</small><pre>(command-screen [uid output {:keys [line pos scroll]} status])</pre><p>Builds a 24 by 80 command screen with scrollback and a horizontally scrolling input line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command-screen
+  &quot;Builds a 24 by 80 command screen with scrollback and a horizontally scrolling input line.&quot;
+  [uid output {:keys [line pos scroll]} status]
+  (let [rows (vec (mapcat #(or (seq (re-seq #&quot;.{1,80}&quot; %)) [&quot;&quot;]) (s/split-lines output)))
+        end (max 0 (- (count rows) (min scroll (max 0 (- (count rows) 20)))))
+        left (max 0 (- pos 73))
+        page (subvec rows (max 0 (- end 20)) end)
+        lines (concat [(str &quot; &quot; uid &quot;       3278-2         &quot; status
+                            (when (pos? scroll) &quot;   SCROLLBACK&quot;))]
+                      page (repeat (- 20 (count page)) &quot;&quot;)
+                      [status (str &quot;===&gt; &quot; (subs line left))
+                       (str &quot; F3 Clear    F7/F8 Scroll    Up/Down History    Enter Submit    &quot; (if (s/starts-with? uid &quot;MVS/TSO&quot;) &quot;ISPF&quot; &quot;HELP&quot;))])
+        cells (mapv #(max 64 %) (t/ebcdic (apply str (map #(format &quot;%-80.80s&quot; %) lines))))
+        stream (concat [245 194 29 40] (subvec cells 1 79) [29 32]
+                       (subvec cells 80 1764) [29 64] (subvec cells 1765 1839)
+                       [29 32] (subvec cells 1840) [17] (t/address (+ 1765 (- pos left))) [19])]
+    (assoc (t/write-stream (t/blank) stream) :locked? (= status &quot;RUNNING&quot;))))</pre></details></article><article id='L41'><h2><a href='#L41'>edit-line</a></h2><small>Public · line 41</small><pre>(edit-line [{:keys [line pos history index], :as state} key text])</pre><p>Changes the command text and cursor without altering protected output rows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edit-line
+  &quot;Changes the command text and cursor without altering protected output rows.&quot;
+  [{:keys [line pos history index] :as state} key text]
+  (let [a (subs line 0 pos) b (subs line pos)
+        recall (fn [n] (let [v (get history n &quot;&quot;)] (assoc state :index n :line v :pos (count v))))]
+    (case key
+      :text (assoc state :line (str a text b) :pos (+ pos (count text)) :scroll 0)
+      8 (if (zero? pos) state (assoc state :line (str (subs a 0 (dec pos)) b) :pos (dec pos)))
+      127 (assoc state :line (str a (apply str (next b))))
+      37 (assoc state :pos (max 0 (dec pos)))
+      39 (assoc state :pos (min (count line) (inc pos)))
+      36 (assoc state :pos 0)
+      35 (assoc state :pos (count line))
+      38 (recall (max 0 (dec index)))
+      40 (recall (min (count history) (inc index)))
+      (27 114) (recall (count history))
+      (118 33) (update state :scroll + 20)
+      (119 34) (update state :scroll #(max 0 (- % 20)))
+      state)))</pre></details></article><article id='L29'><h2><a href='#L29'>enter-line</a></h2><small>Public · line 29</small><pre>(enter-line [line])</pre><p>Submit edited text as modified 3270 fields, reassembling long commands in order.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} enter-line
+  &quot;Submit edited text as modified 3270 fields, reassembling long commands in order.&quot;
+  [line]
+  (apply str
+    (for [part (partition-all 72 line)
+          :let [panel (t/build-panel [{:row 23 :col 6 :width 73 :input true :cursor true :id :cmd}])
+                v (apply str part)
+                screen (-&gt; (t/blank) (t/write-stream (:stream panel)) (t/type-text v) (t/press :enter))
+                result (get-in (t/panel-result panel (:reply screen)) [:values :cmd])]]
+      (if (= result v) result (throw (ex-info &quot;Input cannot round-trip through CP037&quot; {}))))))</pre></details></article><article id='L62'><h2><a href='#L62'>message-pages</a></h2><small>Private · line 62</small><pre>(message-pages [{:keys [from text all]}])</pre><p>Builds protected 3270 pages without interpreting user-supplied bytes as orders.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} message-pages
+  &quot;Builds protected 3270 pages without interpreting user-supplied bytes as orders.&quot;
+  [{:keys [from text all]}]
+  (let [lines (mapcat #(or (seq (re-seq #&quot;.{1,78}&quot; %)) [&quot;&quot;]) (s/split (s/replace text #&quot;[\p{Cntrl}&amp;&amp;[^\n]]&quot; &quot; &quot;) #&quot;\n&quot; -1))
+        pages (vec (partition-all 21 lines))]
+    (map (fn [n rows]
+            (let [header (str (if all &quot; MSG ALL FROM &quot; &quot; MSG FROM &quot;) from &quot;    &quot; (inc n) &quot;/&quot; (count pages))
+                  body (concat [header &quot;&quot;] rows (repeat (- 21 (count rows)) &quot;&quot;) [&quot; ENTER&quot;])
+                  cells (t/ebcdic (apply str (map #(format &quot;%-80.80s&quot; %) body)))]
+              (t/write-stream (t/blank) (concat [245 194 29 40] (map #(max 64 %) (rest cells))))))
+          (range) pages)))</pre></details></article><article id='L75'><h2><a href='#L75'>terminal</a></h2><small>Public · line 75</small><pre>(terminal [machine output submit busy])</pre><p>Enter advances the overlay without sending an AID to the pending panel, command line or editor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} terminal
+  &quot;Enter advances the overlay without sending an AID to the pending panel, command line or editor.&quot;
+  [machine output submit busy]
+  (let [{:keys [cp tok uid worker]} @machine
+        state (atom {:line &quot;&quot; :pos 0 :scroll 0 :history [] :index 0})
+        request (atom nil) closed (atom false) pending (atom false) pending-screen (atom nil)
+        visible (atom true) inbox (atom []) detach (atom nil)
+        receive (fn [m]
+                  (locking inbox
+                    (cond (or @closed (not @visible)) :offline
+                          (&gt;= (count @inbox) 32) :full
+                          :else (do (swap! inbox conj (delay (message-pages m))) :ok))))
+        asm? #(when-let [job (:job @machine)] (not (.isDone job)))
+        editor? #(boolean (get-in @(:live cp) [tok :editor]))
+        model (fn [] (cond
+                       (seq @inbox) (first @(first @inbox))
+                       (:screen @request) ((:screen @request))
+                       (and @pending @pending-screen (not @request) (not (asm?))) (assoc @pending-screen :locked? true)
+                       (and (not @request) (or (editor?) (asm?))) (cp/screen cp tok)
+                       :else (command-screen (str (if (:tso @machine) &quot;MVS/TSO&quot; (case (:system @machine) :mvs &quot;MVS&quot; :vse &quot;DOS/VSE&quot; &quot;VM/CMS&quot;)) &quot;  &quot; (or (get-in @machine [:tso :id]) uid &quot;LOGIN&quot;)) (.getText output) @state
+                                             (cond @request &quot;INPUT&quot; @busy &quot;RUNNING&quot; :else &quot;READY&quot;))))
+        view (proxy [JPanel] []
+               (paintComponent [g] (when-not @closed (try (display/paint g (model))
+                                                          (catch Exception _ nil)))))
+        refresh #(.repaint view)
+        timer (Timer. 300 (reify ActionListener (actionPerformed [_ _] (refresh))))
+        finish (fn [value] (when-let [r @request] (reset! request nil) (deliver (:done r) value)))
+        wait! (fn [req]
+                (let [done (promise)]
+                  (SwingUtilities/invokeLater
+                   (fn [] (if @closed (deliver done nil)
+                            (do (reset! request (assoc req :done done)) (refresh)))))
+                  @done))
+        handle (fn [k text shift alt]
+                 (let [{:keys [screen terminal]} @request
+                       ispf? (and screen (:ispf-editor (screen)))
+                       directory? (and (editor?) (not screen) (get-in @(:live cp) [tok :editor :directory]))
+                       record-editor? (or ispf? (and (editor?) (not screen) (not directory?)))
+                       k (if (and record-editor? alt) (case k 79 155 80 :toggle-prefix 85 20 k) k)
+                       k (if (or ispf? record-editor?) (get {33 118 34 119} k k) k)
+                       pf (when (and (number? k) (&lt;= 112 k 123)) (+ (- k 111) (if shift 12 0)))
+                       aid (cond (and alt (#{49 50 51} k)) (keyword (str &quot;pa&quot; (- k 48)))
+                                 pf (keyword (str &quot;pf&quot; pf)) (= k 10) :enter (= k 27) :clear)]
+                   (cond
+                     (seq @inbox)
+                     (when (= aid :enter)
+                       (locking inbox
+                         (let [pages (next @(first @inbox))]
+                           (swap! inbox #(if pages (assoc % 0 (delay pages)) (vec (rest %)))))))
+                     (and @pending (not @request) (not (asm?))) nil
+                     (or screen (and (not @request) (or (asm?) (and (editor?) (not @busy)))))
+                     (when-not (and @pending (not screen) (not @request))
+                       (let [send (or terminal #(apply cp/terminal! cp tok %&amp;))]
+                         (cond
+                           (and ispf? (= k 115)) (send :stroke 36 nil false)
+                           (and ispf? (not aid)) (send :stroke k text shift)
+                           (and (or screen (asm?)) aid) (do (send :press aid) (when (and screen (:reply (screen))) (finish true)))
+                           (and (not screen) (= aid :enter)
+                                (not (get-in @(:live cp) [tok :editor :directory]))
+                                (let [v (cp/screen cp tok) p (:cursor v)]
+                                  (and (&lt;= 2 (quot p 80) 19) (&gt;= (mod p 80) 7)
+                                       (not-any? #(odd? (get-in v [:fields (* 80 %)] 0)) (range 2 21))
+                                       (even? (get-in v [:fields 1765] 0)))))
+                           (send :move (- 87 (mod (:cursor (cp/screen cp tok)) 80)))
+                           (and (not screen) aid)
+                           (do (reset! pending-screen (cp/screen cp tok))
+                               (reset! pending true)
+                               (.execute worker
+                                 (fn [] (try (binding [rx/*io* {:panel-driver (fn [s t _] (wait! {:screen s :terminal t}))
+                                                                          :echo (fn [line] (SwingUtilities/invokeLater
+                                                                                            #(.append output (str line &quot;\n&quot;))))
+                                                                          :input #(wait! {})}]
+                                               (if (= k 27) (cp/terminal! cp tok :home)
+                                                 (cp/editor-key! cp tok (or pf :enter))))
+                                             (finally (reset! pending false) (reset! pending-screen nil) (refresh))))))
+                           (and (not screen) (editor?))
+                           (send :stroke k text shift)
+                           text (send :text text)
+                           (= k 9) (send :tab)
+                           (= k 8) (send :backspace)
+                           (#{37 38 39 40} k) (send :move ({37 -1 38 -80 39 1 40 80} k))
+                           (and (not screen) (#{36 35 155 127} k)) (send ({36 :home 35 :erase 155 :insert 127 :delete} k)))))
+                     (or @request (not @busy))
+                     (if (= k 10)
+                       (let [{:keys [line history]} @state
+                             line (enter-line line)
+                             h (if (or @request (s/blank? line)) history (vec (take-last 100 (conj history (if (:tso @machine) line (commands/safe-password-line line))))))]
+                         (reset! state {:line &quot;&quot; :pos 0 :scroll 0 :index (count h) :history h})
+                         (if @request (finish line) (submit line)))
+                       (swap! state edit-line k text)))
+                   (refresh)))]
+    (.setPreferredSize view (Dimension. 926 582))
+    (.setFocusable view true)
+    (.setFocusTraversalKeysEnabled view false)
+    (.addKeyListener view
+      (proxy [KeyAdapter] []
+        (keyTyped [e]
+          (let [c (.getKeyChar e)]
+            (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
+              (try (handle :text (str c) false false) (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+        (keyPressed [e]
+          (try (handle (.getKeyCode e) nil (.isShiftDown e) (.isAltDown e))
+               (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+    {:visible visible :view view :model model :handle handle :request request
+     :start (fn [] (when tok (reset! detach (cp/attach-display! cp tok receive))) (.start timer) (.requestFocusInWindow view))
+     :close (fn [] (locking inbox (reset! closed true) (when-let [f @detach] (f)) (reset! inbox [])) (.stop timer) (finish nil))
+     :input #(wait! {}) :panel (fn [screen terminal] (wait! {:screen screen :terminal terminal}))}))</pre></details></article></html>

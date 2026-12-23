@@ -1,84 +1,85 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rights-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rights-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/rights_test.clj</p><a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-102.html'>esa390.rights</a><article id='L62'><h2><a href='#L62'>disk-scope</a></h2><small>Test · line 62</small><pre>(disk-scope [])</pre><p>Check both endpoints of a delegated disk link.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check both endpoints of a delegated disk link.&quot;} disk-scope
-  (let [db (rights/change {:users {&quot;DEV&quot; {} &quot;A&quot; {} &quot;B&quot; {}}}
-                          &quot;GRANT&quot; &quot;DEV&quot; [&quot;LINK&quot; &quot;DISK&quot; &quot;A&quot; &quot;B&quot; &quot;VIA&quot; &quot;DIRECT&quot;])]
-    (is (= &quot;LINK DISK&quot; (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;DIRECT&quot;)))
-    (is (thrown? Exception (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 C 192 R&quot; &quot;DIRECT&quot;)))
-    (is (thrown? Exception (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;MSG&quot;)))))</pre></details></article><article id='L8'><h2><a href='#L8'>live-grants</a></h2><small>Test · line 8</small><pre>(live-grants [])</pre><p>Apply and revoke permissions during active sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Apply and revoke permissions during active sessions.&quot;} live-grants
-  (sandbox
-   (fn [root]
-     (let [pw (char-array &quot;temporary-passphrase&quot;)]
-       (with-open [host (cp/open! root)]
-         (doseq [uid [&quot;DEV&quot; &quot;TEST&quot; &quot;BATCH&quot;]] (cp/admin! host (str &quot;CREATE USER &quot; uid &quot; 1M&quot;)))
-         (doseq [uid [&quot;MAIN&quot; &quot;DEV&quot; &quot;TEST&quot; &quot;BATCH&quot;]] (cp/password! host uid pw))
-         (let [m (cp/logon! host &quot;MAIN&quot; pw) d (cp/logon! host &quot;DEV&quot; pw)
-               t (cp/logon! host &quot;TEST&quot; pw) b (cp/logon! host &quot;BATCH&quot; pw)
-               main #(cp/command! host m (str &quot;CP MSG OPERATOR &quot; %))
-               dev #(cp/command! host d %)]
-           (is (thrown? Exception (dev &quot;MSG OPERATOR QUERY USERS&quot;)))
-           (is (= 0 (:rc (main &quot;GRANT DEV MSG OPERATOR&quot;))))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USERS&quot;))))
-           (is (= 0 (:rc (main &quot;GRANT DEV QUERY USERS VIA MSG&quot;))))
-           (is (= 0 (:rc (dev &quot;CP MSG OPERATOR QUERY USERS&quot;))))
-           (is (= &quot;OPERATOR&quot; (:from (first (dev &quot;RECEIVE MSG&quot;)))))
-           (is (thrown? Exception (dev &quot;ADMIN QUERY USERS&quot;)))
-           (is (thrown? Exception (dev &quot;CP QUERY USERS&quot;)))
-           (is (= 0 (:rc (main &quot;GRANT DEV FORCE USER TEST VIA MSG&quot;))))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR FORCE BATCH&quot;))))
-           (is (thrown? Exception (dev &quot;FORCE TEST&quot;)))
-           (is (= &quot;TEST&quot; (get-in (dev &quot;MSG OPERATOR FORCE USER TEST&quot;) [:result :forced])))
-           (is (not (get @(:live host) t)))
-           (is (= &quot;BATCH&quot; (cp/command! host b &quot;QUERY USERID&quot;)))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR GRANT DEV ALL&quot;))))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR SET PRIVILEGE DEV OPERATOR&quot;))))
-           (is (= 0 (:rc (main &quot;GRANT DEV PASSWORD TEST VIA MSG&quot;))))
-           (is (thrown? Exception (cp/set-password! host d &quot;TEST&quot; pw)))
-           (is (= :ok (cp/set-password! host d &quot;TEST&quot; pw &quot;MSG&quot;)))
-           (is (thrown? Exception (cp/set-password! host d &quot;MAIN&quot; pw &quot;MSG&quot;)))
-           (is (= 0 (:rc (main &quot;GRANT DEV SYSLOG ALL&quot;))))
-           (is (= &quot;SYSLOG&quot; (:from (dev &quot;SMSG SYSLOG ALL 3&quot;))))
-           (is (= 0 (:rc (main &quot;REVOKE DEV SYSLOG ALL&quot;))))
-           (is (thrown? Exception (dev &quot;SMSG SYSLOG ALL&quot;)))
-           (is (= 0 (:rc (main &quot;REVOKE DEV QUERY USERS VIA MSG&quot;))))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USERS&quot;))))
-           (is (= 0 (:rc (main &quot;GRANT DEV QUERY USER BATCH VIA DIRECT&quot;))))
-           (is (= 8 (:rc (main &quot;GRANT DEV UNKNOWN ACTION&quot;))))
-           (is (= 8 (:rc (main &quot;GRANT SYSLOG ALL&quot;))))
-           (is (false? (:full (dev &quot;QUERY RIGHTS&quot;))))))
-       (with-open [host (cp/open! root)]
-         (let [m (cp/logon! host &quot;MAIN&quot; pw) d (cp/logon! host &quot;DEV&quot; pw)
-               dev #(cp/command! host d %)]
-           (is (= 1048576 (:storage (dev &quot;QUERY USER BATCH&quot;))))
-           (is (thrown? Exception (dev &quot;QUERY USER MAIN&quot;)))
-           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USER BATCH&quot;))))
-           (is (true? (:full (cp/command! host m &quot;GRANT DEV ALL&quot;))))
-           (is (some #{&quot;SYSLOG&quot;} (dev &quot;QUERY USERS&quot;)))
-           (is (false? (:full (cp/command! host m &quot;REVOKE DEV ALL&quot;))))
-           (is (empty? (:grants (dev &quot;QUERY RIGHTS&quot;))))
-           (is (thrown? Exception (dev &quot;QUERY USERS&quot;)))))))))</pre></details></article><article id='L70'><h2><a href='#L70'>operator-service-with-and-without-screen</a></h2><small>Test · line 70</small><pre>(operator-service-with-and-without-screen [])</pre><p>Verify operator replies with and without a connected screen.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify operator replies with and without a connected screen.&quot;} operator-service-with-and-without-screen
-  (sandbox
-   (fn [root]
-     (with-open [host (cp/open! root)]
-       (let [pw (char-array &quot;temporary-passphrase&quot;)
-             _ (cp/admin! host &quot;CREATE USER DEV 1M&quot;)
-             _ (doseq [id [&quot;MAIN&quot; &quot;DEV&quot; &quot;OPERATOR&quot;]] (cp/password! host id pw))
-             main (cp/logon! host &quot;MAIN&quot; pw)
-             dev (cp/logon! host &quot;DEV&quot; pw)
-             command #(cp/command! host main %)
-             screen (atom [])]
-         (is (= {:rc 0 :result &quot;OPERATOR&quot;} (command &quot;MSG OPERATOR QUERY USERID&quot;)))
-         (is (= :ok (:result (command &quot;CP MSG OPERATOR CREATE USER DEMO 1M&quot;))))
-         (is (get-in @(:state host) [:users &quot;DEMO&quot;]))
-         (is (= 8 (:rc (command &quot;MSG OPERATOR CREATE USER DEMO 1M&quot;))))
-         (is (= 3 (count (command &quot;RECEIVE MSG&quot;))))
-         (let [op (cp/logon! host &quot;OPERATOR&quot; pw)]
-           (cp/attach-display! host op (fn [m] (swap! screen conj m) :ok))
-           (is (= &quot;DEV&quot; (get-in (command &quot;MSG OPERATOR FORCE USER DEV&quot;) [:result :forced])))
-           (is (nil? (get @(:live host) dev)))
-           (is (empty? @screen))
-           (let [again (cp/logon! host &quot;DEV&quot; pw)]
-             (cp/command! host again &quot;MSG OPERATOR DROP USER DEMO&quot;)
-             (is (get-in @(:state host) [:users &quot;DEMO&quot;]))
-             (is (= &quot;DROP USER DEMO&quot; (:text (first (cp/command! host op &quot;RECEIVE MSG&quot;))))))
-           (cp/command! host op &quot;LOGOFF&quot;)
-           (is (= :ok (:result (command &quot;MSG OPERATOR DROP USER DEMO&quot;))))
-           (is (nil? (get-in @(:state host) [:users &quot;DEMO&quot;])))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rights</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rights</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rights.clj</p><article id='L80'><h2><a href='#L80'>allowed?</a></h2><small>Public · line 80</small><pre>(allowed? [db uid op targets route])</pre><p>Check the current role and exact rule under the CP monitor. No prefix or partial word hits.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} allowed?
+  &quot;Check the current role and exact rule under the CP monitor. No prefix or partial word hits.&quot;
+  [db uid op targets route]
+  (boolean
+   (or (privileged? db uid)
+       (and (main-delegated? db uid)
+            (or (main-direct op) (and (= route &quot;MSG&quot;) (via-operator op))))
+       (some (fn [[action scope via]]
+               (and (= op action) (= (count targets) (count scope))
+                    (or (and (= via &quot;ANY&quot;) (not= route &quot;EPROP&quot;)) (= via route))
+                    (every? true? (map #(or (= &quot;*&quot; %1) (= %1 %2)) scope targets))))
+             (get-in db [:users uid :grants])))))</pre></details></article><article id='L94'><h2><a href='#L94'>authorize!</a></h2><small>Public · line 94</small><pre>(authorize! [db uid cmd route])</pre><p>Checks the actual CP command to be executed, including optional USER, in accordance with FORCE.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} authorize!
+  &quot;Checks the actual CP command to be executed, including optional USER, in accordance with FORCE.&quot;
+  [db uid cmd route]
+  (when (= route &quot;SMSG&quot;) (throw (ex-info &quot;Use MSG OPERATOR&quot; {})))
+  (let [[a b c d e :as words] (s/split cmd #&quot;\s+&quot;)
+        op (operation words)
+        targets (case op
+                  &quot;FORCE USER&quot; [(if (= 2 (count words)) b c)]
+                  &quot;PASSWORD&quot; [b]
+                  &quot;LINK DISK&quot; [c e]
+                  (if (= 1 (operations op)) [c] []))
+        sensitive? (not (or (= a &quot;QUERY&quot;) (= a &quot;FORCE&quot;)))
+        protected? (some #(or (#{&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;SYSLOG&quot;} %)
+                              (privileged? db %) (seq (get-in db [:users % :grants]))) targets)]
+    (when-not (or (privileged? db uid)
+                  (and (main-delegated? db uid) (allowed? db uid op targets route))
+                  (and (operations op) (every? some? targets)
+                       (or (not sensitive?) (not protected?))
+                       (allowed? db uid op targets route)))
+      (throw (ex-info &quot;CP authorization error - Operator privilege required&quot; {:rc 8 :operation op :route route})))
+    op))</pre></details></article><article id='L67'><h2><a href='#L67'>change</a></h2><small>Public · line 67</small><pre>(change [db verb uid tokens])</pre><p>Apply GRANT or REVOKE to the directory status.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} change
+  &quot;Apply GRANT or REVOKE to the directory status.&quot;
+  [db verb uid tokens]
+  (when-not (and (get-in db [:users uid]) (not (#{&quot;SYSLOG&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;EPROP&quot;} uid)))
+    (throw (ex-info &quot;Unknown or reserved account&quot; {})))
+  (let [grant? (= verb &quot;GRANT&quot;)]
+    (if (= [&quot;ALL&quot;] (vec tokens))
+      (update-in db [:users uid] #(if grant? (assoc % :role &quot;OPERATOR&quot;)
+                                     (assoc % :role &quot;USER&quot; :grants #{})))
+      (let [rule (parse-rule tokens)]
+        (update-in db [:users uid :grants] (fnil (if grant? conj disj) #{}) rule)))))</pre></details></article><article id='L117'><h2><a href='#L117'>describe-user</a></h2><small>Public · line 117</small><pre>(describe-user [db uid])</pre><p>Lists the valid rules without login details or private guest information.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} describe-user
+  &quot;Lists the valid rules without login details or private guest information.&quot;
+  [db uid]
+  (when-not (get-in db [:users uid]) (throw (ex-info &quot;Unknown user&quot; {})))
+  {:user uid :full (boolean (privileged? db uid))
+   :direct (when (main-delegated? db uid) (vec (sort main-direct)))
+   :via-operator (when (main-delegated? db uid) (vec (sort via-operator)))
+   :grants (vec (sort (for [[op scope route] (get-in db [:users uid :grants])]
+                        (s/join &quot; &quot; (concat [op] scope (when-not (= route &quot;ANY&quot;) [&quot;VIA&quot; route]))))))})</pre></details></article><article id='L22'><h2><a href='#L22'>main-delegated?</a></h2><small>Public · line 22</small><pre>(main-delegated? [db uid])</pre><p>Require the configured MAIN delegation and the protected operator account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} main-delegated?
+  &quot;Require the configured MAIN delegation and the protected operator account.&quot;
+  [db uid]
+  (and (= uid &quot;MAIN&quot;) (= &quot;OPERATOR&quot; (get-in db [:users uid :delegate]))
+       (privileged? db &quot;OPERATOR&quot;) (true? (get-in db [:users &quot;OPERATOR&quot; :protected]))))</pre></details></article><article id='L41'><h2><a href='#L41'>operation</a></h2><small>Public · line 41</small><pre>(operation [[a b c]])</pre><p>Canonical action shared by dispatch and authorization.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} operation
+  &quot;Canonical action shared by dispatch and authorization.&quot;
+  [[a b c]]
+  (cond (#{&quot;PASSWORD&quot; &quot;GRANT&quot; &quot;REVOKE&quot;} a) a
+        (= a &quot;FORCE&quot;) &quot;FORCE USER&quot;
+        (= [a b c] [&quot;SET&quot; &quot;LOGIN&quot; &quot;SCREEN&quot;]) &quot;SET LOGIN SCREEN&quot;
+        :else (str a &quot; &quot; b)))</pre></details></article><article id='L50'><h2><a href='#L50'>parse-rule</a></h2><small>Private · line 50</small><pre>(parse-rule [tokens])</pre><p>Normalizes a rule. Missing targets are stored as explicit wild cards.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} parse-rule
+  &quot;Normalizes a rule. Missing targets are stored as explicit wild cards.&quot;
+  [tokens]
+  (let [password? (= &quot;PASSWORD&quot; (first tokens))
+        op (if password? &quot;PASSWORD&quot; (s/join &quot; &quot; (take 2 tokens)))
+        args (drop (if password? 1 2) tokens)
+        [targets via] (split-with #(not= &quot;VIA&quot; %) args)
+        n (operations op)
+        route (or (second via) &quot;ANY&quot;)]
+    (when-not (and n (&lt;= (count targets) n)
+                   (every? #(re-matches #&quot;(?:[A-Z0-9@$#]{1,8}|\*)&quot; %) targets)
+                   (or (empty? via) (and (not (and (= op &quot;PASSWORD&quot;) (= route &quot;EPROP&quot;))) (= 2 (count via)) (#{&quot;DIRECT&quot; &quot;MSG&quot; &quot;EPROP&quot;} route)
+                                         (not (#{&quot;SMSG EPROP&quot; &quot;EXEC EPROP&quot; &quot;MSG OPERATOR&quot; &quot;CICS STATUS&quot; &quot;SYSLOG ALL&quot;} op)))))
+      (throw (ex-info &quot;Invalid privilege, target or VIA route&quot; {})))
+    [op (vec (take n (concat targets (repeat &quot;*&quot;)))) route]))</pre></details></article><article id='L16'><h2><a href='#L16'>privileged?</a></h2><small>Public · line 16</small><pre>(privileged? [db uid])</pre><p>Only the operator role confers unrestricted direct privileges.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} privileged?
+  &quot;Only the operator role confers unrestricted direct privileges.&quot;
+  [db uid]
+  (= &quot;OPERATOR&quot; (get-in db [:users uid :role])))</pre></details></article><article id='L128'><h2><a href='#L128'>retire-smsg</a></h2><small>Public · line 128</small><pre>(retire-smsg [db])</pre><p>Removes old Operator SMSG rules when opened without re-interpreting them into new rights.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} retire-smsg
+  &quot;Removes old Operator SMSG rules when opened without re-interpreting them into new rights.&quot;
+  [db]
+  (reduce-kv (fn [state uid spec]
+               (if (:grants spec)
+                 (update-in state [:users uid :grants]
+                            #(set (remove (fn [[op _ via]] (or (= op &quot;SMSG OPERATOR&quot;) (= via &quot;SMSG&quot;))) %)))
+                 state))
+             db (:users db)))</pre></details></article></html>

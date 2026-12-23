@@ -1,6 +1,7 @@
 #!/bin/sh
-# Run both build stages, stop on the first failure.
+# The same offline Java builder serves all operating systems.
 set -eu
 cd "$(dirname "$0")"
-sh build-java.sh
-ESA390_JAVA_READY=1 sh build-uberjar.sh "$@"
+if [ -n "${JAVA_HOME:-}" ]; then PATH="$JAVA_HOME/bin:$PATH"; export PATH; fi
+if [ "${1:-}" = --lein ]; then exec lein uberjar; fi
+exec java Build.java "$@"

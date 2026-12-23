@@ -1,44 +1,223 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.controls</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.controls</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/controls.clj</p><a href='unit-50.html'>esa390.directives</a> · <a href='unit-94.html'>esa390.relocations</a><article id='L17'><h2><a href='#L17'>ccw</a></h2><small>Public · line 17</small><pre>(ccw [st {:keys [directive args label]}])</pre><p>Coded the fields of a channel command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ccw
-  &quot;Coded the fields of a channel command.&quot;
-  [st {:keys [directive args label]}]
-  (d/check (= 4 (count args)) &quot;CCW braucht vier Operanden&quot; args)
-  (d/check (nil? (:dummy st)) &quot;CCW in DSECT nicht unterstützt&quot; label)
-  (let [[cmd address flags cnt] args
-        op (number-field cmd 255) f (number-field flags 255)
-        [hi lo] (rel/be 2 (number-field cnt 65535))
-        fmt1 (= directive :CCW1)
-        offset (:offset st)
-        width (if fmt1 4 3)
-        bytes (if fmt1 [op f hi lo 0 0 0 0] [op 0 0 0 f 0 hi lo])]
-    (d/check (&lt;= (+ offset 8) 0xffffff) &quot;CCW außerhalb des Abschnitts&quot; offset)
-    (-&gt; st (update :bytes into bytes) (update :offset + 8)
-        (update :addresses conj {:offset (+ offset (if fmt1 4 1)) :expr address
-                                 :width width :type :A}))))</pre></details></article><article id='L57'><h2><a href='#L57'>note</a></h2><small>Public · line 57</small><pre>(note [st {:keys [args], :as row}])</pre><p>Generates an assembly diagnosis from the message instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} note
-  &quot;Generates an assembly diagnosis from the message instruction.&quot;
-  [st {:keys [args] :as row}]
-  (let [severity (if (and (&gt; (count args) 1) (re-matches #&quot;\d+&quot; (first args)))
-                   (Long/parseLong (first args)) 0)]
-    (d/check (&lt; severity 8) &quot;MNOTE mit Fehlerstufe&quot; args)
-    (update st :listing conj row)))</pre></details></article><article id='L8'><h2><a href='#L8'>number-field</a></h2><small>Private · line 8</small><pre>(number-field [text limit])</pre><p>Read a numerical control field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number-field
-  &quot;Read a numerical control field.&quot;
-  [text limit]
-  (let [[_ x] (re-matches #&quot;(?i)X'([0-9A-F]+)'&quot; text)
-        n (if x (Long/parseLong x 16) (Long/parseLong text))]
-    (d/check (&lt;= 0 n limit) &quot;CCW-Feld außerhalb des Bereichs&quot; text)
-    n))</pre></details></article><article id='L51'><h2><a href='#L51'>print-options</a></h2><small>Public · line 51</small><pre>(print-options [st row])</pre><p>Changes the printing options of the assembler list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} print-options
-  &quot;Changes the printing options of the assembler list.&quot;
-  [st row]
-  (-&gt; st (assoc :print (:args row)) (update :listing conj row)))</pre></details></article><article id='L35'><h2><a href='#L35'>stack-op</a></h2><small>Public · line 35</small><pre>(stack-op [st {:keys [directive args]}])</pre><p>Processes backing up or restoring options.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stack-op
-  &quot;Processes backing up or restoring options.&quot;
-  [st {:keys [directive args]}]
-  (reduce
-   (fn [state token]
-     (let [kind (keyword (s/upper-case token))
-           ks ({:USING [:bases :base-domains] :PRINT [:print]} kind)
-           path [:stacks kind] stack (get-in state path [])]
-       (d/check ks &quot;PUSH/POP erwartet USING oder PRINT&quot; token)
-       (if (= directive :PUSH)
-         (assoc-in state path (conj stack (select-keys state ks)))
-         (do (d/check (seq stack) &quot;POP ohne PUSH&quot; token)
-             (merge (assoc-in (apply dissoc state ks) path (pop stack)) (peek stack))))))
-   st args))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.controller3270</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.controller3270</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/controller3270.clj</p><a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-52.html'>esa390.display</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L253'><h2><a href='#L253'>client!</a></h2><small>Public · line 253</small><pre>(client! [host port])</pre><p>Open a remote window through a broker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} client!
+  &quot;Open a remote window through a broker.&quot;
+  [host port]
+  (window! host (connect host port)))</pre></details></article><article id='L136'><h2><a href='#L136'>connect</a></h2><small>Public · line 136</small><pre>(connect [host port])</pre><p>Follow the broker assignment and retain only the session socket.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} connect
+  &quot;Follow the broker assignment and retain only the session socket.&quot;
+  [host port]
+  (with-open [broker (dial host port)]
+    (let [in (DataInputStream. (.getInputStream broker))
+          assigned (.readInt in) ticket (.readUTF in)
+          socket (dial host assigned)]
+      (try (.writeUTF (DataOutputStream. (.getOutputStream socket)) ticket)
+           socket
+           (catch Exception e (.close socket) (throw e))))))</pre></details></article><article id='L29'><h2><a href='#L29'>daemon</a></h2><small>Public · line 29</small><pre>(daemon [f])</pre><p>Keep network waits off the Swing event thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} daemon
+  &quot;Keep network waits off the Swing event thread.&quot;
+  [f] (doto (Thread. ^Runnable f &quot;ESA3270&quot;) (.setDaemon true) (.start)))</pre></details></article><article id='L124'><h2><a href='#L124'>dial</a></h2><small>Public · line 124</small><pre>(dial [host port])</pre><p>Verify the LAN host name against its certificate before sending any terminal input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} dial
+  &quot;Verify the LAN host name against its certificate before sending any terminal input.&quot;
+  [host port]
+  (let [ip (InetAddress/getByName host)
+        raw (doto (Socket.) (.connect (java.net.InetSocketAddress. ip (int port)) 5000)
+                          (.setSoTimeout 15000) (.setTcpNoDelay true))]
+    (if (and (.isLoopbackAddress ip) (not (Boolean/getBoolean &quot;esa390.tls&quot;))) raw
+      (let [socket (.createSocket (SSLSocketFactory/getDefault) raw host (int port) true)]
+        (.setSSLParameters socket (doto (.getSSLParameters socket) (.setEndpointIdentificationAlgorithm &quot;HTTPS&quot;)))
+        (.startHandshake socket) socket))))</pre></details></article><article id='L148'><h2><a href='#L148'>exchange</a></h2><small>Public · line 148</small><pre>(exchange [in out event])</pre><p>Send a poll or one keyboard event and decode a changed display on the client.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} exchange
+  &quot;Send a poll or one keyboard event and decode a changed display on the client.&quot;
+  [in out event]
+  (if-let [[code c shift alt] event]
+    (do (.writeInt out code) (.writeChar out (int c)) (.writeBoolean out shift) (.writeBoolean out alt))
+    (.writeInt out -1))
+  (.flush out)
+  (let [n (.readInt in)]
+    (when-not (&lt;= 0 n 1048576) (throw (java.io.IOException. &quot;Invalid record size&quot;)))
+    (when (pos? n)
+      (let [screen (t/write-stream (t/blank) (.readNBytes in n))
+            insert (.readBoolean in) length (.readInt in)]
+        (when-not (&lt;= 0 length 1048576) (throw (java.io.IOException. &quot;Invalid graphics size&quot;)))
+        (assoc screen :ins? insert :graphics (edn/read-string (String. ^bytes (.readNBytes in length) &quot;UTF-8&quot;)))))))</pre></details></article><article id='L164'><h2><a href='#L164'>foreground-event?</a></h2><small>Public · line 164</small><pre>(foreground-event? [frame focused source-window showing?])</pre><p>Route only events from the independently focused terminal frame; never from other windows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} foreground-event?
+  &quot;Route only events from the independently focused terminal frame; never from other windows.&quot;
+  [frame focused source-window showing?]
+  (and showing? (identical? frame focused) (identical? frame source-window)))</pre></details></article><article id='L73'><h2><a href='#L73'>handoff</a></h2><small>Public · line 73</small><pre>(handoff [broker ip local clients create])</pre><p>Authenticate a single dedicated connection with a one-use ticket.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} handoff
+  &quot;Authenticate a single dedicated connection with a one-use ticket.&quot;
+  [broker ip local clients create]
+  (with-open [listener (reserve ip local)]
+    (let [ticket (str (java.util.UUID/randomUUID))
+          out (DataOutputStream. (.getOutputStream broker))]
+      (.setSoTimeout listener 10000)
+      (.writeInt out (.getLocalPort listener)) (.writeUTF out ticket) (.flush out)
+      (with-open [data (.accept listener)]
+        (swap! clients conj data)
+        (try
+          (.setSoTimeout data 15000) (.setTcpNoDelay data true)
+          (when (and (= (.getInetAddress broker) (.getInetAddress data))
+                     (= ticket (.readUTF (DataInputStream. (.getInputStream data)))))
+            (.close broker)
+            (serve data (create)))
+          (finally (swap! clients disj data)))))))</pre></details></article><article id='L92'><h2><a href='#L92'>listen</a></h2><small>Public · line 92</small><pre>(listen [host port create])</pre><p>Allow plain TCP only on loopback. LAN listeners require an explicit mutual TLS trust store.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} listen
+  &quot;Allow plain TCP only on loopback. LAN listeners require an explicit mutual TLS trust store.&quot;
+  [host port create]
+  (let [ip (InetAddress/getByName host) local (and (.isLoopbackAddress ip) (not (Boolean/getBoolean &quot;esa390.tls&quot;)))
+        _ (when (and (not local) (not (every? #(System/getProperty %) [&quot;javax.net.ssl.keyStore&quot; &quot;javax.net.ssl.trustStore&quot;])))
+            (throw (ex-info &quot;LAN requires mutual TLS keyStore and trustStore&quot; {})))
+        server (if local (ServerSocket. port 64 ip)
+                 (doto (.createServerSocket (SSLServerSocketFactory/getDefault) port 64 ip)
+                   (.setNeedClientAuth true)))
+        clients (atom #{})]
+    (daemon
+     (fn []
+       (try
+         (while (not (.isClosed server))
+           (let [sock (.accept server)]
+             (if (or (.isClosed server) (&gt;= (count @clients) 122)) (.close sock)
+               (do (swap! clients conj sock)
+                   (daemon
+                    (fn []
+                      (try
+                        (with-open [socket sock]
+                          (.setSoTimeout socket 15000)
+                          (.setTcpNoDelay socket true)
+                          (when-not local (.startHandshake socket))
+                          (handoff socket ip local clients create))
+                        (catch java.io.IOException _ nil)
+                        (finally (swap! clients disj sock)))))))))
+         (catch java.net.SocketException _ nil))))
+    {:port (.getLocalPort server)
+     :stop (fn [] (.close server) (doseq [sock @clients] (.close sock)))}))</pre></details></article><article id='L276'><h2><a href='#L276'>local!</a></h2><small>Public · line 276</small><pre>(local! [create])</pre><p>Open a local Swing window on a dedicated loopback session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} local!
+  &quot;Open a local Swing window on a dedicated loopback session.&quot;
+  [create]
+  (window! &quot;localhost&quot; (local-connection! create)))</pre></details></article><article id='L259'><h2><a href='#L259'>local-connection!</a></h2><small>Public · line 259</small><pre>(local-connection! [create])</pre><p>Pair one independent loopback endpoint with a session; return its client socket.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} local-connection!
+  &quot;Pair one independent loopback endpoint with a session; return its client socket.&quot;
+  [create]
+  (let [ip (InetAddress/getByName &quot;127.0.0.1&quot;)
+        server (reserve ip true)]
+    (try
+      (let [client (Socket. ip (.getLocalPort server))
+            data (.accept server)]
+        (if (not= (.getPort data) (.getLocalPort client))
+          (do (.close client) (.close data) (throw (java.io.IOException. &quot;Unexpected local peer&quot;)))
+          (do (.setTcpNoDelay client true) (.setTcpNoDelay data true)
+              (daemon (fn [] (with-open [s server d data]
+                               (try (serve d (create)) (catch java.io.IOException _ nil)))))
+              client)))
+      (catch Exception e (.close server) (throw e)))))</pre></details></article><article id='L22'><h2><a href='#L22'>printer</a></h2><small>Public · line 22</small><pre>(printer [old record])</pre><p>Apply a Write or Erase/Write record and return a text snapshot suitable for the CP printer spool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} printer
+  &quot;Apply a Write or Erase/Write record and return a text snapshot suitable for the CP printer spool.&quot;
+  [old record]
+  (let [screen (t/write-stream old record)]
+    {:screen screen :lines (mapv s/trimr (t/display screen))}))</pre></details></article><article id='L59'><h2><a href='#L59'>reserve</a></h2><small>Public · line 59</small><pre>(reserve [ip local])</pre><p>Bind atomically, skipping occupied ports.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} reserve
+  &quot;Bind atomically, skipping occupied ports.&quot;
+  [ip local]
+  (let [lo (Integer/parseInt (System/getProperty &quot;esa390.port.min&quot; &quot;5001&quot;))
+        hi (Integer/parseInt (System/getProperty &quot;esa390.port.max&quot; &quot;5061&quot;))]
+    (when-not (&lt;= 1 lo hi 65535) (throw (IllegalArgumentException. &quot;Invalid 3270 port range&quot;)))
+    (or (some (fn [port]
+                (try (if local (ServerSocket. port 1 ip)
+                       (doto (.createServerSocket (SSLServerSocketFactory/getDefault) port 1 ip)
+                         (.setNeedClientAuth true)))
+                     (catch java.net.BindException _ nil))) (range lo (inc hi)))
+        (throw (java.net.BindException. &quot;3270 range exhausted&quot;)))))</pre></details></article><article id='L34'><h2><a href='#L34'>serve</a></h2><small>Public · line 34</small><pre>(serve [socket {:keys [model handle closed close]}])</pre><p>Poll one guest grid. Clients send bounded keyboard events, never serialized JVM objects.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} serve
+  &quot;Poll one guest grid. Clients send bounded keyboard events, never serialized JVM objects.&quot;
+  [socket {:keys [model handle closed close]}]
+  (try
+    (let [in (DataInputStream. (.getInputStream socket))
+          out (DataOutputStream. (.getOutputStream socket))]
+      (loop [last-screen nil]
+        (let [code (.readInt in)]
+          (when-not (closed)
+            (when-not (= code -1)
+              (let [c (.readChar in) shift (.readBoolean in) alt (.readBoolean in)]
+                (when-not (&lt;= 0 code 65535) (throw (java.io.IOException. &quot;Invalid key&quot;)))
+                (handle (if (zero? code) :text code) (when (zero? code) (str c)) shift alt)))
+            (let [screen (model)]
+              (if (= screen last-screen) (.writeInt out 0)
+                (let [payload (byte-array (map unchecked-byte (stream screen)))
+                      graphics (.getBytes (pr-str (:graphics screen)) &quot;UTF-8&quot;)]
+                  (.writeInt out (alength payload)) (.write out payload)
+                  (.writeBoolean out (boolean (:ins? screen)))
+                  (.writeInt out (alength graphics)) (.write out graphics)))
+              (.flush out)
+              (recur screen))))))
+    (finally (close))))</pre></details></article><article id='L12'><h2><a href='#L12'>stream</a></h2><small>Public · line 12</small><pre>(stream [screen])</pre><p>Build an Erase/Write record. Replace non-display bytes before the record leaves the controller.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} stream
+  &quot;Build an Erase/Write record. Replace non-display bytes before the record leaves the controller.&quot;
+  [screen]
+  (let [safe (assoc screen :reply nil :cells
+                    (mapv (fn [i b] (t/masked-byte screen i b))
+                          (range) (:cells screen)))]
+    (into [245 (if (:locked? screen) 192 194)]
+          (concat (drop 3 (t/read-buffer safe)) [17] (t/address (:cursor screen)) [19]))))</pre></details></article><article id='L170'><h2><a href='#L170'>terminal-key</a></h2><small>Public · line 170</small><pre>(terminal-key [e])</pre><p>Convert a desktop keyboard event to a 3270 packet, leaving system shortcuts untouched.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} terminal-key
+  &quot;Convert a desktop keyboard event to a 3270 packet, leaving system shortcuts untouched.&quot;
+  [^KeyEvent e]
+  (let [code (.getKeyCode e) c (.getKeyChar e)
+        alt (.isAltDown e) shift (.isShiftDown e)]
+    (when-not (or (.isMetaDown e) (.isControlDown e))
+      (cond
+        (= (.getID e) KeyEvent/KEY_PRESSED)
+        (when (or (and (not alt) (or (#{8 9 10 20 27 33 34 35 36 37 38 39 40 127 155} code)
+                                    (&lt;= 112 code 123)))
+                  (and alt (#{49 50 51 79 80 85} code)))
+          [code c shift alt])
+        (= (.getID e) KeyEvent/KEY_TYPED)
+        (when-not (or alt (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c))
+          [0 c shift alt])))))</pre></details></article><article id='L187'><h2><a href='#L187'>window!</a></h2><small>Public · line 187</small><pre>(window! [host sock])</pre><p>Launch a dedicated terminal and return its frame promise, decoded screen reader and port.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} window!
+  &quot;Launch a dedicated terminal and return its frame promise, decoded screen reader and port.&quot;
+  [host sock]
+  (let [port (.getPort sock) keys (java.util.concurrent.ArrayBlockingQueue. 256)
+        screen (atom (t/blank)) ready (promise)]
+    (SwingUtilities/invokeLater
+     (fn []
+       (let [title (str &quot;ESA/390  &quot; host &quot;  &quot; port)
+             frame (JFrame. title)
+             view (proxy [JPanel] [] (paintComponent [g] (display/paint g @screen)))
+             ;; Focus belongs to the foreground window, never to the last
+             ;; session that received a network update.
+             focus! (fn []
+                      (SwingUtilities/invokeLater
+                       (fn []
+                         (when (and (.isShowing view) (.isFocused frame))
+                           (.requestFocusInWindow view)))))
+             manager (KeyboardFocusManager/getCurrentKeyboardFocusManager)
+             dispatcher (reify KeyEventDispatcher
+                          (dispatchKeyEvent [_ e]
+                            (let [source (.getComponent e)
+                                  owner (if (instance? java.awt.Window source) source
+                                          (when source (SwingUtilities/getWindowAncestor source)))]
+                              (if (and (not (.isClosed sock))
+                                       (foreground-event? frame (.getFocusedWindow manager) owner (.isShowing view)))
+                                (if-let [packet (terminal-key e)]
+                                  (do (when-not (.offer keys packet)
+                                        (.beep (java.awt.Toolkit/getDefaultToolkit)))
+                                      (.consume e) true)
+                                  false)
+                                false))))]
+         (.setPreferredSize view (Dimension. 926 582))
+         (.setFocusable view true) (.setFocusTraversalKeysEnabled view false)
+         (.addKeyEventDispatcher manager dispatcher)
+         ;; Window focus events need addWindowFocusListener, not
+         ;; addWindowListener. A mouse click also restores terminal focus.
+         (.addWindowFocusListener frame
+           (proxy [WindowAdapter] []
+             (windowGainedFocus [_] (focus!))))
+         (.addMouseListener view
+           (proxy [java.awt.event.MouseAdapter] []
+             (mousePressed [_] (focus!))))
+         (.addWindowListener frame
+           (proxy [WindowAdapter] []
+             (windowOpened [_] (focus!))
+             (windowActivated [_] (focus!))
+             (windowDeiconified [_] (focus!))
+             (windowClosed [_] (.removeKeyEventDispatcher manager dispatcher) (.close sock))))
+         (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
+         (.setContentPane frame view) (.pack frame) (.setLocationByPlatform frame true)
+         (icon/install! frame) (.setVisible frame true) (focus!)
+         (deliver ready frame)
+         (daemon
+          (fn []
+            (try
+              (with-open [socket sock]
+                (let [in (DataInputStream. (.getInputStream sock)) out (DataOutputStream. (.getOutputStream sock))]
+                  (while (not (.isClosed sock))
+                    (when-let [new (exchange in out (.poll keys 100 java.util.concurrent.TimeUnit/MILLISECONDS))]
+                      (reset! screen new) (.repaint view)))))
+              (catch java.io.IOException _ nil)
+              (finally (reset! screen (t/blank)) (.repaint view)
+                       (SwingUtilities/invokeLater #(.setTitle frame (str title &quot;  DISCONNECTED&quot;))))))))))
+    {:frame ready :screen #(deref screen) :port port}))</pre></details></article></html>

@@ -1,84 +1,18 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.fortran-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.fortran-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/fortran_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-26.html'>esa390.classic</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-101.html'>esa390.rexx.runtime</a><article id='L34'><h2><a href='#L34'>cms-fortran</a></h2><small>Test · line 34</small><pre>(cms-fortran [])</pre><p>Compile on an actual CMS disk, load, start, run and verify disk files.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compile on an actual CMS disk, load, start, run and verify disk files.&quot;} cms-fortran
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [file (str root &quot;/data&quot;)]
-         (d/format! file :fba &quot;SCR001&quot; 256)
-         (cp/register! h &quot;SCR&quot; :fba file)
-         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
-         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
-           (doseq [n [&quot;DOT77&quot; &quot;DEMO77&quot; &quot;ENTRY77&quot; &quot;IO77&quot; &quot;FMT77&quot;]]
-             (cmd (str &quot;WRITE &quot; n &quot; FORTRAN A &quot; (slurp (str &quot;CMS/&quot; n &quot;.FORTRAN&quot;))))
-             (is (= 0 (:rc (cmd (str &quot;FORTVS &quot; n &quot; A&quot;))))))
-           (is (= :fortran (:type (cmd &quot;LOAD DOT77&quot;))))
-           (is (= [&quot;DOT =  10.00&quot;] (:response (cmd &quot;START&quot;))))
-           (is (= [&quot;DOT =  10.00&quot;] (:response (cmd &quot;LOAD DOT77 (START&quot;))))
-           (is (= [&quot;SUM 55&quot;] (:response (cmd &quot;RUN DEMO77&quot;))))
-           (is (= [&quot;3 6 5 12&quot;] (:response (cmd &quot;RUN ENTRY77&quot;))))
-           (is (= [&quot;12 34 1&quot; &quot;42 2.5&quot;] (:response (cmd &quot;RUN IO77&quot;))))
-           (is (= [&quot;12 34 1&quot; &quot;42 2.5&quot;] (:response (cmd &quot;RUN IO77&quot;))))
-           (is (re-find #&quot;^ESA390 F77U 1 D 8&quot; (cmd &quot;TYPE DIRECT DATA A&quot;)))
-           (is (= &quot;1\n4\n9\n16\n25&quot; (cmd &quot;TYPE SQUARES DATA A&quot;)))
-           (cmd &quot;WRITE PROMPT FORTRAN A       PROGRAM P\n      READ *,I\n      PRINT *,I+1\n      END&quot;)
-           (cmd &quot;WRITE FIRST FORTRAN A       PROGRAM P\n      CALL SECOND\n      END&quot;)
-           (cmd &quot;WRITE SECOND FORTRAN A       SUBROUTINE SECOND\n      PRINT *,'LINKED'\n      END&quot;)
-           (cmd &quot;FORTVS FIRST&quot;)
-           (cmd &quot;FORTVS SECOND&quot;)
-           (is (= [&quot;LINKED&quot;] (:response (cmd &quot;LOAD FIRST SECOND (START&quot;))))
-           (cmd &quot;CMS FORT77 PROMPT&quot;)
-           (binding [rx/*io* {:input (constantly &quot;41&quot;)}]
-             (is (= [&quot;42&quot;] (:response (cmd &quot;RUN PROMPT&quot;)))))))))))</pre></details></article><article id='L90'><h2><a href='#L90'>entry-format-records</a></h2><small>Test · line 90</small><pre>(entry-format-records [])</pre><p>Check alternate ENTRY, format controls, record reversion and direct formatted disk I/O.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check alternate ENTRY, format controls, record reversion and direct formatted disk I/O.&quot;} entry-format-records
-  (is (= [0 [&quot;3 6 5 12&quot;]] (run-source (slurp &quot;CMS/ENTRY77.FORTRAN&quot;))))
-  (is (= [0 [&quot;ID: 007  +12&quot; &quot;   2.50&quot; &quot;  1  2&quot; &quot;  3  4&quot; &quot;  5&quot;]]
-         (run-source (slurp &quot;CMS/FMT77.FORTRAN&quot;))))
-  (is (= [0 [&quot;102 12&quot;]]
-         (run-source &quot;      CHARACTER*3 S\n      S='1 2'\n      READ(S,'(BZ,I3)') I\n      READ(S,'(BN,I3)') J\n      PRINT *,I,J\n      END&quot;)))
-  (is (= [0 [&quot;XY  A&quot;]]
-         (run-source &quot;      WRITE(6,'(T5,A,TL5,A)') 'A','XY'\n      END&quot;)))
-  (is (thrown? Exception (Fortran77/compile &quot;      PRINT 10,1\n   10 FORMAT(Q3)\n      END&quot;)))
-  (let [files (atom {}) lines (atom [])
-        io (reify Fortran77$Devices
-             (input [_] nil) (print [_ row] (swap! lines conj row))
-             (read [_ id] (@files id))
-             (write [_ id data] (swap! files assoc id data)))
-        source &quot;      OPEN(10,FILE='TEXT DATA A',ACCESS='DIRECT',\n     1 FORM='FORMATTED',RECL=6)\n      WRITE(10,'(I6)',REC=3) 17\n      CLOSE(10)\n      OPEN(10,FILE='TEXT DATA A',ACCESS='DIRECT',\n     1 FORM='FORMATTED',RECL=6,STATUS='OLD')\n      READ(10,'(I6)',REC=3) I\n      PRINT *,I\n      END&quot;]
-    (is (zero? (Fortran77/run (Fortran77/compile source) io)))
-    (is (= [&quot;17&quot;] @lines))
-    (is (= &quot;      \n      \n    17&quot; (@files &quot;TEXT DATA A&quot;)))))</pre></details></article><article id='L22'><h2><a href='#L22'>language</a></h2><small>Test · line 22</small><pre>(language [])</pre><p>Check arithmetic, implicit typing, functions, arrays, DO and formatting.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check arithmetic, implicit typing, functions, arrays, DO and formatting.&quot;} language
-  (is (= [0 [&quot;DOT =  10.00&quot;]] (run-source (slurp &quot;CMS/DOT77.FORTRAN&quot;))))
-  (is (= [0 [&quot;7 512 -4 3&quot;]] (run-source &quot;      PRINT *,1+2*3,2**3**2,-2**2,7/2\n      END&quot;)))
-  (is (= [0 [&quot;1 4 9&quot;]] (run-source &quot;      INTEGER A(3)\n      DO 5 I=1,3\n    5 A(I)=I**2\n      PRINT *, (A(I),I=1,3)\n      END&quot;)))
-  (is (= [0 [&quot;12&quot;]] (run-source &quot;      INTEGER F\n      PRINT *,F(4)\n      END\n      INTEGER FUNCTION F(N)\n      F=3*N\n      END&quot;)))
-  (is (= [0 [&quot;12&quot;]] (run-source &quot;      INTEGER I\n      I=10+\n     1 2\n      PRINT *,I\n      END&quot;)))
-  (is (= [0 [&quot;5.0&quot;]] (run-source &quot;      PRINT *, SQRT(25.0)\n      END&quot;)))
-  (is (= [7 []] (run-source &quot;      STOP 7\n      END&quot;)))
-  (is (thrown? Exception (run-source &quot;      INTEGER I(2)\n      I(3)=0\n      END&quot;)))
-  (is (thrown? Exception (run-source &quot;      PRINT *,1&quot;))))</pre></details></article><article id='L68'><h2><a href='#L68'>more-language</a></h2><small>Test · line 68</small><pre>(more-language [])</pre><p>Check complex, shared and aliased values, local functions and branch forms.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check complex, shared and aliased values, local functions and branch forms.&quot;} more-language
-  (doseq [[source line]
-          [[&quot;COMPLEX Z\nZ=(3.0,4.0)\nPRINT *,ABS(Z),AIMAG(CONJG(Z))&quot; &quot;5.0 -4.0&quot;]
-           [&quot;INTEGER I,J\nEQUIVALENCE (I,J)\nI=9\nPRINT *,J&quot; &quot;9&quot;]
-           [&quot;INTEGER X\nCOMMON /BLK/ X\nCALL SETX\nPRINT *,X\nEND\nSUBROUTINE SETX\nINTEGER K\nCOMMON /BLK/ K\nK=12&quot; &quot;12&quot;]
-           [&quot;F(X)=X*X+1.0\nPRINT *,F(3.0)&quot; &quot;10.0&quot;]
-           [&quot;INTEGER A(0:1,2)\nDATA A /1,2,3,4/\nPRINT *,A(1,2),A(0,2)&quot; &quot;4 3&quot;]
-           [&quot;CHARACTER*6 S\nS='abcdef'\nS(2:3)='XY'\nPRINT *,S&quot; &quot;aXYdef&quot;]
-           [&quot;INTEGER N\nDATA N /-10/\nPRINT *,N&quot; &quot;-10&quot;]
-           [&quot;PRINT *, MOD(7,3),MAX(2,7,3)&quot; &quot;1 7&quot;]]]
-    (is (= [0 [line]] (run-source (str &quot;      &quot; (.replace source &quot;\n&quot; &quot;\n      &quot;) &quot;\n      END&quot;))) source))
-  (is (= [0 [&quot;OK&quot;]] (run-source &quot;      ASSIGN 20 TO I\n      GO TO I\n      STOP 8\n   20 PRINT *,'OK'\n      END&quot;))))</pre></details></article><article id='L9'><h2><a href='#L9'>run-source</a></h2><small>Public · line 9</small><pre>(run-source [src])</pre><p>Run a source string without granting file or terminal access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} run-source
-  &quot;Run a source string without granting file or terminal access.&quot;
-  [src]
-  (let [lines (atom [])
-        rc (Fortran77/run (Fortran77/compile src)
-             (reify Fortran77$Devices
-               (input [_] nil)
-               (print [_ line] (swap! lines conj line))
-               (read [_ id] (throw (Exception. id)))
-               (write [_ id data] (throw (Exception. id)))))]
-    [rc @lines]))</pre></details></article><article id='L82'><h2><a href='#L82'>transfers</a></h2><small>Test · line 82</small><pre>(transfers [])</pre><p>Check internal formatted transfers, connection queries and element arguments.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check internal formatted transfers, connection queries and element arguments.&quot;} transfers
-  (is (= [0 [&quot;42&quot;]] (run-source &quot;      CHARACTER*5 BUF\n      WRITE(BUF,'(I5)') 42\n      READ(BUF,'(I5)') I\n      PRINT *,I\n      END&quot;)))
-  (is (= [0 [&quot;T&quot;]] (run-source &quot;      LOGICAL L\n      INQUIRE(UNIT=6,OPENED=L)\n      PRINT *,L\n      END&quot;)))
-  (is (= [0 [&quot;5&quot;]] (run-source &quot;      INTEGER A(2)\n      CALL INC(A(2))\n      PRINT *,A(2)\n      END\n      SUBROUTINE INC(I)\n      I=5\n      END&quot;)))
-  (is (thrown? Exception (Fortran77/compile &quot;      X=\n      END&quot;)))
-  (is (thrown? Exception (Fortran77/compile &quot;      PRINT *,SIN(1\n      END&quot;))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.formats</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.formats</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/formats.clj</p><article id='L473'><h2><a href='#L473'>check</a></h2><small>Public · line 473</small><pre>(check [kind value])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [kind value]
+  (if-let [ks (parts kind)]
+    (do (when-not (and (vector? value) (= (count ks) (count value)))
+          (throw (ex-info &quot;Adressfelder fehlen&quot; {:kind kind :value value})))
+        (mapv check ks value))
+    (let [[lo hi] (bounds kind)]
+      (when-not (and lo (integer? value) (&lt;= lo value hi))
+        (throw (ex-info &quot;Feld außerhalb des Wertebereichs&quot;
+                        {:kind kind :value value :bounds [lo hi]})))
+      value)))</pre></details></article><article id='L487'><h2><a href='#L487'>operands</a></h2><small>Public · line 487</small><pre>(operands [fmt xs])</pre><p>Checks the number, order and value ranges of the format operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operands
+  &quot;Checks the number, order and value ranges of the format operands.&quot;
+  [fmt xs]
+  (let [ks (columns fmt)]
+    (when-not (and ks (= (count ks) (count xs)))
+      (throw (ex-info &quot;Falsche Operandenzahl&quot; {:format fmt :expected ks :got xs})))
+    (mapv check ks xs)))</pre></details></article></html>

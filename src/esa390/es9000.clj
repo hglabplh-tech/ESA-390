@@ -35,7 +35,7 @@
   (str "NET3270 START 3270 / STATUS / STOP   |   START SCREEN 1-30   |   LOGON   |   TSO guest\n"
        "POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   QUERY STATE   |   POWER OFF / SHUTDOWN\n"
        "TSO guest  |  MVSINIT userid (MVS guest console)\n"
-       "PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   LOGOFF\n"
+       "PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   CP DISCONNECT   |   LOGOFF\n"
        "FORTVS name A  |  LOAD name  |  START  |  RUN name\n"
        "CC name A / CRUN name A  |  TSO CC src dst / CRUN dst  |  VSE CSOURCE name text / CC name / RUN name\n"
        "XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS RUN member [TO VSE] | CICSDEMO SAVE / SHOW / DEMO / AREA / STATUS\n"
@@ -74,6 +74,10 @@
   "Distributes the input based on the boot phase and the active CMS, VSE or CICS context."
   [m line secret]
   (locking m
+    (let [{:keys [tok cp lease]} @m]
+      (when (and tok lease (not (cp/attached? cp tok lease)))
+        (swap! m dissoc :tok :lease :uid :system :transaction)
+        (throw (ex-info "Console disconnected" {}))))
     (let [{:keys [phase dir cp tok image cics]} @m
           input (s/trim line) cmd (s/upper-case input)
           [op a b] (s/split cmd #"\s+" 3)
@@ -157,10 +161,10 @@
           (case op
             ("LOGIN" "LOGON") (do (check (not tok) "Log off first")
                         (let [auth (fn [uid chars]
-                                     (let [t (cp/logon! cp uid chars)
-                                           system (cp/command! cp t "QUERY SYSTEM")]
-                                       (swap! m assoc :tok t :uid uid :system system)
-                                       (str uid (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY"))))]
+                                     (let [[t lease resumed?] (cp/logon-console! cp uid chars)
+                                           system (get-in @(:live cp) [t :system])]
+                                       (swap! m assoc :tok t :lease lease :uid uid :system system)
+                                       (str uid (if resumed? "  RECONNECTED" (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY")))))]
                           (if a (secret #(auth a %))
                             (cond (:login rx/*io*) ((:login rx/*io*) auth)
                               (SwingUtilities/isEventDispatchThread) (display/login! auth) :else
@@ -191,7 +195,10 @@
                            (let [result (region/run! @cics tok "T001" a)]
                              (when (and (not (:remote @m)) (= a "SHOW") (zero? (:rc result))) (display/open! cp tok :guest))
                              result))
-                  (cp/interactive! cp tok input)))))))))
+                  (try (cp/interactive! cp tok input)
+                       (finally
+                         (when (and (:lease @m) (not (cp/attached? cp tok (:lease @m))))
+                           (swap! m dissoc :tok :lease :uid :system))))))))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} field-dialog!
@@ -259,7 +266,8 @@
     (when cp
       (locking cp
         (doseq [t (distinct (remove nil? [tok (:tok transaction)]))]
-          (when-let [uid (get-in @(:live cp) [t :uid])]
+          (when-let [uid (when (or (not= t tok) (cp/attached? cp t (:lease @m)))
+                           (get-in @(:live cp) [t :uid]))]
             (log/record! cp uid "INFO" "DISCONNECT")
             (when-let [state (get-in @(:live cp) [t :mvs-state])] (swap! state assoc :ready false))
             (swap! (:live cp) dissoc t)))
@@ -423,7 +431,7 @@
     {:model #(edt! (fn [] ((:model (:grid @m)))))
      :handle (fn [& args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
      :closed #(or @closed (not (.isOpen (:channel cp))))
-     :again #(and (:connected @m) (not (:tso @m)) (nil? (get @(:live cp) (:tok @m))))
+     :again #(and (:connected @m) (not (:tso @m)) (not (cp/attached? cp (:tok @m) (:lease @m))))
      :close (fn [] (reset! closed true)
               (edt! #((:close (:grid @m))))
               (.execute worker #(disconnect! m)))}))

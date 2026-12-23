@@ -1,179 +1,62 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.display</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.display</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/display.clj</p><a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-16.html'>esa390.attributes3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-63.html'>esa390.graphics</a> · <a href='unit-77.html'>esa390.login</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L206'><h2><a href='#L206'>login!</a></h2><small>Public · line 206</small><pre>(login! [authenticate &amp; [custom-panel]])</pre><p>Submits the login data from the panel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} login!
-  &quot;Submits the login data from the panel.&quot;
-  [authenticate &amp; [custom-panel]]
-  (let [panel (or custom-panel (assoc (login-panel) :vm-login true))
-        driver (fn [screen input _] (panel-dialog! screen input))]
-    (when-let [values (signin/credentials! driver panel nil)]
-      (let [secret (.toCharArray (get values :pass &quot;&quot;))]
-        (try (authenticate (s/upper-case (s/trim (get values :user &quot;&quot;))) secret)
-             (finally (java.util.Arrays/fill secret (char 0))))))))</pre></details></article><article id='L174'><h2><a href='#L174'>login-panel</a></h2><small>Public · line 174</small><pre>(login-panel [])</pre><p>Creates the VM/CMS mask with a hidden password field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} login-panel
-  &quot;Creates the VM/CMS mask with a hidden password field.&quot;
-  []
-  (t/build-panel
-   (into (mapv (fn [n line] {:row n :col 17 :width (count line) :text line :bright true})
-              (range 4 9)
-              [&quot;V   V  M   M    /    CCC   M   M   SSSS&quot;
-               &quot;V   V  MM MM   /    C      MM MM  S    &quot;
-               &quot;V   V  M M M  /     C      M M M   SSS &quot;
-               &quot; V V   M   M /      C      M   M      S&quot;
-               &quot;  V    M   M/        CCC   M   M  SSSS &quot;])
-         [{:row 10 :col 32 :width 10 :text &quot;VM/CMS&quot;}
-          {:row 13 :col 10 :width 10 :text &quot;Username&quot;}
-          {:row 13 :col 23 :width 8 :input true :cursor true :id :user}
-          {:row 15 :col 10 :width 10 :text &quot;Password&quot;}
-          {:row 15 :col 23 :width 54 :input true :hidden true :id :pass}
-          {:row 21 :col 10 :width 58 :text &quot;ENTER  Log on      ESC  Cancel       CMS / DOS-VSE&quot;}])))</pre></details></article><article id='L72'><h2><a href='#L72'>open!</a></h2><small>Public · line 72</small><pre>(open! [host tok mode])</pre><p>Opens the graphical terminal window.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} open!
-  &quot;Opens the graphical terminal window.&quot;
-  [host tok mode]
-  (let [user (cp/command! host tok &quot;QUERY USERID&quot;)]
-    (SwingUtilities/invokeLater
-     (fn []
-       (let [frame (JFrame. (str &quot;ESA/390  ·  3270  ·  &quot; user))
-             view (atom (cp/screen host tok))
-             panel (proxy [JPanel] []
-                     (paintComponent [g] (esa390.display/paint g @view)))
-             refresh (fn [] (try (let [v (cp/screen host tok)]
-                                   (when (or (not (identical? v @view)) (seq (:extended v)) (seq (:characters v))) (reset! view v) (.repaint panel)))
-                                 (catch Exception _ (.dispose frame))))
-             timer (Timer. 120 (reify ActionListener (actionPerformed [_ _] (refresh))))
-             focus! (fn [] (SwingUtilities/invokeLater
-                            (fn [] (when (and (.isShowing panel) (.isFocused frame))
-                                     (.requestFocusInWindow panel)))))
-             edit (fn [&amp; args] (try (apply cp/terminal! host tok args) (catch Exception _ nil)) (refresh))]
-         (when (and (= mode :command) (not (cp/editing? host tok))) (edit :reset))
-         (.setPreferredSize panel (Dimension. 926 582))
-         (.setFocusable panel true) (.setFocusTraversalKeysEnabled panel false)
-         (.addKeyListener panel
-           (proxy [KeyAdapter] []
-             (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
-                                      (not (.isAltDown e))
-                                      (not (Character/isISOControl (.getKeyChar e))))
-                             (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
-             (keyPressed [e]
-               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
-                 (cond
-                   (and (= mode :command) (cp/editing? host tok)
-                        (or (= k 10) (= k 27) (and (number? k) (&lt;= 112 k 123))))
-                   (do (if (= k 27) (cp/xedit! host tok &quot;RESET&quot; nil)
-                         (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
-                       (refresh))
-                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 20 33 34 35 36 37 38 39 40 127 155 :toggle-prefix} k))
-                   (edit :stroke k nil (.isShiftDown e))
-                   (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
-                   (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))
-                   (= k 9) (edit :tab)
-                   (= k 8) (edit :backspace)
-                   (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                   (and (= mode :command) (= k 114)) (.dispose frame)
-                   (and (= mode :command) (= k 10))
-                   (try (submit host tok) (refresh) (catch Exception _ (edit :reset)))
-                   (and (= mode :command) (= k 27)) (edit :reset)
-                   (= mode :guest)
-                   (cond (and (.isAltDown e) (&lt;= 49 k 51)) (edit :press (keyword (str &quot;pa&quot; (- k 48))))
-                         (= k 10) (edit :press :enter)
-                         (= k 27) (edit :press :clear)
-                         (and (number? k) (&lt;= 112 k 123)) (edit :press (keyword (str &quot;pf&quot; (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
-         (.addWindowFocusListener frame (proxy [WindowAdapter] [] (windowGainedFocus [_] (focus!))))
-         (.addMouseListener panel (proxy [java.awt.event.MouseAdapter] [] (mousePressed [_] (focus!))))
-         (.addWindowListener frame (proxy [WindowAdapter] []
-                                     (windowOpened [_] (focus!))
-                                     (windowDeiconified [_] (focus!))
-                                     (windowClosed [_] (.stop timer))))
-         (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
-         (.add frame panel) (.pack frame) (.setResizable frame false)
-         (icon/install! frame) (.setVisible frame true) (focus!) (.start timer))))))</pre></details></article><article id='L40'><h2><a href='#L40'>paint</a></h2><small>Public · line 40</small><pre>(paint [g screen])</pre><p>Draws the terminal from the current model.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} paint
-  &quot;Draws the terminal from the current model.&quot;
-  [g screen]
-  (.setRenderingHint g RenderingHints/KEY_TEXT_ANTIALIASING RenderingHints/VALUE_TEXT_ANTIALIAS_ON)
-  (.setColor g (Color. 6 19 18)) (.fillRect g 0 0 926 582)
-  (.setFont g (Font. &quot;Monospaced&quot; Font/PLAIN 18))
-  (let [lines (t/display screen) phase (odd? (quot (System/currentTimeMillis) 500))]
-    (doseq [i (range 1920)]
-      (paint-cell g screen i (nth (lines (quot i 80)) (mod i 80)) phase)))
-  (when (:graphics screen) (graphics/paint g (:graphics screen)))
-  (.setColor g (Color. 0x437567)) (.drawLine g 22 551 903 551)
-  (.setFont g (Font. &quot;Monospaced&quot; Font/PLAIN 14))
-  (.drawString g (format &quot;3278-2     %-8s                                                           %02d/%02d&quot;
-                         (cond (:locked? screen) &quot;LOCKED&quot; (:ins? screen) &quot;INSERT&quot; :else &quot;READY&quot;) (inc (quot (:cursor screen) 80))
-                         (inc (mod (:cursor screen) 80))) 23 572))</pre></details></article><article id='L15'><h2><a href='#L15'>paint-cell</a></h2><small>Private · line 15</small><pre>(paint-cell [g screen i ch blink-off])</pre><p>Draws a 3270 cell with reversible colors, flashing phase and field frame.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} paint-cell
-  &quot;Draws a 3270 cell with reversible colors, flashing phase and field frame.&quot;
-  [g screen i ch blink-off]
-  (let [x (+ 23 (* 11 (mod i 80))) y (+ 32 (* (quot i 80) 22))
-        a (t/attribute screen i) attrs (t/style screen i)
-        hilite (get attrs 65) outline (get attrs 194 0)
-        palette (fn [native local default]
-                  (get xa/rgb (or (get attrs local) (- (get attrs native 0) 240)) default))
-        fg (palette 66 225 (cond (= 8 (bit-and a 12)) 0xbafed2 (bit-test a 5) 0x58cf9a :else 0x77f6fa))
-        bg (palette 69 226 0x061312)
-        [fg bg] (if (= hilite 242) [bg fg] [fg bg])]
-    (when (and attrs (not= bg 0x061312))
-      (.setColor g (Color. (int bg))) (.fillRect g x (- y 17) 11 22))
-    (.setColor g (Color. (int fg)))
-    (when-not (and (= hilite 241) blink-off)
-      (.drawString g (str ch) (int x) (int y))
-      (when (or (= hilite 244) (bit-test outline 0)) (.drawLine g x (+ y 2) (+ x 10) (+ y 2)))
-      (when (bit-test outline 2) (.drawLine g x (- y 17) (+ x 10) (- y 17)))
-      (when (and (bit-test outline 3) (contains? (:fields screen) (mod (dec i) 1920)))
-        (.drawLine g x (- y 17) x (+ y 2)))
-      (when (and (bit-test outline 1) (contains? (:fields screen) (mod (inc i) 1920)))
-        (.drawLine g (+ x 10) (- y 17) (+ x 10) (+ y 2))))
-    (when (= i (:cursor screen)) (.fillRect g x (+ y 3) 11 2))))</pre></details></article><article id='L134'><h2><a href='#L134'>panel-dialog!</a></h2><small>Public · line 134</small><pre>(panel-dialog! [screen terminal])</pre><p>Shows protected and editable fields and waits for an AID button.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} panel-dialog!
-  &quot;Shows protected and editable fields and waits for an AID button.&quot;
-  [screen terminal]
-  ;; Modal Swing dispatch continues handling key events during a REXX DISPLAY.
-  (let [d (javax.swing.JDialog. ^java.awt.Window *owner*)
-        view (proxy [JPanel] [] (paintComponent [g] (esa390.display/paint g (screen))))
-        edit (fn [&amp; args] (try (apply terminal args)
-                              (when (:reply (screen)) (.dispose d))
-                              (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit))))
-               (.repaint view))]
-    (.setTitle d &quot;ESA/390   ·   REXX   ·   3278-2&quot;)
-    (.setModalityType d (if *owner* java.awt.Dialog$ModalityType/DOCUMENT_MODAL java.awt.Dialog$ModalityType/APPLICATION_MODAL))
-    (.setDefaultCloseOperation d JFrame/DO_NOTHING_ON_CLOSE)
-    (.addWindowListener d (proxy [WindowAdapter] [] (windowClosing [_] (edit :press :clear))
-                            (windowOpened [_] (.requestFocusInWindow view))))
-    (.setPreferredSize view (Dimension. 926 582))
-    (.setFocusable view true)
-    (.setFocusTraversalKeysEnabled view false)
-    (.addKeyListener view
-      (proxy [KeyAdapter] []
-        (keyTyped [e] (let [c (.getKeyChar e)]
-                        (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
-                          (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
-        (keyPressed [e]
-          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
-            (cond (and (:ispf-editor (screen)) (#{8 9 20 35 36 37 38 39 40 127 155 :toggle-prefix} k))
-                  (edit :stroke k nil (.isShiftDown e))
-                  (= k 9) (edit :tab)
-                  (= k 8) (edit :backspace)
-                  (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                  (and (.isAltDown e) (&lt;= 49 k 51)) (edit :press (keyword (str &quot;pa&quot; (- k 48))))
-                  (= k 10) (edit :press :enter)
-                  (= k 27) (edit :press :clear)
-                  (and (number? k) (&lt;= 112 k 123)) (edit :press (keyword (str &quot;pf&quot; (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))
-    (.add d view) (.pack d) (.setResizable d false) (.setLocationRelativeTo d *owner*)
-    (let [timer (Timer. 250 (reify ActionListener (actionPerformed [_ _] (.repaint view))))]
-      (.start timer)
-      (try (.setVisible d true) (finally (.stop timer))))))</pre></details></article><article id='L57'><h2><a href='#L57'>submit</a></h2><small>Private · line 57</small><pre>(submit [host tok])</pre><p>Passes the input to the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} submit
-  &quot;Passes the input to the session.&quot;
-  [host tok]
-  (let [t (cp/screen host tok)
-        line (s/trim (subs ((t/display t) 2) 14 79))]
-    (when (re-find #&quot;(?i)^(DEFINE|LOGOFF|ADMIN)\b&quot; line) (throw (ex-info &quot;Use console&quot; {})))
-    (let [result (try (if (s/blank? line) &quot;&quot; (cp/interactive! host tok line))
-                      (catch Exception e (.getMessage e)))
-          lines (if (:language result) (conj (:output result) (str &quot;RC &quot; (:rc result))) [(str result)])]
-      (when-not (cp/editing? host tok)
-       (cp/terminal! host tok :reset)
-      (swap! (:live host) assoc-in [tok :say-lines] [])
-      (doseq [line (take-last 17 lines)] (cp/screen-line! host tok line))))))</pre></details></article><article id='L193'><h2><a href='#L193'>tso-panel</a></h2><small>Public · line 193</small><pre>(tso-panel [guest])</pre><p>Defines the separate 3270 login with a non-display password field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tso-panel
-  &quot;Defines the separate 3270 login with a non-display password field.&quot;
-  [guest]
-  (t/build-panel
-   [{:row 4 :col 25 :width 30 :text &quot;M V S   /   T S O&quot; :bright true}
-    {:row 7 :col 10 :width 40 :text (str &quot;System  &quot; guest)}
-    {:row 11 :col 10 :width 10 :text &quot;Userid&quot;}
-    {:row 11 :col 23 :width 8 :input true :cursor true :id :user}
-    {:row 13 :col 10 :width 10 :text &quot;Password&quot;}
-    {:row 13 :col 23 :width 54 :input true :hidden true :id :pass}
-    {:row 21 :col 10 :width 58 :text &quot;ENTER  Log on      ESC  Cancel&quot;}]))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.disconnect-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.disconnect-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/disconnect_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-43.html'>esa390.controller3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-57.html'>esa390.es9000</a> · <a href='unit-118.html'>esa390.terminal-focus-test</a><article id='L7'><h2><a href='#L7'>console</a></h2><small>Test · line 7</small><pre>(console [])</pre><p>Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup.&quot;} console
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m)]
+        (try
+          (with-open [sock (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+            (.setSoTimeout sock 8000)
+            (let [c (tt/socket-terminal sock)
+                  wait-for #(tt/poll-until! c (fn [] (tt/contains-screen? c %)) %)
+                  send-line (fn [line] ((:type c) line) ((:key c) 10))
+                  login (fn [] (wait-for &quot;UserID&quot;) ((:type c) &quot;MAIN&quot;) ((:key c) 9) (send-line &quot;temporarypass123&quot;))]
+              (login) (wait-for &quot;CMS READY&quot;)
+              (let [tok ((tt/tokens h) &quot;MAIN&quot;) vm (get @(:live h) tok)]
+                (send-line &quot;CP DISCONNECT&quot;)
+                (wait-for &quot;UserID&quot;)
+                (is (get-in @(:live h) [tok :disconnected?]))
+                (is (thrown? Exception (cp/logon! h &quot;MAIN&quot; (char-array &quot;wrong&quot;))))
+                (login) (wait-for &quot;RECONNECTED&quot;)
+                (is (= tok ((tt/tokens h) &quot;MAIN&quot;)))
+                (is (identical? (:cpu vm) (get-in @(:live h) [tok :cpu])))
+                (is (not= (:lease vm) (get-in @(:live h) [tok :lease])))
+                (is (thrown? Exception (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporarypass123&quot;))))
+                (send-line &quot;LOGOFF&quot;) (wait-for &quot;UserID&quot;)
+                (is (nil? ((tt/tokens h) &quot;MAIN&quot;))))))
+          (let [a (es/guest-machine m) b (es/guest-machine m)
+                run (fn [g line] (es/issue! g line #(% (char-array &quot;temporarypass123&quot;))))]
+            (try
+              (run a &quot;LOGIN WIN2&quot;)
+              (let [op (accounts/login h &quot;OPERATOR&quot;)]
+                (is (thrown? Exception (run a &quot;CP FORCE MAIN DISC&quot;)))
+                (cp/command! h op &quot;CP FORCE WIN2 DISCONNECT&quot;)
+                (is (= &quot;WIN2  RECONNECTED&quot; (run b &quot;LOGIN WIN2&quot;)))
+                (es/disconnect! a)
+                (is (= &quot;WIN2&quot; (run b &quot;CP QUERY USERID&quot;))))
+              (finally (es/disconnect! a) (es/disconnect! b))))
+          (finally (es/stop! m)))))))</pre></details></article><article id='L44'><h2><a href='#L44'>guests</a></h2><small>Test · line 44</small><pre>(guests [])</pre><p>Retain MVS IPL and accept VSE work while both guest consoles are detached.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain MVS IPL and accept VSE work while both guest consoles are detached.&quot;} guests
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m) main (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporarypass123&quot;))
+            run #(cp/command! h main %)]
+        (try
+          (doseq [line [&quot;CREATE USER MVSG 1M&quot; &quot;INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;
+                        &quot;CREATE USER VSE 1M&quot; &quot;INSTALL VSE VSE 150 VSE001 8 MAIN&quot;]]
+            (is (zero? (:rc (run (str &quot;MSG OPERATOR &quot; line))))))
+          (let [mv (accounts/login h &quot;MVSG&quot;) vs (accounts/login h &quot;VSE&quot;)]
+            (cp/command! h mv &quot;IPL 250&quot;)
+            (let [ipl (cp/command! h mv &quot;D IPLINFO&quot;)]
+              (cp/command! h mv &quot;DISC HOLD&quot;)
+              (cp/command! h vs &quot;DISCONNECT&quot;)
+              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MVSG&quot; &quot;VSE&quot;]))
+              (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
+              (run &quot;WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14&quot;)
+              (let [id (:id (run &quot;SUBMIT CHECK JCL A TO MVSG&quot;))
+                    job #(get-in @(get-in @(:live h) [mv :mvs-state]) [:jobs id])]
+                (tt/await! #(false? (:active (job))) &quot;Disconnected MVS job timed out&quot;)
+                (is (= 0 (:rc (job)))))
+              (es/issue! (atom (assoc @m :tok main :uid &quot;MAIN&quot; :system :cms)) &quot;VSEDEMO&quot; nil)
+              (is (zero? (:rc (run &quot;SUBMIT COPYJOB JCL A TO VSE&quot;))))
+              (is (= vs (accounts/login h &quot;VSE&quot;)))
+              (is (= mv (accounts/login h &quot;MVSG&quot;)))
+              (is (= ipl (cp/command! h mv &quot;D IPLINFO&quot;)))))
+          (finally (es/stop! m)))))))</pre></details></article></html>

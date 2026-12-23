@@ -1,65 +1,27 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.eprop-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.eprop-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/eprop_test.clj</p><a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-73.html'>esa390.lab</a> · <a href='unit-103.html'>esa390.rights</a><article id='L8'><h2><a href='#L8'>eprop-flow</a></h2><small>Test · line 8</small><pre>(eprop-flow [])</pre><p>Exercise EPROP requests and delegated privilege checks.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise EPROP requests and delegated privilege checks.&quot;} eprop-flow
-  (sandbox
-   (fn [root]
-     (let [dir (lab/create! (str root &quot;/lab&quot;)) pw (char-array &quot;temporary-passphrase&quot;)]
-       (with-open [host (cp/open! dir)]
-         (doseq [id [&quot;DEV&quot; &quot;TEST&quot;]] (cp/admin! host (str &quot;CREATE USER &quot; id &quot; 1M&quot;)))
-         (doseq [id [&quot;DEV&quot; &quot;TEST&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;EPROP&quot;]] (cp/password! host id pw))
-         (let [[d t m o ep] (mapv #(cp/logon! host % pw) [&quot;DEV&quot; &quot;TEST&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;EPROP&quot;])
-               dev #(cp/command! host d %) admin #(cp/command! host m (str &quot;MSG OPERATOR &quot; %))
-               service #(cp/command! host ep %)]
-           (doseq [token [d t m o ep]] (is (false? (cp/command! host token &quot;QUERY SMSG&quot;))))
-           (is (thrown? Exception (cp/command! host m &quot;SMSG OPERATOR FORCE TEST&quot;)))
-           (is (thrown? Exception (cp/command! host o &quot;SMSG OPERATOR FORCE TEST&quot;)))
-           (is (= 8 (:rc (admin &quot;GRANT DEV SMSG OPERATOR&quot;))))
-           (is (= 8 (:rc (admin &quot;GRANT DEV FORCE USER TEST VIA SMSG&quot;))))
-           (is (thrown? Exception (dev &quot;MSG ALL Denied&quot;)))
-           (is (= 5 (:delivered (cp/command! host o &quot;MSG ALL Shutdown in 5 minutes&quot;))))
-           (doseq [token [d t m o ep]]
-             (let [rows (cp/command! host token &quot;RECEIVE MSG&quot;)]
-               (is (= [&quot;Shutdown in 5 minutes&quot;] (mapv :text (filter :all rows))))
-               (is (= (if (= token m) 2 0) (count (remove :all rows))))))
-           (is (= 5 (get-in (admin &quot;MSG ALL Second notice&quot;) [:result :delivered])))
-           (is (= &quot;Second notice&quot; (:text (first (dev &quot;RECEIVE MSG&quot;)))))
-           (is (= 0 (:rc (service &quot;MSG OPERATOR QUERY USERS&quot;))))
-           (is (thrown? Exception (dev &quot;SMSG EPROP ONLINE&quot;)))
-           (service &quot;Z SMSG ON&quot;)
-           (is (true? (service &quot;QUERY SMSG&quot;)))
-           (is (thrown? Exception (dev &quot;SMSG EPROP ONLINE&quot;)))
-           (doseq [rule [&quot;SMSG EPROP&quot; &quot;EXEC EPROP ONLINE&quot; &quot;EXEC EPROP OFFUSER&quot;]]
-             (is (zero? (:rc (admin (str &quot;GRANT DEV &quot; rule))))))
-           (is (= 8 (:rc (dev &quot;SMSG EPROP ONLINE&quot;))))
-           (is (= 0 (:rc (admin &quot;GRANT DEV QUERY NAMES VIA EPROP&quot;))))
-           (is (= 0 (:rc (dev &quot;SMSG EPROP EXEC ONLINE&quot;))))
-           (is (empty? (dev &quot;RECEIVE SMSG&quot;)))
-           (is (= :ok (service &quot;WRITE WHO EXEC A /* REXX */\naddress CP 'MSG OPERATOR QUERY USERID'\nexit rc&quot;)))
-           (is (zero? (:rc (admin &quot;GRANT DEV EXEC EPROP WHO&quot;))))
-           (is (zero? (:rc (admin &quot;GRANT DEV QUERY USERID VIA EPROP&quot;))))
-           (dev &quot;Z ON&quot;)
-           (is (zero? (:rc (dev &quot;SMSG EPROP WHO&quot;))))
-           (is (.contains (:text (first (dev &quot;RECEIVE SMSG&quot;))) &quot;OPERATOR&quot;))
-           (is (= :ok (service &quot;WRITE WHO EXEC A /* REXX */\naddress CP 'MSG OPERATOR GRANT DEV ALL'\nexit rc&quot;)))
-           (is (= 8 (:rc (dev &quot;SMSG EPROP WHO&quot;))))
-           (is (false? (:full (dev &quot;QUERY RIGHTS&quot;))))
-           (dev &quot;RECEIVE SMSG&quot;)
-           (is (= 0 (:rc (dev &quot;CP SMSG EPROP ONLINE&quot;))))
-           (is (.contains (:text (first (dev &quot;RECEIVE SMSG&quot;))) &quot;EPROP&quot;))
-           (is (thrown? Exception (dev &quot;QUERY NAMES&quot;)))
-           (is (= 0 (:rc (admin &quot;GRANT DEV FORCE USER TEST VIA EPROP&quot;))))
-           (is (= 8 (:rc (dev &quot;SMSG EPROP OFFUSER MAIN&quot;))))
-           (is (thrown? Exception (dev &quot;FORCE TEST&quot;)))
-           (is (= 0 (:rc (dev &quot;SMSG EPROP OFFUSER TEST&quot;))))
-           (is (nil? (get @(:live host) t)))
-           (is (= 0 (:rc (admin &quot;REVOKE DEV EXEC EPROP ONLINE&quot;))))
-           (is (thrown? Exception (dev &quot;SMSG EPROP ONLINE&quot;)))
-           (service &quot;SET SMSG OFF&quot;)
-           (is (thrown? Exception (dev &quot;SMSG EPROP OFFUSER TEST&quot;)))
-           (dev &quot;Z OFF&quot;)
-           (is (false? (dev &quot;QUERY SMSG&quot;)))))
-       (with-open [host (cp/open! dir)]
-         (let [ep (cp/logon! host &quot;EPROP&quot; pw)]
-           (is (false? (cp/command! host ep &quot;QUERY SMSG&quot;)))
-           (is (some #{&quot;ONLINE EXEC A&quot;} (cp/command! host ep &quot;FILELIST A&quot;)))))))))</pre></details></article><article id='L72'><h2><a href='#L72'>migration</a></h2><small>Test · line 72</small><pre>(migration [])</pre><p>Verify retirement of obsolete operator SMSG grants.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify retirement of obsolete operator SMSG grants.&quot;} migration
-  (let [old {:users {&quot;X&quot; {:grants #{[&quot;SMSG OPERATOR&quot; [] &quot;ANY&quot;] [&quot;QUERY USERS&quot; [] &quot;SMSG&quot;]
-                                     [&quot;QUERY NAMES&quot; [] &quot;MSG&quot;]}}}}]
-    (is (= #{[&quot;QUERY NAMES&quot; [] &quot;MSG&quot;]} (get-in (rights/retire-smsg old) [:users &quot;X&quot; :grants])))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.eprop</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.eprop</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/eprop.clj</p><a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-103.html'>esa390.rexx.runtime</a> · <a href='unit-104.html'>esa390.rights</a><article id='L26'><h2><a href='#L26'>execute</a></h2><small>Public · line 26</small><pre>(execute [id args source forward])</pre><p>Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.&quot;
+  [id args source forward]
+  (let [failed (atom false)
+        route (fn [env line _]
+                (let [[_ cmd] (re-matches #&quot;(?i)MSG\s+OPERATOR\s+([^\r\n]+)&quot; (s/trim line))]
+                  (try
+                    (when-not (and (= env &quot;CP&quot;) cmd (&lt;= (count line) 4096))
+                      (throw (ex-info &quot;Only ADDRESS CP MSG OPERATOR is allowed&quot; {})))
+                    (let [reply (forward cmd)]
+                      (when-not (zero? (:rc reply)) (reset! failed true))
+                      (if (zero? (:rc reply)) (:result reply) reply))
+                    (catch Exception e (reset! failed true) (throw e)))))]
+    (binding [rx/*io* {:initial-env &quot;CP&quot; :input (constantly nil)
+                       :source-id (str &quot;CMS COMMAND &quot; id &quot; EXEC A&quot;)
+                       :arguments (if args [args] []) :route-command route}]
+      (let [res (script/execute :rexx source [] (constantly {:rc 8}))]
+        {:rc (if @failed 8 (:rc res)) :exec id :output (:output res)}))))</pre></details></article><article id='L14'><h2><a href='#L14'>request</a></h2><small>Public · line 14</small><pre>(request [db actor body])</pre><p>Checks sender and explicit EXEC names. input text is never used as REXX source text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} request
+  &quot;Checks sender and explicit EXEC names. input text is never used as REXX source text.&quot;
+  [db actor body]
+  (let [[_ member args] (re-matches #&quot;(?i)(?:EXEC\s+)?([A-Z0-9@$#]{1,8})(?:[ \t]+([^\r\n]*))?&quot; (s/trim body))
+        id (some-&gt; member s/upper-case)]
+    (when-not (and id (&lt;= (count body) 4096)
+                   (rights/allowed? db actor &quot;SMSG EPROP&quot; [] &quot;DIRECT&quot;)
+                   (rights/allowed? db actor &quot;EXEC EPROP&quot; [id] &quot;DIRECT&quot;))
+      (throw (ex-info &quot;EPROP EXEC denied&quot; {})))
+    [id args]))</pre></details></article></html>

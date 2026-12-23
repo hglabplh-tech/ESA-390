@@ -1,140 +1,126 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.tcpip</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.tcpip</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/tcpip.clj</p><article id='L9'><h2><a href='#L9'>check</a></h2><small>Public · line 9</small><pre>(check [v msg])</pre><p>Reject invalid operands before a host connection is opened.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} check
-  &quot;Reject invalid operands before a host connection is opened.&quot;
-  [v msg] (when-not v (throw (ex-info msg {:rc 8}))) v)</pre></details></article><article id='L32'><h2><a href='#L32'>close-all!</a></h2><small>Public · line 32</small><pre>(close-all! [state])</pre><p>Close every connection owned by this invocation, on normal or abnormal exit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} close-all!
-  &quot;Close every connection owned by this invocation, on normal or abnormal exit.&quot;
-  [state]
-  (doseq [[_ ^TcpConnection c] (:connections @state)] (.close c))
-  (doseq [[_ {:keys [conn]}] (:sockets @state)] (when conn (.close ^TcpConnection conn)))
-  (swap! state assoc :connections {} :sockets {} :socket-set nil))</pre></details></article><article id='L40'><h2><a href='#L40'>exchange</a></h2><small>Public · line 40</small><pre>(exchange [endpoint rows])</pre><p>Send LF terminated logical input records, half-close, and read the complete response.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} exchange
-  &quot;Send LF terminated logical input records, half-close, and read the complete response.&quot;
-  [endpoint rows]
-  (with-open [c (TcpConnection/open endpoint)
-              out (ByteArrayOutputStream.)]
-    (doseq [row rows]
-      (let [data (raw (str row &quot;\n&quot;))]
-        (.send c data)))
-    (.shutdownOutput c)
-    (let [deadline (+ (System/nanoTime) 10000000000)]
-      (loop []
-      (check (&lt; (System/nanoTime) deadline) &quot;TCPIP exchange time limit&quot;)
-      (let [b (.receive c 65536)]
-        (if (zero? (alength b))
-          (let [response (text (.toByteArray out))]
-            (if (empty? response) [] (s/split (s/replace-first response #&quot;\r?\n$&quot; &quot;&quot;) #&quot;\r?\n&quot; -1)))
-          (do (.writeBytes out b) (recur))))))))</pre></details></article><article id='L66'><h2><a href='#L66'>issue</a></h2><small>Public · line 66</small><pre>(issue [state line])</pre><p>Implement ADDRESS TCPIP. Each operation returns separate RC and output for REXX capture.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} issue
-  &quot;Implement ADDRESS TCPIP. Each operation returns separate RC and output for REXX capture.&quot;
-  [state line]
-  (let [[op a b] (s/split (s/triml line) #&quot;\s+&quot; 3)
-        op (s/upper-case op)
-        handle (when a (parse-long a))
-        connection #(check (get-in @state [:connections handle]) &quot;Invalid TCPIP handle&quot;)
-        no-extra #(check (nil? b) &quot;Unexpected TCPIP operand&quot;)]
-    (case op
-      &quot;CONNECT&quot; (do (no-extra) (check a &quot;CONNECT IPv4:port&quot;)
-                    (check (&lt; (count (:connections @state)) 8) &quot;TCPIP handle limit&quot;)
-                    (let [c (TcpConnection/open a) id (:next @state)]
-                      (swap! state #(-&gt; % (update :next inc) (assoc-in [:connections id] c)))
-                      {:rc 0 :output [(str id)]}))
-      (&quot;SEND&quot; &quot;SENDHEX&quot;) (let [^TcpConnection c (connection)
-                              data (if (= op &quot;SENDHEX&quot;)
-                                     (.parseHex (HexFormat/of) (or b &quot;&quot;)) (raw (or b &quot;&quot;)))]
-                          {:rc 0 :output [(str (.send c data))]})
-      (&quot;RECV&quot; &quot;RECVHEX&quot;) (let [^TcpConnection c (connection)
-                               n (parse-long (or b &quot;4096&quot;))
-                               _ (check (and n (&lt;= 1 n 65536)) &quot;RECV count 1..65536&quot;)
-                               data (.receive c (int n))]
-                           {:rc (if (.eof c) 4 0)
-                            :output (if (zero? (alength data)) []
-                                      [(if (= op &quot;RECVHEX&quot;) (.formatHex (HexFormat/of) data) (text data))])})
-      &quot;SHUTDOWN&quot; (do (no-extra) (.shutdownOutput ^TcpConnection (connection)) {:rc 0})
-      &quot;CLOSE&quot; (do (no-extra) (.close ^TcpConnection (connection))
-                  (swap! state update :connections dissoc handle) {:rc 0})
-      &quot;XFER&quot; (do (check a &quot;XFER IPv4:port [text]&quot;) {:rc 0 :output (exchange a (if b [b] []))})
-      (throw (ex-info &quot;Unknown TCPIP command&quot; {:rc -3})))))</pre></details></article><article id='L27'><h2><a href='#L27'>make-context</a></h2><small>Public · line 27</small><pre>(make-context [])</pre><p>Allocate a private connection table, never stored in guest-visible state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} make-context
-  &quot;Allocate a private connection table, never stored in guest-visible state.&quot;
-  [] (atom {:next 1 :connections {}}))</pre></details></article><article id='L14'><h2><a href='#L14'>raw</a></h2><small>Public · line 14</small><pre>(raw [text])</pre><p>Encode one byte per guest character without silently replacing characters.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} raw
-  &quot;Encode one byte per guest character without silently replacing characters.&quot;
-  [text]
-  (let [data (.getBytes ^String text StandardCharsets/ISO_8859_1)]
-    (check (= text (String. data StandardCharsets/ISO_8859_1)) &quot;TCPIP expects ISO-8859-1 or HEX&quot;)
-    data))</pre></details></article><article id='L98'><h2><a href='#L98'>socket-call</a></h2><small>Public · line 98</small><pre>(socket-call [state [verb &amp; args]])</pre><p>Implement the IBM-style REXX SOCKET external function for one outbound IPv4 socket set.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} socket-call
-  &quot;Implement the IBM-style REXX SOCKET external function for one outbound IPv4 socket set.&quot;
-  [state [verb &amp; args]]
-  (try
-    (let [op (s/upper-case (or verb &quot;&quot;)) [a b c d] args
-          upper #(s/upper-case (or % &quot;&quot;))
-          argc (count args)
-          need (fn [ok code message] (when-not ok (throw (ex-info message {:socket-code code}))))
-          id (when a (parse-long a))
-          entry #(let [v (get-in @state [:sockets id])] (need v &quot;2009 ESOCKETNOTDEFINED&quot; &quot;Socket not defined&quot;) v)
-          connected #(let [v (:conn (entry))] (need v &quot;57 ENOTCONN&quot; &quot;Socket not connected&quot;) v)
-          charset #(if (:ascii (entry)) &quot;ISO-8859-1&quot; &quot;Cp037&quot;)
-          flags #(need (or (nil? %) (= &quot;&quot; %) (= &quot;0&quot; %)) &quot;22 EINVAL&quot; &quot;Unsupported message flags&quot;)]
-      (when-not (= op &quot;INITIALIZE&quot;) (need (:socket-set @state) &quot;2005 ESUBTASKNOTACTIVE&quot; &quot;Initialize sockets first&quot;))
-      (case op
-        &quot;INITIALIZE&quot;
-        (let [limit (if b (parse-long b) 8)]
-          (need (nil? (:socket-set @state)) &quot;2004 ESUBTASKALREADYACTIVE&quot; &quot;Socket set already active&quot;)
-          (need (and (&lt;= 1 argc 3) (re-matches #&quot;[A-Za-z0-9@$#]{1,8}&quot; (or a &quot;&quot;))
-                     limit (&lt;= 1 limit 8) (or (nil? c) (= &quot;TCPIP&quot; (upper c))))
-                &quot;22 EINVAL&quot; &quot;INITIALIZE name [1..8 [TCPIP]]&quot;)
-          (swap! state assoc :socket-set a :socket-limit limit :sockets {} :socket-next 0)
-          (str &quot;0 &quot; a &quot; &quot; limit &quot; TCPIP&quot;))
-        &quot;SOCKET&quot;
-        (do (need (and (&lt;= argc 3) (or (nil? a) (= &quot;AF_INET&quot; (upper a)))
-                       (or (nil? b) (#{&quot;STREAM&quot; &quot;SOCK_STREAM&quot;} (upper b)))
-                       (or (nil? c) (#{&quot;0&quot; &quot;TCP&quot; &quot;IPPROTO_TCP&quot;} (upper c))))
-                  &quot;22 EINVAL&quot; &quot;Only AF_INET stream TCP is supported&quot;)
-            (need (&lt; (count (:sockets @state)) (:socket-limit @state)) &quot;2007 EMAXSOCKETSREACHED&quot; &quot;Socket limit&quot;)
-            (let [fd (:socket-next @state)]
-              (swap! state #(-&gt; % (update :socket-next inc) (assoc-in [:sockets fd] {:ascii false})))
-              (str &quot;0 &quot; fd)))
-        &quot;CONNECT&quot;
-        (let [[family port host &amp; extra] (s/split (s/trim (or b &quot;&quot;)) #&quot;\s+&quot;)]
-          (need (and (= argc 2) (= &quot;AF_INET&quot; (upper family)) port host (empty? extra))
-                &quot;22 EINVAL&quot; &quot;CONNECT socket, AF_INET port address&quot;)
-          (need (nil? (:conn (entry))) &quot;56 EISCONN&quot; &quot;Socket already connected&quot;)
-          (swap! state assoc-in [:sockets id :conn] (TcpConnection/open (str host &quot;:&quot; port))) &quot;0&quot;)
-        &quot;SETSOCKOPT&quot;
-        (do (entry)
-            (need (and (= argc 4) (= &quot;SOL_SOCKET&quot; (upper b)) (= &quot;SO_ASCII&quot; (upper c))
-                       (#{&quot;ON&quot; &quot;OFF&quot;} (upper d))) &quot;22 EINVAL&quot; &quot;Supported option: SOL_SOCKET SO_ASCII ON/OFF&quot;)
-            (swap! state assoc-in [:sockets id :ascii] (= &quot;ON&quot; (upper d))) &quot;0&quot;)
-        &quot;GETSOCKOPT&quot;
-        (do (entry) (need (and (= argc 3) (= &quot;SOL_SOCKET&quot; (upper b)) (= &quot;SO_ASCII&quot; (upper c)))
-                         &quot;22 EINVAL&quot; &quot;Supported option: SOL_SOCKET SO_ASCII&quot;)
-            (str &quot;0 &quot; (if (:ascii (entry)) &quot;ON&quot; &quot;OFF&quot;)))
-        (&quot;SEND&quot; &quot;WRITE&quot;)
-        (do (need (&lt;= 2 argc 3) &quot;22 EINVAL&quot; &quot;SEND socket, data [,flags]&quot;) (flags c)
-            (let [^TcpConnection conn (connected) cs (charset) bytes (.getBytes ^String b ^String cs)]
-              (need (= b (String. bytes ^String cs)) &quot;22 EINVAL&quot; &quot;Unrepresentable data&quot;)
-              (str &quot;0 &quot; (.send conn bytes))))
-        (&quot;RECV&quot; &quot;READ&quot;)
-        (let [n (if b (parse-long b) 4096)]
-          (need (and (&lt;= 1 argc 3) n (&lt;= 1 n 65536)) &quot;22 EINVAL&quot; &quot;RECV socket [,maxlength [,flags]]&quot;) (flags c)
-          (let [data (.receive ^TcpConnection (connected) (int n))]
-            (str &quot;0 &quot; (alength data) &quot; &quot; (String. data ^String (charset)))))
-        &quot;SHUTDOWN&quot;
-        (do (need (and (&lt;= 1 argc 2) (#{&quot;1&quot; &quot;WRITE&quot; &quot;SEND&quot;} (upper b))) &quot;22 EINVAL&quot; &quot;Only output shutdown (1) is supported&quot;)
-            (.shutdownOutput ^TcpConnection (connected)) &quot;0&quot;)
-        &quot;CLOSE&quot;
-        (do (need (= argc 1) &quot;22 EINVAL&quot; &quot;CLOSE socket&quot;)
-            (when-let [conn (:conn (entry))] (.close ^TcpConnection conn))
-            (swap! state update :sockets dissoc id) &quot;0&quot;)
-        &quot;TERMINATE&quot;
-        (do (need (zero? argc) &quot;22 EINVAL&quot; &quot;TERMINATE takes no arguments&quot;)
-            (doseq [[_ {:keys [conn]}] (:sockets @state)] (when conn (.close ^TcpConnection conn)))
-            (swap! state assoc :sockets {} :socket-set nil) &quot;0&quot;)
-        &quot;45 EOPNOTSUPP Unsupported SOCKET subfunction&quot;))
-    (catch java.net.SocketTimeoutException _ &quot;60 ETIMEDOUT Operation timed out&quot;)
-    (catch java.net.ConnectException _ &quot;61 ECONNREFUSED Connection refused&quot;)
-    (catch java.io.IOException e (if (s/includes? (.getMessage e) &quot;not enabled&quot;)
-                                   &quot;13 EACCES Endpoint denied by operator&quot; &quot;5 EIO TCP operation failed&quot;))
-    (catch clojure.lang.ExceptionInfo e (str (or (:socket-code (ex-data e)) &quot;22 EINVAL&quot;) &quot; &quot; (.getMessage e)))
-    (catch Exception _ &quot;22 EINVAL Invalid socket argument&quot;)))</pre></details></article><article id='L59'><h2><a href='#L59'>stage</a></h2><small>Public · line 59</small><pre>(stage [arg rows])</pre><p>PIPE TCPIP IPv4:port reads input lines and produces response lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} stage
-  &quot;PIPE TCPIP IPv4:port reads input lines and produces response lines.&quot;
-  [arg rows]
-  (check (and arg (not (s/blank? arg))) &quot;TCPIP IPv4:port&quot;)
-  (exchange (s/trim arg) rows))</pre></details></article><article id='L22'><h2><a href='#L22'>text</a></h2><small>Public · line 22</small><pre>(text [data])</pre><p>Decode bytes using the guest stream codepage.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} text
-  &quot;Decode bytes using the guest stream codepage.&quot;
-  [^bytes data] (String. data StandardCharsets/ISO_8859_1))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.system-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.system-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/system_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-25.html'>esa390.channel</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-70.html'>esa390.interpreter</a> · <a href='unit-92.html'>esa390.parser</a><article id='L104'><h2><a href='#L104'>await-screen</a></h2><small>Public · line 104</small><pre>(await-screen [h tok pred])</pre><p>Wait for the expected screen content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} await-screen
+  &quot;Wait for the expected screen content.&quot;
+  [h tok pred]
+  (loop [left 250]
+    (let [screen (cp/screen h tok)]
+      (cond (pred screen) screen
+            (zero? left) (throw (ex-info &quot;Panel timeout&quot; {}))
+            :else (do (Thread/sleep 10) (recur (dec left)))))))</pre></details></article><article id='L114'><h2><a href='#L114'>operator-panel</a></h2><small>Test · line 114</small><pre>(operator-panel [])</pre><p>Drive operator actions from a panel.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive operator actions from a panel.&quot;} operator-panel
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw #(.toCharArray (str (java.util.UUID/randomUUID))) a (pw) b (pw)]
+         (is (thrown? Exception (cp/logon! h &quot;MAIN&quot;)))
+         (is (thrown? Exception (cp/logon! h &quot;OPERATOR&quot;)))
+         (cp/password! h &quot;MAIN&quot; a)
+         (cp/password! h &quot;OPERATOR&quot; b)
+         (let [m (cp/logon! h &quot;MAIN&quot; a)
+               cmd #(cp/command! h m %)]
+           (is (= :cms (cmd &quot;QUERY SYSTEM&quot;)))
+           (is (= 0 (:rc (cmd &quot;CP MSG OPERATOR CREATE USER TEST 64K&quot;))))
+           (let [u (accounts/login h &quot;TEST&quot;) op (cp/logon! h &quot;OPERATOR&quot; b)]
+             (is (= :ok (cp/command! h u &quot;MSG OPERATOR FORCE MAIN&quot;)))
+             (is (= &quot;TEST&quot; (:from (first (cp/command! h op &quot;RECEIVE MSG&quot;)))))
+             (is (thrown? Exception (cp/command! h u &quot;CP FORCE MAIN&quot;)))
+             (is (= [&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;TEST&quot;] (get-in (cp/execute! h m (slurp &quot;examples/operator.asm&quot;)) [:response :result])))
+             (is (= &quot;TEST&quot; (get-in (cmd &quot;MSG OPERATOR FORCE USER TEST&quot;) [:result :forced])))
+             (is (thrown? Exception (cp/screen h u)))
+             (is (= 8 (:rc (cmd &quot;CP MSG OPERATOR FORCE TEST&quot;))))
+             (is (= &quot;OPERATOR&quot; (:from (first (cmd &quot;RECEIVE MSG&quot;)))))
+             (is (= &quot;TEST&quot; (:forced (cp/command! h op (do (accounts/login h &quot;TEST&quot;) &quot;CP FORCE TEST&quot;))))))
+           (let [result (cp/execute! h m (slurp &quot;examples/fortran.asm&quot;))]
+             (is (= 10M (first (:fpr result))))
+             (is (zero? (get-in result [:gpr 15]))))
+           (let [task (cp/launch! h m (slurp &quot;examples/panel.asm&quot;))]
+             (await-screen h m #(= 89 (:cursor %)))
+             (cp/terminal! h m :text &quot;HARRY&quot;)
+             (is (= (t/ebcdic &quot;HARRY&quot;) (get-in (t/parse-reply (:reply (cp/terminal! h m :press :enter))) [:fields 89])))
+             (await-screen h m #(and (not (:locked? %)) (.contains ((t/display %) 2) &quot;HARRY&quot;)))
+             (cp/terminal! h m :press :pf3)
+             (is (:halted? (.get task 5 java.util.concurrent.TimeUnit/SECONDS))))))))))</pre></details></article><article id='L84'><h2><a href='#L84'>reader-job</a></h2><small>Test · line 84</small><pre>(reader-job [])</pre><p>Submit a reader job and inspect its output.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Submit a reader job and inspect its output.&quot;} reader-job
+  (sandbox
+   (fn [root]
+     (let [path (str root &quot;/job&quot;)]
+       (esa390.dasd/format! path :mvs &quot;TEST01&quot; 2)
+       (with-open [h (cp/open! root)]
+         (cp/register! h &quot;J&quot; :jcl path)
+         (cp/admin! h &quot;CREATE USER X 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK X 200 J 0 1 RW&quot;)
+         (let [tok (accounts/login h &quot;X&quot;) cmd #(cp/command! h tok %)]
+           (cmd &quot;SPOOL PUN TO X&quot;)
+           (cmd &quot;PUNCH //DEMO JOB|//COPY EXEC PGM=IEBGENER|//SYSUT1 DD *|Test|/*|//SYSUT2 DD SYSOUT=*&quot;)
+           (cmd &quot;DRAIN RDR&quot;)
+           (is (thrown? Exception (cmd &quot;SUBMIT 200 MVS&quot;)))
+           (cmd &quot;START RDR&quot;)
+           (is (= [2] (:printer-ids (cmd &quot;SUBMIT 200 MVS&quot;))))
+           (is (nil? (cmd &quot;READ RDR&quot;)))
+           (is (= &quot;Test&quot; (clojure.string/trim (first (:lines (cmd &quot;READ PRT&quot;))))))))))))</pre></details></article><article id='L25'><h2><a href='#L25'>services</a></h2><small>Test · line 25</small><pre>(services [])</pre><p>Exercise CP services from active guest sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CP services from active guest sessions.&quot;} services
+  (sandbox
+   (fn [root]
+     (let [path (str root &quot;/data&quot;) pack (str root &quot;/disk&quot;)
+           pw (.toCharArray (str (java.util.UUID/randomUUID)))]
+       (d/format! path :fba &quot;TEST01&quot; 128) (d/format! pack :eckd &quot;TEST02&quot; 3)
+       (with-open [h (cp/open! root)]
+         (cp/register! h &quot;A&quot; :fba path) (cp/register! h &quot;B&quot; :eckd pack)
+         (doseq [line [&quot;CREATE USER A 64K&quot; &quot;CREATE USER B 64K&quot; &quot;SET PRIVILEGE A OPERATOR&quot;
+                       &quot;ASSIGN DISK A 191 A 2 80 RW&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;ASSIGN DISK A 193 B 1 1 RW&quot;]]
+           (cp/admin! h line))
+         (cp/password! h &quot;A&quot; pw)
+         (is (thrown? Exception (cp/logon! h &quot;A&quot;)))
+         (is (thrown? Exception (cp/logon! h &quot;A&quot; (.toCharArray &quot;wrong&quot;))))
+         (is (nil? (:credential (cp/admin! h &quot;QUERY USER A&quot;))))
+         (let [a (cp/logon! h &quot;A&quot; pw) b (accounts/login h &quot;B&quot;)
+               cmd #(cp/command! h a %) guest #(cp/command! h b %)]
+           (is (= [&quot;A&quot; &quot;B&quot; &quot;EPROP&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;SYSLOG&quot;] (cmd &quot;ADMIN QUERY USERS&quot;)))
+           (is (thrown? Exception (guest &quot;ADMIN DROP USER A&quot;)))
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;) (cmd &quot;WRITE HI TEXT A Hallo Welt&quot;)
+           (is (thrown? Exception (cmd &quot;CMSFORMAT 191&quot;)))
+           (guest &quot;ACCESS 192 B&quot;)
+           (is (= [&quot;HI TEXT B&quot;] (guest &quot;FILELIST B&quot;)))
+           (is (thrown? Exception (guest &quot;ERASE HI TEXT B&quot;)))
+           (cmd &quot;RELEASE A&quot;)
+           (is (thrown? Exception (cmd &quot;TYPE HI TEXT A&quot;)))
+           (cmd &quot;SPOOL PUNCH TO B&quot;) (cmd &quot;SPOOL PUNCH HOLD&quot;)
+           (cmd &quot;PUNCH Karte 1|Karte 2&quot;)
+           (is (nil? (guest &quot;READ RDR&quot;)))
+           (is (thrown? Exception (cmd &quot;PURGE 1&quot;)))
+           (guest &quot;FREE 1&quot;)
+           (cmd &quot;SPOOL PRT COPIES 2&quot;) (cmd &quot;PRINT Bericht&quot;)
+           (is (= 2 (:copies (cmd &quot;READ PRT&quot;)))) (is (= 1 (:copies (cmd &quot;READ PRT&quot;))))
+           (is (nil? (cmd &quot;READ PRT&quot;)))
+           (cp/io! h a &quot;193&quot; :write 0 1 1 [] [1 2 3])
+           (cp/load! h a 128 [99 0 1 0 64 0 0 16 71 0 1 16 64 0 0 16 6 0 2 0 0 0 0 3])
+           (cp/load! h a 256 [64 192 0 3 0 0 0 0 0 0 0 0 0 0 0 14
+                               6 128 0 1 0 0 0 1 0 0 0 1 1 255 0 3])
+           (is (= [99 71 6] (:commands (ch/start! h a &quot;193&quot; 128))))
+           (is (= [1 2 3] (cp/peek-memory h a 512 3)))
+           (cp/load! h a 256 [128]) (cp/load! h a 272 [1]) (cp/load! h a 144 [5])
+           (cp/load! h a 512 [3 2 1]) (ch/start! h a &quot;193&quot; 128)
+           (is (= [3 2 1] (:data (cp/io! h a &quot;193&quot; :read 0 1 1))))
+           (cp/load! h a 256 [64])
+           (is (thrown? Exception (ch/start! h a &quot;193&quot; 128)))
+           (let [barrier (java.util.concurrent.CyclicBarrier. 2) original vm/run]
+             (with-redefs [vm/run (fn [&amp; args] (.await barrier 3 java.util.concurrent.TimeUnit/SECONDS) (apply original args))]
+               (let [fa (cp/submit! h a (p/parse-source &quot;LHI 1,42&quot;))
+                     fb (cp/submit! h b (p/parse-source &quot;LHI 1,17&quot;))]
+                 (is (= [42 17] (mapv #(get-in (.get %) [:gpr 1]) [fa fb]))))))
+           (cp/terminal! h a :text &quot;HI&quot;)
+           (is (not= (cp/screen h a) (cp/screen h b)))))
+       (with-open [h (cp/open! root)]
+         (let [b (accounts/login h &quot;B&quot;)]
+           (cp/command! h b &quot;ACCESS 192 B&quot;)
+           (is (= &quot;Hallo Welt&quot; (cp/command! h b &quot;TYPE HI TEXT B&quot;)))
+           (is (= [&quot;Karte 1&quot; &quot;Karte 2&quot;] (:lines (cp/command! h b &quot;READ RDR&quot;))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>terminal</a></h2><small>Test · line 9</small><pre>(terminal [])</pre><p>Verify terminal address codes and screen operations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify terminal address codes and screen operations.&quot;} terminal
+  (is (= 64 (count t/codes)))
+  (let [panel (t/panel &quot;A&quot;) typed (t/type-text panel &quot;HARRY&quot;)
+        sent (t/press typed :enter)]
+    (is (= 24 (count (t/display panel))))
+    (is (= 80 (count (first (t/display panel)))))
+    (is (= 125 (first (:reply sent))))
+    (is (= (t/ebcdic &quot;HARRY&quot;) (drop 6 (:reply sent))))
+    (is (thrown? Exception (t/type-text sent &quot;X&quot;)))
+    (is (thrown? Exception (t/type-text (assoc panel :cursor 1) &quot;X&quot;)))
+    (is (= [109] (:reply (t/press typed :clear))))
+    (is (= 243 (first (:reply (t/press typed :pf3)))))
+    (is (= 3 (count (:reply (t/press (t/write-stream typed [241 195]) :enter)))))
+    (is (= &quot;******&quot; (clojure.string/trim (first (t/display (t/type-text (t/write-stream (t/blank) [245 194 29 76 19]) &quot;SECRET&quot;))))))))</pre></details></article></html>

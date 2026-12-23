@@ -1,45 +1,18 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.spool</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.spool</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/spool.clj</p><article id='L24'><h2><a href='#L24'>add</a></h2><small>Public · line 24</small><pre>(add [db from to q lines class held copies])</pre><p>Add a job to the queue.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} add
-  &quot;Add a job to the queue.&quot;
-  [db from to q lines class held copies]
-  (let [id (inc (get db :seq 0)) limit (if (= q :printer) 132 80)
-        f {:id id :owner to :from from :queue q :class class :held? held :copies copies
-           :records (count lines) :lines (vec lines)}]
-    (require! (and (get-in db [:users to]) (&lt;= 1 (count lines) 10000)
-                   (every? #(&lt;= (count %) limit) lines) (&lt; (count (:spool db)) 1000)))
-    [(-&gt; db (assoc :seq id) (assoc-in [:spool id] f)) (dissoc f :lines)]))</pre></details></article><article id='L35'><h2><a href='#L35'>execute</a></h2><small>Public · line 35</small><pre>(execute [db uid line])</pre><p>Processes the spool command of the session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
-  &quot;Processes the spool command of the session.&quot;
-  [db uid line]
-  (let [[op a b c] (s/split line #&quot;\s+&quot; 4)
-        up #(s/upper-case (or % &quot;&quot;)) q (when (#{&quot;QUERY&quot; &quot;SPOOL&quot; &quot;READ&quot; &quot;DRAIN&quot; &quot;START&quot;} (up op)) (queue-name (up a)))
-        file #(let [v (get-in db [:spool (Long/parseLong a)])] (require! (= uid (:owner v))) v)]
-    (case (up op)
-      (&quot;START&quot; &quot;DRAIN&quot;) [(assoc-in db [:users uid :drained q] (= (up op) &quot;DRAIN&quot;)) :ok]
-      &quot;SPOOL&quot; (let [key (case (up b) &quot;TO&quot; :to &quot;CLASS&quot; :class &quot;HOLD&quot; :hold &quot;NOHOLD&quot; :hold &quot;COPIES&quot; :copies)
-                    v (case key :to (when-not (= (up c) &quot;OFF&quot;) (require! (get-in db [:users (up c)])) (up c))
-                            :hold (= (up b) &quot;HOLD&quot;)
-                            :class (do (require! (re-matches #&quot;[A-Z0-9]&quot; (up c))) (up c))
-                            :copies (let [n (Long/parseLong c)] (require! (&lt;= 1 n 99)) n))]
-                (require! (and (not= q :reader) (or (not= key :to) (= q :punch))))
-                [(assoc-in db [:users uid :spool-options q key] v) :ok])
-      (&quot;PUNCH&quot; &quot;PRINT&quot;) (let [src (if (= (up op) &quot;PUNCH&quot;) :punch :printer)
-                              {:keys [to class hold copies]} (get-in db [:users uid :spool-options src])
-                              lines (s/split (second (s/split line #&quot;\s+&quot; 2)) #&quot;\|&quot; -1)]
-                          (add db uid (or to uid) (if to :reader src) lines (or class &quot;A&quot;) (boolean hold) (or copies 1)))
-      &quot;QUERY&quot; [db (mapv #(dissoc % :lines :record-widths) (listing db uid q))]
-      &quot;READ&quot; (do (require! (not (get-in db [:users uid :drained q]))) (let [f (first (filter #(and (not (:held? %)) (or (nil? b) (= (up b) (:class %)))) (listing db uid q)))]
-               (if f [(if (= 1 (:copies f)) (update db :spool dissoc (:id f))
-                        (update-in db [:spool (:id f) :copies] dec)) f] [db nil])))
-      &quot;PURGE&quot; [(update db :spool dissoc (:id (file))) :ok]
-      &quot;HOLD&quot; [(assoc-in db [:spool (:id (file)) :held?] true) :ok]
-      &quot;FREE&quot; [(assoc-in db [:spool (:id (file)) :held?] false) :ok]
-      &quot;TRANSFER&quot; (let [f (file)] (require! (get-in db [:users (up b)]))
-                   [(assoc-in db [:spool (:id f)] (assoc f :owner (up b) :queue :reader)) :ok]))))</pre></details></article><article id='L18'><h2><a href='#L18'>listing</a></h2><small>Private · line 18</small><pre>(listing [db uid q])</pre><p>Creates the list of spool files.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} listing
-  &quot;Creates the list of spool files.&quot;
-  [db uid q]
-  (sort-by :id (filter #(and (= uid (:owner %)) (= q (:queue %))) (vals (:spool db)))))</pre></details></article><article id='L11'><h2><a href='#L11'>queue-name</a></h2><small>Private · line 11</small><pre>(queue-name [x])</pre><p>Determines the destination queue.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} queue-name
-  &quot;Determines the destination queue.&quot;
-  [x]
-  (case x (&quot;RDR&quot; &quot;READER&quot;) :reader (&quot;PUN&quot; &quot;PUNCH&quot;) :punch (&quot;PRT&quot; &quot;PRINTER&quot;) :printer
-        (throw (ex-info &quot;Use RDR, PUN or PRT&quot; {}))))</pre></details></article><article id='L6'><h2><a href='#L6'>require!</a></h2><small>Private · line 6</small><pre>(require! [ok])</pre><p>Raise an error if the required condition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} require!
-  &quot;Raise an error if the required condition fails.&quot;
-  [ok] (when-not ok (throw (ex-info &quot;Invalid spool request or access denied&quot; {}))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.source</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.source</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/source.clj</p><a href='unit-51.html'>esa390.directives</a><article id='L6'><h2><a href='#L6'>synonyms</a></h2><small>Public · line 6</small><pre>(synonyms [source])</pre><p>Replaces synonyms in the order of their OPSYN definitions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} synonyms
+  &quot;Replaces synonyms in the order of their OPSYN definitions.&quot;
+  [source]
+  (loop [[line &amp; more] (s/split-lines source) table {} out []]
+    (if-not line (s/join &quot;\n&quot; out)
+      (let [[_ a b] (re-matches #&quot;(?i)\s*([A-Z@#$][A-Z0-9@#$]*)\s+OPSYN(?:\s+(\w+))?\s*&quot; line)]
+        (if a
+          (recur more (assoc table (s/upper-case a) (when b (get table (s/upper-case b) (s/upper-case b)))) out)
+          (let [[_ prefix first-op tail] (re-matches #&quot;(\s*)(\S+)(.*)&quot; line)
+                [_ space op rest] (when tail (re-matches #&quot;(\s+)(\S+)(.*)&quot; tail))
+                key1 (some-&gt; first-op s/upper-case) key2 (some-&gt; op s/upper-case)
+                emit (fn [key] (or (table key) (throw (ex-info &quot;Deleted operation&quot; {:op key}))))]
+            (recur more table
+                   (conj out (cond
+                               (re-find #&quot;^\s*([;*]|$)&quot; line) line
+                               (contains? table key1) (str prefix (emit key1) tail)
+                               (contains? table key2) (str prefix first-op space (emit key2) rest)
+                               :else line)))))))))</pre></details></article></html>

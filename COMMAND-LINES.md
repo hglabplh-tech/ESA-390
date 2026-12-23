@@ -1,5 +1,6 @@
 # ESA/390 0.65.0 guest command lines
 
+[Disconnect and resume a guest](DISCONNECT.md)
 [Panel compilation in all guests](PANEL-COMPILE.md) · [PIPE command](PIPE.md) · [TCP/IP interfaces](TCPIP.md)
 
 [Full-screen FILELIST and CP user commands](FILELIST.md)

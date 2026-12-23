@@ -1,44 +1,229 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.relocations</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.relocations</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/relocations.clj</p><a href='unit-12.html'>esa390.address-resolution</a> · <a href='unit-51.html'>esa390.directives</a> · <a href='unit-58.html'>esa390.expressions</a><article id='L36'><h2><a href='#L36'>be</a></h2><small>Public · line 36</small><pre>(be [n v])</pre><p>Breaks down a number into bytes, highest-ordered byte first.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} be
-  &quot;Breaks down a number into bytes, highest-ordered byte first.&quot;
-  [n v] (mapv #(bit-and 255 (bit-shift-right v (* 8 %))) (reverse (range n))))</pre></details></article><article id='L8'><h2><a href='#L8'>declare-names</a></h2><small>Public · line 8</small><pre>(declare-names [st {:keys [directive args]}])</pre><p>Registers external names. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} declare-names
-  &quot;Registers external names. See docs/OBJECT-DECK.md.&quot;
-  [st {:keys [directive args]}]
-  (d/check (seq args) &quot;Symbol fehlt&quot; directive)
-  (reduce (fn [a x]
-            (let [k (keyword (s/upper-case x))]
-              (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;OBJ-Symbol ungültig&quot; x)
-              (if (= directive :ENTRY) (update a :entries conj k)
-                  (assoc-in a [:externals k] directive)))) st args))</pre></details></article><article id='L41'><h2><a href='#L41'>patch</a></h2><small>Public · line 41</small><pre>(patch [st])</pre><p>Sets the address correction at the intended location. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} patch
-  &quot;Sets the address correction at the intended location. See docs/OBJECT-DECK.md.&quot;
-  [st]
-  (doseq [x (:entries st)] (d/check (= :code (get-in st [:domains x])) &quot;ENTRY fehlt&quot; x))
-  (doseq [x (keys (:externals st))] (d/check (not (contains? (:symbols st) x)) &quot;Extern und lokal&quot; x))
-  (reduce
-   (fn [a {:keys [expr offset width type] :as item}]
-     (let [[v terms] (expr/evaluate (assoc st :offset offset) expr)]
-       (when (= type :Q)
-         (d/check (= :DXD (get-in st [:externals (keyword (s/upper-case expr))])) &quot;Q requires DXD&quot; expr))
-       (d/check (&lt;= (- (bit-shift-left 1 (dec (* 8 width)))) v (dec (bit-shift-left 1 (* 8 width))))
-                &quot;Address overflow&quot; expr)
-       (reduce (fn [state [domain weight]]
-                 (d/check (or (= domain :code) (get-in st [:externals domain]))
-                          &quot;DSECT is not loadable&quot; expr)
-                 (update state :relocations into
-                         (repeat (abs weight) (assoc item :target domain :negative? (neg? weight)))))
-               (update a :bytes #(reduce-kv (fn [b i x] (assoc b (+ offset i) x)) % (be width v)))
-               (sort-by (comp str key) terms))))
-   st (:addresses st)))</pre></details></article><article id='L19'><h2><a href='#L19'>reserve</a></h2><small>Public · line 19</small><pre>(reserve [st spec])</pre><p>Reserve the required area. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reserve
-  &quot;Reserve the required area. See docs/OBJECT-DECK.md.&quot;
-  [st spec]
-  (let [{:keys [type length value]} spec
-        width (or length (d/widths type))
-        names (when value (d/split-fields value))]
-    (d/check (and (seq names) (&lt;= 1 width 4) (or (not= type :V) (= width 4)))
-             &quot;Ungültige Adresskonstante&quot; spec)
-    (let [n (*' width (count names) (:repeat spec))]
-      (d/check (&lt;= n 0xffffff) &quot;Adressfeld zu groß&quot; spec)
-      (reduce (fn [a [i x]]
-                (let [st1 (if (= type :V) (declare-names a {:directive :EXTRN :args [x]}) a)]
-                  (update st1 :addresses conj {:offset (+ (:offset st) (* i width))
-                                               :expr x :width width :type type})))
-              st (map-indexed vector (take (quot n width) (cycle names)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.release65-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.release65-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/release65_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-74.html'>esa390.lab</a> · <a href='unit-84.html'>esa390.mvs.ispf</a> · <a href='unit-103.html'>esa390.rexx.runtime</a> · <a href='unit-112.html'>esa390.subsystem3270</a> · <a href='unit-122.html'>esa390.vsam</a><article id='L195'><h2><a href='#L195'>cms-ispf</a></h2><small>Test · line 195</small><pre>(cms-ispf [])</pre><p>CMS ISPF opens the 3270 menu, browses and edits CMS files, and returns to the same session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;CMS ISPF opens the 3270 menu, browses and edits CMS files, and returns to the same session.&quot;} cms-ispf
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/ispf&quot;)))]
+       (let [tok (accounts/login h &quot;MAIN&quot;) c #(cp/command! h tok %)
+             replies (atom [&quot;3.4 PF* DATA A&quot; :row-b :pf3 :pf3 &quot;2 NEW DATA A&quot; :edit :pf3])
+             seen (atom [])]
+         (c &quot;WRITE PFDEMO DATA A CMS browse&quot;)
+         (binding [rx/*io* {:panel-driver
+                            (fn [view send _]
+                              (swap! seen conj (s/join &quot;\n&quot; (t/display (view))))
+                              (let [a (first @replies)]
+                                (swap! replies next)
+                                (cond (= :row-b a) (do (send :tab) (send :text &quot;B&quot;) (send :press :enter))
+                                      (= :edit a) (do (send :text &quot;Saved from ISPF&quot;) (send :press :pf12))
+                                      (string? a) (do (send :text a) (send :press :enter))
+                                      :else (send :press (or a :clear)))))}]
+           (is (= :ok (c &quot;ISPF&quot;))))
+         (is (s/includes? (first @seen) &quot;Primary Option Menu&quot;))
+         (is (some #(s/includes? % &quot;PFDEMO DATA A&quot;) @seen))
+         (is (some #(s/includes? % &quot;CMS browse&quot;) @seen))
+         (is (= &quot;Saved from ISPF&quot; (c &quot;TYPE NEW DATA A&quot;)))
+         (is (= &quot;MAIN&quot; (c &quot;QUERY USERID&quot;)))
+         (c &quot;WRITE LOCAL PANEL A FIELD ANSWER 4 5 20 CURSOR&quot;)
+         (c &quot;WRITE ISPTEST EXEC A /* REXX */\naddress ISPEXEC 'DISPLAY PANEL(LOCAL)'\nsay aid answer rc&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;CMS&quot;) (send :press :enter))}]
+           (is (= [&quot;ENTER CMS 0&quot;] (:output (c &quot;EXEC ISPTEST&quot;))))))))))</pre></details></article><article id='L133'><h2><a href='#L133'>diag-all</a></h2><small>Test · line 133</small><pre>(diag-all [])</pre><p>Exercise every REXX/VM DIAG code and every reader subfunction with positive, negative and authorization cases.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise every REXX/VM DIAG code and every reader subfunction with positive, negative and authorization cases.&quot;} diag-all
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/diagnostics&quot;))]
+       (with-open [h (cp/open! home)]
+         (let [tok (accounts/login h &quot;MAIN&quot;) cmd #(cp/command! h tok %)
+               rx (fn [expr] (cmd (str &quot;WRITE VERIFY EXEC A /* REXX */\nsay &quot; expr))
+                    (first (:output (cmd &quot;EXEC VERIFY&quot;))))]
+           (is (= &quot;00 08 0C 14 24 5C 60 64 8C A0 BC C8 CC F8 210 218 270&quot; (rx &quot;diag('CODES')&quot;)))
+           (is (= &quot;40 32 64 13 13 6 8 4 277&quot; (rx &quot;length(diag(0)) length(diag('C')) length(diag(270)) length(diag(24,-1)) length(diag(210,191)) length(diag('8C')) length(diag(218)) length(diag(60)) length(diag('A0'))&quot;)))
+           (is (= &quot;MAIN&quot; (rx &quot;diag(8,'QUERY USERID')&quot;)))
+           (is (= &quot;DEDEU&quot; (rx &quot;diag('C8','DEDEU')&quot;)))
+           (is (= &quot;DEDEU&quot; (cmd &quot;QUERY LANGUAGE&quot;)))
+           (cmd &quot;SET EMSG TEXT&quot;)
+           (is (= &quot;text&quot; (rx &quot;diag('5C','ABCtext',3)&quot;)))
+           (cmd &quot;WRITE SAMPLE SEGMENT A hello&quot;)
+           (is (= &quot;1&quot; (rx &quot;substr(diagrc(64,'F','SAMPLE'),11,1)&quot;)))
+           (is (= &quot;0&quot; (rx &quot;substr(diagrc(64,'L','SAMPLE'),11,1)&quot;)))
+           (let [addr (Long/parseLong (rx &quot;c2d(left(diag(64,'F','SAMPLE'),4))&quot;))]
+             (is (= (t/ebcdic &quot;hello&quot;) (cp/peek-memory h tok addr 5)))
+             (is (= &quot;1064&quot; (rx &quot;length(diag(64,'X','SAMPLE','FINDSEGA'))&quot;)))
+             (is (= &quot;0&quot; (rx &quot;substr(diagrc(64,'P','SAMPLE'),11,1)&quot;)))
+             (is (= [0 0 0 0 0] (cp/peek-memory h tok addr 5))))
+           (doseq [op [&quot;O&quot; &quot;S&quot;]]
+             (is (= &quot;0&quot; (rx (str &quot;substr(diagrc(64,'&quot; op &quot;','SAMPLE'),11,1)&quot;))))
+             (is (= &quot;0&quot; (rx &quot;substr(diagrc(64,'P','SAMPLE'),11,1)&quot;))))
+           (is (= &quot;2&quot; (rx &quot;substr(diagrc(64,'F','MISSING'),11,1)&quot;)))
+           (is (thrown? Exception (rx &quot;diag('CC','DEDEU','0000')&quot;)))
+           (is (thrown? Exception (rx &quot;diag('FFF')&quot;)))
+           (cmd &quot;SPOOL PUN TO MAIN&quot;)
+           (cmd &quot;PUNCH ABC|DEF&quot;)
+           (let [id (:id (first (cmd &quot;QUERY RDR&quot;)))
+                 id4 (format &quot;%04d&quot; id)]
+             (is (= &quot;112&quot; (rx &quot;length(diag('BC','CHAR','00C'))&quot;)))
+             (is (= &quot;112&quot; (rx &quot;length(diag('BC','BIN','00C'))&quot;)))
+             (is (= &quot;20&quot; (rx (str &quot;length(diag('F8','&quot; id4 &quot;'))&quot;))))
+             (is (= &quot;0&quot; (rx (str &quot;left(diag(14,'SF','00C',&quot; id &quot;),1)&quot;))))
+             (is (= &quot;0&quot; (rx &quot;left(diag(14,'RPF','00C',4),1)&quot;)))
+             (is (= 4 (:copies (first (cmd &quot;QUERY RDR&quot;)))))
+             (is (= &quot;4104&quot; (rx &quot;length(diag(14,'RNSB','00C'))&quot;)))
+             (is (= &quot;4104&quot; (rx &quot;length(diag(14,'RSF','00C'))&quot;)))
+             (is (= &quot;4104&quot; (rx &quot;length(diag(14,'BS','00C'))&quot;)))
+             (is (= &quot;4104&quot; (rx &quot;length(diag(14,'RLSFB','00C'))&quot;)))
+             (is (= &quot;4104&quot; (rx (str &quot;length(diag(14,'SFPRNSB','00C',&quot; id &quot;))&quot;))))
+             (is (= &quot;0&quot; (rx (str &quot;left(diag(14,'SF','00C',&quot; id &quot;),1)&quot;))))
+             (is (= &quot;152&quot; (rx &quot;length(diag(14,'RNPRSFB','00C',18))&quot;)))
+             (is (= &quot;152&quot; (rx &quot;length(diag(14,'RNPUSFB','00C',18))&quot;)))
+             (is (= &quot;0&quot; (rx &quot;left(diag(14,'RSFD',0,18,3800),1)&quot;)))
+             (is (= &quot;0&quot; (rx &quot;left(diag(14,'RSFDNPR',1,18),1)&quot;)))
+             (is (= &quot;1&quot; (rx &quot;left(diag(14,'RSFDNPR',0,18),1)&quot;)))))
+         (cp/admin! h &quot;CREATE USER DIAGOP 64K&quot;)
+         (cp/admin! h &quot;INSTALL CMS DIAGOP AB&quot;)
+         (cp/admin! h &quot;SET PRIVILEGE DIAGOP OPERATOR&quot;)
+         (let [tok (accounts/login h &quot;DIAGOP&quot;) c #(cp/command! h tok %)]
+           (cp/load! h tok 4096 [1 2 3])
+           (c &quot;WRITE SAVE EXEC A /* REXX */\nsay length(diag('CC','AMENG','1000'))&quot;)
+           (is (= [&quot;0&quot;] (:output (c &quot;EXEC SAVE&quot;))))
+           (is (= [1 2 3] (subvec (get-in @(:state h) [:language-repositories &quot;AMENG&quot; :data]) 0 3)))
+           (c &quot;WRITE BAD EXEC A /* REXX */\nsay diag('CC','AMENG','1001')&quot;)
+           (is (thrown? Exception (c &quot;EXEC BAD&quot;)))))))))</pre></details></article><article id='L224'><h2><a href='#L224'>dos-vsam</a></h2><small>Test · line 224</small><pre>(dos-vsam [])</pre><p>Provision a second DOS VSAM pack, use IDCAMS and a VSE program on it, then reopen its data.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Provision a second DOS VSAM pack, use IDCAMS and a VSE program on it, then reopen its data.&quot;} dos-vsam
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/dos&quot;))]
+       (with-open [h (cp/open! home)]
+         (let [tok (accounts/login h &quot;MAIN&quot;) c #(cp/command! h tok %)]
+           (lab/vse-demo! h tok)
+           (is (= 0 (:rc (c &quot;MSG OPERATOR CREATE USER VSE 1M&quot;))))
+           (is (= 0 (:rc (c &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;))))
+           (is (= 0 (:rc (c &quot;MSG OPERATOR INSTALL VSAM VSE 151 VSAM01 4 DOS.CAT&quot;))))
+           (is (= 8 (:rc (c &quot;MSG OPERATOR INSTALL VSAM VSE 151 VSAM01 4 DOS.CAT&quot;))))
+           (is (thrown? Exception (cp/admin! h &quot;DROP DISK VSE 151&quot;)))
+           (c (str &quot;WRITE VSPACK JCL A // JOB VSPACK\n// EXEC IDCAMS,SIZE=AUTO\n&quot;
+                   &quot; DEFINE CLUSTER (NAME(DOS.ORDERS) INDEXED KEYS(4 0) -\n&quot;
+                   &quot; RECORDSIZE(32 32) CATALOG(DOS.CAT) VOLUMES(VSAM01))\n&quot;
+                   &quot; LISTCAT VOLUMES(VSAM01)\n/*\n// DLBL CLIENTS,'DOS.ORDERS',,VSAM\n&quot;
+                   &quot;// EXEC VCLIENT\n// DLBL INFILE,'DOS.ORDERS',,VSAM\n// EXEC VSLIST\n/&amp;&quot;))
+           (let [r (c &quot;SUBMIT VSPACK JCL A TO VSE&quot;)]
+             (is (= 0 (:rc r)) (str r))
+             (is (s/includes? (c &quot;RECEIVE VSE&quot;) &quot;0001HARRY GLAB&quot;)))
+           (is (= &quot;VSAM01&quot; (:volume (first (filter #(= &quot;DOS.ORDERS&quot; (:name %)) (c &quot;QUERY LISTCAT VSE&quot;))))))))
+       (with-open [h (cp/open! home)]
+         (let [path (get-in @(:state h) [:volumes &quot;VSAM01&quot; :path])]
+           (with-open [v (d/mount path false) cluster (vs/open v &quot;DOS.ORDERS&quot;)]
+             (is (= :vse (:system (d/label v))))
+             (is (= &quot;DOS.CAT&quot; (:catalog (first (filter #(= &quot;DOS.ORDERS&quot; (:name %)) (vs/listcat v))))))
+             (is (s/includes? (vs/text (vs/fetch cluster &quot;0001&quot;)) &quot;HARRY GLAB&quot;)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>persistent-pf</a></h2><small>Test · line 10</small><pre>(persistent-pf [])</pre><p>PF profiles survive ring changes, relogon and CP restart and remain independent for each user and application.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;PF profiles survive ring changes, relogon and CP restart and remain independent for each user and application.&quot;} persistent-pf
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/profiles&quot;))]
+       (with-open [h (cp/open! home)]
+         (let [tok (accounts/login h &quot;MAIN&quot;) c #(cp/command! h tok %) x #(cp/xedit! h tok % nil)
+               pf #(get-in @(:live h) [tok :editor :settings :pf])]
+           (c &quot;WRITE PFTEST DATA A Hello&quot;)
+           (cp/interactive! h tok &quot;FILELIST PFTEST DATA A&quot;)
+           (is (= 0 (:rc (x &quot;SET 'PF7' TYPE&quot;))))
+           (is (= 0 (:rc (x &quot;SET PF 5 XEDIT&quot;))))
+           (is (= 0 (:rc (x &quot;SET PF24 OFF&quot;))))
+           (is (= 0 (:rc (cp/editor-key! h tok 5))))
+           (is (= &quot;BACKWARD&quot; (get (pf) 7)))
+           (is (= 0 (:rc (x &quot;SET PF9 MSG custom&quot;))))
+           (is (= 0 (:rc (x &quot;SET 'PF7' TOP&quot;))))
+           (is (= 0 (:rc (x &quot;SET F6 OFF&quot;))))
+           (is (pos? (:rc (x &quot;SET PF25 bad&quot;))))
+           (is (= 0 (:rc (x &quot;QUIT&quot;))))
+           (is (= &quot;TYPE&quot; (get (pf) 7)))
+           (is (= 0 (:rc (x &quot;QUIT&quot;))))
+           (c &quot;XEDIT PFTEST DATA A&quot;)
+           (is (= &quot;MSG custom&quot; (get (pf) 9)))
+           (is (nil? (get (pf) 6)))
+           (is (= &quot;TOP&quot; (get (pf) 7)))
+           (is (= 0 (:rc (x &quot;QUIT&quot;))))
+           (c &quot;LOGOFF&quot;))
+         (let [tok (accounts/login h &quot;MAIN&quot;)]
+           (cp/interactive! h tok &quot;FILELIST PFTEST DATA A&quot;)
+           (is (= &quot;TYPE&quot; (get-in @(:live h) [tok :editor :settings :pf 7])))
+           (cp/command! h tok &quot;LOGOFF&quot;))
+         (cp/admin! h &quot;CREATE USER OTHER 64K&quot;)
+         (cp/admin! h &quot;INSTALL CMS OTHER AB&quot;)
+         (let [tok (accounts/login h &quot;OTHER&quot;)]
+           (cp/interactive! h tok &quot;FILELIST *&quot;)
+           (is (= &quot;ERASE&quot; (get-in @(:live h) [tok :editor :settings :pf 7])))
+           (cp/xedit! h tok &quot;QUIT&quot; nil)
+           (cp/command! h tok &quot;XEDIT OTHER DATA A&quot;)
+           (is (= &quot;BACKWARD&quot; (get-in @(:live h) [tok :editor :settings :pf 7])))))
+       (with-open [h (cp/open! home)]
+         (let [tok (accounts/login h &quot;MAIN&quot;)]
+           (cp/interactive! h tok &quot;FILELIST PFTEST DATA A&quot;)
+           (is (= &quot;TYPE&quot; (get-in @(:live h) [tok :editor :settings :pf 7])))
+           (is (s/includes? (last (t/display (cp/screen h tok))) &quot;7=TYPE&quot;))
+           (cp/xedit! h tok &quot;QUIT&quot; nil)
+           (cp/command! h tok &quot;XEDIT PFTEST DATA A&quot;)
+           (is (= &quot;MSG custom&quot; (get-in @(:live h) [tok :editor :settings :pf 9])))
+           (is (= &quot;TOP&quot; (get-in @(:live h) [tok :editor :settings :pf 7])))
+           (is (nil? (get-in @(:live h) [tok :editor :settings :pf 6])))))))))</pre></details></article><article id='L61'><h2><a href='#L61'>tso-ipc</a></h2><small>Test · line 61</small><pre>(tso-ipc [])</pre><p>Authenticated TSO and batch jobs really share named IPC; private TSO data access stays live while a peer waits.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Authenticated TSO and batch jobs really share named IPC; private TSO data access stays live while a peer waits.&quot;} tso-ipc
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/tsoipc&quot;))
+           pw (char-array &quot;temporary-passphrase&quot;)]
+       (with-open [h (cp/open! home)]
+         (cp/admin! h &quot;CREATE USER MVSG 1M&quot;)
+         (cp/admin! h &quot;INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+         (let [owner (accounts/login h &quot;MVSG&quot;) main (accounts/login h &quot;MAIN&quot;)
+               mvs #(cp/command! h owner %) cms #(cp/command! h main %)
+               call (fn [token line] (ispf/command! #(cp/tso! h &quot;MVSG&quot; :context token &quot;&quot; nil)
+                                                       #(cp/tso! h &quot;MVSG&quot; :command token % nil)
+                                                       #(cp/tso! h &quot;MVSG&quot; :spool token % nil) line))
+               prepare (fn [token base path]
+                         (call token (str &quot;ALLOC &quot; base &quot;.C&quot;))
+                         (doseq [[i line] (map-indexed vector (s/split-lines (slurp path)))]
+                           (call token (str (if (zero? i) &quot;WRITE &quot; &quot;APPEND &quot;) base &quot;.C &quot; line)))
+                         (call token (str &quot;CC &quot; base &quot;.C &quot; base &quot;.ASM&quot;)))
+               poll (fn [id] (loop [left 1000]
+                               (let [job (mvs (str &quot;D JOB &quot; id))]
+                                 (if (and (:active job) (pos? left))
+                                   (do (Thread/sleep 20) (recur (dec left))) job))))]
+           (mvs &quot;IPL 250&quot;)
+           (cp/tso! h &quot;MVSG&quot; :init owner &quot;ADMIN&quot; pw)
+           (let [a (:token (cp/tso! h &quot;MVSG&quot; :login nil &quot;ADMIN&quot; pw))
+                 _ (cp/tso! h &quot;MVSG&quot; :command a &quot;ADDUSER DEV&quot; pw)
+                 b (:token (cp/tso! h &quot;MVSG&quot; :login nil &quot;DEV&quot; pw))]
+             (prepare a &quot;SERVER&quot; &quot;MVS/NIPCSRV.C&quot;)
+             (prepare b &quot;CLIENT&quot; &quot;MVS/NIPCCLI.C&quot;)
+             (let [server (future (call a &quot;CRUN SERVER.ASM&quot;))]
+               (try
+                 (Thread/sleep 150)
+                 (is (not (realized? server)))
+                 (let [job (cms &quot;SUBMIT NIPCCLI JCL A TO MVSG&quot;)]
+                   (is (= 0 (:rc (poll (:id job))))))
+                 (let [r (deref server 20000 :timeout)]
+                   (is (= 0 (:rc r)) (str r))
+                   (is (some #{&quot;NAMED IPC SERVER OK&quot;} (:output r))))
+                 (finally (future-cancel server))))
+             (let [server (future (call a &quot;CRUN SERVER.ASM&quot;))
+                   client (future (call b &quot;CRUN CLIENT.ASM&quot;))]
+               (try
+                 (is (= 0 (:rc (deref client 20000 :timeout))))
+                 (is (= 0 (:rc (deref server 20000 :timeout))))
+                 (is (s/includes? (call b &quot;LISTDS&quot;) &quot;CLIENT.C&quot;))
+                 (is (not (s/includes? (call b &quot;LISTDS&quot;) &quot;SERVER.C&quot;)))
+                 (finally (future-cancel server) (future-cancel client))))
+             (call a &quot;ALLOC KEEP.C&quot;)
+             (call a &quot;WRITE KEEP.C int main(void){return mvs_mq_named_create(\&quot;RESET.QUEUE\&quot;,1,4)&lt;0;}&quot;)
+             (call a &quot;CC KEEP.C KEEP.ASM&quot;)
+             (is (= 0 (:rc (call a &quot;CRUN KEEP.ASM&quot;))))
+             (call b &quot;ALLOC WAIT.C&quot;)
+             (call b &quot;WRITE WAIT.C int main(void){int q=mvs_mq_named_open(\&quot;RESET.QUEUE\&quot;); int v;&quot;)
+             (call b &quot;APPEND WAIT.C if(q&lt;0)return 9;return mvs_mq_receive(q,&amp;v,4,0);}&quot;)
+             (call b &quot;CC WAIT.C WAIT.ASM&quot;)
+             (let [waiting (future (try (call b &quot;CRUN WAIT.ASM&quot;) (catch Exception _ :cancelled)))]
+               (try
+                 (Thread/sleep 150)
+                 (is (not (realized? waiting)))
+                 (cp/tso! h &quot;MVSG&quot; :logout b &quot;&quot; nil)
+                 (is (not= :timeout (deref waiting 5000 :timeout)))
+                 (finally (future-cancel waiting))))
+             (is (= :stopped (mvs &quot;Z EOD&quot;)))
+             (is (thrown? Exception (call a &quot;LISTDS&quot;)))
+             (mvs &quot;IPL 250&quot;)
+             (let [again (:token (cp/tso! h &quot;MVSG&quot; :login nil &quot;ADMIN&quot; pw))]
+               (call again &quot;ALLOC RESET.C&quot;)
+               (call again &quot;WRITE RESET.C int main(void){return mvs_mq_named_open(\&quot;RESET.QUEUE\&quot;)!=-2;}&quot;)
+               (call again &quot;CC RESET.C RESET.ASM&quot;)
+               (is (= 0 (:rc (call again &quot;CRUN RESET.ASM&quot;))))))))))))</pre></details></article></html>

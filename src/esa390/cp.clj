@@ -297,26 +297,59 @@
   (locking cp
     (active cp)
     (let [u (s/upper-case userid) tok (UUID/randomUUID)
-          spec (user @(:state cp) u) c (:credential spec)]
+          spec (user @(:state cp) u) c (:credential spec)
+          existing (online cp u) lease (UUID/randomUUID)]
       (ensure! (and c password (auth/valid? c password)) "Authentication failed")
-      (ensure! (not (online cp u)) "Already logged on")
-      (swap! (:live cp) assoc tok {:uid u :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
+      (if existing
+        (do
+          (ensure! (get-in @(:live cp) [existing :disconnected?]) "Already logged on")
+          (swap! (:live cp) update existing assoc :disconnected? false :lease lease)
+          [existing lease true])
+        (do
+          (swap! (:live cp) assoc tok {:uid u :lease lease :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
                                     :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
-      tok)))
+          [tok lease false])))))
 (declare startup!)
 
+(defn logon-console!
+  "Authenticate and claim a fresh console lease. Reconnection preserves the VM and skips PROFILE and IPL."
+  [cp u chars]
+  (let [[tok lease resumed? :as result]
+        (try (login cp u chars)
+             (catch Exception e (log/record! cp nil "ERROR" "LOGON-FAILED") (throw e)))]
+    (try
+      (when-not resumed? (startup! cp tok))
+      (log/record! cp (s/upper-case u) "INFO" (if resumed? "RECONNECT" "LOGON"))
+      result
+      (catch Exception e
+        (locking cp
+          (when (= lease (get-in @(:live cp) [tok :lease]))
+            (if resumed?
+              (swap! (:live cp) update tok assoc :disconnected? true :lease nil)
+              (swap! (:live cp) dissoc tok))))
+        (throw e)))))
 
-(defn ^{:static true :edit "2026-12-20"} logon!
-  "Creates a session after successful authentication. Only attach-display! activates the reception of direct MSG."
+(defn logon!
+  "Return the guest identity for a newly authenticated or resumed virtual machine."
   ([cp u] (logon! cp u nil))
-  ([cp u chars]
-   (let [tok (try (login cp u chars)
-                  (catch Exception e (log/record! cp nil "ERROR" "LOGON-FAILED") (throw e)))]
-     (try (startup! cp tok)
-          (log/record! cp (s/upper-case u) "INFO" "LOGON")
-          tok
-          (catch Exception e (swap! (:live cp) dissoc tok) (throw e))))))
+  ([cp u chars] (first (logon-console! cp u chars))))
 
+(defn attached?
+  "Check whether a terminal still owns its VM, even after rapid reconnection elsewhere."
+  [cp tok lease]
+  (let [vm (get @(:live cp) tok)]
+    (and vm (not (:disconnected? vm)) (= lease (:lease vm)))))
+
+(defn- detach-console!
+  "Release only the console under the CP lock. Background workers retain the stable VM token."
+  [cp tok]
+  (let [vm (ensure! (get @(:live cp) tok) "User offline")]
+    (ensure! (not (:disconnected? vm)) "Already disconnected")
+    (log/record! cp (:uid vm) "INFO" "DISCONNECT")
+    (reset! (:display-port vm) nil)
+    (swap! (:live cp) update tok assoc :disconnected? true :lease nil :display-port (atom nil))
+    (.notifyAll cp)
+    (str "DISCONNECT " (:uid vm))))
 
 (defn- ^{:static true :edit "2026-12-20"} session
   "Assigns the session token to the logged-in user."
@@ -327,10 +360,11 @@
 (defn ^{:static true :edit "2026-12-21"} attach-display!
   "Registers a nonblocking terminal receiver. The returned function detaches only this receiver."
   [cp tok receiver]
-  (let [port (get-in @(:live cp) [tok :display-port])]
-    (ensure! port "Invalid session")
-    (reset! port receiver)
-    (fn [] (compare-and-set! port receiver nil))))
+  (locking cp
+    (let [vm (session cp tok) port (:display-port vm)]
+      (ensure! (not (:disconnected? vm)) "Console disconnected")
+      (reset! port receiver)
+      (fn [] (compare-and-set! port receiver nil)))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} direct!
@@ -505,13 +539,14 @@
   [cp actor line & [route]]
   (let [db @(:state cp) route (or route "DIRECT")
         cmd (s/upper-case (s/trim (cmd/user-query line)))
-        [_ victim] (re-matches #"FORCE\s+(?:USER\s+)?([A-Z0-9@$#]{1,8})" cmd)
-        action (rights/authorize! db actor cmd route)]
+        [_ victim detach] (re-matches #"FORCE\s+(?:USER\s+)?([A-Z0-9@$#]{1,8})(?:\s+(DISC|DISCO|DISCON|DISCONN|DISCONNE|DISCONNEC|DISCONNECT))?" cmd)
+        action (rights/authorize! db actor (if detach (str "FORCE USER " victim) cmd) route)]
     (log/record! cp actor "INFO"
                  (str route " " (if (re-matches #"(GRANT|REVOKE|SET) [A-Z0-9@$#]{1,9}" action)
                                   action (if (rights/operations action) action "ADMIN"))))
     (cond
       (= action "MSG ALL") (broadcast! cp actor (nth (s/split (s/trim line) #"\s+" 3) 2 nil))
+      detach (detach-console! cp (ensure! (online cp victim) "User offline"))
       victim (let [token (ensure! (online cp victim) "User offline")]
                (log/record! cp victim "INFO" "FORCE")
                (mvs/stop! (:mvs-state (session cp token)))
@@ -951,6 +986,9 @@
                     ("MSG" "SMSG") (let [k (keyword (s/lower-case upper))]
                                      (swap! (:live cp) assoc-in [tok k] []) (k me))
                     (throw (ex-info "Use RECEIVE MSG, SMSG or NOTE" {})))
+        ("DISC" "DISCO" "DISCON" "DISCONN" "DISCONNE" "DISCONNEC" "DISCONNECT")
+        (do (ensure! (and (nil? rest) (or (nil? arg) (= upper "HOLD"))) "Usage: DISCONNECT [HOLD]")
+            (detach-console! cp tok))
         "LOGOFF" (do (mvs/stop! (:mvs-state me)) (log/record! cp uid "INFO" "LOGOFF") (swap! (:live cp) dissoc tok) :ok)
         (operator! cp uid line)))))
 (declare run! load! assemble-program)
@@ -1656,7 +1694,7 @@
       (= raw "CMS") (cms-line! cp tok (or tail "") vars)
       (= raw "MVS") (if (= system :mvs) (guest (or tail ""))
                        (cmd/unknown "MVS" a #{}))
-      (= raw "LOGOFF") (host)
+      (or (= raw "LOGOFF") (and (cmd/cp-verbs raw) (s/starts-with? raw "DISC"))) (host)
       (= system :mvs)
       (if (and (cmd/cp-line? line)
                (or (not (mvs-console/supported raw))
@@ -1686,6 +1724,7 @@
                   "TAPE" "RUN" "GCL" "JCL" "CP" "ACCESS" "QUERY" "LOAD" "EXEC" "SPOOL" "XEDIT"} verb)
              verb "COMMAND")]
     (try
+      (ensure! (not (get-in @(:live cp) [tok :disconnected?])) "Console disconnected")
       (let [result (route! cp tok line)
             rc (when (map? result) (:rc result))]
         (when (or (number? rc) (#{"WRITE" "ERASE" "SUBMIT" "MSG" "SMSG" "ADMIN" "INSTALL"} op))

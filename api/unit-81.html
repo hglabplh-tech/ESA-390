@@ -1,34 +1,110 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/mvs_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a><article id='L8'><h2><a href='#L8'>finish</a></h2><small>Private · line 8</small><pre>(finish [read-job])</pre><p>Wait with time limit for the end of the test job.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finish
-  &quot;Wait with time limit for the end of the test job.&quot;
-  [read-job]
-  (loop [n 500]
-    (let [r (read-job)]
-      (if (and (:active r) (pos? n)) (do (Thread/sleep 10) (recur (dec n))) r))))</pre></details></article><article id='L16'><h2><a href='#L16'>guest</a></h2><small>Test · line 16</small><pre>(guest [])</pre><p>Run an installed MVS guest in a temporary CP directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run an installed MVS guest in a temporary CP directory.&quot;} guest
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.module-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.module-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/module_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-30.html'>esa390.cms.decode</a> · <a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-54.html'>esa390.emit</a> · <a href='unit-89.html'>esa390.object-deck</a> · <a href='unit-92.html'>esa390.parser</a><article id='L68'><h2><a href='#L68'>het-cms</a></h2><small>Test · line 68</small><pre>(het-cms [])</pre><p>Read a HET tape through the CMS interface.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Read a HET tape through the CMS interface.&quot;} het-cms
   (sandbox
    (fn [root]
      (with-open [h (cp/open! root)]
-       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
-         (c &quot;MSG OPERATOR INSTALL CMS MAIN AB&quot;)
-         (c &quot;ACCESS 191 A&quot;)
-         (c &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
-         (c &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
-         (let [t (accounts/login h &quot;MVSG&quot;) m #(cp/command! h t %)]
-           (is (= :mvs (m &quot;QUERY SYSTEM&quot;)))
-           (is (thrown? Exception (m &quot;S MULTI&quot;)))
-           (is (thrown? Exception (m &quot;IPL 251&quot;)))
-           (is (= &quot;MVS READY MVS001&quot; (m &quot;IPL 250&quot;)))
-           (is (= 1 (:id (m &quot;S MULTI&quot;))))
-           (let [r (finish #(m &quot;D JOB 1&quot;))]
-             (is (= 2 (:tasks r)))
-             (is (= [&quot;CHILD POST&quot; &quot;PARENT READY&quot;] (:output r))))
-           (m &quot;S DEMO&quot;)
-           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 2&quot;)))))
-           (c &quot;WRITE J1 JCL A //SUB JOB\n//GO EXEC PGM=MULTI&quot;)
-           (is (= 3 (:id (c &quot;SUBMIT J1 JCL A TO MVSG&quot;))))
-           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 3&quot;)))))
-           (c &quot;WRITE BAD ASSEMBLE A BAD CSECT\n USING BAD,12\n LA 1,ECB\n SVC 1\n SVC 3\nECB DC F'0'\n END BAD&quot;)
-           (is (= 4 (:id (c &quot;SUBMIT BAD ASSEMBLE A TO MVSG&quot;))))
-           (is (= &quot;WAIT deadlock&quot; (:error (finish #(m &quot;D JOB 4&quot;)))))
-           (is (= :stopped (m &quot;Z EOD&quot;))))))
+       (d/format! (str root &quot;/t&quot;) :fba &quot;SCR001&quot; 128)
+       (cp/register! h &quot;SCR&quot; :fba (str root &quot;/t&quot;))
+       (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+       (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+       (let [tok (accounts/login h &quot;USER&quot;) cmd #(cp/command! h tok %)]
+         (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+         (cp/mount-het! h tok &quot;examples/demo.het&quot;)
+         (is (= &quot;41424344&quot; (:hex (cmd &quot;TAPE READ&quot;))))
+         (is (= 4 (:rc (cmd &quot;TAPE READ&quot;))))
+         (is (= 100 (:length (cmd &quot;TAPE READ ZZ BIN A&quot;))))
+         (is (.startsWith (cmd &quot;TYPE ZZ BIN A&quot;) &quot;ESABIN1 Wlpa&quot;))
+         (cmd &quot;TAPE REWIND&quot;)
+         (is (thrown? Exception (cmd &quot;TAPE READ ZZ BIN A&quot;)))
+         (is (zero? (:offset (cmd &quot;TAPE STATUS&quot;))))
+         (is (= 2 (:file (cmd &quot;TAPE FSF&quot;))))
+         (is (= 100 (:length (cmd &quot;TAPE FSR&quot;))))
+         (cmd &quot;TAPE FSF&quot;)
+         (when (.canExecute (java.io.File. &quot;/usr/bin/bzip2&quot;))
+           (is (= 128 (:length (cmd &quot;TAPE READ&quot;))))
+           (cmd &quot;TAPE READ&quot;) (cmd &quot;TAPE READ&quot;)
+           (is (= :eot (:status (cmd &quot;TAPE READ&quot;)))))
+         (when (.canExecute (java.io.File. &quot;/usr/bin/bzip2&quot;))
+           (is (= 0 (:rc (cmd &quot;EXEC HETUNZIP A&quot;))))
+           (is (= &quot;ESABIN1 QUJDRA==&quot; (cmd &quot;TYPE T1 BIN A&quot;)))
+           (is (= (cmd &quot;TYPE ZZ BIN A&quot;) (cmd &quot;TYPE T2 BIN A&quot;)))
+           (is (some #{&quot;T3 BIN A&quot;} (cmd &quot;FILELIST A&quot;)))
+           (is (= 8 (:rc (cmd &quot;EXEC HETUNZIP A&quot;)))))
+         (cmd &quot;TAPE UNLOAD&quot;)
+         (is (thrown? Exception (cmd &quot;TAPE STATUS&quot;))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>inverse</a></h2><small>Test · line 10</small><pre>(inverse [])</pre><p>Check decoding against encoded instruction examples.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check decoding against encoded instruction examples.&quot;} inverse
+  (doseq [[source _] (mapcat #(edn/read-string (slurp %)) [&quot;test/examples.edn&quot; &quot;test/additional.edn&quot;])]
+    (let [data (deck/encode (p/parse-line source))]
+      (is (= data (deck/encode (dec/decode data))) source))))</pre></details></article><article id='L103'><h2><a href='#L103'>machine-authority</a></h2><small>Test · line 103</small><pre>(machine-authority [])</pre><p>Check privileged instructions before and after role changes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check privileged instructions before and after role changes.&quot;} machine-authority
+  (sandbox
+   (fn [root]
      (with-open [h (cp/open! root)]
-       (is (= &quot;MVS READY MVS001&quot; (cp/command! h (accounts/login h &quot;MVSG&quot;) &quot;IPL 250&quot;)))))))</pre></details></article></html>
+       (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+       (let [t (accounts/login h &quot;USER&quot;) main (accounts/login h &quot;MAIN&quot;)
+             run #(cp/execute! h %1 (str &quot;PRIV CSECT\n USING PRIV,12\n &quot; %2 &quot;\n SVC 246\nTARGET STAP BUF\nBUF DS F\n END PRIV&quot;))]
+         (d/format! (str root &quot;/data&quot;) :fba &quot;SCR001&quot; 128)
+         (cp/register! h &quot;SCR&quot; :fba (str root &quot;/data&quot;))
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [cmd #(cp/command! h t %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE CHECK ASSEMBLE A CHECK CSECT\n USING CHECK,12\n STAP BUF\n SR 15,15\n BR 14\nBUF DS F\n END CHECK&quot;)
+           (cmd &quot;ASSEMBLE CHECK (BOTH&quot;)
+           (cmd &quot;LOAD CHECK&quot;) (cmd &quot;GENMOD CPUCHECK&quot;)
+           (is (thrown-with-msg? Exception #&quot;Privileged operation&quot; (cmd &quot;CPUCHECK&quot;)))
+           (is (thrown-with-msg? Exception #&quot;Privileged operation&quot; (cmd &quot;LOAD CHECK (IR START&quot;))))
+         (is (thrown-with-msg? Exception #&quot;Privileged operation&quot; (run t &quot;STAP BUF&quot;)))
+         (is (thrown-with-msg? Exception #&quot;Privileged operation&quot; (run t &quot;EX 0,TARGET&quot;)))
+         (is (:halted? (run t &quot;LA 3,99&quot;)))
+         (is (:halted? (run main &quot;STAP BUF&quot;)))
+         (cp/command! h main &quot;GRANT USER ALL&quot;)
+         (is (:halted? (run t &quot;STAP BUF&quot;)))
+         (is (= 0 (:rc (cp/command! h t &quot;CPUCHECK&quot;))))
+         (cp/command! h main &quot;REVOKE USER ALL&quot;)
+         (is (thrown-with-msg? Exception #&quot;Privileged operation&quot; (run t &quot;STAP BUF&quot;))))))))</pre></details></article><article id='L16'><h2><a href='#L16'>module-cms</a></h2><small>Test · line 16</small><pre>(module-cms [])</pre><p>Load and run a module from CMS.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Load and run a module from CMS.&quot;} module-cms
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [path (str root &quot;/data&quot;)]
+         (d/format! path :fba &quot;SCR001&quot; 128)
+         (cp/register! h &quot;SCR&quot; :fba path)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [tok (accounts/login h &quot;USER&quot;) cmd #(cp/command! h tok %)
+               import! #(cp/import-text! h tok %1 (emit/emit %1 %2))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (is (thrown? Exception (cmd &quot;START&quot;)))
+           (cmd &quot;WRITE ANSWER ASSEMBLE A MAIN CSECT\n LA 2,42\n SR 15,15\n BR 14\n END MAIN&quot;)
+           (is (= [&quot;TEST TEXT A&quot; &quot;TEST IR A&quot;] (:output (cmd &quot;ASSEMBLE ANSWER ASSEMBLE A (BOTH OUTPUT TEST A)&quot;))))
+           (is (= 42 (get-in (cmd &quot;LOAD TEST (IR START&quot;) [:gpr 2])))
+           (cmd &quot;GENMOD IRMOD&quot;)
+           (is (= 42 (get-in (cmd &quot;IRMOD&quot;) [:gpr 2])))
+           (is (= [&quot;ANSWER IR A&quot;] (:output (cmd &quot;ASSEMBLE ANSWER (INTERPRETER&quot;))))
+           (is (thrown? Exception (cmd &quot;ASSEMBLE ANSWER (UNKNOWN&quot;)))
+           (cmd &quot;ASSEMBLE ANSWER (TXT OUTPUT ALIAS&quot;)
+           (is (= 42 (get-in (cmd &quot;LOAD ALIAS (START&quot;) [:gpr 2])))
+           (is (= 0 (:rc (cmd &quot;ASSEMBLE ANSWER&quot;))))
+           (is (= 0 (:entry (cmd &quot;LOAD ANSWER&quot;))))
+           (is (= 42 (get-in (cmd &quot;START *&quot;) [:gpr 2])))
+           (is (= 0 (:rc (cmd &quot;GENMOD KEEP&quot;))))
+           (cmd &quot;NUCXLOAD KEEP&quot;)
+           (is (= [&quot;KEEP&quot;] (cmd &quot;NUCXMAP&quot;)))
+           (is (= 42 (get-in (cmd &quot;KEEP&quot;) [:gpr 2])))
+           (cmd &quot;NUCXDROP KEEP&quot;)
+           (is (empty? (cmd &quot;NUCXMAP&quot;)))
+           (is (= 0 (:rc (cmd &quot;MODUL ANSWER&quot;))))
+           (cmd &quot;ERASE ANSWER TEXT A&quot;)
+           (is (thrown? Exception (cmd &quot;LOAD ANSWER&quot;)))
+           (is (thrown? Exception (cp/import-text! h tok &quot;BAD&quot; (byte-array 79))))
+           (is (= :ok (cmd &quot;START PRT&quot;)))
+           (import! &quot;DOT&quot; (slurp &quot;examples/fortran.asm&quot;))
+           (is (== 10 (get-in (cmd &quot;LOAD DOT (START&quot;) [:fpr 0])))
+           (import! &quot;FIRST&quot; &quot;FIRST CSECT\n USING FIRST,12\n L 3,PTR\n L 2,0(3)\n SR 15,15\n BR 14\nPTR DC V(OTHER)\n END FIRST&quot;)
+           (import! &quot;OTHER&quot; &quot;OTHER CSECT\nVALUE DC F'1234'\n END OTHER&quot;)
+           (is (thrown? Exception (cmd &quot;LOAD FIRST&quot;)))
+           (is (= 16 (get-in (cmd &quot;LOAD FIRST OTHER&quot;) [:symbols &quot;OTHER&quot;])))
+           (is (= 1234 (get-in (cmd &quot;START FIRST&quot;) [:gpr 2])))
+           (cmd &quot;GENMOD BOTH&quot;)
+           (cmd &quot;LOGOFF&quot;))
+         (let [tok (accounts/login h &quot;USER&quot;) cmd #(cp/command! h tok %)]
+           (is (= 42 (get-in (cmd &quot;ANSWER&quot;) [:gpr 2])))
+           (is (= 42 (get-in (cmd &quot;RUN KEEP&quot;) [:gpr 2])))
+           (is (= 0 (:rc (cmd &quot;LOADMOD BOTH&quot;))))
+           (is (= 1234 (get-in (cmd &quot;START&quot;) [:gpr 2])))))))))</pre></details></article></html>

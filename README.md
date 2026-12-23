@@ -1,4 +1,6 @@
-# ESA/390 0.80.4
+# ESA/390 0.80.5
+
+[CP DISCONNECT and reconnection](DISCONNECT.md)
 
 [Local 3270 logon recovery](SCREEN-0.80.4.md)
 

@@ -1,85 +1,43 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ispf-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ispf-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/ispf_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-56.html'>esa390.es9000</a> · <a href='unit-85.html'>esa390.mvs.storage</a> · <a href='unit-86.html'>esa390.mvs.supervisor</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-111.html'>esa390.subsystem3270</a><article id='L10'><h2><a href='#L10'>dispatch</a></h2><small>Test · line 10</small><pre>(dispatch [])</pre><p>Check dispatch under the tested MVS processor configurations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check dispatch under the tested MVS processor configurations.&quot;} dispatch
-  (doseq [n [1 2]]
-    (let [r (sup/execute (assets/text &quot;MVS/SHARED.ASSEMBLE&quot;) 1048576 println (constantly false) {:cpus n})]
-      (is (= 2 (:rc r)))
-      (is (= 1 (:frames r)))
-      (is (= n (:peak-cpus r)))))
-  (let [v (mem/load-image 1048576 [1 2 3]) updated (assoc v 4097 123)]
-    (is (= 0 (nth v 4097)))
-    (is (= 123 (nth updated 4097)))
-    (is (= 2 (.resident updated)))
-    (is (= {16 48} (mem/release (sorted-map 16 16 48 16) 32 16)))))</pre></details></article><article id='L23'><h2><a href='#L23'>user-session</a></h2><small>Test · line 23</small><pre>(user-session [])</pre><p>Exercise ISPF commands in a signed-in TSO session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise ISPF commands in a signed-in TSO session.&quot;} user-session
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [main (accounts/login h &quot;MAIN&quot;)
-             _ (cp/command! h main &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
-             _ (cp/command! h main &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
-             owner (accounts/login h &quot;MVSG&quot;)
-             _ (cp/command! h owner &quot;IPL 250&quot;)
-             pw (char-array &quot;Temporary12345&quot;)
-             _ (cp/tso! h &quot;MVSG&quot; :init owner &quot;ADMIN&quot; pw)
-             m (atom {:cp h :phase :running}) run #(es/issue! m % (fn [f] (f pw)))
-             replies (atom [&quot;3.4&quot; :pf3 :pf3 &quot;Harry&quot;])
-             seen (atom [])
-             driver (fn [view send _]
-                      (swap! seen conj (str (t/display (view))))
-                      (let [answer (first @replies)]
-                        (swap! replies next)
-                        (if (string? answer) (do (send :text answer) (send :press :enter))
-                          (send :press (or answer :clear)))))]
-         (run &quot;TSO MVSG ADMIN&quot;)
-         (binding [rx/*io* {:panel-driver (fn [view send _]
-                                            (is (= 5 (count (:graphics (view)))))
-                                            (send :press :pf3))}]
-           (is (.contains (run &quot;EXEC GRAPH&quot;) &quot;PF3&quot;)))
-         (let [batch (cp/command! h owner &quot;SPAWN PTHREAD 2&quot;)]
-           (is (= 2 (count (set (map :id batch)))))
-           (doseq [{:keys [id]} batch]
-             (loop [left 250]
-               (let [job (cp/command! h owner (str &quot;D JOB &quot; id))]
-                 (if (and (:active job) (pos? left))
-                   (do (Thread/sleep 20) (recur (dec left)))
-                   (is (= [0 1 3] ((juxt :rc :pthreads :tasks) job))))))))
-         (is (.contains (run &quot;PANELC HELLO AS COMPILE&quot;) &quot;COMPILE.STREAM RC=0&quot;))
-         (is (.startsWith (run &quot;TYPE COMPILE.STREAM&quot;) &quot;ESA3270 1&quot;))
-         (is (.contains (run &quot;PANELD COMPILE AS BACK&quot;) &quot;BACK.PANEL RC=0&quot;))
-         (is (thrown? Exception (run &quot;PANELD COMPILE AS BACK&quot;)))
-         (run &quot;ALLOC SHOW.EXEC V 132&quot;)
-         (run &quot;WRITE SHOW.EXEC /* REXX */&quot;)
-         (run &quot;APPEND SHOW.EXEC ADDRESS ISPEXEC 'DISPLAY PANEL(COMPILE)'&quot;)
-         (run &quot;APPEND SHOW.EXEC SAY NAME&quot;)
-         (run &quot;APPEND SHOW.EXEC EXIT RC&quot;)
-         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Compiled&quot;) (send :press :enter))}]
-           (is (.contains (run &quot;EXEC SHOW&quot;) &quot;Compiled&quot;)))
-         (run &quot;ALLOC BAD.PANEL V 132&quot;)
-         (run &quot;WRITE BAD.PANEL BAD SYNTAX&quot;)
-         (let [old (run &quot;TYPE COMPILE.STREAM&quot;)]
-           (is (thrown? Exception (run &quot;PANELC BAD AS COMPILE&quot;)))
-           (is (= old (run &quot;TYPE COMPILE.STREAM&quot;))))
-         (run &quot;ALLOC TEST.DATA&quot;) (run &quot;WRITE TEST.DATA Hi there&quot;)
-         (run &quot;APPEND TEST.DATA Line 2&quot;)
-         (is (.contains (run &quot;BROWSE TEST.DATA&quot;) &quot;Hi there\nLine 2&quot;))
-         (run &quot;VSAM DEFINE SALES&quot;)
-         (run &quot;VSAM PUT SALES 0001Hello&quot;)
-         (is (.contains (run &quot;VSAM GET SALES 0001&quot;) &quot;0001Hello&quot;))
-         (run &quot;SPOOL PUN TO ADMIN&quot;)
-         (run &quot;PUNCH CARD1|CARD2&quot;)
-         (is (.contains (run &quot;READ RDR&quot;) &quot;CARD2&quot;))
-         (binding [rx/*io* {:panel-driver driver}]
-           (run &quot;ISPF&quot;)
-           (is (.contains (first @seen) &quot;Primary Option Menu&quot;))
-           (is (.contains (second @seen) &quot;TEST.DATA&quot;))
-           (let [r (run &quot;EXEC HELLO&quot;)]
-             (is (.contains r &quot;Hello Harry&quot;))
-             (is (.contains r &quot;MVSG&quot;))))
-         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Saved text&quot;) (send :press :pf12))}]
-           (run &quot;EDIT NEW.DATA&quot;)
-           (is (.contains (run &quot;BROWSE NEW.DATA&quot;) &quot;Saved text&quot;)))
-         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :press :pf3))}]
-           (is (.contains (run &quot;ASM PANELDEMO&quot;) &quot;:rc 0&quot;)))
-         (run &quot;ADDUSER DEV&quot;)
-         (run &quot;LOGOFF&quot;)
-         (run &quot;TSO MVSG DEV&quot;)
-         (is (not (.contains (run &quot;LISTDS&quot;) &quot;TEST.DATA&quot;)))
-         (is (thrown? Exception (run &quot;BROWSE TEST.DATA&quot;))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ipl</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ipl</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/ipl.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-22.html'>esa390.cc</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-70.html'>esa390.interpreter</a> · <a href='unit-92.html'>esa390.parser</a> · <a href='unit-112.html'>esa390.subsystem3270</a> · <a href='unit-113.html'>esa390.svc</a><article id='L21'><h2><a href='#L21'>build!</a></h2><small>Public · line 21</small><pre>(build! [path])</pre><p>Creates the start data on the IPL disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build!
+  &quot;Creates the start data on the IPL disk.&quot;
+  [path]
+  (let [code (:bytes (asm/assemble (assets/text &quot;native/ipl.asm&quot;)))]
+    (check (&lt;= 1 (count code) 144) &quot;Bootstrap must fit IPL2&quot;)
+    (disk/format! path :ckd &quot;CP0249&quot; 1)
+    (with-open [d (disk/mount path :ckd true)]
+      (disk/record! d 0 0 1 (t/ebcdic &quot;IPL1&quot;) record1)
+      (disk/record! d 0 0 2 (t/ebcdic &quot;IPL2&quot;) (take 144 (concat code (repeat 0)))))))</pre></details></article><article id='L16'><h2><a href='#L16'>check</a></h2><small>Private · line 16</small><pre>(check [cond msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [cond msg] (when-not cond (throw (ex-info msg {}))))</pre></details></article><article id='L32'><h2><a href='#L32'>decode</a></h2><small>Private · line 32</small><pre>(decode [memory entry limit])</pre><p>Decodes the start information.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decode
+  &quot;Decodes the start information.&quot;
+  [memory entry limit]
+  (loop [pc entry program []]
+    (check (&lt;= (+ pc 2) limit) &quot;IPL2 missing startup service&quot;)
+    (let [[op a b c] (subvec memory pc (min limit (+ pc 4)))]
+      (case op
+        65 (do (check (and c (zero? (mod a 16)) (&lt; b 16)) &quot;IPL LA requires absolute address&quot;)
+               (recur (+ pc 4) (conj program (parser/parse-line (str &quot;LA &quot; (quot a 16) &quot;,&quot; (+ (* b 256) c))))))
+        10 (do (check (= 243 a) &quot;Bad boot service&quot;) (conj program (parser/parse-line &quot;SVC 243&quot;)))
+        (throw (ex-info &quot;Unsupported IPL opcode&quot; {:pc pc :opcode op}))))))</pre></details></article><article id='L45'><h2><a href='#L45'>load!</a></h2><small>Public · line 45</small><pre>(load! [path])</pre><p>Loads the start state from the disk image.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
+  &quot;Loads the start state from the disk image.&quot;
+  [path]
+  (with-open [d (disk/mount path :ckd false)]
+    (let [[_ a b] (disk/records d 0 0)
+          first-record (:data a) data (:data b)]
+      (check (and (= [1 2] [(:id a) (:id b)]) (= (t/ebcdic &quot;IPL1&quot;) (:key a))
+                  (= (t/ebcdic &quot;IPL2&quot;) (:key b)) (= 24 (count first-record)) (= 144 (count data))) &quot;Bad IPL track&quot;)
+      (let [p (psw/load-ipl (subvec first-record 0 8))
+            addr (cc/number-of (subvec first-record 9 12))
+            n (cc/number-of (subvec first-record 14 16))]
+        (check (and (= (subvec first-record 0 8) (subvec record1 0 8))
+                    (= 6 (first-record 8)) (= [64 0] (subvec first-record 12 14))
+                    (= 144 n) (= addr (:ia p)) (= (subvec record1 16) (subvec first-record 16))) &quot;Invalid PSW or CCW chain&quot;)
+        (let [cpu (-&gt; (vm/initial-state)
+                      (assoc :psw (psw/new-psw p) :origin addr :memory (vec (repeat 65536 0)))
+                      (cc/write-b 0 first-record) (cc/write-b addr data)
+                      (svc/install 243 (fn [c _]
+                                         (check (= [585 370] (subvec (:gpr c) 1 3)) &quot;Wrong IPL device or mode&quot;)
+                                         (assoc c :start-cp true :halted? true))))
+              end (vm/run (decode (:memory cpu) (:ia p) (+ addr n)) {:cpu cpu})]
+          (check (:start-cp end) &quot;No startup request&quot;)
+          {:device &quot;249&quot; :entry addr :psw p :steps (:steps end) :bytes n :start-cp true})))))</pre></details></article></html>

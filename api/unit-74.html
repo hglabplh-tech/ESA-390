@@ -1,49 +1,68 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.linkage</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.linkage</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/linkage.clj</p><a href='unit-51.html'>esa390.directives</a> · <a href='unit-88.html'>esa390.object-deck</a> · <a href='unit-95.html'>esa390.relocations</a><article id='L31'><h2><a href='#L31'>deck</a></h2><small>Public · line 31</small><pre>(deck [section result])</pre><p>Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} deck
-  &quot;Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.&quot;
-  [section result]
-  (let [parts (or (:sections result) [result])
-        names (mapv #(or (:section %) (keyword section)) parts)
-        output (assoc names 0 (keyword section))
-        ext (apply dissoc (into (sorted-map) (mapcat :externals parts)) names)
-        info (apply merge (map :dummy-info parts))
-        ids (zipmap (concat names (keys ext)) (range 1 65536))
-        _ (d/check (and (&lt;= (+ (count names) (count ext)) 65535)
-                        (apply distinct? (concat output (keys ext)))) &quot;Duplicate or excessive ESD names&quot; names)
-        sd (for [[i p] (map-indexed vector parts)]
-             (esd (inc i) (output i) :SD 0 (if (:read-only p) 10 2) (count (:bytes p))))
-        er (for [[k kind] ext :let [{:keys [alignment length]} (get info k)]]
-             (esd (ids k) k kind (if (= kind :DXD) (dec alignment) 0)
-                  (if (= kind :COM) 2 64) length))
-        ld (for [[i p] (map-indexed vector parts) k (distinct (:entries p))
-                 :when (not= k (output i))]
-             (esd nil k :ENTRY (get-in p [:symbols k]) 64 (inc i)))
-        txt (for [[i p] (map-indexed vector parts)
-                  [j chunk] (map-indexed vector (partition-all 56 (:bytes p)))]
-              (obj/card &quot;TXT&quot; 0 {6 (be 3 (* 56 j)) 11 (be 2 (count chunk))
-                                 15 (be 2 (inc i)) 17 chunk}))
-        _ (d/check (seq txt) &quot;Empty object&quot; section)
-        rel (for [[i p] (map-indexed vector parts) group (partition-all 7 (:relocations p))]
-              (rld ids (inc i) group))
-        end (obj/card &quot;END&quot; 0 {6 (be 3 (:entry result 0))
-                              15 (be 2 (get ids (:entry-section result) 1))})]
-    (map-indexed (fn [i card]
-                   (into (subvec card 0 72)
-                         (obj/ebcdic (String/format java.util.Locale/ROOT &quot;%08d&quot; (to-array [(inc i)])))))
-                 (concat sd er ld txt rel [end]))))</pre></details></article><article id='L8'><h2><a href='#L8'>esd</a></h2><small>Private · line 8</small><pre>(esd [id k kind addr flags length])</pre><p>Packs name, icon type, address and optional length into a 16-byte ESD entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} esd
-  &quot;Packs name, icon type, address and optional length into a 16-byte ESD entry.&quot;
-  [id k kind addr flags length]
-  (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;Invalid OBJ name&quot; k)
-  (let [data (concat (obj/ebcdic (format &quot;%-8s&quot; (name k)))
-                     [({:SD 0 :ENTRY 1 :EXTRN 2 :COM 5 :DXD 6 :WXTRN 10} kind)]
-                     (be 3 addr) [flags] (if length (be 3 length) [64 64 64]))]
-    (obj/card &quot;ESD&quot; 0 (cond-&gt; {11 [0 16] 17 data} id (assoc 15 (be 2 id))))))</pre></details></article><article id='L18'><h2><a href='#L18'>rld</a></h2><small>Private · line 18</small><pre>(rld [ids owner items])</pre><p>Linkes target and section ID with correction type, field width and offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rld
-  &quot;Linkes target and section ID with correction type, field width and offset.&quot;
-  [ids owner items]
-  (let [data (mapcat (fn [{:keys [target width type offset negative?]}]
-                       (let [id (if (= target :code) owner (ids target))]
-                         (d/check id &quot;Unknown relocation target&quot; target)
-                         (concat (be 2 id) (be 2 owner)
-                                 [(+ (* 4 (dec width)) (get {:V 16 :Q 32} type 0)
-                                     (if negative? 2 0))]
-                                 (be 3 offset)))) items)]
-    (obj/card &quot;RLD&quot; 0 {11 (be 2 (count data)) 17 data})))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.lab</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.lab</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/lab.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-37.html'>esa390.cmsfs</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-67.html'>esa390.host-io</a> · <a href='unit-90.html'>esa390.panel-stream</a><article id='L34'><h2><a href='#L34'>create!</a></h2><small>Public · line 34</small><pre>(create! [dir])</pre><p>Create the CP laboratory with its disks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Create the CP laboratory with its disks.&quot;
+  [dir]
+  (let [root (.getAbsoluteFile (io/file dir))
+      _ (hio/call! (fn []
+                      (when-not (.exists root)
+                        (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0)))
+                      (when (seq (remove #{&quot;.DS_Store&quot;} (.list root)))
+                        (throw (ex-info &quot;Expected empty state directory or existing cp.edn&quot; {})))
+                      (Files/createFile (.toPath (io/file root &quot;.initializing&quot;)) (make-array java.nio.file.attribute.FileAttribute 0))))
+      file (str (io/file root &quot;main191.fba&quot;))
+      mapping {:kind :fba :mode &quot;RW&quot; :path file :start 2 :length 1022}
+      write #(fs/operate mapping :write %1 %2)]
+  (disk/format! file :fba &quot;LAB001&quot; 1024)
+  (fs/operate mapping :init nil nil)
+  (with-open [host (cp/open! (str root))]
+    (cp/register! host &quot;LAB001&quot; :fba file)
+    (cp/admin! host &quot;ASSIGN DISK MAIN 191 LAB001 2 1022 RW&quot;)
+    (doseq [member [&quot;GRAPH&quot; &quot;TOTAL&quot; &quot;HELLO&quot; &quot;RECORDS&quot; &quot;TEMPLATE&quot; &quot;RXPANEL&quot;]]
+      (write (str member &quot; EXEC&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.EXEC&quot;))))
+    (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (write (str m &quot; XEDIT&quot;) (assets/text (str &quot;CMS/&quot; m &quot;.XEDIT&quot;))))
+    (doseq [[id value] (demo-files)] (write id value))
+    (doseq [member [&quot;CARDS&quot; &quot;HIGH&quot; &quot;DDFILE&quot;]]
+      (write (str member &quot; C&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.C&quot;))))
+    (write &quot;CIO JCL&quot; (assets/text &quot;MVS/CIO.JCL&quot;))
+    (write &quot;CDEMO C&quot; (assets/text &quot;CMS/CDEMO.C&quot;))
+    (write &quot;CALLC C&quot; (assets/text &quot;CMS/CALLC.C&quot;))
+    (write &quot;CMSG EXEC&quot; (assets/text &quot;CMS/CMSG.EXEC&quot;))
+    (write &quot;CBUILD JCL&quot; (assets/text &quot;VSE/CBUILD.JCL&quot;))
+    (write &quot;CBATCH JCL&quot; (assets/text &quot;MVS/CBATCH.JCL&quot;))
+    (write &quot;DEMO DATA&quot; &quot;Alpha\nBeta\nGamma\nDelta\nOmega&quot;)
+    (write &quot;BUILD EXEC&quot; (assets/text &quot;CMS/BUILD.EXEC&quot;))
+    (write &quot;COUNT EXEC&quot; (assets/text &quot;CMS/COUNT.REXX&quot;))
+    (write &quot;PROFILE EXEC&quot; &quot;/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG OFF'\nexit rc&quot;)
+    (write &quot;ANSWER TEXT&quot; (module/text-file (hio/call! (fn [] (with-open [in (io/input-stream (or (assets/resource &quot;examples/ANSWER.TEXT&quot;) &quot;examples/ANSWER.TEXT&quot;))] (.readAllBytes in))))))
+    (write &quot;ANSWER ASSEMBLE&quot; (assets/text &quot;examples/answer.asm&quot;))
+    (write &quot;DOT ASSEMBLE&quot; (assets/text &quot;examples/fortran.asm&quot;))
+    (cp/admin! host &quot;INSTALL CMS MAIN ABC&quot;)
+    (cp/admin! host &quot;INSTALL CMS EPROP AB&quot;))
+    (hio/call! (fn [] (Files/delete (.toPath (io/file root &quot;.initializing&quot;)))))
+    (str root)))</pre></details></article><article id='L9'><h2><a href='#L9'>demo-files</a></h2><small>Public · line 9</small><pre>(demo-files [])</pre><p>Collects the supplied sample files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} demo-files
+  &quot;Collects the supplied sample files.&quot;
+  []
+  (let [source (assets/text &quot;CMS/CLIENT.PANEL&quot;)]
+    (into {&quot;COLORS PANEL&quot; (assets/text &quot;CMS/COLORS.PANEL&quot;)
+     &quot;COLORS EXEC&quot; (assets/text &quot;CMS/COLORS.EXEC&quot;)
+     &quot;COLORS STREAM&quot; (ps/encode (ps/parse-source (assets/text &quot;CMS/COLORS.PANEL&quot;)))
+     &quot;CLIENT PANEL&quot; source &quot;CLIENT STREAM&quot; (ps/encode (ps/parse-source source))
+     &quot;CLIENT EXEC&quot; (assets/text &quot;CMS/CLIENT.EXEC&quot;)
+     &quot;CLIENT ASSEMBLE&quot; (assets/text &quot;examples/client.asm&quot;)}
+          (for [member [&quot;CBTX.COBOL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;C90BATCH.C&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot; &quot;COBCALL.COBOL&quot; &quot;COBSUB.COBOL&quot; &quot;COBARGS.COPY&quot; &quot;COBITEM.COPY&quot; &quot;COBNUM.COBOL&quot; &quot;COBTABLE.COBOL&quot; &quot;COBFILE.COBOL&quot; &quot;COBDEMO.COBOL&quot; &quot;COBREAD.COBOL&quot; &quot;DOT77.FORTRAN&quot; &quot;DEMO77.FORTRAN&quot; &quot;ENTRY77.FORTRAN&quot; &quot;IO77.FORTRAN&quot; &quot;FMT77.FORTRAN&quot; &quot;PIPEDEMO.EXEC&quot; &quot;TCPDEMO.C&quot; &quot;TCPDEMO.EXEC&quot; &quot;SOCKDEMO.EXEC&quot; &quot;CICSC.C&quot; &quot;CICFORM.C&quot; &quot;CICSMVS.JCL&quot; &quot;CICSVSE.JCL&quot; &quot;PAIR.PANEL&quot; &quot;SHOWPAIR.C&quot; &quot;STEMCALL.C&quot; &quot;RETVAL.EXEC&quot; &quot;GETPAIR.EXEC&quot; &quot;CAPTURE.EXEC&quot; &quot;CMDSTEM.EXEC&quot; &quot;ASMCALL.C&quot; &quot;CALLASM.ASSEMBLE&quot; &quot;CADD.C&quot; &quot;ASMSVC.EXEC&quot; &quot;ASMIVSE.JCL&quot;
+                        &quot;POSIX.JCL&quot; &quot;NATIVE.JCL&quot; &quot;PROCESS.JCL&quot; &quot;PROCCTL.JCL&quot; &quot;SYNC.JCL&quot; &quot;SHMEM.JCL&quot; &quot;PIPEIPC.JCL&quot; &quot;MSGQUE.JCL&quot; &quot;NIPCSRV.JCL&quot; &quot;NIPCCLI.JCL&quot; &quot;NIPCCLR.JCL&quot; &quot;CLOCK.JCL&quot; &quot;ASMIX.JCL&quot;]]
+            [(.replace member &quot;.&quot; &quot; &quot;) (assets/text (str (cond (#{&quot;FTTXM.JCL&quot; &quot;FTTXV.JCL&quot; &quot;F77M.JCL&quot; &quot;F77V.JCL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot;} member) &quot;CMS/&quot; (#{&quot;CICSVSE.JCL&quot; &quot;ASMIVSE.JCL&quot;} member) &quot;VSE/&quot; (.endsWith member &quot;.JCL&quot;) &quot;MVS/&quot; :else &quot;CMS/&quot;) member))]))))</pre></details></article><article id='L24'><h2><a href='#L24'>install-demo!</a></h2><small>Public · line 24</small><pre>(install-demo! [host tok])</pre><p>Install sample files in the lab.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install-demo!
+  &quot;Install sample files in the lab.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [[id data] (demo-files) :when (not (existing (str id &quot; A&quot;)))]
+        (cp/command! host tok (str &quot;WRITE &quot; id &quot; A &quot; data)))
+      &quot;CLIENT demo installed. Existing files preserved.&quot;)))</pre></details></article><article id='L77'><h2><a href='#L77'>vse-demo!</a></h2><small>Public · line 77</small><pre>(vse-demo! [host tok])</pre><p>Provides the VSE sample jobs on the CMS disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} vse-demo!
+  &quot;Provides the VSE sample jobs on the CMS disk.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [member [&quot;CICBUILD.JCL&quot; &quot;CICPAN.ASSEMBLE&quot; &quot;COMPILE.JCL&quot; &quot;HELLOV.ASSEMBLE&quot; &quot;RUNV.JCL&quot; &quot;COPYJOB.JCL&quot; &quot;VCOPY.ASSEMBLE&quot; &quot;VSJOB.JCL&quot; &quot;VSPACK.JCL&quot; &quot;VCLIENT.ASSEMBLE&quot; &quot;FETCH.JCL&quot;]
+              :let [id (clojure.string/replace member &quot;.&quot; &quot; &quot;)] :when (not (existing (str id &quot; A&quot;)))]
+        (cp/write-member! host tok (str id &quot; A&quot;) (assets/text (str &quot;VSE/&quot; member))))
+      &quot;VSE examples installed. Existing files preserved.&quot;)))</pre></details></article></html>

@@ -1,0 +1,70 @@
+(ns esa390.disconnect-test
+  "Check disconnected guest lifetimes and independent terminal authentication."
+  (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.es9000 :as es]
+            [esa390.accounts :as accounts] [esa390.cp-test :refer [sandbox]]
+            [esa390.controller3270 :as ctl] [esa390.terminal-focus-test :as tt]))
+
+(deftest ^{:doc "Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup."} console
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m)]
+        (try
+          (with-open [sock (ctl/local-connection! #(es/remote-session m "LOGIN" true))]
+            (.setSoTimeout sock 8000)
+            (let [c (tt/socket-terminal sock)
+                  wait-for #(tt/poll-until! c (fn [] (tt/contains-screen? c %)) %)
+                  send-line (fn [line] ((:type c) line) ((:key c) 10))
+                  login (fn [] (wait-for "UserID") ((:type c) "MAIN") ((:key c) 9) (send-line "temporarypass123"))]
+              (login) (wait-for "CMS READY")
+              (let [tok ((tt/tokens h) "MAIN") vm (get @(:live h) tok)]
+                (send-line "CP DISCONNECT")
+                (wait-for "UserID")
+                (is (get-in @(:live h) [tok :disconnected?]))
+                (is (thrown? Exception (cp/logon! h "MAIN" (char-array "wrong"))))
+                (login) (wait-for "RECONNECTED")
+                (is (= tok ((tt/tokens h) "MAIN")))
+                (is (identical? (:cpu vm) (get-in @(:live h) [tok :cpu])))
+                (is (not= (:lease vm) (get-in @(:live h) [tok :lease])))
+                (is (thrown? Exception (cp/logon! h "MAIN" (char-array "temporarypass123"))))
+                (send-line "LOGOFF") (wait-for "UserID")
+                (is (nil? ((tt/tokens h) "MAIN"))))))
+          (let [a (es/guest-machine m) b (es/guest-machine m)
+                run (fn [g line] (es/issue! g line #(% (char-array "temporarypass123"))))]
+            (try
+              (run a "LOGIN WIN2")
+              (let [op (accounts/login h "OPERATOR")]
+                (is (thrown? Exception (run a "CP FORCE MAIN DISC")))
+                (cp/command! h op "CP FORCE WIN2 DISCONNECT")
+                (is (= "WIN2  RECONNECTED" (run b "LOGIN WIN2")))
+                (es/disconnect! a)
+                (is (= "WIN2" (run b "CP QUERY USERID"))))
+              (finally (es/disconnect! a) (es/disconnect! b))))
+          (finally (es/stop! m)))))))
+
+(deftest ^{:doc "Retain MVS IPL and accept VSE work while both guest consoles are detached."} guests
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m) main (cp/logon! h "MAIN" (char-array "temporarypass123"))
+            run #(cp/command! h main %)]
+        (try
+          (doseq [line ["CREATE USER MVSG 1M" "INSTALL MVS MVSG 250 MVS001 4 MAIN"
+                        "CREATE USER VSE 1M" "INSTALL VSE VSE 150 VSE001 8 MAIN"]]
+            (is (zero? (:rc (run (str "MSG OPERATOR " line))))))
+          (let [mv (accounts/login h "MVSG") vs (accounts/login h "VSE")]
+            (cp/command! h mv "IPL 250")
+            (let [ipl (cp/command! h mv "D IPLINFO")]
+              (cp/command! h mv "DISC HOLD")
+              (cp/command! h vs "DISCONNECT")
+              (is (every? (set (run "CP QUERY NAMES")) ["MVSG" "VSE"]))
+              (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
+              (run "WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14")
+              (let [id (:id (run "SUBMIT CHECK JCL A TO MVSG"))
+                    job #(get-in @(get-in @(:live h) [mv :mvs-state]) [:jobs id])]
+                (tt/await! #(false? (:active (job))) "Disconnected MVS job timed out")
+                (is (= 0 (:rc (job)))))
+              (es/issue! (atom (assoc @m :tok main :uid "MAIN" :system :cms)) "VSEDEMO" nil)
+              (is (zero? (:rc (run "SUBMIT COPYJOB JCL A TO VSE"))))
+              (is (= vs (accounts/login h "VSE")))
+              (is (= mv (accounts/login h "MVSG")))
+              (is (= ipl (cp/command! h mv "D IPLINFO")))))
+          (finally (es/stop! m)))))))

@@ -98,7 +98,7 @@
   (let [[a b c d e :as words] (s/split cmd #"\s+")
         op (operation words)
         targets (case op
-                  "FORCE USER" [(if (= 2 (count words)) b c)]
+                  "FORCE USER" [(if (and (= b "USER") c) c b)]
                   "PASSWORD" [b]
                   "LINK DISK" [c e]
                   (if (= 1 (operations op)) [c] []))

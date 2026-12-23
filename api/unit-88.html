@@ -1,93 +1,67 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.object-deck</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.object-deck</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/object_deck.clj</p><a href='unit-61.html'>esa390.formats</a> · <a href='unit-66.html'>esa390.host-io</a><article id='L20'><h2><a href='#L20'>bd</a></h2><small>Private · line 20</small><pre>(bd [[d &amp; more]])</pre><p>Combines base register number and 12-bit shift in address field. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bd
-  &quot;Combines base register number and 12-bit shift in address field. See docs/OBJECT-DECK.md.&quot;
-  [[d &amp; more]] (be 2 (+ (* 4096 (last more)) d)))</pre></details></article><article id='L13'><h2><a href='#L13'>be</a></h2><small>Private · line 13</small><pre>(be [n x])</pre><p>Breaks down a number into bytes, highest-ordered byte first.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} be
-  &quot;Breaks down a number into bytes, highest-ordered byte first.&quot;
-  [n x]
-  (mapv #(bit-and 255 (unsigned-bit-shift-right (long x) (* 8 %)))
-        (reverse (range n))))</pre></details></article><article id='L78'><h2><a href='#L78'>binary</a></h2><small>Public · line 78</small><pre>(binary [xs])</pre><p>Formats each byte as eight binary digits with leading zeros.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} binary
-  &quot;Formats each byte as eight binary digits with leading zeros.&quot;
-  [xs]
-  (str/join &quot; &quot; (map #(subs (Integer/toBinaryString (+ 256 %)) 1) xs)))</pre></details></article><article id='L100'><h2><a href='#L100'>card</a></h2><small>Public · line 100</small><pre>(card [kind seqno fields])</pre><p>Place fields from one counted columns into an 80-byte card filled with X'40'.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} card
-  &quot;Place fields from one counted columns into an 80-byte card filled with X'40'.&quot;
-  [kind seqno fields]
-  (reduce (fn [v [col values]]
-            (reduce-kv #(assoc %1 (+ (dec col) %2) %3) v (vec values)))
-          (vec (repeat 80 0x40))
-          (merge {1 [2] 2 (ebcdic kind)
-                  73 (ebcdic (String/format java.util.Locale/ROOT &quot;%08d&quot; (to-array [seqno])))}
-                 fields)))</pre></details></article><article id='L129'><h2><a href='#L129'>deck</a></h2><small>Public · line 129</small><pre>(deck [section rows])</pre><p>Codifies the IR lines and packs the resulting section into object maps.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} deck
-  &quot;Codifies the IR lines and packs the resulting section into object maps.&quot;
-  [section rows] (deck-bytes section (machine-code rows)))</pre></details></article><article id='L111'><h2><a href='#L111'>deck-bytes</a></h2><small>Public · line 111</small><pre>(deck-bytes [section code])</pre><p>Generated for a single named section ESD, TXT blocks of up to 56 bytes and the END card.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} deck-bytes
-  &quot;Generated for a single named section ESD, TXT blocks of up to 56 bytes and the END card.&quot;
-  [section code]
-  (when-not (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; section)
-    (throw (ex-info &quot;Ungültiger CSECT-Name&quot; {:section section})))
-  (let [size (count code)]
-    (when-not (&lt;= 1 size 0xffffff)
-      (throw (ex-info &quot;Ungültige Abschnittslänge&quot; {:size size})))
-    (let [txt (map-indexed
-               (fn [i chunk]
-                 (card &quot;TXT&quot; (+ 2 i) {6 (be 3 (* 56 i)) 11 (be 2 (count chunk))
-                                       15 [0 1] 17 chunk}))
-               (partition-all 56 code))]
-      (into [(card &quot;ESD&quot; 1 {11 [0 16] 15 [0 1] 17 (ebcdic section)
-                            25 [0 0 0 0 2] 30 (be 3 size)})]
-            (concat txt [(card &quot;END&quot; (+ 2 (count txt)) {6 [0 0 0] 15 [0 1]})])))))</pre></details></article><article id='L95'><h2><a href='#L95'>ebcdic</a></h2><small>Public · line 95</small><pre>(ebcdic [s])</pre><p>Converts characters with Cp037 to unsigned EBCDIC bytes. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ebcdic
-  &quot;Converts characters with Cp037 to unsigned EBCDIC bytes. See docs/OBJECT-DECK.md.&quot;
-  [^String s] (mapv #(bit-and 255 %) (.getBytes s &quot;Cp037&quot;)))</pre></details></article><article id='L30'><h2><a href='#L30'>encode</a></h2><small>Public · line 30</small><pre>(encode [[m fmt o &amp; args :as row]])</pre><p>Tested intermediate vector -&gt; vector of 2, 4 or 6 unsigned bytes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
-  &quot;Tested intermediate vector -&gt; vector of 2, 4 or 6 unsigned bytes.&quot;
-  [[m fmt o &amp; args :as row]]
-  (when-not (and (op/opcodes m) (= o (op/opcodes m)) (= fmt (f/formats m)))
-    (throw (ex-info &quot;Mnemonic, Format oder Opcode inkonsistent&quot; {:row row})))
-  (let [[a b c d] (f/operands fmt args)
-        [hi lo] (opcode o)
-        rr #(pair4 %1 %2)
-        ss (fn [v x y] (into [o v] (concat (bd x) (bd y))))
-        ext (fn [v x y] (into [hi v] (concat (bd x) [y lo])))]
-    (case fmt
-      :S-none [hi lo 0 0]
-      :SS4 (ss (rr (second a) c) a b)
-      :E [hi lo]
-      :I [o a]
-      (:RR :RR-mask) [o (rr a b)]
-      :RR-single [o (rr a 0)]
-      :RRE [hi lo 0 (rr a b)]
-      :RRE-single [hi lo 0 (rr a 0)]
-      :RRF1 [hi lo (rr a 0) (rr b c)]
-      :RRF2 [hi lo (rr b 0) (rr a c)]
-      :RRF3 [hi lo (rr b d) (rr a c)]
-      (:RX :RX-mask) (into [o (rr a (second b))] (bd b))
-      :RXE (ext (rr a (second b)) b 0)
-      :RXF (ext (rr b (second c)) c (rr a 0))
-      (:RS :RS2) (into [o (rr a b)] (bd c))
-      :RS-shift (into [o (rr a 0)] (bd b))
-      :RSE (ext (rr a b) c 0)
-      :RSL (ext (rr (dec (second a)) 0) a 0)
-      :RSI (into [o (rr a b)] (be 2 c))
-      (:RI :RI-mask :RI-rel :RI-branch :RIL :RIL-branch)
-      (into [(quot o 16) (rr a (mod o 16))]
-            (be (if (#{:RIL :RIL-branch} fmt) 4 2) b))
-      :SI (into [o b] (bd a))
-      :S (into [hi lo] (bd a))
-      :SSE (into [hi lo] (concat (bd a) (bd b)))
-      :SS (ss (dec (second a)) a b)
-      :SS-src (ss (dec (second b)) a b)
-      :SS2 (ss (rr (dec (second a)) (dec (second b))) a b)
-      :SS3 (ss (rr (dec (second a)) c) a b)
-      :SS5 (ss (rr a c) b d))))</pre></details></article><article id='L73'><h2><a href='#L73'>hex</a></h2><small>Public · line 73</small><pre>(hex [xs])</pre><p>Formats bytes as two-digit hex values. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} hex
-  &quot;Formats bytes as two-digit hex values. See docs/OBJECT-DECK.md.&quot;
-  [xs] (str/join &quot; &quot; (map #(format &quot;%02X&quot; %) xs)))</pre></details></article><article id='L89'><h2><a href='#L89'>machine-code</a></h2><small>Public · line 89</small><pre>(machine-code [rows])</pre><p>Link the coded instructions in program order. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} machine-code
-  &quot;Link the coded instructions in program order. See docs/OBJECT-DECK.md.&quot;
-  [rows] (vec (mapcat encode rows)))</pre></details></article><article id='L25'><h2><a href='#L25'>opcode</a></h2><small>Private · line 25</small><pre>(opcode [o])</pre><p>Divides the operation code into two bytes. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} opcode
-  &quot;Divides the operation code into two bytes. See docs/OBJECT-DECK.md.&quot;
-  [o] (be 2 o))</pre></details></article><article id='L8'><h2><a href='#L8'>pair4</a></h2><small>Private · line 8</small><pre>(pair4 [x y])</pre><p>Pack two four-bit fields into one byte, the first into the top half.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pair4
-  &quot;Pack two four-bit fields into one byte, the first into the top half.&quot;
-  [x y] (+ (* 16 x) y))</pre></details></article><article id='L84'><h2><a href='#L84'>raw</a></h2><small>Public · line 84</small><pre>(raw [xs])</pre><p>Copies the lower eight bits of each value into a Java byte[] for binary output.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} raw
-  &quot;Copies the lower eight bits of each value into a Java byte[] for binary output.&quot;
-  [xs] (byte-array (map unchecked-byte xs)))</pre></details></article><article id='L134'><h2><a href='#L134'>write-deck!</a></h2><small>Public · line 134</small><pre>(write-deck! [path section rows])</pre><p>Write the cards without a line separator and provide their number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} write-deck!
-  &quot;Write the cards without a line separator and provide their number.&quot;
-  [path section rows]
-  (let [cards (deck section rows)]
-    (hio/call! (fn [] (with-open [out (io/output-stream path)]
-      (doseq [record cards] (.write out ^bytes (raw record))))))
-    (count cards)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.tso</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.tso</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/tso.clj</p><a href='unit-17.html'>esa390.auth</a> · <a href='unit-85.html'>esa390.mvs.station</a> · <a href='unit-87.html'>esa390.mvs.supervisor</a><article id='L28'><h2><a href='#L28'>access!</a></h2><small>Public · line 28</small><pre>(access! [state profiles persist start action token line chars])</pre><p>Processes the initial installation, login and the completed command room of a TSO session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} access!
+  &quot;Processes the initial installation, login and the completed command room of a TSO session.&quot;
+  [state profiles persist start action token line chars]
+  (check (:ready @state) &quot;MVS IPL required&quot;)
+  (let [[op a b extra] (s/split line #&quot;\s+&quot; 4)
+        uid (get-in @state [:sessions token])
+        me (profiles uid) admin (:special me)
+        member (fn [id] (check (profiles id) &quot;Unknown TSO user&quot;))
+        save #(save! persist state profiles %1 %2)
+        visible? #(or admin (= (:identity me) (:owner-key %)))]
+    (case action
+      :init (do (check (empty? profiles) &quot;Already initialized&quot;) (save op (profile op chars true)))
+      :login (do (check (and (not (:revoked (profiles op))) (auth/valid? (:credential (profiles op)) chars))
+                        &quot;Authentication failed&quot;)
+                 (let [key (java.util.UUID/randomUUID)]
+                   (swap! state #(-&gt; % (assoc-in [:sessions key] op) (assoc-in [:command-state key] (atom {}))))
+                   {:token key :id op}))
+      :logout (do (swap! state #(-&gt; % (update :sessions dissoc token) (update :command-state dissoc token))) :ok)
+      :command
+      (do
+        (check (and me (not (:revoked me))) &quot;TSO session ended&quot;)
+        (when (#{&quot;ADDUSER&quot; &quot;ALTUSER&quot; &quot;DELUSER&quot;} op) (check admin &quot;SPECIAL required&quot;))
+        (check (nil? extra) &quot;Unexpected operands&quot;)
+        (case op
+          &quot;HELP&quot; &quot;PROFILE TIME LISTUSER SUBMIT STATUS OUTPUT CANCEL PASSWORD LOGOFF | SPECIAL: ADDUSER ALTUSER DELUSER&quot;
+          &quot;TIME&quot; (str (java.time.Instant/now))
+          &quot;PROFILE&quot; (dissoc me :credential :identity)
+          &quot;LISTUSER&quot; (do (check (or admin (nil? a) (= a uid)) &quot;SPECIAL required&quot;)
+                         (mapv #(dissoc % :credential :identity)
+                               (if (and admin (= a &quot;*&quot;)) (vals profiles) [(member (or a uid))])))
+          &quot;ADDUSER&quot; (do (check (and (not (profiles a)) (or (nil? b) (= b &quot;SPECIAL&quot;))) &quot;ADDUSER new-id [SPECIAL]&quot;)
+                        (save a (profile a chars (= b &quot;SPECIAL&quot;))))
+          &quot;DELUSER&quot; (do (member a) (check (nil? b) &quot;DELUSER userid&quot;) (save a nil))
+          &quot;ALTUSER&quot; (let [old (member a)]
+                      (save a (case b
+                                &quot;REVOKE&quot; (assoc old :revoked true)
+                                &quot;RESUME&quot; (assoc old :revoked false)
+                                &quot;SPECIAL&quot; (assoc old :special true)
+                                &quot;NOSPECIAL&quot; (assoc old :special false)
+                                &quot;PASSWORD&quot; (merge old (select-keys (profile a chars false) [:credential]))
+                                (throw (ex-info &quot;ALTUSER userid REVOKE|RESUME|SPECIAL|NOSPECIAL|PASSWORD&quot; {})))))
+          &quot;PASSWORD&quot; (do (check (nil? a) &quot;Use the password prompt&quot;)
+                         (save uid (assoc me :credential (:credential (profile uid chars admin)))) &quot;Password changed. Log on again.&quot;)
+          &quot;SUBMIT&quot; (let [job (start (check (#{&quot;DEMO&quot; &quot;MULTI&quot; &quot;SHARED&quot; &quot;IEFBR14&quot;} a) &quot;SUBMIT DEMO|MULTI|IEFBR14&quot;))]
+                     (swap! state update-in [:jobs (:id job)] assoc :owner uid :owner-key (:identity me)) job)
+          &quot;STATUS&quot; (mapv #(dissoc % :output :owner-key) (filter visible? (vals (:jobs @state))))
+          (&quot;OUTPUT&quot; &quot;CANCEL&quot;) (let [job (station/report state a)]
+                                (check (visible? job) &quot;Not authorized&quot;)
+                                (if (= op &quot;OUTPUT&quot;) (dissoc job :owner-key)
+                                  (do (swap! state update-in [:jobs (:id job)]
+                                             #(do (check (:active %) &quot;Job ended&quot;) (assoc % :cancel true)))
+                                      :requested)))
+          (throw (ex-info &quot;Unknown TSO command. Use HELP&quot; {})))))))</pre></details></article><article id='L8'><h2><a href='#L8'>profile</a></h2><small>Private · line 8</small><pre>(profile [id chars special])</pre><p>Generates a check value for the password length that can be displayed in the 3270 field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} profile
+  &quot;Generates a check value for the password length that can be displayed in the 3270 field.&quot;
+  [id chars special]
+  (check (re-matches #&quot;[A-Z@$#][A-Z0-9@$#]{0,7}&quot; (or id &quot;&quot;)) &quot;Invalid userid&quot;)
+  (check (and chars (&lt;= 12 (alength ^chars chars) 54)
+              (every? #(&lt;= 33 (int %) 126) chars)) &quot;Use 12 to 54 printable ASCII characters without spaces&quot;)
+  {:identity (java.util.UUID/randomUUID) :id id :special special :revoked false :credential (auth/credential chars)})</pre></details></article><article id='L17'><h2><a href='#L17'>save!</a></h2><small>Private · line 17</small><pre>(save! [persist state profiles id value])</pre><p>Gets at least one active administrator and revokes access to outdated sessions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save!
+  &quot;Gets at least one active administrator and revokes access to outdated sessions.&quot;
+  [persist state profiles id value]
+  (let [next (if value (assoc profiles id value) (dissoc profiles id))]
+    (check (some #(and (:special %) (not (:revoked %))) (vals next)) &quot;Last active SPECIAL user&quot;)
+    (persist next)
+    (swap! state update :sessions #(into {} (remove (fn [[_ uid]] (= uid id)) %)))
+    (swap! state update :command-state select-keys (keys (:sessions @state)))
+    :ok))</pre></details></article></html>

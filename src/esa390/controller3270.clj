@@ -9,6 +9,13 @@
            [java.awt Dimension KeyboardFocusManager KeyEventDispatcher] [java.awt.event KeyEvent WindowAdapter]))
 
 
+(defn report-failure!
+  "Report connection failures without printing panel fields, passwords or exception data."
+  [phase failure]
+  (binding [*out* *err*]
+    (println "3270:" phase (.getName (class failure)) (str (first (.getStackTrace failure))))))
+
+
 (defn ^{:static true :edit "2026-12-21"} stream
   "Build an Erase/Write record. Replace non-display bytes before the record leaves the controller."
   [screen]
@@ -244,7 +251,8 @@
                   (while (not (.isClosed sock))
                     (when-let [new (exchange in out (.poll keys 100 java.util.concurrent.TimeUnit/MILLISECONDS))]
                       (reset! screen new) (.repaint view)))))
-              (catch java.io.IOException _ nil)
+              (catch Exception e
+                (when (.isDisplayable frame) (report-failure! (str "terminal port " port) e)))
               (finally (reset! screen (t/blank)) (.repaint view)
                        (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))
     {:frame ready :screen #(deref screen) :port port}))
@@ -268,7 +276,10 @@
           (do (.close client) (.close data) (throw (java.io.IOException. "Unexpected local peer")))
           (do (.setTcpNoDelay client true) (.setTcpNoDelay data true)
               (daemon (fn [] (with-open [s server d data]
-                               (try (serve d (create)) (catch java.io.IOException _ nil)))))
+                               (try (serve d (create))
+                                    (catch java.io.EOFException _ nil)
+                                    (catch Exception e
+                                      (report-failure! (str "controller port " (.getLocalPort d)) e))))))
               client)))
       (catch Exception e (.close server) (throw e)))))
 

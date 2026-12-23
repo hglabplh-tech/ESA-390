@@ -1,15 +1,15 @@
-# ESA/390 0.80.3 · Portable Java build
+# ESA/390 0.80.4 · Portable Java build
 
 ## Run the distribution
 
 Use Java 21. Run the same command in Terminal, PowerShell or Command Prompt.
 
-    java -jar ESA390-0.80.3.jar
+    java -jar ESA390-0.80.4.jar
 
 Add --text for a terminal console. To reuse an existing state, pass
 --state-dir followed by its absolute path. Close any process using that state first.
 
-    java -jar ESA390-0.80.3.jar --text --state-dir "/absolute/path/to/state"
+    java -jar ESA390-0.80.4.jar --text --state-dir "/absolute/path/to/state"
 
 The default packaged location is ~/.esa390/cp-home unless overridden.
 See [state management](STATE.md). The root JAR is prebuilt. It includes
@@ -21,7 +21,7 @@ Use a full JDK 21 in the directory containing project.clj. No dependency
 download is needed. The first command builds. The second runs the result.
 
     java Build.java
-    java -jar target/ESA390-0.80.3.jar
+    java -jar target/ESA390-0.80.4.jar
 
 Alternatively build and launch in one step.
 
@@ -45,10 +45,10 @@ java.awt.Taskbar where supported. The desktop controls how the running
 process is grouped. The icon shown for a JAR file in Finder or Explorer
 depends on the file association. No native launcher or OS flags are needed.
 
-## Updating 0.80.2
+## Updating 0.80.3
 
 The complete archive is intended for extraction into an empty folder.
-For an existing 0.80.2 installation, back up changed files before extracting
+For an existing 0.80.3 installation, back up changed files before extracting
 the patch beside project.clj. The patch replaces the launcher, source and
 build files it contains. Old platform add-ons and older JARs may remain
 on disk. Use the commands above. Only the complete archive has an updated

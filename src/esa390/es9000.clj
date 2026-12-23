@@ -406,7 +406,7 @@
     (.execute worker
       (fn []
         (try
-          (let [reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state cp))) (second (s/split login-cmd #"\s+")) %)
+          (let [reply (binding [rx/*io* {:login #(ask (signin/session-panel (:login-screen @(:state cp))) (second (s/split login-cmd #"\s+")) %)
                                          :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
                                          :panel-driver driver}] (issue! m (if (s/starts-with? login-cmd "TSO") login-cmd "LOGIN") nil))]
             (if-not (or (:tok @m) (:tso @m)) (reset! closed true)
@@ -417,7 +417,9 @@
                           (.append (:output ui) (str reply "\n"))
                           (swap! m assoc :grid v :connected true)
                           ((:start v))))))))
-          (catch Exception _ (reset! closed true)))))
+          (catch Exception e
+            (when-not @closed (ctrl/report-failure! "logon worker" e))
+            (reset! closed true)))))
     {:model #(edt! (fn [] ((:model (:grid @m)))))
      :handle (fn [& args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
      :closed #(or @closed (not (.isOpen (:channel cp))))
@@ -498,7 +500,7 @@
                                   (if result result (recur true)))))))
                     tso? (s/starts-with? login "TSO")
                     preset (when-not tso? (second (s/split login #"\s+")))
-                    reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state (:cp @m)))) preset %)
+                    reply (binding [rx/*io* {:login #(ask (signin/session-panel (:login-screen @(:state (:cp @m)))) preset %)
                                              :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
                                              :input (:input terminal) :panel-driver driver}]
                             (issue! m (if tso? login "LOGIN") #(signin/password! driver %)))]

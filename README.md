@@ -1,4 +1,6 @@
-# ESA/390 0.80.3
+# ESA/390 0.80.4
+
+[Local 3270 logon recovery](SCREEN-0.80.4.md)
 
 [Portable Java build, application icon and startup](BUILD.md) · [Previous AOT hotfix](HOTFIX-0.80.2.md)
 

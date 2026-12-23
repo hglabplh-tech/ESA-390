@@ -339,7 +339,27 @@
     {:screen #(deref screen)
      :poll #(send! nil)
      :key (fn [code &amp; [alt]] (send! [code (char 0) false (boolean alt)]))
-     :type (fn [text] (doseq [ch text] (send! [0 ch false false])))}))</pre></details></article><article id='L235'><h2><a href='#L235'>tap!</a></h2><small>Public · line 235</small><pre>(tap! [robot key])</pre><p>Send a real desktop keyboard event through the focused component.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} tap!
+     :type (fn [text] (doseq [ch text] (send! [0 ch false false])))}))</pre></details></article><article id='L429'><h2><a href='#L429'>stale-logon-screen</a></h2><small>Test · line 429</small><pre>(stale-logon-screen [])</pre><p>A stale panel must not close START SCREEN or alter the saved configuration.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;A stale panel must not close START SCREEN or alter the saved configuration.&quot;} stale-logon-screen
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) db (:state (:cp @m)) old @db]
+       (try
+         (swap! db assoc :login-screen &quot;INVALID&quot;)
+         (with-open [socket (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+           (.setSoTimeout socket 10000)
+           (let [client (socket-terminal socket)]
+             (poll-until! client #(contains-screen? client &quot;UserID&quot;) &quot;Missing fallback panel&quot;)
+             (is (= &quot;INVALID&quot; (:login-screen @db)))
+             (is (empty? (tokens (:cp @m))))
+             ((:type client) &quot;MAIN&quot;)
+             ((:key client) 9)
+             ((:type client) test-password)
+             ((:key client) 10)
+             (poll-until! client #(contains-screen? client &quot;CMS READY&quot;) &quot;Fallback authentication failed&quot;)
+             (is (= #{&quot;MAIN&quot;} (set (keys (tokens (:cp @m))))))))
+         (finally
+           (swap! db assoc :login-screen (:login-screen old))
+           (es/stop! m)))))))</pre></details></article><article id='L235'><h2><a href='#L235'>tap!</a></h2><small>Public · line 235</small><pre>(tap! [robot key])</pre><p>Send a real desktop keyboard event through the focused component.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} tap!
   &quot;Send a real desktop keyboard event through the focused component.&quot;
   [^Robot robot key]
   (.keyPress robot key)

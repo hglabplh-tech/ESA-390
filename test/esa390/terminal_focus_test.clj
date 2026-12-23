@@ -425,3 +425,25 @@
     (is (s/includes? (footer over) "Insert/Alt+O OVR"))
     (is (s/includes? (footer over) "Caps Lock/Alt+U OFF"))
     (is (= (last (t/display v)) (last (t/display over))))))
+
+(deftest ^{:doc "A stale panel must not close START SCREEN or alter the saved configuration."} stale-logon-screen
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) db (:state (:cp @m)) old @db]
+       (try
+         (swap! db assoc :login-screen "INVALID")
+         (with-open [socket (ctl/local-connection! #(es/remote-session m "LOGIN" true))]
+           (.setSoTimeout socket 10000)
+           (let [client (socket-terminal socket)]
+             (poll-until! client #(contains-screen? client "UserID") "Missing fallback panel")
+             (is (= "INVALID" (:login-screen @db)))
+             (is (empty? (tokens (:cp @m))))
+             ((:type client) "MAIN")
+             ((:key client) 9)
+             ((:type client) test-password)
+             ((:key client) 10)
+             (poll-until! client #(contains-screen? client "CMS READY") "Fallback authentication failed")
+             (is (= #{"MAIN"} (set (keys (tokens (:cp @m))))))))
+         (finally
+           (swap! db assoc :login-screen (:login-screen old))
+           (es/stop! m)))))))

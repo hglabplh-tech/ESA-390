@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.es9000</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.es9000</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/es9000.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-32.html'>esa390.cms.grid</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-42.html'>esa390.console</a> · <a href='unit-43.html'>esa390.controller3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-52.html'>esa390.display</a> · <a href='unit-66.html'>esa390.host-io</a> · <a href='unit-70.html'>esa390.ipl</a> · <a href='unit-73.html'>esa390.lab</a> · <a href='unit-77.html'>esa390.login</a> · <a href='unit-83.html'>esa390.mvs.ispf</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-103.html'>esa390.rights</a> · <a href='unit-108.html'>esa390.state</a> · <a href='unit-113.html'>esa390.syslog</a> · <a href='unit-118.html'>esa390.transfer</a><article id='L535'><h2><a href='#L535'>-main</a></h2><small>Public · line 535</small><pre>(-main [&amp; args])</pre><p>Selects graphical console or text operation and the CP directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.es9000</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.es9000</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/es9000.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-32.html'>esa390.cms.grid</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-42.html'>esa390.console</a> · <a href='unit-43.html'>esa390.controller3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-52.html'>esa390.display</a> · <a href='unit-66.html'>esa390.host-io</a> · <a href='unit-70.html'>esa390.ipl</a> · <a href='unit-73.html'>esa390.lab</a> · <a href='unit-77.html'>esa390.login</a> · <a href='unit-83.html'>esa390.mvs.ispf</a> · <a href='unit-102.html'>esa390.rexx.runtime</a> · <a href='unit-103.html'>esa390.rights</a> · <a href='unit-108.html'>esa390.state</a> · <a href='unit-113.html'>esa390.syslog</a> · <a href='unit-118.html'>esa390.transfer</a><article id='L537'><h2><a href='#L537'>-main</a></h2><small>Public · line 537</small><pre>(-main [&amp; args])</pre><p>Selects graphical console or text operation and the CP directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
   &quot;Selects graphical console or text operation and the CP directory.&quot;
   [&amp; args]
   (if (= &quot;--terminal&quot; (first args))
@@ -48,7 +48,7 @@
     (.execute worker
       (fn []
         (try
-          (let [reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state cp))) (second (s/split login-cmd #&quot;\s+&quot;)) %)
+          (let [reply (binding [rx/*io* {:login #(ask (signin/session-panel (:login-screen @(:state cp))) (second (s/split login-cmd #&quot;\s+&quot;)) %)
                                          :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
                                          :panel-driver driver}] (issue! m (if (s/starts-with? login-cmd &quot;TSO&quot;) login-cmd &quot;LOGIN&quot;) nil))]
             (if-not (or (:tok @m) (:tso @m)) (reset! closed true)
@@ -59,7 +59,9 @@
                           (.append (:output ui) (str reply &quot;\n&quot;))
                           (swap! m assoc :grid v :connected true)
                           ((:start v))))))))
-          (catch Exception _ (reset! closed true)))))
+          (catch Exception e
+            (when-not @closed (ctrl/report-failure! &quot;logon worker&quot; e))
+            (reset! closed true)))))
     {:model #(edt! (fn [] ((:model (:grid @m)))))
      :handle (fn [&amp; args] (edt! #(try (apply (:handle (:grid @m)) args) (catch Exception _ nil))))
      :closed #(or @closed (not (.isOpen (:channel cp))))
@@ -162,7 +164,7 @@
     (.add bottom buttons BorderLayout/NORTH) (.add bottom input BorderLayout/CENTER)
     (.add body header BorderLayout/NORTH) (.add body (JScrollPane. output) BorderLayout/CENTER)
     (.add body bottom BorderLayout/SOUTH)
-    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))</pre></details></article><article id='L528'><h2><a href='#L528'>desktop!</a></h2><small>Public · line 528</small><pre>(desktop! [m])</pre><p>Starts the standalone operator window with its own command worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} desktop!
+    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))</pre></details></article><article id='L530'><h2><a href='#L530'>desktop!</a></h2><small>Public · line 530</small><pre>(desktop! [m])</pre><p>Starts the standalone operator window with its own command worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} desktop!
   &quot;Starts the standalone operator window with its own command worker.&quot;
   [m]
   (swap! m assoc :worker (worker &quot;Operator&quot;))
@@ -329,7 +331,7 @@
                                   (display/login! (fn [id value] [id (aclone value)]) panel)))]
     (try (auth uid chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L13'><h2><a href='#L13'>machine</a></h2><small>Public · line 13</small><pre>(machine [dir])</pre><p>Creates the console state before POWER ON.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} machine
   &quot;Creates the console state before POWER ON.&quot;
-  [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))</pre></details></article><article id='L446'><h2><a href='#L446'>open-window!</a></h2><small>Public · line 446</small><pre>(open-window! [root cmd])</pre><p>Create a controller-backed local guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} open-window!
+  [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))</pre></details></article><article id='L448'><h2><a href='#L448'>open-window!</a></h2><small>Public · line 448</small><pre>(open-window! [root cmd])</pre><p>Create a controller-backed local guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} open-window!
   &quot;Create a controller-backed local guest.&quot;
   [root cmd]
   (check (= :running (:phase @root)) &quot;IPL 249 first&quot;)
@@ -341,7 +343,7 @@
       (when (field-dialog! frame &quot;Password&quot; field)
         (let [v (.getPassword field)]
           (try (f v) (finally (java.util.Arrays/fill ^chars v (char 0))))))
-      (finally (.setText field &quot;&quot;)))))</pre></details></article><article id='L430'><h2><a href='#L430'>remote-session</a></h2><small>Public · line 430</small><pre>(remote-session [root])
+      (finally (.setText field &quot;&quot;)))))</pre></details></article><article id='L432'><h2><a href='#L432'>remote-session</a></h2><small>Public · line 432</small><pre>(remote-session [root])
 (remote-session [root cmd local?])</pre><p>Recycle the guest after logout while retaining the window and TCP connection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} remote-session
   &quot;Recycle the guest after logout while retaining the window and TCP connection.&quot;
   ([root] (remote-session root &quot;LOGIN&quot; false))
@@ -363,7 +365,7 @@
   &quot;Read the password in the window and perform the expensive check on the session worker.&quot;
   [frame f]
   (when-let [chars (edt! #(password frame aclone))]
-    (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L453'><h2><a href='#L453'>show-console!</a></h2><small>Public · line 453</small><pre>(show-console! [m login])</pre><p>Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} show-console!
+    (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L455'><h2><a href='#L455'>show-console!</a></h2><small>Public · line 455</small><pre>(show-console! [m login])</pre><p>Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} show-console!
   &quot;Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.&quot;
   [m login]
   (let [guest? (:guest? @m)
@@ -411,7 +413,7 @@
                                   (if result result (recur true)))))))
                     tso? (s/starts-with? login &quot;TSO&quot;)
                     preset (when-not tso? (second (s/split login #&quot;\s+&quot;)))
-                    reply (binding [rx/*io* {:login #(ask (signin/panel (:login-screen @(:state (:cp @m)))) preset %)
+                    reply (binding [rx/*io* {:login #(ask (signin/session-panel (:login-screen @(:state (:cp @m)))) preset %)
                                              :tso-login (fn [guest auth] (ask (display/tso-panel guest) nil auth))
                                              :input (:input terminal) :panel-driver driver}]
                             (issue! m (if tso? login &quot;LOGIN&quot;) #(signin/password! driver %)))]

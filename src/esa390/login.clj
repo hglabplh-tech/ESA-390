@@ -24,6 +24,19 @@
       (update (assoc built :vm-login true) :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
 
 
+(defn session-panel
+  "Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible."
+  [source]
+  (if (nil? source)
+    (panel nil)
+    (try
+      (panel source)
+      (catch Exception e
+        (binding [*out* *err*]
+          (println "3270: saved login panel rejected. Using VMLOGIN.PANEL." (.getName (class e))))
+        (panel nil)))))
+
+
 (defn ^{:static true :edit "2026-12-21"} ask!
   "Exchanges a local 3270 stream and its AID response. Clear cancels without submitting."
   [driver panel preset]

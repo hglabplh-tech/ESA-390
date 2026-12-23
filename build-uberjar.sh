@@ -29,11 +29,25 @@ work=$(mktemp -d "$PWD/target/aot.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/classes"
 (cd "$work/classes" && archive xf "$runtime" clojure)
+# Clojure selects source over bytecode when the source has a newer mtime.
+# Normalize only staged copies, even on coarse-resolution external volumes.
+# Keep the Clojure runtime sources available for introspection.
+find "$work/classes/clojure" -type f \( -name '*.clj' -o -name '*.cljc' \) -exec touch -t 200001010000 {} +
+find "$work/classes/clojure" -type f -name '*.class' -exec touch -t 200101010000 {} +
 cp -R target/java-classes/. "$work/classes/"
-java -Dclojure.compile.path="$work/classes" -cp "$work/classes:src:CICS/src:CMS:native:examples:CICS:VSE:MVS" clojure.main -e "(compile 'esa390.es9000)"
+# Exercise the exact writer used by clojure.main before compiling. Report
+# exceptions directly so an error in the pretty printer cannot hide the cause.
+java -Dfile.encoding=UTF-8 -Dclojure.compile.path="$work/classes" -cp "$work/classes:src:CICS/src:CMS:native:examples:CICS:VSE:MVS" clojure.main -e "
+(try
+  (let [pp (requiring-resolve 'clojure.pprint/pprint)]
+    (with-out-str (pp {:stage :aot})))
+  (compile 'esa390.es9000)
+  (catch Throwable t
+    (.printStackTrace t System/err)
+    (System/exit 1)))"
 for dir in src CICS/src CMS native examples CICS VSE MVS; do
   if [ -d "$dir" ]; then
-    (cd "$dir"; find . -type f ! -name '*.clj' ! -name '*.py' ! -name '.DS_Store' -exec sh -c '
+    (cd "$dir"; find . -type f ! -name '._*' ! -name '*.clj' ! -name '*.py' ! -name '.DS_Store' -exec sh -c '
       dest=$1; shift
       for f do
         case "$f" in *.md|system.3390) continue ;; esac

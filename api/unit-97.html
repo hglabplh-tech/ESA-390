@@ -69,7 +69,26 @@
            (cmd &quot;WRITE PROFILE EXEC A &amp;TRACE OFF\n&amp;TYPE EXEC2 START\n&amp;EXIT 3&quot;)
            (cmd &quot;LOGOFF&quot;))
          (is (= {:language :exec2 :rc 3 :output [&quot;EXEC2 START&quot;]}
-                (cp/command! h (accounts/login h &quot;USER&quot;) &quot;QUERY PROFILE&quot;))))))))</pre></details></article><article id='L139'><h2><a href='#L139'>nested-comments</a></h2><small>Test · line 139</small><pre>(nested-comments [])</pre><p>Distinguish nested comments from quoted comment markers.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Distinguish nested comments from quoted comment markers.&quot;} nested-comments
+                (cp/command! h (accounts/login h &quot;USER&quot;) &quot;QUERY PROFILE&quot;))))))))</pre></details></article><article id='L166'><h2><a href='#L166'>internal-routines</a></h2><small>Test · line 166</small><pre>(internal-routines [])</pre><p>Verify recursive calls resume the caller's expression, variables and loop.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify recursive calls resume the caller's expression, variables and loop.&quot;} internal-routines
+  (let [out #(:output (run-rx %))]
+    (is (= [&quot;120&quot; &quot;caller&quot;] (out &quot;n='caller'; say fact(5); say n; exit; fact: procedure; arg n; if n&lt;=1 then return 1; return n*fact(n-1)&quot;)))
+    (is (= [&quot;1 1 3&quot;] (out &quot;say probe(1,,3); exit; probe: procedure; return arg(1,'E') arg(2,'O') arg(3)&quot;)))
+    (is (= [&quot;3 6&quot;] (out &quot;k=0; say f(3) k; exit; f: procedure expose k; arg n; k=k+n; if n&gt;1 then call f n-1; return arg(1)&quot;)))
+    (is (= [&quot;1&quot; &quot;3&quot;] (out &quot;do i=1 to 3; if skip(i) then iterate; say i; end; exit; skip: procedure; arg i; return i=2&quot;)))
+    (is (= [&quot;hello&quot;] (out &quot;z.='hello'; call readz; exit; readz: procedure expose z.1; say z.1; return&quot;)))
+    (is (= [&quot;720&quot;] (out &quot;call fact 6; say result; exit; fact: procedure; arg n; if n=0 then return 1; call fact n-1; return result*n&quot;)))
+    (is (= [&quot;55&quot;] (out &quot;say fib(10); exit; fib: procedure; arg n; if n&lt;2 then return n; return fib(n-1)+fib(n-2)&quot;)))
+    (is (= [&quot;1 1&quot; &quot;2 3&quot; &quot;3 6&quot; &quot;4&quot;] (out &quot;do i=1 to 3; say i total(i); end; say i; exit; total: procedure; arg n; x=0; do i=1 to n; x=x+i; end; return x&quot;)))
+    (is (= [&quot;1 2&quot; &quot;2 3&quot;] (out &quot;do i=1 to 2; call inner i; say i result; end; exit; inner: procedure; arg i; address cp; return i+1&quot;)))
+    (is (= [&quot;CMS&quot; &quot;RESULT&quot; &quot;9&quot;] (out &quot;result=4; call change; say address(); say result; say x; exit; change:; address cp; x=9; return&quot;)))
+    (is (= [&quot;aB 2&quot;] (out &quot;say join('a','B'); exit; join: procedure; parse arg a,b; return a||b arg()&quot;)))
+    (is (= [&quot;6&quot; &quot;3&quot; &quot;2&quot; &quot;1&quot;] (out &quot;hits.0=0; say count(3); say hits.0; say hits.2; say hits.3; exit; count: procedure expose hits.; arg n; hits.0=hits.0+1; j=hits.0; hits.j=n; if n=1 then return 1; return n+count(n-1)&quot;)))
+    (is (= [&quot;a&quot; &quot;7 M b&quot;] (out &quot;j=1; z.1='a'; call test; say k m z.1; exit; test: procedure expose j k z.j; say z.j; k=7; m=3; z.j='b'; return&quot;)))
+    (is (= [&quot;Z.1&quot; &quot;a&quot;] (out &quot;j=1; z.1='a'; call test; say z.1; exit; test: procedure expose z.j j; say z.1; return&quot;)))
+    (is (= [&quot;X 3&quot;] (out &quot;names='x y'; x=1; call change; say x y; exit; change: procedure expose (names); drop x; y=3; return&quot;)))
+    (is (= 42 (:rc (run-rx &quot;say a(); exit 1; a: procedure; call b; return 0; b: procedure; exit 42&quot;))))
+    (is (thrown-with-msg? Exception #&quot;no data&quot; (run-rx &quot;say empty(); exit; empty: procedure; return&quot;)))
+    (is (thrown-with-msg? Exception #&quot;nesting limit&quot; (run-rx &quot;say recurse(); exit; recurse: procedure; return recurse()&quot;)))))</pre></details></article><article id='L139'><h2><a href='#L139'>nested-comments</a></h2><small>Test · line 139</small><pre>(nested-comments [])</pre><p>Distinguish nested comments from quoted comment markers.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Distinguish nested comments from quoted comment markers.&quot;} nested-comments
   (is (= [&quot;AB&quot; &quot;/*fine*/&quot;] (:output (run-rx &quot;say 'A' || /* outer /* inner */ tail */ 'B'; say '/*fine*/'&quot;))))
   (is (thrown? Exception (run-rx &quot;say 1 /* open&quot;)))
   (is (thrown? Exception (run-rx &quot;if 2 then say 1&quot;))))</pre></details></article><article id='L14'><h2><a href='#L14'>parse-features</a></h2><small>Test · line 14</small><pre>(parse-features [])</pre><p>Exercise REXX templates with queued and external input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise REXX templates with queued and external input.&quot;} parse-features

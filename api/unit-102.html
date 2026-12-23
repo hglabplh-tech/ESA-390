@@ -43,7 +43,7 @@
         _ (check (not (and (opts &quot;UPPER&quot;) (opts &quot;LOWER&quot;))) &quot;Conflicting case options&quot;)
         [read-source ts]
         (case kind
-          &quot;ARG&quot; [#(get arguments % &quot;&quot;) tail]
+          &quot;ARG&quot; [#(or (get arguments %) &quot;&quot;) tail]
           &quot;VAR&quot; [(fn [i] (if (zero? i) (value vars (first tail)) &quot;&quot;)) (next tail)]
           &quot;VALUE&quot; (let [[expr more] (split-with #(not= &quot;WITH&quot; %) tail)
                         _ (check (seq more) &quot;PARSE VALUE requires WITH&quot;) v (evaluate expr)]

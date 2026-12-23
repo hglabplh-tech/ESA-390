@@ -209,6 +209,77 @@
       :else (insert (:body node)))))
 
 
+(declare perform)
+
+(defn- exposure
+  "Resolve names left to right in the new scope, including indirect lists and stem tails."
+  [caller local names]
+  (let [expose! (fn [id]
+                  (p/check (p/variable? id) "Invalid EXPOSE name")
+                  (let [key (p/resolve-name local id)]
+                    (if (s/ends-with? key ".")
+                      (swap! local into (filter #(s/starts-with? (first %) key) @caller))
+                      (let [dot (.indexOf key ".")
+                            stem (when (pos? dot) (subs key 0 (inc dot)))]
+                        (when-let [value (get @caller key (get @caller stem))]
+                          (swap! local assoc key value))))
+                    key))]
+    (loop [[id & more] names out #{}]
+      (cond
+        (nil? id) out
+        (= id "(")
+        (let [[name close & tail] more
+              _ (p/check (= close ")") "Expected (name) in EXPOSE")
+              key (expose! name)
+              ids (re-seq #"\S+" (s/upper-case (get @local key key)))]
+          (recur tail (into (conj out key) (map expose! ids))))
+        :else (recur more (conj out (expose! id)))))))
+
+(defn- restore-exposed!
+  "Propagate assignments and drops to the immediate caller as a private scope unwinds."
+  [caller local names]
+  (when (seq names)
+    (let [stems (filter #(s/ends-with? % ".") names)
+          shared? (fn [k] (or (names k) (some #(s/starts-with? k %) stems)))]
+      (swap! caller (fn [m] (into (apply dissoc m (filter shared? (keys m)))
+                                  (filter #(shared? (key %)) @local)))))))
+
+(defn- entry
+  "Skip consecutive labels and retain any instruction on the label line."
+  [lines]
+  (loop [[line & more] lines]
+    (when line
+      (let [[_ tag & tail :as tokens] (if (string? line) (p/tokens line) line)]
+        (if (= tag ":") (recur (prepend tail more)) (cons tokens more))))))
+
+(defn- invoke-internal
+  "Save the caller in its suspended invocation. Each frame owns its arguments, continuation,
+  loop state, ADDRESS settings and return slot. The external data queue stays shared."
+  [{:keys [vars labels depth budget] :as ctx} name args mode]
+  (p/check (< depth 64) "REXX internal nesting limit (64)")
+  (let [[head & body :as lines] (entry (labels name))
+        private? (and (= "PROCEDURE" (first head)) (not= "=" (second head)))
+        local (if private? (atom {}) vars)
+        exposed (when (and private? (next head))
+                  (p/check (and (= "EXPOSE" (second head)) (seq (drop 2 head))) "Expected PROCEDURE EXPOSE names")
+                  (exposure vars local (drop 2 head)))
+        pending (atom (if private? body lines))
+        returned (atom nil)
+        frame (assoc ctx :vars local :arguments args :pending pending :returned returned
+                     :env (atom @(:env ctx)) :prior (atom @(:prior ctx)) :depth (inc depth))]
+    (try
+      (while (and (nil? @returned) (seq @pending))
+        (p/check (pos? (swap! budget dec)) "REXX internal instruction limit")
+        (let [line (first @pending)]
+          (swap! pending next)
+          (perform frame line)))
+      (when-not @returned (throw (ex-info "End of EXEC" {::exit "0"})))
+      (let [value (first @returned)]
+        (when (= mode :function) (p/check (some? value) "Function returned no data"))
+        value)
+      (finally (restore-exposed! vars local exposed)))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} perform
   "Processes the current clause."
   [{:keys [vars queue say env prior pending stop labels] :as ctx} line]
@@ -227,9 +298,15 @@
         "QUEUE" (swap! queue conj (evalx tail))
         "DROP" (doseq [id tail] (p/assign vars id nil))
         "INTERPRET" (insert (clauses (evalx tail)))
-        "CALL" (p/assign vars "RESULT" (evalx (concat [a "("] more [")"])))
+        "CALL" (p/assign vars "RESULT" (e/evaluate (assoc ctx :subroutine a) (concat [a "("] more [")"])))
+        "PROCEDURE" (throw (ex-info "PROCEDURE must begin an internal routine" {}))
+        "NOP" nil
         "SIGNAL" (reset! pending (p/check (get labels a) "Unknown label"))
-        ("EXIT" "RETURN") (reset! stop (if a (evalx tail) "0"))
+        "RETURN" (if-let [slot (:returned ctx)]
+                   (reset! slot [(when a (evalx tail))])
+                   (reset! stop (if a (evalx tail) "0")))
+        "EXIT" (let [value (if a (evalx tail) "0")]
+                 (if (:returned ctx) (throw (ex-info "EXIT" {::exit value})) (reset! stop value)))
         ("IF" "DO")
         (let [[node tail] (instruction (cons ts (map #(if (string? %) (p/tokens %) %) @pending)))]
           (reset! pending tail)
@@ -256,7 +333,7 @@
         stop (atom nil) pending (atom program)
         io *io*
         tcp-context (tcp/make-context)
-        ctx (merge io {:tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+        ctx (merge io {:internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})
@@ -271,7 +348,9 @@
         step (fn [cpu _] (let [line (first @pending)]
                            (swap! pending next)
                            (try (perform ctx line)
-                                (catch Exception e (throw (ex-info (str "REXX " (.getMessage e)) {:clause line} e))))
+                                (catch Exception e
+                                  (if-let [value (::exit (ex-data e))] (reset! stop value)
+                                    (throw (ex-info (str "REXX " (.getMessage e)) {:clause line} e)))))
                            cpu))
         cpu (-> (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
                 (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))

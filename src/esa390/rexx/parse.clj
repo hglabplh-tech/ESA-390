@@ -143,7 +143,7 @@
         _ (check (not (and (opts "UPPER") (opts "LOWER"))) "Conflicting case options")
         [read-source ts]
         (case kind
-          "ARG" [#(get arguments % "") tail]
+          "ARG" [#(or (get arguments %) "") tail]
           "VAR" [(fn [i] (if (zero? i) (value vars (first tail)) "")) (next tail)]
           "VALUE" (let [[expr more] (split-with #(not= "WITH" %) tail)
                         _ (check (seq more) "PARSE VALUE requires WITH") v (evaluate expr)]

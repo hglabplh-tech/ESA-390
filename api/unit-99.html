@@ -1,6 +1,6 @@
 <!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.expression</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.expression</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/expression.clj</p><a href='unit-100.html'>esa390.rexx.files</a> · <a href='unit-102.html'>esa390.rexx.parse</a> · <a href='unit-116.html'>esa390.tcpip</a><article id='L50'><h2><a href='#L50'>c2x</a></h2><small>Private · line 50</small><pre>(c2x [x])</pre><p>Outputs the Cp037 bytes as hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} c2x
   &quot;Outputs the Cp037 bytes as hex digits.&quot;
-  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (.getBytes ^String x &quot;Cp037&quot;))))</pre></details></article><article id='L120'><h2><a href='#L120'>calc</a></h2><small>Private · line 120</small><pre>(calc [op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
+  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (.getBytes ^String x &quot;Cp037&quot;))))</pre></details></article><article id='L128'><h2><a href='#L128'>calc</a></h2><small>Private · line 128</small><pre>(calc [op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
   &quot;Calculates the result of the operator application.&quot;
   [op a b]
   (let [n #(bigdec %) render #(str (.toPlainString (.stripTrailingZeros ^java.math.BigDecimal %)))
@@ -58,7 +58,15 @@
                       (when stem (p/collect! vars stem [] false))
                       (reset! trap stem)))
                   prior)
-      &quot;ARG&quot; (if x (get arguments (dec (num x)) &quot;&quot;) (str (count arguments)))
+      &quot;ARG&quot; (if-not x (str (count arguments))
+              (let [index (num x)
+                    _ (p/check (pos? index) &quot;ARG requires a positive index&quot;)
+                    value (get arguments (dec index))]
+                (case (some-&gt; y s/upper-case first)
+                  nil (or value &quot;&quot;)
+                  \E (truth (some? value))
+                  \O (truth (nil? value))
+                  (throw (ex-info &quot;ARG option must be E or O&quot; {})))))
       &quot;VALUE&quot; (let [id (s/upper-case x) v (p/value vars id)] (when y (p/assign vars id y)) v)
       &quot;DATATYPE&quot; (let [n (re-matches #&quot;[+-]?\d+(?:\.\d+)?&quot; x)]
                    (if y (truth (case (s/upper-case y) &quot;W&quot; (re-matches #&quot;[+-]?\d+&quot; x)
@@ -80,7 +88,7 @@
   (let [v (BigInteger. x)]
     (p/check (or n (not (neg? v))) &quot;Negative D2X requires a width&quot;)
     (when n (p/check (&lt;= 0 (num n) 65536) &quot;Bad width&quot;))
-    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L144'><h2><a href='#L144'>evaluate</a></h2><small>Public · line 144</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
+    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L152'><h2><a href='#L152'>evaluate</a></h2><small>Public · line 152</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
   &quot;Evaluates the expression with the variable stock.&quot;
   [ctx tokens]
   (let [ts (atom (seq tokens)) next-token #(first @ts)
@@ -101,7 +109,12 @@
                       (= x &quot;-&quot;) (calc &quot;-&quot; &quot;0&quot; (primary))
                       (= x &quot;+&quot;) (primary)
                       (= x &quot;\\&quot;) (truth (= &quot;0&quot; (p/check (#{&quot;0&quot; &quot;1&quot;} (primary)) &quot;Logical value expected&quot;)))
-                      (and (p/variable? x) (= &quot;(&quot; (next-token))) (call ctx x (args))
+                      (and (p/variable? x) (= &quot;(&quot; (next-token)))
+                      (let [outer? (and (:subroutine ctx) (= x (:subroutine ctx)) (= (count @ts) (dec (count tokens))))
+                            actual (args)]
+                        (if (contains? (:labels ctx) x)
+                          ((:internal ctx) (dissoc ctx :subroutine) x actual (if outer? :call :function))
+                          (call ctx x actual)))
                       (p/variable? x) (p/value (:vars ctx) x)
                       (or (precedence x) (#{&quot;)&quot; &quot;,&quot;} x)) (throw (ex-info &quot;Operand expected&quot; {}))
                       :else x)))

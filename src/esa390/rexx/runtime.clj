@@ -121,21 +121,101 @@
       (issue ctx env (evaluate tokens) nil))))
 
 
-(defn- ^{:static true :edit "2026-12-20"} loop-end
-  "Seek the associated loop end."
-  [ls]
-  (loop [more ls depth 0 out []]
-    (let [x (p/check (first more) "DO without END") op (first (p/tokens x))]
-      (if (and (= op "END") (zero? depth)) [out (next more)]
-        (recur (next more) (+ depth (case op "DO" 1 "END" -1 0)) (conj out x))))))
+(defn- parts
+  "Split at a top-level keyword, leaving parenthesized expressions intact."
+  [tokens keywords]
+  (loop [[x & more :as xs] tokens depth 0 out []]
+    (if (or (nil? x) (and (zero? depth) (keywords x))) [out xs]
+      (recur more (+ depth (case x "(" 1 ")" -1 0)) (conj out x)))))
+
+(defn- prepend
+  "Return inline tokens to the clause stream without retokenizing literals."
+  [tokens clauses]
+  (if (seq tokens) (cons (vec tokens) clauses) clauses))
+
+(defn- instruction
+  "Consume exactly one instruction, binding ELSE to the nearest unmatched IF."
+  [lines]
+  (let [[op a & more :as ts] (p/check (first lines) "Missing instruction")
+        rest-lines (next lines)]
+    (cond
+      (= a "=") [ts rest-lines]
+      (= op "IF")
+      (let [[test then] (parts (next ts) #{"THEN"})
+            [header after] (if (seq then) [then rest-lines] [(first rest-lines) (next rest-lines)])
+            _ (p/check (= "THEN" (first header)) "IF requires THEN")
+            [yes tail] (instruction (prepend (next header) after))
+            [no remaining] (if (= "ELSE" (ffirst tail))
+                             (instruction (prepend (next (first tail)) (next tail))) [nil tail])]
+        [{:test test :yes yes :no no} remaining])
+      (= op "DO")
+      (loop [xs rest-lines body []]
+        (let [[k id & extra] (p/check (first xs) "DO without END")]
+          (if (and (= k "END") (not= id "="))
+            (do (p/check (and (empty? extra) (or (nil? id) (and (= "=" (first more)) (= a id))))
+                         "Mismatched END")
+                [{:header (next ts) :body body} (next xs)])
+            (let [[item tail] (instruction xs)] (recur tail (conj body item))))))
+      (#{"ELSE" "END" "THEN"} op) (throw (ex-info "Unexpected control keyword" {:keyword op}))
+      :else (let [[item tail] (parts ts #{"ELSE"})] [item (prepend tail rest-lines)]))))
+
+(defn- logical?
+  "Require a REXX logical value."
+  [evalx tokens]
+  (= "1" (p/check (#{"0" "1"} (evalx tokens)) "Logical expression required")))
+
+(defn- loop-state
+  "Evaluate the initializer and loop bounds once, in source order."
+  [evalx vars header]
+  (let [[id eq & init] header
+        controlled (= eq "=")
+        [spec [kind & condition]] (parts (if controlled init header) #{"WHILE" "UNTIL"})
+        count-value (fn [expr] (let [n (bigdec (evalx expr))]
+                                 (p/check (and (not (neg? n)) (== n (bigint n))) "Invalid repetition count")
+                                 (bigint n)))
+        options (if controlled
+                  (loop [tokens spec key "START" out {}]
+                    (let [[expr [k & tail]] (parts tokens #{"TO" "BY" "FOR"})
+                          _ (p/check (and (seq expr) (not (contains? out key))) "Invalid DO option")
+                          result (assoc out key (if (= key "FOR") (count-value expr) (bigdec (evalx expr))))]
+                      (if k (recur tail k result) result)))
+                  (when (and (seq spec) (not= spec ["FOREVER"])) {"FOR" (count-value spec)}))]
+    (when controlled
+      (p/check (p/variable? id) "Invalid control variable")
+      (p/assign vars id (get options "START")))
+    {:id (when controlled id) :limit (get options "TO") :step (get options "BY" 1M)
+     :remaining (get options "FOR") :kind kind :condition condition}))
+
+(defn- advance-loop
+  "Test UNTIL after the body, then increment and test TO, FOR and WHILE before entry."
+  [evalx vars insert {:keys [body header state] :as node}]
+  (let [{:keys [id limit step remaining kind condition] :as frame}
+        (or state (loop-state evalx vars header))]
+    (when-not (and state (= kind "UNTIL") (logical? evalx condition))
+      (when (and state id) (p/assign vars id (+ step (bigdec (p/value vars id)))))
+      (when (and (or (nil? limit) ((if (neg? step) >= <=) (bigdec (p/value vars id)) limit))
+                 (or (nil? remaining) (pos? remaining))
+                 (or (not= kind "WHILE") (logical? evalx condition)))
+        (insert (conj body (assoc node :state (cond-> frame remaining (update :remaining dec)))))))))
+
+(defn- control!
+  "Schedule the selected branch or resume a loop on the VM instruction queue."
+  [{:keys [vars pending] :as ctx} insert node]
+  (let [evalx #(e/evaluate ctx %)]
+    (cond
+      (:test node) (when-let [branch (if (logical? evalx (:test node)) (:yes node) (:no node))]
+                     (insert [branch]))
+      (:header node) (advance-loop evalx vars insert node)
+      :else (insert (:body node)))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} perform
   "Processes the current clause."
   [{:keys [vars queue say env prior pending stop labels] :as ctx} line]
-  (let [[op a & more :as ts] (p/tokens line) tail (next ts) evalx #(e/evaluate ctx %)
+  (let [[op a & more :as ts] (cond (string? line) (p/tokens line) (vector? line) line) tail (next ts) evalx #(e/evaluate ctx %)
         insert #(swap! pending (fn [xs] (concat % xs)))]
     (cond
+      (map? line) (control! ctx insert line)
       (= a ":") (when (seq more) (insert [(s/join " " more)]))
       (and (= a "=") (p/variable? op)) (p/assign vars op (evalx more))
       :else
@@ -150,30 +230,15 @@
         "CALL" (p/assign vars "RESULT" (evalx (concat [a "("] more [")"])))
         "SIGNAL" (reset! pending (p/check (get labels a) "Unknown label"))
         ("EXIT" "RETURN") (reset! stop (if a (evalx tail) "0"))
-        "IF" (let [[test action] (split-with #(not= "THEN" %) tail)
-                   _ (p/check (seq action) "IF requires THEN")
-                   [yes no] (split-with #(not= "ELSE" %) (next action))
-                   selected (if (= "1" (p/check (#{"0" "1"} (evalx test)) "Logical expression required")) yes (next no))]
-               (when (seq selected) (insert [(s/join " " selected)])))
-        "DO" (let [[body after] (loop-end @pending)
-                   _ (reset! pending after)]
-               (cond
-                 (= a "WHILE") (when (= "1" (evalx more)) (insert (concat body [line] body ["END"])))
-                 (= a "FOREVER") (insert (concat body [line] body ["END"]))
-                 (= "=" (first more))
-                 (let [[start end] (split-with #(not= "TO" %) (next more))
-                       _ (p/check (seq end) "DO needs TO")
-                       [hi step] (split-with #(not= "BY" %) (next end))
-                       incv (if (seq step) (bigint (evalx (next step))) 1N)
-                       lo (bigint (evalx start)) limit (bigint (evalx hi))]
-                   (p/check (not (zero? incv)) "Zero DO step")
-                   (p/assign vars a lo)
-                   (when ((if (pos? incv) <= >=) lo limit)
-                     (insert (concat body [(str "DO " a " = " (+ lo incv) " TO " limit " BY " incv)] body ["END"]))))
-                 (nil? a) (insert body)
-                 :else (let [n (bigint (evalx tail))]
-                         (when (pos? n) (insert (concat body [(str "DO " (dec n))] body ["END"]))))))
-        "END" (throw (ex-info "END without DO" {}))
+        ("IF" "DO")
+        (let [[node tail] (instruction (cons ts (map #(if (string? %) (p/tokens %) %) @pending)))]
+          (reset! pending tail)
+          (control! ctx insert node))
+        ("END" "ELSE" "THEN") (throw (ex-info "Unexpected control keyword" {:keyword op}))
+        ("LEAVE" "ITERATE")
+        (let [target (drop-while #(not (and (:state %) (or (nil? a) (= a (get-in % [:state :id]))))) @pending)]
+          (p/check (seq target) "No matching repetitive DO")
+          (reset! pending (if (= op "LEAVE") (next target) target)))
         "ADDRESS" (cond
                     (nil? a) (let [old @env] (reset! env @prior) (reset! prior old))
                     (and (not= a "VALUE") (seq more)) (command-clause ctx (s/upper-case (if (p/quoted? a) (p/unquote-text a) a)) more evalx)

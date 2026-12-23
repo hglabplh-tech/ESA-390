@@ -1,4 +1,6 @@
-# ESA/390 0.80.6
+# ESA/390 0.80.7
+
+[REXX conditional blocks and loops](REXX-CONTROL.md)
 
 [CP DISCONNECT and reconnection](DISCONNECT.md)
 

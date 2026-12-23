@@ -116,4 +116,24 @@
   (is (thrown? Exception (run-rx &quot;say 1 &amp; 2&quot;)))
   (is (thrown? Exception (run-rx &quot;say 'unfinished&quot;))))</pre></details></article><article id='L9'><h2><a href='#L9'>run-rx</a></h2><small>Public · line 9</small><pre>(run-rx [src])</pre><p>Run REXX with the test adapter.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run-rx
   &quot;Run REXX with the test adapter.&quot;
-  [src] (script/execute :rexx src [] identity))</pre></details></article></html>
+  [src] (script/execute :rexx src [] identity))</pre></details></article><article id='L144'><h2><a href='#L144'>structured-control</a></h2><small>Test · line 144</small><pre>(structured-control [])</pre><p>Check block selection, delayed conditions and controlled repetition.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check block selection, delayed conditions and controlled repetition.&quot;} structured-control
+  (let [sample &quot;IF RC = 0 THEN DO
+    SAY 'File written successfully'
+    SAY 'Processing continues'
+END
+ELSE DO
+    SAY 'Error writing file'
+    SAY 'RC =' RC
+END&quot;
+        output #(:output (run-rx %))]
+    (is (= [&quot;File written successfully&quot; &quot;Processing continues&quot;] (output sample)))
+    (is (= [&quot;Error writing file&quot; &quot;RC = 8&quot;] (output (str &quot;rc=8\n&quot; sample))))
+    (is (= [&quot;2&quot; &quot;odd&quot; &quot;4&quot;] (output &quot;i=2; do while i&lt;5; if i=3 then do; say 'odd'; end; else do; say i; end; i=i+1; end&quot;)))
+    (is (= [&quot;5&quot; &quot;3&quot; &quot;1&quot;] (output &quot;do i=5 to 0 by -2 for 3 while i&gt;0; say i; end i&quot;)))
+    (is (= [&quot;1&quot; &quot;2&quot;] (output &quot;do i=1 for 2; say i; end&quot;)))
+    (is (= [&quot;1&quot;] (output &quot;x=0; do until x=1; x=x+1; end; say x&quot;)))
+    (is (= [&quot;ok&quot;] (output &quot;if 1; then; do; if 0 then say 'bad'; else say 'ok'; end; else do; say 'bad'; end&quot;)))
+    (is (= [&quot;1&quot; &quot;3&quot;] (output &quot;do i=1 to 5; if i=2 then iterate; if i=4 then leave; say i; end&quot;)))
+    (is (= [&quot;3&quot;] (output &quot;x=0; do 3; x=x+1; end; do while 0; say 'bad'; end; say x&quot;)))
+    (is (thrown? Exception (run-rx &quot;if 0 then do; say 'missing'&quot;)))
+    (is (thrown? Exception (run-rx &quot;do i=1 to 2; end j&quot;)))))</pre></details></article></html>

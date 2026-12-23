@@ -140,3 +140,25 @@
   (is (= ["AB" "/*fine*/"] (:output (run-rx "say 'A' || /* outer /* inner */ tail */ 'B'; say '/*fine*/'"))))
   (is (thrown? Exception (run-rx "say 1 /* open")))
   (is (thrown? Exception (run-rx "if 2 then say 1"))))
+
+(deftest ^{:doc "Check block selection, delayed conditions and controlled repetition."} structured-control
+  (let [sample "IF RC = 0 THEN DO
+    SAY 'File written successfully'
+    SAY 'Processing continues'
+END
+ELSE DO
+    SAY 'Error writing file'
+    SAY 'RC =' RC
+END"
+        output #(:output (run-rx %))]
+    (is (= ["File written successfully" "Processing continues"] (output sample)))
+    (is (= ["Error writing file" "RC = 8"] (output (str "rc=8\n" sample))))
+    (is (= ["2" "odd" "4"] (output "i=2; do while i<5; if i=3 then do; say 'odd'; end; else do; say i; end; i=i+1; end")))
+    (is (= ["5" "3" "1"] (output "do i=5 to 0 by -2 for 3 while i>0; say i; end i")))
+    (is (= ["1" "2"] (output "do i=1 for 2; say i; end")))
+    (is (= ["1"] (output "x=0; do until x=1; x=x+1; end; say x")))
+    (is (= ["ok"] (output "if 1; then; do; if 0 then say 'bad'; else say 'ok'; end; else do; say 'bad'; end")))
+    (is (= ["1" "3"] (output "do i=1 to 5; if i=2 then iterate; if i=4 then leave; say i; end")))
+    (is (= ["3"] (output "x=0; do 3; x=x+1; end; do while 0; say 'bad'; end; say x")))
+    (is (thrown? Exception (run-rx "if 0 then do; say 'missing'")))
+    (is (thrown? Exception (run-rx "do i=1 to 2; end j")))))

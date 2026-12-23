@@ -1,0 +1,83 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cfront</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cfront</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cfront.clj</p><article id='L14'><h2><a href='#L14'>parse</a></h2><small>Public · line 14</small><pre>(parse [text])</pre><p>Reduce one main function to the checked integer statements consumed by the common backend.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} parse
+  &quot;Reduce one main function to the checked integer statements consumed by the common backend.&quot;
+  [text]
+  (let [ts (tokens text) pos (atom 0) next-id (atom 0) names (atom #{}) out (atom [])
+        peek! #(get ts @pos)
+        fail #(throw (ex-info (str &quot;C token &quot; (inc @pos) &quot; near &quot; (or (peek!) &quot;EOF&quot;) &quot; expected &quot; %) {}))
+        pop! #(let [x (or (peek!) (fail &quot;token&quot;))] (swap! pos inc) x)
+        accept #(when (= % (peek!)) (pop!))
+        expect #(or (accept %) (fail %))
+        fresh #(str &quot;D.&quot; (swap! next-id inc))
+        label #(str &quot;&lt;&quot; (fresh) &quot;&gt;&quot;)
+        emit #(swap! out conj %)
+        assign (fn [id x] (emit (str id &quot; = &quot; x &quot;;&quot;)) id)
+        prec {&quot;|&quot; 1 &quot;^&quot; 2 &quot;&amp;&quot; 3 &quot;+&quot; 4 &quot;-&quot; 4 &quot;*&quot; 5}]
+    (letfn [(variable [] (let [x (pop!)] (or (@names x) (fail &quot;declared int&quot;))))
+            (primary []
+              (cond
+                (accept &quot;(&quot;) (let [x (expr 1)] (expect &quot;)&quot;) x)
+                (accept &quot;-&quot;) (assign (fresh) (str &quot;0 - &quot; (primary)))
+                (accept &quot;rexx&quot;) (do (expect &quot;(&quot;)
+                                    (let [x (pop!)] (expect &quot;)&quot;) (assign (fresh) (str &quot;rexx (&quot; x &quot;)&quot;))))
+                (accept &quot;svc&quot;) (do (expect &quot;(&quot;)
+                                   (let [n (pop!) _ (expect &quot;,&quot;) a (expr 1) _ (expect &quot;,&quot;) b (expr 1)]
+                                     (expect &quot;)&quot;) (assign (fresh) (str &quot;svc (&quot; n &quot;, &quot; a &quot;, &quot; b &quot;)&quot;))))
+                (re-matches #&quot;(0|[1-9]\d*)&quot; (or (peek!) &quot;&quot;))
+                (let [v (pop!)] (when-not (parse-long v) (fail &quot;integer literal&quot;)) v)
+                :else (variable)))
+            (expr [minp]
+              (loop [a (primary)]
+                (if-let [p (and (&gt;= (prec (peek!) 0) minp) (prec (peek!)))]
+                  (let [op (pop!) b (expr (inc p))] (recur (assign (fresh) (str a &quot; &quot; op &quot; &quot; b))))
+                  a)))
+            (update-var []
+              (let [a (variable) op (pop!)]
+                (case op
+                  &quot;=&quot; (assign a (expr 1))
+                  (&quot;++&quot; &quot;--&quot;) (assign a (str a &quot; &quot; (first op) &quot; 1&quot;))
+                  (&quot;+=&quot; &quot;-=&quot; &quot;*=&quot;) (assign a (str a &quot; &quot; (first op) &quot; &quot; (expr 1)))
+                  (fail &quot;assignment&quot;))))
+            (condition [yes no]
+              (let [x (expr 1) op (pop!) y (expr 1)]
+                (when-not (#{&quot;==&quot; &quot;!=&quot; &quot;&lt;=&quot; &quot;&gt;=&quot; &quot;&lt;&quot; &quot;&gt;&quot;} op) (fail &quot;comparison&quot;))
+                (emit (str &quot;if (&quot; x &quot; &quot; op &quot; &quot; y &quot;) goto &quot; yes &quot;; else goto &quot; no &quot;;&quot;))))
+            (stmt []
+              (cond
+                (accept &quot;{&quot;) (loop [] (when-not (accept &quot;}&quot;) (stmt) (recur)))
+                (accept &quot;int&quot;)
+                (loop []
+                  (let [n (pop!)]
+                    (when-not (and (re-matches #&quot;[A-Za-z_]\w*&quot; n) (not (@names n))
+                                   (not (#{&quot;svc&quot; &quot;rexx&quot; &quot;int&quot; &quot;return&quot; &quot;while&quot; &quot;if&quot; &quot;for&quot;} n)))
+                      (fail &quot;new variable&quot;))
+                    (swap! names conj n)
+                    (when (accept &quot;=&quot;) (assign n (expr 1)))
+                    (if (accept &quot;,&quot;) (recur) (expect &quot;;&quot;))))
+                (accept &quot;return&quot;) (do (emit (str &quot;return &quot; (expr 1) &quot;;&quot;)) (expect &quot;;&quot;))
+                (accept &quot;if&quot;)
+                (let [yes (label) no (label) end (label)]
+                  (expect &quot;(&quot;) (condition yes no) (expect &quot;)&quot;)
+                  (emit (str yes &quot;:&quot;)) (stmt) (emit (str &quot;goto &quot; end &quot;;&quot;))
+                  (emit (str no &quot;:&quot;)) (when (accept &quot;else&quot;) (stmt)) (emit (str end &quot;:&quot;)))
+                (#{&quot;while&quot; &quot;for&quot;} (peek!))
+                (let [for? (= &quot;for&quot; (pop!)) start (label) body (label) end (label)]
+                  (expect &quot;(&quot;)
+                  (when for? (update-var) (expect &quot;;&quot;))
+                  (emit (str start &quot;:&quot;)) (condition body end)
+                  (let [saved @out]
+                    (when for? (expect &quot;;&quot;) (update-var))
+                    (let [increment (subvec @out (count saved))]
+                      (reset! out saved) (expect &quot;)&quot;)
+                      (emit (str body &quot;:&quot;)) (stmt) (swap! out into increment)
+                      (emit (str &quot;goto &quot; start &quot;;&quot;)) (emit (str end &quot;:&quot;)))))
+                :else (do (if (#{&quot;svc&quot; &quot;rexx&quot;} (peek!)) (primary) (update-var)) (expect &quot;;&quot;))))]
+      (expect &quot;int&quot;) (expect &quot;main&quot;) (expect &quot;(&quot;) (accept &quot;void&quot;) (expect &quot;)&quot;)
+      (when-not (= &quot;{&quot; (peek!)) (fail &quot;function body&quot;))
+      (stmt)
+      (when (peek!) (fail &quot;end of file&quot;))
+      (when-not (some #(s/starts-with? % &quot;return &quot;) @out) (fail &quot;return statement&quot;))
+      (s/join &quot;\n&quot; (concat [&quot;int main ()&quot; &quot;{&quot;] @out [&quot;return 0;&quot; &quot;}&quot;])))))</pre></details></article><article id='L7'><h2><a href='#L7'>tokens</a></h2><small>Private · line 7</small><pre>(tokens [text])</pre><p>Scan every character. The last alternative catches unsupported punctuation for a precise error.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} tokens
+  &quot;Scan every character. The last alternative catches unsupported punctuation for a precise error.&quot;
+  [text]
+  (let [raw (re-seq #&quot;(?s)/\*.*?\*/|\&quot;[^\&quot;\\\n]*\&quot;|[A-Za-z_]\w*|\d+|\+\+|--|[-+*/&amp;|^!=&lt;&gt;]=|\S&quot; text)]
+    (vec (remove #(s/starts-with? % &quot;/*&quot;) raw))))</pre></details></article></html>

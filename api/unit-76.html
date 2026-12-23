@@ -1,0 +1,56 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.login</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.login</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/login.clj</p><a href='unit-14.html'>esa390.assets</a> · <a href='unit-39.html'>esa390.commands</a> · <a href='unit-88.html'>esa390.panel-stream</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L53'><h2><a href='#L53'>anonymous</a></h2><small>Public · line 53</small><pre>(anonymous [line])</pre><p>Handle a single public CP query without creating a VM or calling a privileged dispatcher.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} anonymous
+  &quot;Handle a single public CP query without creating a VM or calling a privileged dispatcher.&quot;
+  [line]
+  (let [cmd (s/replace (s/upper-case (s/trim line)) #&quot;^CP\s+&quot; &quot;&quot;)]
+    (case cmd
+      (&quot;&quot; &quot;LOGIN&quot; &quot;LOGON&quot; &quot;LOGOFF&quot;) nil
+      &quot;HELP&quot; &quot;QUERY SYSTEM   QUERY TIME   QUERY USERID   LOGON&quot;
+      (&quot;Q SYSTEM&quot; &quot;QUERY SYSTEM&quot;) &quot;ES9000 VM/CP&quot;
+      (&quot;Q TIME&quot; &quot;QUERY TIME&quot;) (str (java.time.LocalTime/now))
+      (&quot;Q USERID&quot; &quot;QUERY USERID&quot;) &quot;NOT LOGGED ON&quot;
+      (if (commands/cp-line? cmd) &quot;RC 8 AUTHENTICATION REQUIRED&quot; &quot;RC -3 UNKNOWN CP COMMAND&quot;))))</pre></details></article><article id='L27'><h2><a href='#L27'>ask!</a></h2><small>Public · line 27</small><pre>(ask! [driver panel preset])</pre><p>Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} ask!
+  &quot;Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.&quot;
+  [driver panel preset]
+  (let [state (atom (t/write-stream (t/blank) (:stream panel)))
+        input (fn [action &amp; args] (apply swap! state (case action :text t/type-text :move t/move
+                                                       :backspace t/backspace :press t/press :tab t/tab) args))]
+    (try
+      (when preset (input :text preset) (when (&lt; (count preset) 8) (input :tab)))
+      (driver #(deref state) input nil)
+      (when-let [reply (:reply @state)]
+        (let [r (t/panel-result panel reply)]
+          (when (= :enter (:key r)) (:values r))))
+      (finally (reset! state nil)))))</pre></details></article><article id='L66'><h2><a href='#L66'>credentials!</a></h2><small>Public · line 66</small><pre>(credentials! [driver panel preset])</pre><p>Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} credentials!
+  &quot;Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.&quot;
+  [driver panel preset]
+  (loop [message nil preset preset]
+    (if message
+      (let [screen (t/build-panel [{:row 2 :col 2 :width 76 :text message}
+                                   {:row 23 :col 2 :width 76 :id :line :input true :cursor true}])
+            v (ask! driver screen nil)]
+        (recur (when v (anonymous (get v :line &quot;&quot;))) nil))
+      (when-let [v (ask! driver panel preset)]
+        (if (and (:vm-login panel) (s/blank? (:user v)) (empty? (:pass v)))
+          (recur &quot;&quot; nil) v)))))</pre></details></article><article id='L12'><h2><a href='#L12'>panel</a></h2><small>Public · line 12</small><pre>(panel [source])</pre><p>Accepts only two input fields and rejects executable bindings or password transformations.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} panel
+  &quot;Accepts only two input fields and rejects executable bindings or password transformations.&quot;
+  [source]
+  (let [{:keys [fields bindings]} (ps/parse-source (or source (template)))
+        inputs (into {} (for [f fields :when (:input f)] [(:id f) f]))
+        u (inputs &quot;USER&quot;) p (inputs &quot;PASS&quot;)]
+    (ps/check (and (empty? bindings) (= #{&quot;USER&quot; &quot;PASS&quot;} (set (keys inputs)))
+                   (= 8 (:width u)) (:cursor u) (not (:hidden u)) (:hidden p)
+                   (&lt;= 12 (:width p) 54) (not (get (:xa p) 227))
+                   (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
+              &quot;Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN&quot;)
+    (let [built (ps/build fields)]
+      (update (assoc built :vm-login true) :inputs #(hash-map :user (% &quot;USER&quot;) :pass (% &quot;PASS&quot;))))))</pre></details></article><article id='L42'><h2><a href='#L42'>password!</a></h2><small>Public · line 42</small><pre>(password! [driver f])</pre><p>Collects a non-display credential through a 3270 field, then clears the temporary array.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} password!
+  &quot;Collects a non-display credential through a 3270 field, then clears the temporary array.&quot;
+  [driver f]
+  (let [panel (t/build-panel [{:row 8 :col 12 :width 40 :text &quot;ES9000   /   Password&quot;}
+                              {:row 11 :col 12 :width 54 :id :pass :cursor true :input true :hidden true :xa {194 15}}
+                              {:row 16 :col 12 :width 46 :text &quot;ENTER Confirm    ESC Cancel&quot;}])]
+    (when-let [values (ask! driver panel nil)]
+      (let [chars (.toCharArray (get values :pass &quot;&quot;))]
+        (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))</pre></details></article><article id='L7'><h2><a href='#L7'>template</a></h2><small>Public · line 7</small><pre>(template [])</pre><p>Reads the editable teaching-system login definition packaged with the VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} template
+  &quot;Reads the editable teaching-system login definition packaged with the VM.&quot;
+  [] (assets/text &quot;CMS/VMLOGIN.PANEL&quot;))</pre></details></article></html>

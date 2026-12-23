@@ -1,0 +1,44 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.tcpip-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.tcpip-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/tcpip_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-22.html'>esa390.cdevices</a> · <a href='unit-26.html'>esa390.classic</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-114.html'>esa390.tcpip</a><article id='L10'><h2><a href='#L10'>loopback</a></h2><small>Test · line 10</small><pre>(loopback [])</pre><p>Check real loopback TCP transfers, operator admission and guest cleanup.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check real loopback TCP transfers, operator admission and guest cleanup.&quot;} loopback
+  (with-open [server (ServerSocket. 0 16 (InetAddress/getByName &quot;127.0.0.1&quot;))]
+    (.setSoTimeout server 20000)
+    (let [endpoint (str &quot;127.0.0.1:&quot; (.getLocalPort server))
+          previous (System/getProperty &quot;esa390.tcpip.allow&quot;)
+          listener (future
+                     (dotimes [_ 7]
+                       (with-open [socket (.accept server)]
+                         (.setSoTimeout socket 5000)
+                         (let [in (.getInputStream socket) out (.getOutputStream socket) b (byte-array 1024)]
+                           (loop []
+                             (let [n (.read in b)]
+                               (when (pos? n) (.write out b 0 n) (.flush out) (recur)))))))
+                     :ok)]
+      (try
+        (System/setProperty &quot;esa390.tcpip.allow&quot; endpoint)
+        (is (thrown-with-msg? Exception #&quot;not enabled&quot; (TcpConnection/open &quot;127.0.0.1:1&quot;)))
+        (is (thrown? Exception (TcpConnection/open &quot;localhost:7000&quot;)))
+        (is (= [&quot;alpha&quot; &quot;beta&quot;] (tcp/exchange endpoint [&quot;alpha&quot; &quot;beta&quot;])))
+        (sandbox
+         (fn [root]
+           (with-open [h (cp/open! root)]
+             (let [file (str root &quot;/data&quot;)]
+               (d/format! file :fba &quot;SCR001&quot; 256)
+               (cp/register! h &quot;SCR&quot; :fba file)
+               (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+               (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+               (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+                 (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+                 (is (= &quot;HELLO&quot; (cmd (str &quot;PIPE LITERAL hello | TCPIP &quot; endpoint &quot; | UPPER | CONSOLE&quot;))))
+                 (is (= &quot;HELLO&quot; (cmd (str &quot;PIPE LITERAL hello | TCPCLIENT 127.0.0.1 &quot; (.getLocalPort server) &quot; TCPIP TCP | UPPER | CONSOLE&quot;))))
+                 (cmd (str &quot;WRITE SOCKDEMO EXEC A &quot; (.replace (slurp &quot;CMS/SOCKDEMO.EXEC&quot;) &quot;7000&quot; (str (.getLocalPort server)))))
+                 (let [r (cmd &quot;EXEC SOCKDEMO&quot;)] (is (= 0 (:rc r))) (is (= [&quot;hello&quot;] (:output r))))
+                 (cmd (str &quot;WRITE TCP EXEC A /* REXX */\naddress TCPIP 'XFER &quot; endpoint &quot; ping' WITH OUTPUT STEM r.\nsay r.1\nexit rc&quot;))
+                 (let [r (cmd &quot;EXEC TCP&quot;)] (is (= 0 (:rc r))) (is (= [&quot;ping&quot;] (:output r))))
+                 (cmd (str &quot;WRITE TCP EXEC A /* REXX */\naddress TCPIP 'CONNECT &quot; endpoint &quot;' WITH OUTPUT STEM h.\nif rc &lt;&gt; 0 then exit rc\naddress TCPIP 'SENDHEX' h.1 '00' WITH OUTPUT STEM sent.\naddress TCPIP 'RECVHEX' h.1 '1' WITH OUTPUT STEM got.\nsay got.1\nexit rc&quot;))
+                 (let [r (cmd &quot;EXEC TCP&quot;)] (is (= 0 (:rc r))) (is (= [&quot;00&quot;] (:output r))))
+                 (cmd (str &quot;WRITE TCP C A &quot; (.replace (slurp &quot;CMS/TCPDEMO.C&quot;) &quot;127.0.0.1:7000&quot; endpoint)))
+                 (cmd &quot;CC TCP A&quot;)
+                 (let [r (cmd &quot;CRUN TCP&quot;)] (is (= 0 (:rc r))) (is (= [&quot;hello&quot;] (:response r)))))))))
+        (is (= :ok (deref listener 10000 :timeout)))
+        (finally
+          (if previous (System/setProperty &quot;esa390.tcpip.allow&quot; previous) (System/clearProperty &quot;esa390.tcpip.allow&quot;))
+          (future-cancel listener))))))</pre></details></article></html>

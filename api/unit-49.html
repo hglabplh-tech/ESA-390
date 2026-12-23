@@ -1,0 +1,53 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.desktop-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.desktop-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/desktop_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-31.html'>esa390.cms.grid</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-55.html'>esa390.es9000</a> · <a href='unit-76.html'>esa390.login</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L19'><h2><a href='#L19'>desktop</a></h2><small>Test · line 19</small><pre>(desktop [])</pre><p>Check desktop session startup and lifecycle.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check desktop session startup and lifecycle.&quot;} desktop
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
+         (c &quot;MSG OPERATOR INSTALL CMS MAIN ABC&quot;)
+         (c &quot;ACCESS 191 A&quot;)
+         (c &quot;LOGINPANEL NEW SITE A1&quot;)
+         (cp/xedit! h main &quot;QUIT&quot; nil)
+         (is (= 0 (:rc (c &quot;MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1&quot;))))
+         (is (= (login/template) (:login-screen @(:state h))))
+         (c &quot;MSG OPERATOR CREATE USER DEV 1M&quot;)
+         (c &quot;MSG OPERATOR INSTALL CMS DEV ABC&quot;)
+         (let [tok (accounts/login h &quot;DEV&quot;)
+               run #(cp/command! h tok %) xe #(cp/xedit! h tok % nil)
+               stroke #(cp/terminal! h tok :stroke %1 %2 false)
+               press #(cp/editor-key! h tok %)]
+           (is (thrown? Exception (run &quot;MSG OPERATOR SET LOGIN SCREEN TO DEFAULT&quot;)))
+           (run &quot;CD B1&quot;)
+           (run &quot;WRITE DEMO DATA Hello there&quot;)
+           (run &quot;COPYFILE DEMO DATA B = = C1&quot;)
+           (run &quot;RENAME DEMO DATA C TEST = C&quot;)
+           (is (= &quot;Hello there&quot; (run &quot;TYPE TEST DATA C1&quot;)))
+           (run &quot;COPYFILE FILELIST EXEC P = = B&quot;)
+           (is (thrown? Exception (run &quot;RENAME FILELIST EXEC P1 BAD = P&quot;)))
+           (run &quot;WRITE C XEDIT A /* REXX */\nsay 'CUSTOM C'\nexit 0&quot;)
+           (run &quot;XEDIT NEW DATA&quot;)
+           (is (= [&quot;CUSTOM C&quot;] (:output (xe &quot;C&quot;))))
+           (is (= 167 (:cursor (cp/screen h tok))))
+           (is (:ins? (cp/screen h tok)))
+           (stroke :text &quot;abc&quot;) (stroke 37 nil)
+           (stroke 155 nil) (is (not (:ins? (cp/screen h tok))))
+           (stroke 155 nil) (is (:ins? (cp/screen h tok)))
+           (stroke :text &quot;X&quot;)
+           (stroke 40 nil) (stroke 40 nil) (stroke :text &quot;end&quot;)
+           (press 6)
+           (is (= &quot;abXc\n\n   end&quot; (run &quot;TYPE NEW DATA B1&quot;)))
+           (press 4)
+           (is (= 1766 (:cursor (cp/screen h tok))))
+           (press 2)
+           (is (= 167 (:cursor (cp/screen h tok))))
+           (xe &quot;PFX 1 CC 2 CC 3 I&quot;)
+           (xe &quot;FILE&quot;)
+           (is (= &quot;abXc\n\n   end\nabXc\n\n&quot; (run &quot;TYPE NEW DATA B1&quot;))))))
+     (with-open [h (cp/open! root)]
+       (is (= (login/template) (:login-screen @(:state h))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>signon</a></h2><small>Test · line 9</small><pre>(signon [])</pre><p>Drive the sign-on screen using simulated input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive the sign-on screen using simulated input.&quot;} signon
+  (let [driver (fn [screen send _]
+                 (send :text &quot;Temporary12345&quot;)
+                 (is (not (.contains (str (t/display (screen))) &quot;Temporary&quot;)))
+                 (send :press :enter))]
+    (is (= {:user &quot;MAIN&quot; :pass &quot;Temporary12345&quot;} (login/ask! driver (login/panel nil) &quot;MAIN&quot;)))
+    (is (thrown? Exception (login/panel &quot;FIELD USER 2 2 8 CURSOR\nFIELD PASS 4 2 54 -&quot;)))
+    (is (= (apply str (repeat 90 &quot;A&quot;)) (grid/enter-line (apply str (repeat 90 &quot;A&quot;)))))))</pre></details></article></html>

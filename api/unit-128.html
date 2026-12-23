@@ -1,0 +1,110 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/xedit_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-26.html'>esa390.classic</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-110.html'>esa390.subsystem3270</a> · <a href='unit-129.html'>esa390.xedit.core</a> · <a href='unit-132.html'>esa390.xedit.panel</a><article id='L23'><h2><a href='#L23'>cms-xedit</a></h2><small>Test · line 23</small><pre>(cms-xedit [])</pre><p>Edit and save a CMS member through XEDIT.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Edit and save a CMS member through XEDIT.&quot;} cms-xedit
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)
+               buf #(get-in @(:live h) [a :editor]) data #(x/contents (buf))
+               key! #(cp/editor-key! h a %)
+               type! (fn [at v] (cp/terminal! h a :move (- at (:cursor (cp/screen h a))))
+                       (cp/terminal! h a :text v))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
+           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
+           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
+           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
+           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;QQUIT&quot;)
+           (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (cmd (str &quot;WRITE &quot; m &quot; XEDIT A &quot; (slurp (str &quot;CMS/&quot; m &quot;.XEDIT&quot;)))))
+           (cmd (str &quot;WRITE BUILD EXEC A &quot; (slurp &quot;CMS/BUILD.EXEC&quot;)))
+           (cmd &quot;WRITE DEMO DATA A Alpha\nBeta\nGamma\nDelta&quot;)
+           (is (= 0 (:rc (cmd &quot;XEDIT DEMO DATA A&quot;))))
+           (is (re-find #&quot;Alpha&quot; ((t/display (cp/screen h a)) 2)))
+           (type! 161 &quot;CC&quot;) (key! :enter)
+           (is (= {1 &quot;CC&quot;} (:pending (buf))))
+           (type! 241 &quot;CC&quot;) (type! 401 &quot;A&quot;) (key! :enter)
+           (is (= &quot;Alpha\nBeta\nGamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (type! 161 &quot;DDDD&quot;) (type! 241 &quot;DDDD&quot;) (key! :enter)
+           (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;SET INSERT OFF&quot;) (type! 167 &quot;Theta&quot;) (key! :enter)
+           (is (= &quot;Theta\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;UNDO&quot;) (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;REDO&quot;) (xe &quot;TOP&quot;) (xe &quot;/delta/&quot;) (is (= 2 (:pos (buf))))
+           (is (= 0 (:rc (key! 9))))
+           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta&quot; (data)))
+           (is (= 12 (:rc (key! 3))))
+           (xe &quot;TOP&quot;) (xe &quot;C/a/X/ * G&quot;)
+           (is (= &quot;ThetX\n2: DeltX\nXlphX\nBetX&quot; (data)))
+           (xe &quot;UNDO&quot;) (xe &quot;SAVE&quot;) (is (= (data) (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (xe &quot;X NEW DATA A&quot;) (xe &quot;I Sample&quot;) (xe &quot;FILE&quot;)
+           (is (= &quot;Sample&quot; (cmd &quot;TYPE NEW DATA A&quot;)))
+           (is (= &quot;DEMO DATA A&quot; (:id (buf))))
+           (xe &quot;QUIT&quot;) (is (not (cp/editing? h a)))
+           (is (= [&quot;5&quot;] (:output (cmd &quot;EXEC BUILD&quot;))))
+           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta\nAdded by REXX&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (cmd &quot;X DEMO DATA A&quot;) (xe &quot;I TEST&quot;) (cmd &quot;WRITE DEMO DATA A external&quot;)
+           (is (= 12 (:rc (xe &quot;FILE&quot;)))) (is (cp/editing? h a))
+           (is (= &quot;external&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (xe &quot;QQUIT&quot;) (is (= -3 (:rc (xe &quot;TOP&quot;))))))))))</pre></details></article><article id='L76'><h2><a href='#L76'>panel-scrolling</a></h2><small>Test · line 76</small><pre>(panel-scrolling [])</pre><p>Scroll the editor panel across a multi-record buffer.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Scroll the editor panel across a multi-record buffer.&quot;} panel-scrolling
+  (let [e (x/init &quot;FILE DATA A&quot; (apply str (repeat 90 &quot;x&quot;)))
+        screen (p/render e)
+        pos #(assoc screen :cursor %)
+        apply-key #(first (p/receive e (p/edit-key (pos 168) %)))]
+    (is (= 1766 (:cursor (p/edit-key (pos 168) :home))))
+    (is (= (str &quot;x&quot; (apply str (repeat 72 &quot; &quot;)) (apply str (repeat 17 &quot;x&quot;)))
+           (x/current (apply-key :erase))))
+    (is (= &quot;abc&quot; (x/current (first (p/receive (x/init &quot;X D A&quot; &quot;abbc&quot;)
+                         (p/edit-key (assoc (p/render (x/init &quot;X D A&quot; &quot;abbc&quot;)) :cursor 168) :delete))))))
+    (is (= &quot;TOP&quot; (second (p/receive e (t/type-text (p/edit-key screen :home) &quot;TOP&quot;)))))
+    (is (= 24 (count (t/display screen))))))</pre></details></article><article id='L90'><h2><a href='#L90'>record-options</a></h2><small>Test · line 90</small><pre>(record-options [])</pre><p>Check CMS creation defaults, rejected options, overflow and disk round trips.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CMS creation defaults, rejected options, overflow and disk round trips.&quot;} record-options
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
+           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
+           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
+           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
+           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;QQUIT&quot;)
+           (doseq [[name opts fmt n] [[&quot;VAR&quot; &quot; (recfm=v120&quot; &quot;V&quot; 120]
+                                      [&quot;FIX&quot; &quot; (RECFM F LRECL 132 NOPROF)&quot; &quot;F&quot; 132]
+                                      [&quot;PLAIN&quot; &quot;&quot; &quot;F&quot; 80]
+                                      [&quot;SHORT&quot; &quot; (LRECL=4 RECFM=V&quot; &quot;V&quot; 4]]]
+             (let [open (str &quot;XEDIT &quot; name &quot; DATA A&quot;)]
+               (cmd (str open opts))
+               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;QUERY RECFM&quot;))))
+               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;QUERY LRECL&quot;))))
+               (xe (str &quot;I &quot; (apply str (repeat n &quot;a&quot;))))
+               (is (zero? (:rc (xe &quot;FILE&quot;))))
+               (cmd open)
+               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;Q LRECL&quot;))))
+               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;Q RECFM&quot;))))
+               (xe (str &quot;I &quot; (apply str (repeat (inc n) &quot;b&quot;))))
+               (is (= 12 (:rc (xe &quot;SAVE&quot;))))
+               (xe &quot;QQUIT&quot;)))
+           (doseq [spec [&quot;VAR DATA A (RECFM=F80&quot; &quot;NEW DATA A (RECFM=V0&quot; &quot;NEW DATA A (RECFM=X&quot;
+                         &quot;NEW DATA A (LRECL 65536&quot; &quot;NEW DATA A (RECFM=F80 LRECL 40&quot;]]
+             (is (thrown? Exception (cmd (str &quot;XEDIT &quot; spec))))
+             (is (not (cp/editing? h a))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>records-and-prefix</a></h2><small>Test · line 9</small><pre>(records-and-prefix [])</pre><p>Preserve record boundaries during prefix editing.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve record boundaries during prefix editing.&quot;} records-and-prefix
+  (doseq [v [&quot;&quot; &quot;\n&quot; &quot;abc&quot; &quot;abc\n&quot; &quot;a\n\n&quot; &quot;  hi  \n\nend&quot;]]
+    (is (= v (x/contents (x/init &quot;A B A&quot; v)))))
+  (let [e (x/init &quot;X DATA A&quot; &quot;a\nb\nc\nd\ne&quot;)
+        run #(x/contents (p/prefix e %))]
+    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;DDDD&quot;] [3 &quot;DDDD&quot;]])))
+    (is (= &quot;a\nb\nc\nd\ne\nb\nc&quot; (run [[2 &quot;CCCC&quot;] [3 &quot;CCCC&quot;] [5 &quot;A&quot;]])))
+    (is (= &quot;b\nc\na\nd\ne&quot; (run [[2 &quot;MM&quot;] [3 &quot;MM&quot;] [1 &quot;B&quot;]])))
+    (is (= &quot;a\nc\ne&quot; (run [[2 &quot;D&quot;] [4 &quot;D&quot;]])))
+    (is (= &quot;a\nb\nb\nb\nc\nd\ne&quot; (run [[2 &quot;R2&quot;]])))
+    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;D2&quot;]])))
+    (is (thrown? Exception (run [[2 &quot;MM&quot;] [4 &quot;MM&quot;] [3 &quot;A&quot;]])))))</pre></details></article></html>

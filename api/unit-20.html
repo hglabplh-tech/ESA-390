@@ -1,0 +1,112 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.c90</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.c90</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/c90.clj</p><a href='unit-13.html'>esa390.assembly</a> · <a href='unit-23.html'>esa390.cfront</a> · <a href='unit-27.html'>esa390.cms</a> · <a href='unit-35.html'>esa390.cms.script</a> · <a href='unit-65.html'>esa390.host-io</a> · <a href='unit-101.html'>esa390.rexx.runtime</a><article id='L105'><h2><a href='#L105'>compile-source</a></h2><small>Public · line 105</small><pre>(compile-source [source native?])
+(compile-source [source native? target])</pre><p>Use the same checked backend on all guests. Select a native supervisor exit for the target.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} compile-source
+  &quot;Use the same checked backend on all guests. Select a native supervisor exit for the target.&quot;
+  ([source native?] (compile-source source native? :cms))
+  ([source native? target]
+   (when-not (and (#{:cms :mvs :vse} target) (string? source) (&lt;= 1 (count source) 65536))
+     (throw (ex-info &quot;Invalid C program or target&quot; {})))
+   (cond
+     native? (gcc-source source true target)
+     (re-find #&quot;#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t|asm_call|pthread_[A-Za-z0-9_]+|sem_[A-Za-z0-9_]+|mvs_[A-Za-z0-9_]+)\b&quot; source)
+     (runtime-source source target)
+     (System/getProperty &quot;esa390.cc&quot;) (gcc-source source false target)
+     :else (try (lower (front/parse source) target)
+                (catch Exception _ (runtime-source source target))))))</pre></details></article><article id='L60'><h2><a href='#L60'>gcc-source</a></h2><small>Public · line 60</small><pre>(gcc-source [source native? target])</pre><p>Use a trusted operator-selected compiler, never a guest shell command. Limit compilation time and inputs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} gcc-source
+  &quot;Use a trusted operator-selected compiler, never a guest shell command. Limit compilation time and inputs.&quot;
+  [source native? target]
+  (let [cc (System/getProperty &quot;esa390.cc&quot;)]
+    (when-not (and cc (.isAbsolute (io/file cc)) (.canExecute (io/file cc)))
+      (throw (ex-info &quot;Set -Desa390.cc=/absolute/path/to/s390x-linux-gnu-gcc&quot; {})))
+    (when (or (&gt; (count source) 65536) (re-find #&quot;#|%:|\?\?|_Pragma|__asm|__attribute__&quot; source))
+      (throw (ex-info &quot;Use plain C90 without preprocessing directives&quot; {})))
+    (hio/call!
+     (fn []
+       (let [dir (.toFile (Files/createTempDirectory &quot;esa-cc-&quot; (make-array java.nio.file.attribute.FileAttribute 0)))
+             file #(io/file dir %)]
+         (try
+           (spit (file &quot;guest.c&quot;) (str (when-not native? &quot;extern int rexx(const char *); extern int svc(int,int,int);\n&quot;) source))
+           (let [args (into [cc &quot;-std=c90&quot; &quot;-pedantic-errors&quot; &quot;-m31&quot; &quot;-march=z900&quot; &quot;-nostdinc&quot; &quot;-S&quot; &quot;-o&quot; &quot;guest.s&quot; &quot;guest.c&quot;]
+                            (if native? [&quot;-fexec-charset=IBM1047&quot;] [&quot;-fdump-tree-gimple=guest.ir&quot;]))
+                 proc (.start (doto (ProcessBuilder. ^java.util.List args) (.directory dir)
+                                (.redirectErrorStream true) (.redirectOutput (file &quot;log&quot;))))]
+             (when-not (.waitFor proc 15 TimeUnit/SECONDS)
+               (doseq [child (.toList (.descendants proc))] (.destroyForcibly child))
+               (.destroyForcibly proc) (throw (ex-info &quot;Compiler timeout&quot; {})))
+             (when-not (zero? (.exitValue proc)) (throw (ex-info (s/join &quot;\n&quot; (take 5 (s/split-lines (slurp (file &quot;log&quot;))))) {})))
+             (if native? (slurp (file &quot;guest.s&quot;)) (lower (slurp (file &quot;guest.ir&quot;)) target)))
+           (finally (doseq [f (.listFiles dir)] (.delete f)) (.delete dir))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>lower</a></h2><small>Public · line 9</small><pre>(lower [text target])</pre><p>Translate a deliberately small, checked subset of GCC GIMPLE. Reject any unrecognized statement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} lower
+  &quot;Translate a deliberately small, checked subset of GCC GIMPLE. Reject any unrecognized statement.&quot;
+  [text target]
+  (let [data (atom {}) labels (atom {}) lines (atom []) params (atom [])
+        fresh (fn [m prefix k] (or (get @m k) (let [v (str prefix (count @m))] (swap! m assoc k v) v)))
+        cell #(fresh data &quot;V&quot; %) label #(fresh labels &quot;L&quot; %)
+        emit #(swap! lines conj (str &quot;         &quot; %))
+        load! (fn [reg x]
+                (when-not (re-matches #&quot;(?:-?[0-9]+|[A-Za-z_][A-Za-z0-9_]*|D\.[0-9]+)&quot; x)
+                  (throw (ex-info &quot;Unsupported C operand&quot; {:operand x})))
+                (emit (str &quot;L &quot; reg &quot;,&quot; (cell x))))
+        code (vec (remove empty? (map s/trim (s/split-lines text))))]
+    (when-not (and (= &quot;int main ()&quot; (first code)) (= 1 (count (filter #{&quot;{&quot;} code))) (= &quot;}&quot; (last code)))
+      (throw (ex-info &quot;Guest output requires one int main(void)&quot; {})))
+    (doseq [line (rest code)]
+      (let [match #(re-matches % line)]
+        (cond
+          (or (s/starts-with? line &quot;//&quot;) (#{&quot;{&quot; &quot;}&quot;} line) (match #&quot;int [\w.]+;&quot;)) nil
+          (match #&quot;&lt;D\.\d+&gt;:&quot;) (swap! lines conj (str (label (subs line 0 (dec (count line)))) &quot; DS 0H&quot;))
+          (match #&quot;goto &lt;D\.\d+&gt;;&quot;) (emit (str &quot;B &quot; (label (subs line 5 (dec (count line))))))
+          (match #&quot;if .*&quot;) (let [[_ a op b y n] (match #&quot;if \((\S+) (\S+) (\S+)\) goto (&lt;D\.\d+&gt;); else goto (&lt;D\.\d+&gt;);&quot;)
+                                 branch ({&quot;==&quot; &quot;BE&quot; &quot;!=&quot; &quot;BNE&quot; &quot;&lt;&quot; &quot;BL&quot; &quot;&gt;&quot; &quot;BH&quot; &quot;&lt;=&quot; &quot;BNH&quot; &quot;&gt;=&quot; &quot;BNL&quot;} op)]
+                              (when-not branch (throw (ex-info &quot;Unsupported C comparison&quot; {})))
+                              (load! 2 a) (load! 3 b) (emit &quot;CR 2,3&quot;)
+                              (emit (str branch &quot; &quot; (label y))) (emit (str &quot;B &quot; (label n))))
+          (match #&quot;return \S+;&quot;) (do (load! 15 (subs line 7 (dec (count line)))) (emit (str &quot;SVC &quot; ({:cms 246 :mvs 3 :vse 14} target))))
+          :else
+          (let [[_ dest expr] (match #&quot;(?:(\S+) = )?(.+);&quot;)
+                rex (and expr (re-matches #&quot;rexx \(\&quot;([A-Za-z0-9@$# ]+)\&quot;\)&quot; expr))
+                svc (and expr (re-matches #&quot;svc \((\d+), (\S+), (\S+)\)&quot; expr))]
+            (cond
+              rex (let [k (str &quot;P&quot; (count @params)) words (s/split (s/upper-case (second rex)) #&quot; +&quot;)]
+                    (when-not (every? #(&lt;= 1 (count %) 8) words) (throw (ex-info &quot;CMS tokens must fit CL8&quot; {})))
+                    (emit (str &quot;LA 1,&quot; k)) (emit (if (= target :cms) &quot;SVC 202&quot; &quot;SVC 203&quot;))
+                    (swap! params into (concat [(str k &quot; DC CL8'REXX'&quot;)] (map #(str &quot;         DC CL8'&quot; % &quot;'&quot;) words)
+                                               [&quot;         DC X'FFFFFFFFFFFFFFFF'&quot;])))
+              svc (let [[_ n a b] svc]
+                    (when-not (&lt;= 0 (parse-long n) 255) (throw (ex-info &quot;SVC out of range&quot; {})))
+                    (load! 0 a) (load! 1 b) (emit (str &quot;SVC &quot; n)))
+              dest (let [[_ a op b] (re-matches #&quot;(\S+)(?: ([-+*&amp;|^]) (\S+))?&quot; expr)]
+                     (when-not a (throw (ex-info (str &quot;Unsupported expression &quot; expr) {})))
+                     (load! 15 a)
+                     (when op (load! 3 b) (emit (str ({&quot;+&quot; &quot;AR&quot; &quot;-&quot; &quot;SR&quot; &quot;*&quot; &quot;MSR&quot; &quot;&amp;&quot; &quot;NR&quot; &quot;|&quot; &quot;OR&quot; &quot;^&quot; &quot;XR&quot;} op) &quot; 15,3&quot;))))
+              :else (throw (ex-info (str &quot;Unsupported GIMPLE &quot; line) {})))
+            (when dest (emit (str &quot;ST 15,&quot; (cell dest))))))))
+    (let [src (s/join &quot;\n&quot; (concat [&quot;CMAIN CSECT&quot; &quot;         USING CMAIN,12&quot;] @lines
+                                   (for [[k v] @data] (str v &quot; DC F'&quot; (or (parse-long k) 0) &quot;'&quot;))
+                                   @params [&quot;         END CMAIN&quot;]))]
+      (asm/assemble src) src)))</pre></details></article><article id='L120'><h2><a href='#L120'>rexx-service</a></h2><small>Public · line 120</small><pre>(rexx-service [lookup output])</pre><p>Private SVC 203 resolves a local EXEC. Batch scripts can return a code and write SAY lines, without CP access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} rexx-service
+  &quot;Private SVC 203 resolves a local EXEC. Batch scripts can return a code and write SAY lines, without CP access.&quot;
+  [lookup output]
+  (fn [cpu _]
+    (let [[op name &amp; args] (cms/tokens cpu (cms/reg cpu 1))]
+      (when-not (and (= op &quot;REXX&quot;) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; (or name &quot;&quot;)))
+        (throw (ex-info &quot;Invalid C REXX parameter list&quot; {})))
+      (let [source (lookup name)
+            r (binding [rx/*io* {:input (constantly nil) :source-id (str &quot;BATCH EXEC &quot; name)}]
+                (script/execute :rexx source args (constantly {:rc -3})))]
+        (doseq [line (:output r)] (output (str line)))
+        (assoc-in cpu [:gpr 15] (:rc r))))))</pre></details></article><article id='L86'><h2><a href='#L86'>runtime-source</a></h2><small>Public · line 86</small><pre>(runtime-source [source target])</pre><p>Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} runtime-source
+  &quot;Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload.&quot;
+  [source target]
+  (esa390.c.GuestC. source)
+  (let [data (.getBytes ^String source &quot;UTF-8&quot;)
+        _ (when (&gt; (alength data) 65536) (throw (ex-info &quot;C payload limit&quot; {})))
+        hex (.formatHex (java.util.HexFormat/of) data)
+        listing (s/join &quot;\n&quot;
+                  (concat [&quot;CMAIN CSECT&quot; &quot;         USING CMAIN,12&quot; &quot;         AMODE 31&quot;
+                           (if (re-find #&quot;(?i)#\s*pragma\s+rmode\s*\(\s*any\s*\)&quot; source) &quot;         RMODE ANY&quot; &quot;         RMODE 24&quot;)
+                           &quot;         LA 1,CSOURCE&quot; &quot;         SVC 254&quot;
+                           (str &quot;         SVC &quot; ({:cms 246 :mvs 3 :vse 14} target))
+                           (str &quot;CSOURCE DC F'&quot; (alength data) &quot;'&quot;)]
+                          (for [part (partition-all 52 hex)] (str &quot;         DC X'&quot; (apply str part) &quot;'&quot;))
+                          [&quot;         END CMAIN&quot;]))]
+    (asm/assemble listing)
+    listing))</pre></details></article></html>

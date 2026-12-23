@@ -7,13 +7,28 @@ import static java.lang.Math.*;
 
 /** Parses ANSI F77 edit descriptors independently of the expression lexer. */
 final class F77Format {
-  /** An expanded format operation. */
+  /** An expanded format operation.
+   * @param kind kind for Edit
+   * @param width field width
+   * @param digits digits for Edit
+   * @param exponent exponent for Edit
+   * @param text input text
+   */
   record Edit(String kind, int width, int digits, int exponent, String text) {
+    /** Initialize variables from a DATA statement.
+     * @return whether the condition holds
+     */
     boolean data() { return "A I F E D G L".contains(kind) && kind.length()==1; }
   }
+  /** Edits for F77Format. */
   final List<Edit> edits = new ArrayList<>();
+  /** Current record or edit index. */
   int reversion, at;
+  /** Source for F77Format. */
   final String source;
+  /** Initialize the F77Format instance from its supplied state.
+   * @param source guest source text
+   */
   F77Format(String source) {
     this.source=source;
     space(); require('(');
@@ -21,10 +36,25 @@ final class F77Format {
     space();
     Fortran77.check(at==source.length() && !edits.isEmpty(),"Invalid FORMAT");
   }
+  /** Skip whitespace in the format specification. */
   void space() { while(at<source.length() && Character.isWhitespace(source.charAt(at))) at++; }
+  /** Inspect the current token without consuming it.
+   * @return result of peek
+   */
   char peek() { space(); return at<source.length()?Character.toUpperCase(source.charAt(at)):'\0'; }
+  /** Consume a matching token if present.
+   * @param c c for eat
+   * @return whether the condition holds
+   */
   boolean eat(char c) { if(peek()!=c) return false; at++; return true; }
+  /** Require the next format delimiter.
+   * @param c c for require
+   */
   void require(char c) { Fortran77.check(eat(c),"Expected "+c+" in FORMAT"); }
+  /** Recognize or consume a numeric token.
+   * @param fallback fallback for number
+   * @return computed integer or guest status
+   */
   int number(int fallback) {
     space(); int start=at;
     while(at<source.length() && Character.isDigit(source.charAt(at))) at++;
@@ -33,10 +63,17 @@ final class F77Format {
     Fortran77.check(n<=65535,"FORMAT number too large");
     return n;
   }
+  /** Append expanded edit descriptors.
+   * @param e e for append
+   * @param n count or position
+   */
   void append(Edit e,int n) {
     Fortran77.check(n>=1 && edits.size()+n<=8192,"FORMAT expansion limit");
     for(int i=0;i<n;i++)edits.add(e);
   }
+  /** Read a nested format group.
+   * @param depth depth for group
+   */
   void group(int depth) {
     Fortran77.check(depth<=64,"FORMAT nesting limit");
     while(!eat(')')) {
@@ -98,7 +135,13 @@ final class F77Format {
     }
   }
 
-  /** Fortran field rendering, with sign and scale control. */
+  /** Fortran field rendering, with sign and scale control.
+   * @param e e for output
+   * @param value value for output
+   * @param scale scale for output
+   * @param plus plus for output
+   * @return resulting text
+   */
   static String output(Edit e,Object value,int scale,boolean plus) {
     String k=e.kind(), s; int w=e.width(), d=max(0,e.digits());
     String sign="";
@@ -147,12 +190,24 @@ final class F77Format {
     if(s.length()>w && s.matches("[+-]?0\\..*"))s=s.replaceFirst("^(\\+|-)?0\\.","$1.");
     return s.length()>w?"*".repeat(w):" ".repeat(w-s.length())+s;
   }
-  /** Preserve the decimal point even when d is zero. */
+  /** Preserve the decimal point even when d is zero.
+   * @param a first operand
+   * @param d d for fixed
+   * @return resulting text
+   */
   static String fixed(double a,int d) {
     String s=String.format(Locale.ROOT,"%."+d+"f",a);
     return d==0?s+".":s;
   }
-  /** Decode a numeric input field (implied decimal, blank control and scale). */
+  /** Decode a numeric input field (implied decimal, blank control and scale).
+   * @param e e for input
+   * @param raw raw for input
+   * @param type type for input
+   * @param length extent in bytes
+   * @param scale scale for input
+   * @param zeroBlank zero blank for input
+   * @return result of input
+   */
   static Object input(Edit e,String raw,String type,int length,int scale,boolean zeroBlank) {
     String k=e.kind();
     if(k.equals("A")) {

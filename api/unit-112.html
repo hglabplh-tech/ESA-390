@@ -1,0 +1,32 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.syslog</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.syslog</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/syslog.clj</p><a href='unit-65.html'>esa390.host-io</a> · <a href='unit-102.html'>esa390.rights</a><article id='L14'><h2><a href='#L14'>paths</a></h2><small>Private · line 14</small><pre>(paths [cp])</pre><p>Delivers the current protocol and the last generation in the CP directory.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} paths
+  &quot;Delivers the current protocol and the last generation in the CP directory.&quot;
+  [cp] (mapv #(.resolveSibling ^Path (:path cp) ^String %) [&quot;SYSLOG.LOG&quot; &quot;SYSLOG.1.LOG&quot;]))</pre></details></article><article id='L19'><h2><a href='#L19'>record!</a></h2><small>Public · line 19</small><pre>(record! [cp uid level event])</pre><p>Writes only fixed event codes and verified IDs. Do not accept inputs, passwords or error texts.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record!
+  &quot;Writes only fixed event codes and verified IDs. Do not accept inputs, passwords or error texts.&quot;
+  [cp uid level event]
+  (let [[cur old] (paths cp)
+        id (if (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; (or uid &quot;&quot;)) uid &quot;SYSTEM&quot;)
+        line (str (.truncatedTo (Instant/now) java.time.temporal.ChronoUnit/SECONDS)
+                  &quot; &quot; level &quot; &quot; id &quot; &quot; (subs event 0 (min 42 (count event))) &quot;\n&quot;)]
+    (try
+      (io/call! (fn []
+                  (when (and (Files/exists cur (make-array java.nio.file.LinkOption 0))
+                             (&gt;= (Files/size cur) 1048576))
+                    (Files/move cur old (into-array StandardCopyOption [StandardCopyOption/REPLACE_EXISTING])))
+                  (Files/writeString cur line (into-array StandardOpenOption
+                                             [StandardOpenOption/CREATE StandardOpenOption/APPEND]))))
+      (catch Exception _ (binding [*out* *err*] (println &quot;SYSLOG write failed&quot;))))))</pre></details></article><article id='L36'><h2><a href='#L36'>report</a></h2><small>Public · line 36</small><pre>(report [cp uid request])</pre><p>Read both generations in time, and users only get their own events.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} report
+  &quot;Read both generations in time, and users only get their own events.&quot;
+  [cp uid request]
+  (let [[_ kind n] (re-matches #&quot;(?:GET )?(LOG|ERRORS|ALL|MINE)(?: ([0-9]{1,4}))?&quot;
+                                (s/upper-case (s/trim request)))
+        limit (Integer/parseInt (or n &quot;100&quot;))
+        admin (rights/allowed? @(:state cp) uid &quot;SYSLOG ALL&quot; [] &quot;DIRECT&quot;)]
+    (when-not (and kind (&lt;= 1 limit 1000) (or admin (not= kind &quot;ALL&quot;)))
+      (throw (ex-info &quot;SMSG SYSLOG LOG|ERRORS|MINE [1..1000], ALL requires operator rights&quot; {})))
+    (let [lines (io/call! #(vec (mapcat (fn [p] (if (Files/exists p (make-array java.nio.file.LinkOption 0))
+                                                   (Files/readAllLines p) [])) (reverse (paths cp)))))
+          rows (filter (fn [line]
+                         (let [[_ level actor] (s/split line #&quot; &quot; 4)]
+                           (and (or (and admin (not= kind &quot;MINE&quot;)) (= actor uid))
+                                (or (not= kind &quot;ERRORS&quot;) (= &quot;ERROR&quot; level))))) lines)]
+      (vec (cons (str &quot;SYSLOG &quot; kind &quot; UTC   REQUESTED BY &quot; uid) (take-last limit rows))))))</pre></details></article></html>

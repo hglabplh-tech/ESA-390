@@ -11,35 +11,90 @@ import java.util.function.Function;
 
 /** A bounded, independent COBOL-72 interpreter. TEXT is a portable ESA390 deck. */
 public final class Cobol72 {
+    /** Create an empty Cobol72 instance. */
+    public Cobol72() {}
+
     /** Marks a COBOL deck, not native machine code. */
     public static final String MAGIC = "ESA390 COBOL72 1\n";
     /** Per-invocation terminal adapter. Null input represents EOF. */
     public interface Devices {
+        /** Dispatch a translated transaction using scalar guest fields.
+         * @param site translated command index
+         * @param get scalar field reader
+         * @param put scalar field writer
+         * @return computed integer or guest status
+         */
+        default int cics(int site, java.util.function.Function<String,String> get,
+                         java.util.function.BiConsumer<String,String> put) {
+            throw new UnsupportedOperationException("CICS transaction required");
+        }
+        /** Read the next console record.
+         * @return resulting text
+         */
         String input();
+        /** Send a line to the guest spool.
+         * @param line source or output record
+         */
         void print(String line);
-        /** Resolve one logical guest assignment and check output authorization. */
+        /** Resolve one logical guest assignment and check output authorization.
+         * @param assignment assignment for resolve
+         * @param output output for resolve
+         * @return resulting text
+         */
         default String resolve(String assignment, boolean output) { throw new UnsupportedOperationException("No file adapter"); }
-        /** Read a logical file as LF-separated records; null means missing. */
+        /** Read a logical file as LF-separated records; null means missing.
+         * @param id guest identifier
+         * @return resulting text
+         */
         default String read(String id) { throw new UnsupportedOperationException("No file adapter"); }
-        /** Commit a sequential output member, subject to guest disk protection. */
+        /** Commit a sequential output member, subject to guest disk protection.
+         * @param id guest identifier
+         * @param records records for write
+         */
         default void write(String id, String records) { throw new UnsupportedOperationException("No file adapter"); }
-        /** Resolve an authorized, already compiled guest TEXT deck by its logical name. */
+        /** Resolve an authorized, already compiled guest TEXT deck by its logical name.
+         * @param name logical name
+         * @return resulting text
+         */
         default String program(String name) { return null; }
     }
-    private static final Set<String> VERBS = Set.of("MOVE","DISPLAY","ACCEPT","ADD","SUBTRACT",
+    /** Recognized procedure verbs. */
+    private static final Set<String> VERBS = Set.of("CICSCALL","MOVE","DISPLAY","ACCEPT","ADD","SUBTRACT",
         "MULTIPLY","DIVIDE","COMPUTE","IF","PERFORM","GO","STOP","OPEN","READ","WRITE","CLOSE","SET","CALL","GOBACK","EXIT");
+    /** COBOL lexical pattern. */
     private static final Pattern TOKEN = Pattern.compile("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[+-]?\\d+(?:\\.\\d+)?|[A-Za-z][A-Za-z0-9-]*|>=|<=|<>|[.,()=<>+*/$-]");
+    /** Instruction limit per run unit. */
     private static final int MAX_SOURCE = 262144, MAX_FIELDS = 1024, MAX_STEPS = 100000;
 
+    /** Reject invalid guest input with a diagnostic.
+     * @param ok ok for check
+     * @param message message for check
+     */
     private static void check(boolean ok, String message) {
         if (!ok) throw new IllegalArgumentException("COBOL72: " + message);
     }
+    /** Identify a delimited literal token.
+     * @param x x for quoted
+     * @return whether the condition holds
+     */
     private static boolean quoted(String x) { return x.startsWith("'") || x.startsWith("\""); }
+    /** Recognize or consume a numeric token.
+     * @param x x for number
+     * @return whether the condition holds
+     */
     private static boolean number(String x) { return x.matches("[+-]?\\d+(?:\\.\\d+)?"); }
+    /** Remove literal delimiters and unescape doubled quotes.
+     * @param x x for unquote
+     * @return resulting text
+     */
     private static String unquote(String x) {
         String q=x.substring(0,1); return x.substring(1,x.length()-1).replace(q+q,q);
     }
-    private static String normalize(String source) {
+    /** Remove COBOL sequence numbers, indicators and comment cards.
+     * @param source guest source text
+     * @return resulting text
+     */
+    public static String normalize(String source) {
         check(source != null && source.length() <= MAX_SOURCE, "source limit");
         StringBuilder out = new StringBuilder();
         for (String line : source.split("\\R",-1)) {
@@ -56,6 +111,10 @@ public final class Cobol72 {
         }
         return out.toString();
     }
+    /** Split source into tokens while retaining literal case.
+     * @param source guest source text
+     * @return result of tokenize
+     */
     private static List<String> tokenize(String source) {
         List<String> a = new ArrayList<>();
         Matcher m = TOKEN.matcher(source); int end=0;
@@ -67,13 +126,26 @@ public final class Cobol72 {
         }
         check(source.substring(end).isBlank(),"invalid trailing source"); a.add("<EOF>"); return a;
     }
-    /** Parse source without COPY resolution. */
+    /** Parse source without COPY resolution.
+     * @param source guest source text
+     * @return resulting text
+     */
     public static String compile(String source) { return compile(source,null); }
-    /** Expand authorized COPY members before validating and storing a self-contained deck. */
+    /** Expand authorized COPY members before validating and storing a self-contained deck.
+     * @param source guest source text
+     * @param copies COPY member resolver
+     * @return resulting text
+     */
     public static String compile(String source,Function<String,String> copies) {
         String text=expand(normalize(source),copies,new LinkedHashSet<>());
         new Parser(text).program();return MAGIC+text;
     }
+    /** Resolve nested COPY members and detect cycles.
+     * @param source guest source text
+     * @param copies COPY member resolver
+     * @param active active for expand
+     * @return resulting text
+     */
     private static String expand(String source,Function<String,String> copies,Set<String> active) {
         Matcher m=TOKEN.matcher(source);StringBuilder out=new StringBuilder();int previous=0;
         while(m.find()){
@@ -98,12 +170,19 @@ public final class Cobol72 {
         out.append(source,previous,source.length());check(out.length()<=MAX_SOURCE,"expanded COPY source limit");
         return out.toString();
     }
-    /** Validate a single deck when loading, even if the guest edited it. */
+    /** Validate a single deck when loading, even if the guest edited it.
+     * @param deck compiled program text
+     * @return resulting text
+     */
     public static String load(String deck) {
         check(deck!=null && deck.startsWith(MAGIC) && deck.length()<=MAX_SOURCE+MAGIC.length()+1,"invalid COBOL TEXT");
         new Parser(deck.substring(MAGIC.length())).program(); return deck;
     }
-    /** Execute a fresh working-storage instance; returns 0 on STOP RUN. */
+    /** Execute a fresh working-storage instance; returns 0 on STOP RUN.
+     * @param deck compiled program text
+     * @param devices devices for run
+     * @return computed integer or guest status
+     */
     public static int run(String deck, Devices devices) {
         load(deck);
         Program p=new Parser(deck.substring(MAGIC.length())).program();
@@ -112,14 +191,34 @@ public final class Cobol72 {
         try{return main.execute(List.of());}catch(Halt h){return h.rc;}
     }
 
-    private enum Usage { DISPLAY, BINARY, PACKED }
+    /** Physical representation of a COBOL data item. */
+    private enum Usage { /** External decimal characters. */
+    DISPLAY, /** Signed binary representation. */
+    BINARY, /** Packed decimal with sign nibble. */
+    PACKED }
 
+    /** Parsed PICTURE and its numeric or character storage constraints.
+     * @param digits digits for Picture
+     * @param scale scale for Picture
+     * @param width field width
+     * @param signed signed for Picture
+     * @param numeric numeric for Picture
+     * @param usage usage for Picture
+     * @param edit edit for Picture
+     */
     private record Picture(int digits,int scale,int width,boolean signed,boolean numeric,Usage usage,String edit) {
+        /** Select the internal numeric encoding.
+         * @param u u for representation
+         * @return result of representation
+         */
         Picture representation(Usage u) {
             check(u==Usage.DISPLAY||numeric&&edit==null,"COMP/COMP-3 requires an unedited numeric picture");
             check(u!=Usage.BINARY||digits<=18,"COMP supports 1–18 decimal digits");
             return new Picture(digits,scale,width,signed,numeric,u,edit);
         }
+        /** Calculate the byte extent of one occurrence.
+         * @return computed integer or guest status
+         */
         int storageWidth(){
             return switch(usage){
                 case BINARY->digits<=4?2:digits<=9?4:8;
@@ -127,6 +226,10 @@ public final class Cobol72 {
                 case DISPLAY->width+(numeric&&signed&&edit==null?1:0);
             };
         }
+        /** Write the converted value into guest storage.
+         * @param value value for store
+         * @return result of store
+         */
         Object store(Object value) {
             if (!numeric) {
                 String s=render(value);
@@ -137,16 +240,28 @@ public final class Cobol72 {
             if(!signed) n=n.abs();
             return n;
         }
+        /** Extract the unscaled decimal digits.
+         * @param n count or position
+         * @return resulting text
+         */
         String digits(BigDecimal n){
             String d=n.abs().movePointRight(scale).toBigInteger().toString();
             return "0".repeat(Math.max(0,digits-d.length()))+d;
         }
+        /** Format a field for DISPLAY.
+         * @param value value for display
+         * @return resulting text
+         */
         String display(Object value) {
             if(!numeric) return value.toString();
             BigDecimal n=(BigDecimal)value;
             if(edit==null)return (signed?(n.signum()<0?"-":"+"):"")+digits(n);
             return edited(n);
         }
+        /** Apply the numeric editing picture.
+         * @param n count or position
+         * @return resulting text
+         */
         String edited(BigDecimal n){
             String ds=digits(n);int at=0;boolean significant=false,fraction=false;
             if(n.signum()==0&&edit.matches("[Z,]+(?:\\.Z+)?"))return " ".repeat(edit.length());
@@ -168,6 +283,10 @@ public final class Cobol72 {
             }
             return out.toString();
         }
+        /** Convert a value to its physical field representation.
+         * @param value value for encode
+         * @return encoded byte sequence
+         */
         byte[] encode(Object value){
             Object v=store(value);
             if(usage==Usage.DISPLAY)return bytes(display(v));
@@ -187,6 +306,10 @@ public final class Cobol72 {
             result[length-1]|=(byte)(signed?(n.signum()<0?0xD:0xC):0xF);
             return result;
         }
+        /** Recover a logical value from field bytes.
+         * @param data record buffer
+         * @return result of decode
+         */
         Object decode(byte[] data){
             if(usage==Usage.BINARY){
                 BigInteger v=signed?new BigInteger(data):new BigInteger(1,data);
@@ -226,44 +349,97 @@ public final class Cobol72 {
             return v;
         }
     }
+    /** Convert a guest operand to decimal arithmetic.
+     * @param x x for decimal
+     * @return result of decimal
+     */
     private static BigDecimal decimal(Object x) {
         try { return x instanceof BigDecimal d ? d : new BigDecimal(x.toString().trim()); }
         catch(NumberFormatException e) { throw new IllegalArgumentException("COBOL72: numeric operand expected"); }
     }
+    /** Produce text for a guest value.
+     * @param x x for render
+     * @return resulting text
+     */
     private static String render(Object x) {
         return x instanceof BigDecimal d ? d.stripTrailingZeros().toPlainString():String.valueOf(x);
     }
     /** All DISPLAY storage is byte-addressed. Latin-1 is the guest text bridge,
-     * not a claim of native EBCDIC data-set encoding. */
+     * not a claim of native EBCDIC data-set encoding.
+     * @param text input text
+     * @return encoded byte sequence
+     */
     private static byte[] bytes(String text) {
         byte[] b=text.getBytes(StandardCharsets.ISO_8859_1);
         check(new String(b,StandardCharsets.ISO_8859_1).equals(text),"non-Latin-1 text");
         return b;
     }
+    /** One item in the COBOL data hierarchy. */
     private static final class Field {
+        /** Name for Field. */
         final String name;
+        /** Occurs for Field. */
         final int level, occurs;
+        /** Table for Field. */
         final boolean table;
+        /** Overlay for Field. */
         final Field parent, overlay;
+        /** Pic for Field. */
         final Picture pic;
+        /** Initial for Field. */
         final Object initial;
+        /** Children for Field. */
         final List<Field> children=new ArrayList<>();
+        /** Total for Field. */
         int offset, size, total;
+        /** Initialize the Field instance from its supplied state.
+         * @param name logical name
+         * @param level level for Field
+         * @param occurs occurs for Field
+         * @param table table for Field
+         * @param parent parent for Field
+         * @param overlay overlay for Field
+         * @param pic pic for Field
+         * @param initial initial for Field
+         */
         Field(String name,int level,int occurs,boolean table,Field parent,Field overlay,Picture pic,Object initial) {
             this.name=name;this.level=level;this.occurs=occurs;this.table=table;this.parent=parent;
             this.overlay=overlay;this.pic=pic;this.initial=initial;
         }
+        /** Collect enclosing OCCURS dimensions in address order.
+         * @return result of dimensions
+         */
         List<Field> dimensions() {
             List<Field> dims=new ArrayList<>();
             for(Field f=this;f!=null;f=f.parent)if(f.table)dims.add(0,f);
             return dims;
         }
+        /** Locate the outermost storage item.
+         * @return result of root
+         */
         Field root(){Field f=this;while(f.parent!=null)f=f.parent;return f;}
+        /** Determine whether the field has subordinate items.
+         * @return whether the condition holds
+         */
         boolean group(){return pic==null;}
+        /** Check record compatibility with sequential text I/O.
+         * @return whether the condition holds
+         */
         boolean textRecord(){return group()?children.stream().allMatch(Field::textRecord):pic.usage==Usage.DISPLAY;}
+        /** Calculate the byte extent of one occurrence.
+         * @return computed integer or guest status
+         */
         int storageWidth(){return group()?size:pic.storageWidth();}
     }
+    /** A field with deferred subscript expressions.
+     * @param field field for Ref
+     * @param indices indices for Ref
+     */
     private record Ref(Field field,List<Expr> indices) {
+        /** Evaluate subscripts and compute a bounded byte offset.
+         * @param m active guest machine
+         * @return computed integer or guest status
+         */
         int offset(Machine m){
             int o=field.offset;List<Field> dims=field.dimensions();
             for(int j=0;j<dims.size();j++){
@@ -274,18 +450,53 @@ public final class Cobol72 {
             return o;
         }
     }
+    /** Inclusive endpoints of a condition value.
+     * @param low low for Range
+     * @param high high for Range
+     */
     private record Range(Object low,Object high) {}
+    /** A level-88 name and its accepted values.
+     * @param field field for Condition
+     * @param ranges ranges for Condition
+     */
     private record Condition(Field field,List<Range> ranges) {}
+    /** A condition bound to a concrete field reference.
+     * @param condition condition for CondRef
+     * @param ref ref for CondRef
+     */
     private record CondRef(Condition condition,Ref ref) {}
+    /** A bounded slice of guest memory.
+     * @param data record buffer
+     * @param offset starting byte position
+     * @param length extent in bytes
+     */
     private record Address(byte[] data,int offset,int length) {
+        /** Copy the argument bytes for BY CONTENT.
+         * @return result of content
+         */
         Address content(){return new Address(Arrays.copyOfRange(data,offset,offset+length),0,length);}
     }
+    /** A call operand and its passing mode.
+     * @param ref ref for CallArg
+     * @param content content for CallArg
+     */
     private record CallArg(Ref ref,boolean content) {}
+    /** Compare arithmetic or padded character operands.
+     * @param a first operand
+     * @param b second operand
+     * @return computed integer or guest status
+     */
     private static int compare(Object a,Object b){
         return a instanceof BigDecimal&&b instanceof BigDecimal?decimal(a).compareTo(decimal(b)):
             render(a).stripTrailing().compareTo(render(b).stripTrailing());
     }
+    /** Maximum storage allocation in bytes. */
     private static final int MAX_STORAGE=1024*1024;
+    /** Assign offsets and validate the storage extent.
+     * @param siblings siblings for layout
+     * @param base base for layout
+     * @return computed integer or guest status
+     */
     private static int layout(List<Field> siblings,int base){
         int next=base;
         for(Field f:siblings){
@@ -305,40 +516,122 @@ public final class Cobol72 {
         }
         return next;
     }
-    @FunctionalInterface private interface Expr { Object get(Machine m); }
-    @FunctionalInterface private interface Statement { void exec(Machine m); }
+    /** An expression evaluated against a running program. */
+    @FunctionalInterface private interface Expr { /** Resolve the current guest operand.
+     * @param m active guest machine
+     * @return result of get
+     */
+    Object get(Machine m); }
+    /** One executable instruction in a COBOL paragraph. */
+    @FunctionalInterface private interface Statement { /** Apply this instruction to the active machine.
+     * @param m active guest machine
+     */
+    void exec(Machine m); }
+    /** Logical file assignment and optional status field.
+     * @param assignment assignment for Selection
+     * @param status status for Selection
+     */
     private record Selection(String assignment,String status) {}
+    /** A selected file with its record layout.
+     * @param select select for FileSpec
+     * @param record record for FileSpec
+     * @param width field width
+     */
     private record FileSpec(Selection select,String record,int width) {}
+    /** Compiled data definitions, labels and instructions.
+     * @param id guest identifier
+     * @param fields fields for Program
+     * @param code code for Program
+     * @param labels labels for Program
+     * @param files files for Program
+     * @param roots roots for Program
+     * @param storageSize storage size for Program
+     * @param linkage linkage for Program
+     * @param using using for Program
+     */
     private record Program(String id,Map<String,Field> fields, List<Statement> code, Map<String,Integer> labels,
                            Map<String,FileSpec> files,List<Field> roots,int storageSize,List<Field> linkage,List<Field> using) {}
+    /** Open sequential file and current record position. */
     private static final class FileState {
+        /** Mode for FileState. */
         final String id,mode;
+        /** Rows for FileState. */
         final List<String> rows;
+        /** Size for FileState. */
         int pos, size;
+        /** Initialize the FileState instance from its supplied state.
+         * @param id guest identifier
+         * @param mode mode for FileState
+         * @param rows rows for FileState
+         */
         FileState(String id,String mode,List<String> rows){this.id=id;this.mode=mode;this.rows=rows;}
     }
 
+    /** Recursive descent compiler for guest COBOL. */
     private static final class Parser {
+        /** Token sequence. */
         final List<String> t;
+        /** Depth for Parser. */
         int i, depth;
+        /** Fields for Parser. */
         final Map<String,Field> fields = new LinkedHashMap<>();
+        /** Conditions for Parser. */
         final Map<String,Condition> conditions=new LinkedHashMap<>();
+        /** Using for Parser. */
         final List<Field> roots=new ArrayList<>(), linkage=new ArrayList<>(), using=new ArrayList<>();
+        /** Filler for Parser. */
         int filler;
+        /** Code for Parser. */
         final List<Statement> code = new ArrayList<>();
+        /** Labels for Parser. */
         final Map<String,Integer> labels = new LinkedHashMap<>();
+        /** Targets for Parser. */
         final Set<String> targets = new HashSet<>();
+        /** Selects for Parser. */
         final Map<String,Selection> selects = new LinkedHashMap<>();
+        /** Files for Parser. */
         final Map<String,FileSpec> files = new LinkedHashMap<>();
+        /** Record owners for Parser. */
         final Map<String,String> recordOwners = new HashMap<>();
+        /** Initialize the Parser instance from its supplied state.
+         * @param s input text
+         */
         Parser(String s) { t=tokenize(s); }
+        /** Inspect the current token without consuming it.
+         * @return resulting text
+         */
         String peek(){return t.get(i);}
+        /** Inspect a token at a relative position.
+         * @param n count or position
+         * @return resulting text
+         */
         String look(int n){return t.get(Math.min(t.size()-1,i+n));}
+        /** Test the current token against the expected spelling.
+         * @param s input text
+         * @return whether the condition holds
+         */
         boolean at(String s){return peek().equals(s)||s.equals(".")&&peek().equals("~.");}
+        /** Consume the next token.
+         * @return resulting text
+         */
         String take(){String s=peek();check(!s.equals("<EOF>"),"unexpected end of source");i++;return s;}
+        /** Consume a matching token if present.
+         * @param s input text
+         * @return whether the condition holds
+         */
         boolean eat(String s){if(at(s)){i++;return true;}return false;}
+        /** Require and consume the specified token.
+         * @param s input text
+         */
         void expect(String s){check(eat(s),"expected "+s+", got "+peek());}
+        /** Parse an identifier and reject reserved words.
+         * @return resulting text
+         */
         String name(){String s=take();check(s.matches("[A-Z][A-Z0-9-]*")&&!VERBS.contains(s),"invalid name "+s);return s;}
+        /** Parse a field reference with optional subscripts.
+         * @param f field descriptor
+         * @return result of ref
+         */
         Ref ref(Field f){
             List<Expr> indices=new ArrayList<>();
             if(eat("(")){
@@ -348,10 +641,27 @@ public final class Cobol72 {
             check(indices.size()==f.dimensions().size(),"wrong number of subscripts for "+f.name);
             return new Ref(f,List.copyOf(indices));
         }
+        /** Resolve a declared data name.
+         * @return result of field
+         */
         Ref field(){String n=name();Field f=fields.get(n);check(f!=null,"unknown field "+n);return ref(f);}
+        /** Form an unsubscripted field reference.
+         * @param f field descriptor
+         * @return result of scalar
+         */
         Ref scalar(Field f){check(f.dimensions().isEmpty(),"table requires subscripts "+f.name);return new Ref(f,List.of());}
+        /** Parse a conditional expression.
+         * @return result of condition
+         */
         CondRef condition(){String n=name();Condition c=conditions.get(n);check(c!=null,"unknown condition "+n);return new CondRef(c,ref(c.field));}
+        /** Reject conflicting declarations.
+         * @param n count or position
+         */
         void unique(String n){check(!fields.containsKey(n)&&!conditions.containsKey(n)&&fields.size()+conditions.size()<MAX_FIELDS,"duplicate/too many fields "+n);}
+        /** Parse storage declarations and their hierarchy.
+         * @param fileRecord file record for dataEntries
+         * @return result of data entries
+         */
         List<Field> dataEntries(boolean fileRecord){
             List<Field> result=new ArrayList<>(),stack=new ArrayList<>();
             Field last=null;
@@ -410,7 +720,13 @@ public final class Cobol72 {
             }
             return result;
         }
+        /** Read a bounded repetition count.
+         * @return computed integer or guest status
+         */
         int count(){String x=take();check(x.matches("\\d{1,4}"),"invalid repetition");int n=Integer.parseInt(x);check(n>=1&&n<=1024,"picture size limit");return n;}
+        /** Parse a PICTURE specification.
+         * @return result of picture
+         */
         Picture picture(){
             StringBuilder p=new StringBuilder();
             while(!Set.of("VALUE","USAGE","DISPLAY","OCCURS","COMP","COMPUTATIONAL","COMP-3","COMPUTATIONAL-3","BINARY","PACKED-DECIMAL",".","<EOF>").contains(peek())){
@@ -442,6 +758,9 @@ public final class Cobol72 {
             boolean signed=x.contains("+")||x.contains("-")||x.endsWith("CR")||x.endsWith("DB");
             return new Picture(d,scale,x.length(),signed,true,Usage.DISPLAY,x);
         }
+        /** Parse the complete program and validate its data and control flow.
+         * @return result of program
+         */
         Program program(){
             if(!eat("IDENTIFICATION")) expect("ID");
             expect("DIVISION");expect(".");expect("PROGRAM-ID");expect(".");String programId=name();expect(".");
@@ -526,7 +845,13 @@ public final class Cobol72 {
             for(String target:targets)check(labels.containsKey(target),"unknown paragraph "+target);
             return new Program(programId,fields,code,labels,files,List.copyOf(roots),storageSize,List.copyOf(linkage),List.copyOf(using));
         }
+        /** Resolve a declared file.
+         * @return resulting text
+         */
         String file(){String f=name();check(files.containsKey(f),"unknown file "+f);return f;}
+        /** Parse a quoted or numeric constant.
+         * @return result of literal
+         */
         Object literal(){
             String x=take();
             if(quoted(x))return unquote(x);
@@ -535,6 +860,9 @@ public final class Cobol72 {
             if(Set.of("SPACE","SPACES").contains(x))return " ";
             throw new IllegalArgumentException("COBOL72: unsupported literal "+x);
         }
+        /** Parse a primary operand.
+         * @return result of atom
+         */
         Expr atom(){
             String x=peek();
             if(quoted(x)||number(x)||Set.of("ZERO","ZEROS","ZEROES","SPACE","SPACES").contains(x)){
@@ -542,31 +870,52 @@ public final class Cobol72 {
             }
             Ref n=field();return m->m.get(n);
         }
+        /** Parse a signed arithmetic operand.
+         * @return result of factor
+         */
         Expr factor(){
             if(eat("(")){Expr e=expression();expect(")");return e;}
             if(eat("-")){Expr e=factor();return m->decimal(e.get(m)).negate();}
             return atom();
         }
+        /** Parse multiplicative operators.
+         * @return result of term
+         */
         Expr term(){
             Expr a=factor();
             while(at("*")||at("/")){String op=take();Expr l=a,r=factor();a=m->op.equals("*")?decimal(l.get(m)).multiply(decimal(r.get(m))):decimal(l.get(m)).divide(decimal(r.get(m)),31,RoundingMode.DOWN);}
             return a;
         }
+        /** Parse an arithmetic expression with precedence.
+         * @return result of expression
+         */
         Expr expression(){
             Expr a=term();
             while(at("+")||at("-")){String op=take();Expr l=a,r=term();a=m->op.equals("+")?decimal(l.get(m)).add(decimal(r.get(m))):decimal(l.get(m)).subtract(decimal(r.get(m)));}
             return a;
         }
+        /** Test whether the next token ends the current operand list.
+         * @return whether the condition holds
+         */
         boolean boundary(){return at(".")||at("ELSE")||at("<EOF>")||VERBS.contains(peek());}
+        /** Compile a conditional instruction sequence.
+         * @return result of branch
+         */
         List<Statement> branch(){
             List<Statement> a=new ArrayList<>();
             while(!at(".")&&!at("ELSE")&&!at("<EOF>"))a.add(statement());
             check(!a.isEmpty(),"empty IF branch");return a;
         }
+        /** Compile the next executable statement.
+         * @return result of statement
+         */
         Statement statement(){
             check(++depth<=64,"statement nesting limit");
             try{return parseStatement();}finally{depth--;}
         }
+        /** Dispatch a statement by its leading verb.
+         * @return result of parse statement
+         */
         Statement parseStatement(){
             String verb=take();
             switch(verb){
@@ -640,6 +989,13 @@ public final class Cobol72 {
                     return m->{if(from!=null)m.put(record,from.get(m));m.write(f);};
                 }
                 case "CLOSE": {String f=file();return m->m.close(f);}
+                case "CICSCALL": {
+                    int site=Integer.parseInt(take());
+                    return m->{int rc=m.io.cics(site,id->{
+                        Field f=m.p.fields.get(id);check(f!=null&&f.dimensions().isEmpty(),"Invalid CICS field "+id);
+                        return m.raw(m.address(m.scalar(id)));},(id,value)->m.put(m.scalar(id),value));
+                        if(rc!=0)throw new Halt(rc);};
+                }
                 case "CALL": {
                     Expr target=atom();List<CallArg> args=new ArrayList<>();
                     if(eat("USING")){
@@ -669,19 +1025,49 @@ public final class Cobol72 {
             }
         }
     }
-    private static final class Jump extends RuntimeException {final String label;Jump(String n){label=n;}}
-    private static final class Halt extends RuntimeException {final int rc;Halt(int rc){this.rc=rc;}}
-    private static final class Return extends RuntimeException {}
+    /** Transfer control to a named paragraph. */
+    private static final class Jump extends RuntimeException {/** Label for Jump. */
+    final String label;/** Initialize the Jump instance from its supplied state.
+     * @param n count or position
+     */
+    Jump(String n){label=n;}}
+    /** Terminate the run unit with a guest return code. */
+    private static final class Halt extends RuntimeException {/** Guest completion code. */
+    final int rc;/** Initialize the Halt instance from its supplied state.
+     * @param rc guest completion status
+     */
+    Halt(int rc){this.rc=rc;}}
+    /** Signal a return from a called program. */
+    private static final class Return extends RuntimeException {
+    /** Create an empty Return instance. */
+    Return() {}
+}
+    /** Shared limits and module instances for one run unit. */
     private static final class RunContext {
-        final Devices io;final Map<String,Machine> modules=new LinkedHashMap<>();
+        /** Guest device adapter. */
+        final Devices io;/** Modules for RunContext. */
+        final Map<String,Machine> modules=new LinkedHashMap<>();
+        /** Allocated for RunContext. */
         int steps,depth,allocated;
+        /** Initialize the RunContext instance from its supplied state.
+         * @param io guest device adapter
+         */
         RunContext(Devices io){this.io=Objects.requireNonNull(io);}
+        /** Instantiate a module within the storage budget.
+         * @param p compiled program
+         * @return result of create
+         */
         Machine create(Program p){
             check(modules.size()<64&&allocated+p.storageSize<=16*1024*1024,"run-unit storage limit");
             check(!modules.containsKey(p.id),"duplicate program id "+p.id);
             allocated+=p.storageSize;
             Machine m=new Machine(p,this);modules.put(p.id,m);return m;
         }
+        /** Bind actual arguments and execute the requested module.
+         * @param name logical name
+         * @param args args for call
+         * @return computed integer or guest status
+         */
         int call(String name,List<Address> args){
             check(name.matches("[A-Z0-9@$#]{1,8}"),"invalid CALL target");
             Machine m=modules.get(name);
@@ -695,18 +1081,36 @@ public final class Cobol72 {
             return m.execute(args);
         }
     }
+    /** Working storage and execution state of one program. */
     private static final class Machine {
-        final Program p; final Devices io;final RunContext ctx; final byte[] memory;
+        /** Compiled program. */
+        final Program p; /** Guest device adapter. */
+        final Devices io;/** Shared program run context. */
+        final RunContext ctx; /** Memory for Machine. */
+        final byte[] memory;
+        /** Bindings for Machine. */
         final Map<Field,Address> bindings=new HashMap<>();
+        /** Active for Machine. */
         boolean active;
+        /** Open files for Machine. */
         final Map<String,FileState> openFiles=new LinkedHashMap<>();
+        /** Calls for Machine. */
         int calls;
+        /** Update the file status item after an I/O operation.
+         * @param f field descriptor
+         * @param value value for status
+         * @return resulting text
+         */
         String status(String f,String value){
             String key=p.files.get(f).select.status;
             if(key!=null)put(scalar(key),value);
             else check(value.equals("00")||value.equals("10"),"file "+f+" status "+value);
             return value;
         }
+        /** Establish a sequential file binding.
+         * @param f field descriptor
+         * @param mode mode for open
+         */
         void open(String f,String mode){
             if(openFiles.containsKey(f)){status(f,"41");return;}
             FileSpec spec=p.files.get(f);
@@ -726,6 +1130,11 @@ public final class Cobol72 {
             }catch(RuntimeException e){status(f,"30");return;}
             openFiles.put(f,new FileState(id,mode,rows));status(f,"00");
         }
+        /** Fetch a record and handle end of file.
+         * @param f field descriptor
+         * @param dst dst for read
+         * @return resulting text
+         */
         String read(String f,Ref dst){
             FileState state=openFiles.get(f);
             if(state==null||!state.mode.equals("INPUT"))return status(f,"47");
@@ -735,6 +1144,9 @@ public final class Cobol72 {
             if(dst!=null)put(dst,get(scalar(spec.record)));
             return status(f,row.length()>spec.width?"04":"00");
         }
+        /** Append a record subject to file limits.
+         * @param f field descriptor
+         */
         void write(String f){
             FileState state=openFiles.get(f);
             if(state==null||!state.mode.equals("OUTPUT")){status(f,"48");return;}
@@ -743,6 +1155,9 @@ public final class Cobol72 {
                state.size+row.length()+1>4*1024*1024){status(f,"30");return;}
             state.rows.add(row);state.size+=row.length()+1;status(f,"00");
         }
+        /** Release the open file and commit pending output.
+         * @param f field descriptor
+         */
         void close(String f){
             FileState state=openFiles.remove(f);
             if(state==null){status(f,"42");return;}
@@ -752,10 +1167,18 @@ public final class Cobol72 {
             }
             status(f,"00");
         }
+        /** Initialize the Machine instance from its supplied state.
+         * @param p compiled program
+         * @param ctx ctx for Machine
+         */
         Machine(Program p,RunContext ctx){
             this.p=p;this.ctx=ctx;this.io=ctx.io;memory=new byte[p.storageSize];
             Arrays.fill(memory,(byte)' ');for(Field f:p.roots)init(f,0);
         }
+        /** Initialize the declared storage with VALUE clauses.
+         * @param f field descriptor
+         * @param shift shift for init
+         */
         void init(Field f,int shift){
             if(f.overlay!=null)return;
             for(int k=0;k<f.occurs;k++){
@@ -764,8 +1187,17 @@ public final class Cobol72 {
                 else store(f,f.offset+delta,f.initial!=null?f.initial:f.pic.numeric?BigDecimal.ZERO:"");
             }
         }
+        /** Form an unsubscripted field reference.
+         * @param n count or position
+         * @return result of scalar
+         */
         Ref scalar(String n){return new Ref(p.fields.get(n),List.of());}
+        /** Charge one instruction to the execution budget. */
         void step(){check(++ctx.steps<=MAX_STEPS,"run-unit instruction limit");}
+        /** Resolve a reference in working or linkage storage.
+         * @param r r for address
+         * @return result of address
+         */
         Address address(Ref r){
             Field f=r.field,root=f.root();int at=r.offset(this);
             if(p.linkage.contains(root)){
@@ -775,18 +1207,40 @@ public final class Cobol72 {
             }
             return new Address(memory,at,f.size);
         }
+        /** Read a field without numeric conversion.
+         * @param a first operand
+         * @return resulting text
+         */
         String raw(Address a){return new String(a.data,a.offset,a.length,StandardCharsets.ISO_8859_1);}
+        /** Resolve the current guest operand.
+         * @param r r for get
+         * @return result of get
+         */
         Object get(Ref r){
             Field f=r.field;Address a=address(r);
             if(f.group())return raw(a);
             return f.pic.decode(Arrays.copyOfRange(a.data,a.offset,a.offset+a.length));
         }
+        /** Format a field for DISPLAY.
+         * @param r r for display
+         * @return resulting text
+         */
         String display(Ref r){
             Field f=r.field;
             if(f.group()||f.pic.edit!=null)return raw(address(r));
             return f.pic.display(get(r));
         }
+        /** Write the converted value into guest storage.
+         * @param f field descriptor
+         * @param at at for store
+         * @param value value for store
+         */
         void store(Field f,int at,Object value){store(f,new Address(memory,at,f.size),value);}
+        /** Write the converted value into guest storage.
+         * @param f field descriptor
+         * @param a first operand
+         * @param value value for store
+         */
         void store(Field f,Address a,Object value){
             byte[] data;
             if(f.group()){String x=render(value);data=bytes((x+" ".repeat(f.size)).substring(0,f.size));}
@@ -794,11 +1248,25 @@ public final class Cobol72 {
             check(data.length==a.length,"field storage width");
             System.arraycopy(data,0,a.data,a.offset,a.length);
         }
+        /** Assign a value using the receiving field representation.
+         * @param r r for put
+         * @param v value to convert
+         */
         void put(Ref r,Object v){store(r.field,address(r),v);}
+        /** Read the current program return code.
+         * @return computed integer or guest status
+         */
         int returnCode(){return decimal(get(scalar("RETURN-CODE"))).intValueExact();}
+        /** Evaluate the condition against its associated field.
+         * @param c c for test
+         * @return whether the condition holds
+         */
         boolean test(CondRef c){
             Object v=get(c.ref);for(Range r:c.condition.ranges)if(compare(v,r.low)>=0&&compare(v,r.high)<=0)return true;return false;
         }
+        /** Execute the requested paragraph range.
+         * @param n count or position
+         */
         void perform(String n){
             check(++calls<=64,"PERFORM nesting limit");
             try {
@@ -807,6 +1275,10 @@ public final class Cobol72 {
                 for(int j=start;j<end;j++){step();p.code.get(j).exec(this);}
             }finally{calls--;}
         }
+        /** Complete outstanding file operations.
+         * @param rc guest completion status
+         * @return computed integer or guest status
+         */
         int finish(int rc){
             for(String f:new ArrayList<>(openFiles.keySet())){
                 close(f);String key=p.files.get(f).select.status;
@@ -814,6 +1286,10 @@ public final class Cobol72 {
             }
             return rc;
         }
+        /** Run the program and propagate its termination status.
+         * @param args args for execute
+         * @return computed integer or guest status
+         */
         int execute(List<Address> args){
             check(!active&&ctx.depth<32,"recursive or deeply nested CALL to "+p.id);
             check(args.size()==p.using.size(),"CALL argument count mismatch "+p.id);

@@ -1,7 +1,7 @@
 ;; station.clj — MVS guest installation and life cycle of address spaces.
 ;; MVS/README.md
 (ns esa390.mvs.station
-  (:require [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
+  (:require [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
             [esa390.assets :as assets] [esa390.jcl :as jcl] [esa390.cms.decode :as decode]
             [esa390.PSW :as psw] [esa390.interpreter :as vm] [esa390.assembly :as asm]
             [esa390.cc :as cc] [clojure.java.io :as io] [clojure.string :as s]))
@@ -78,6 +78,8 @@
             ;; Verify SYSRES under its ordinary gate, not across waiting C code.
             _ (on-volume (constantly true))
             compiled (atom nil)
+            cobol (bl/cobol-jobs cancelled?)
+            fortran (bl/fortran-jobs cancelled?)
             cc-job (fn [{:keys [files]}]
                      (let [lines (map #(s/trimr (String. ^bytes % "Cp037")) (jcl/input (files "SYSIN")))
                            listing (c90/compile-source (s/join "\n" lines) false :mvs)
@@ -88,7 +90,9 @@
                        (merge {:rc 0} result)))
             env (fn [volumes namespace]
                   {:system :mvs :volumes volumes :default-volume serial
-                   :programs {"CC" cc-job
+                   :programs (merge cobol fortran {"CC" cc-job
+                              "CICSF77" (fn [{:keys [files]}] (lang/execute-fortran (bl/source files "SYSIN")))
+                              "CICSCBL" (fn [{:keys [files]}] (lang/execute (bl/source files "SYSIN")))
                               "CICS" (fn [{:keys [files]}]
                                        (let [cards (jcl/input (check (files "SYSIN") "CICS requires SYSIN"))
                                              text (s/join "\n" (map #(s/trimr (String. ^bytes % "Cp037")) cards))]
@@ -100,7 +104,7 @@
                                                        emit cancelled? (assoc config :services-extra
                                                                               {203 (c90/rexx-service lookup emit)
                                                                                254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))
-                              "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))}})
+                              "MULTI" (fn [_] (run (assets/text "MVS/MULTI.ASSEMBLE")))})})
             results (mapv (fn [step]
                             (check (not (cancelled?)) "Job cancelled")
                             (check (and (not= "IDCAMS" (:pgm step))

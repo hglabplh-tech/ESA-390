@@ -1,0 +1,68 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.lab</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.lab</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/lab.clj</p><a href='unit-14.html'>esa390.assets</a> · <a href='unit-26.html'>esa390.classic</a> · <a href='unit-33.html'>esa390.cms.module</a> · <a href='unit-36.html'>esa390.cmsfs</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-65.html'>esa390.host-io</a> · <a href='unit-88.html'>esa390.panel-stream</a><article id='L34'><h2><a href='#L34'>create!</a></h2><small>Public · line 34</small><pre>(create! [dir])</pre><p>Create the CP laboratory with its disks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Create the CP laboratory with its disks.&quot;
+  [dir]
+  (let [root (.getAbsoluteFile (io/file dir))
+      _ (hio/call! (fn []
+                      (when-not (.exists root)
+                        (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0)))
+                      (when (seq (remove #{&quot;.DS_Store&quot;} (.list root)))
+                        (throw (ex-info &quot;Expected empty state directory or existing cp.edn&quot; {})))
+                      (Files/createFile (.toPath (io/file root &quot;.initializing&quot;)) (make-array java.nio.file.attribute.FileAttribute 0))))
+      file (str (io/file root &quot;main191.fba&quot;))
+      mapping {:kind :fba :mode &quot;RW&quot; :path file :start 2 :length 1022}
+      write #(fs/operate mapping :write %1 %2)]
+  (disk/format! file :fba &quot;LAB001&quot; 1024)
+  (fs/operate mapping :init nil nil)
+  (with-open [host (cp/open! (str root))]
+    (cp/register! host &quot;LAB001&quot; :fba file)
+    (cp/admin! host &quot;ASSIGN DISK MAIN 191 LAB001 2 1022 RW&quot;)
+    (doseq [member [&quot;GRAPH&quot; &quot;TOTAL&quot; &quot;HELLO&quot; &quot;RECORDS&quot; &quot;TEMPLATE&quot; &quot;RXPANEL&quot;]]
+      (write (str member &quot; EXEC&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.EXEC&quot;))))
+    (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (write (str m &quot; XEDIT&quot;) (assets/text (str &quot;CMS/&quot; m &quot;.XEDIT&quot;))))
+    (doseq [[id value] (demo-files)] (write id value))
+    (doseq [member [&quot;CARDS&quot; &quot;HIGH&quot; &quot;DDFILE&quot;]]
+      (write (str member &quot; C&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.C&quot;))))
+    (write &quot;CIO JCL&quot; (assets/text &quot;MVS/CIO.JCL&quot;))
+    (write &quot;CDEMO C&quot; (assets/text &quot;CMS/CDEMO.C&quot;))
+    (write &quot;CALLC C&quot; (assets/text &quot;CMS/CALLC.C&quot;))
+    (write &quot;CMSG EXEC&quot; (assets/text &quot;CMS/CMSG.EXEC&quot;))
+    (write &quot;CBUILD JCL&quot; (assets/text &quot;VSE/CBUILD.JCL&quot;))
+    (write &quot;CBATCH JCL&quot; (assets/text &quot;MVS/CBATCH.JCL&quot;))
+    (write &quot;DEMO DATA&quot; &quot;Alpha\nBeta\nGamma\nDelta\nOmega&quot;)
+    (write &quot;BUILD EXEC&quot; (assets/text &quot;CMS/BUILD.EXEC&quot;))
+    (write &quot;COUNT EXEC&quot; (assets/text &quot;CMS/COUNT.REXX&quot;))
+    (write &quot;PROFILE EXEC&quot; &quot;/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG OFF'\nexit rc&quot;)
+    (write &quot;ANSWER TEXT&quot; (module/text-file (hio/call! (fn [] (with-open [in (io/input-stream (or (assets/resource &quot;examples/ANSWER.TEXT&quot;) &quot;examples/ANSWER.TEXT&quot;))] (.readAllBytes in))))))
+    (write &quot;ANSWER ASSEMBLE&quot; (assets/text &quot;examples/answer.asm&quot;))
+    (write &quot;DOT ASSEMBLE&quot; (assets/text &quot;examples/fortran.asm&quot;))
+    (cp/admin! host &quot;INSTALL CMS MAIN ABC&quot;)
+    (cp/admin! host &quot;INSTALL CMS EPROP AB&quot;))
+    (hio/call! (fn [] (Files/delete (.toPath (io/file root &quot;.initializing&quot;)))))
+    (str root)))</pre></details></article><article id='L9'><h2><a href='#L9'>demo-files</a></h2><small>Public · line 9</small><pre>(demo-files [])</pre><p>Collects the supplied sample files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} demo-files
+  &quot;Collects the supplied sample files.&quot;
+  []
+  (let [source (assets/text &quot;CMS/CLIENT.PANEL&quot;)]
+    (into {&quot;COLORS PANEL&quot; (assets/text &quot;CMS/COLORS.PANEL&quot;)
+     &quot;COLORS EXEC&quot; (assets/text &quot;CMS/COLORS.EXEC&quot;)
+     &quot;COLORS STREAM&quot; (ps/encode (ps/parse-source (assets/text &quot;CMS/COLORS.PANEL&quot;)))
+     &quot;CLIENT PANEL&quot; source &quot;CLIENT STREAM&quot; (ps/encode (ps/parse-source source))
+     &quot;CLIENT EXEC&quot; (assets/text &quot;CMS/CLIENT.EXEC&quot;)
+     &quot;CLIENT ASSEMBLE&quot; (assets/text &quot;examples/client.asm&quot;)}
+          (for [member [&quot;CBTX.COBOL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;C90BATCH.C&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot; &quot;COBCALL.COBOL&quot; &quot;COBSUB.COBOL&quot; &quot;COBARGS.COPY&quot; &quot;COBITEM.COPY&quot; &quot;COBNUM.COBOL&quot; &quot;COBTABLE.COBOL&quot; &quot;COBFILE.COBOL&quot; &quot;COBDEMO.COBOL&quot; &quot;COBREAD.COBOL&quot; &quot;DOT77.FORTRAN&quot; &quot;DEMO77.FORTRAN&quot; &quot;ENTRY77.FORTRAN&quot; &quot;IO77.FORTRAN&quot; &quot;FMT77.FORTRAN&quot; &quot;PIPEDEMO.EXEC&quot; &quot;TCPDEMO.C&quot; &quot;TCPDEMO.EXEC&quot; &quot;SOCKDEMO.EXEC&quot; &quot;CICSC.C&quot; &quot;CICFORM.C&quot; &quot;CICSMVS.JCL&quot; &quot;CICSVSE.JCL&quot; &quot;PAIR.PANEL&quot; &quot;SHOWPAIR.C&quot; &quot;STEMCALL.C&quot; &quot;RETVAL.EXEC&quot; &quot;GETPAIR.EXEC&quot; &quot;CAPTURE.EXEC&quot; &quot;CMDSTEM.EXEC&quot; &quot;ASMCALL.C&quot; &quot;CALLASM.ASSEMBLE&quot; &quot;CADD.C&quot; &quot;ASMSVC.EXEC&quot; &quot;ASMIVSE.JCL&quot;
+                        &quot;POSIX.JCL&quot; &quot;NATIVE.JCL&quot; &quot;PROCESS.JCL&quot; &quot;PROCCTL.JCL&quot; &quot;SYNC.JCL&quot; &quot;SHMEM.JCL&quot; &quot;PIPEIPC.JCL&quot; &quot;MSGQUE.JCL&quot; &quot;NIPCSRV.JCL&quot; &quot;NIPCCLI.JCL&quot; &quot;NIPCCLR.JCL&quot; &quot;CLOCK.JCL&quot; &quot;ASMIX.JCL&quot;]]
+            [(.replace member &quot;.&quot; &quot; &quot;) (assets/text (str (cond (#{&quot;FTTXM.JCL&quot; &quot;FTTXV.JCL&quot; &quot;F77M.JCL&quot; &quot;F77V.JCL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot;} member) &quot;CMS/&quot; (#{&quot;CICSVSE.JCL&quot; &quot;ASMIVSE.JCL&quot;} member) &quot;VSE/&quot; (.endsWith member &quot;.JCL&quot;) &quot;MVS/&quot; :else &quot;CMS/&quot;) member))]))))</pre></details></article><article id='L24'><h2><a href='#L24'>install-demo!</a></h2><small>Public · line 24</small><pre>(install-demo! [host tok])</pre><p>Install sample files in the lab.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install-demo!
+  &quot;Install sample files in the lab.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [[id data] (demo-files) :when (not (existing (str id &quot; A&quot;)))]
+        (cp/command! host tok (str &quot;WRITE &quot; id &quot; A &quot; data)))
+      &quot;CLIENT demo installed. Existing files preserved.&quot;)))</pre></details></article><article id='L77'><h2><a href='#L77'>vse-demo!</a></h2><small>Public · line 77</small><pre>(vse-demo! [host tok])</pre><p>Provides the VSE sample jobs on the CMS disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} vse-demo!
+  &quot;Provides the VSE sample jobs on the CMS disk.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [member [&quot;CICBUILD.JCL&quot; &quot;CICPAN.ASSEMBLE&quot; &quot;COMPILE.JCL&quot; &quot;HELLOV.ASSEMBLE&quot; &quot;RUNV.JCL&quot; &quot;COPYJOB.JCL&quot; &quot;VCOPY.ASSEMBLE&quot; &quot;VSJOB.JCL&quot; &quot;VSPACK.JCL&quot; &quot;VCLIENT.ASSEMBLE&quot; &quot;FETCH.JCL&quot;]
+              :let [id (clojure.string/replace member &quot;.&quot; &quot; &quot;)] :when (not (existing (str id &quot; A&quot;)))]
+        (cp/write-member! host tok (str id &quot; A&quot;) (assets/text (str &quot;VSE/&quot; member))))
+      &quot;VSE examples installed. Existing files preserved.&quot;)))</pre></details></article></html>

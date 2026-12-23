@@ -1,0 +1,39 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.channel</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.channel</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/channel.clj</p><a href='unit-26.html'>esa390.classic</a> · <a href='unit-45.html'>esa390.cp</a><article id='L13'><h2><a href='#L13'>require!</a></h2><small>Private · line 13</small><pre>(require! [ok])</pre><p>Raise an error if the required condition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} require!
+  &quot;Raise an error if the required condition fails.&quot;
+  [ok] (when-not ok (throw (ex-info &quot;Unsupported or invalid CCW chain&quot; {}))))</pre></details></article><article id='L23'><h2><a href='#L23'>start!</a></h2><small>Public · line 23</small><pre>(start! [host token device ccw])</pre><p>Starts processing the channel commands for the virtual device.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} start!
+  &quot;Starts processing the channel commands for the virtual device.&quot;
+  [host token device ccw]
+  (locking host
+    (require! (not (:busy (get @(:live host) token))))
+    (let [spec (get (cp/command! host token &quot;QUERY DISK&quot;) device)
+          read #(cp/peek-memory host token %1 %2)]
+      (loop [pc ccw ext nil loc nil calls []]
+        (require! (and (&lt; (count calls) 256) (zero? (mod pc 8))))
+        (let [b (read pc 8) op (b 0) p (+ (* 65536 (b 1)) (u16 b 2))
+              flags (b 4) n (u16 b 6) link (bit-test flags 6) calls (conj calls op)
+              _ (require! (and (pos? n) (zero? (bit-and flags 0xbf))))
+              [ext loc] (case op
+                99 (let [v (read p n) perm (bit-shift-right (v 0) 6)]
+                     (require! (and (= n 16) (#{1 2} perm) link))
+                     [(assoc (d/define-extent (* 15 (:length spec)) (track v 8) (track v 12)
+                                            (if (= perm 1) :r :rw)) :perm perm) nil])
+                71 (let [v (read p n) c (u16 v 8) h (u16 v 10) r (v 12) action (bit-and 63 (v 0))]
+                     (require! (and ext link (= n 16) (= 1 (v 3)) (= (track v 4) (track v 8))
+                                    (= action (if (= 1 (:perm ext)) 6 1))))
+                     (d/locate-record ext c h r (if (= action 6) :read :write))
+                     [ext [c h r action]])
+                (5 6 133 134)
+                (let [[c h r action] loc writing (= 5 (bit-and op 127))]
+                  (require! (and loc (= action (if writing 1 6))))
+                  (let [{:keys [key data]} (cp/io! host token device :read c h r)]
+                    (require! (= n (count data)))
+                    (if writing (cp/io! host token device :write c h r key (read p n))
+                        (cp/load! host token p data)))
+                  [ext nil])
+                (throw (ex-info &quot;Unknown channel command&quot; {:opcode op :pc pc})))]
+          (if link (recur (+ pc 8) ext loc calls)
+              {:next-ccw (+ pc 8) :commands calls :unit-status 12 :residual 0}))))))</pre></details></article><article id='L18'><h2><a href='#L18'>track</a></h2><small>Private · line 18</small><pre>(track [v i])</pre><p>Determines the addressed track.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} track
+  &quot;Determines the addressed track.&quot;
+  [v i] (let [h (u16 v (+ 2 i))] (require! (&lt; h 15)) (+ (* 15 (u16 v i)) h)))</pre></details></article><article id='L8'><h2><a href='#L8'>u16</a></h2><small>Private · line 8</small><pre>(u16 [v i])</pre><p>Read a half-word as an unsigned integer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} u16
+  &quot;Read a half-word as an unsigned integer.&quot;
+  [v i] (+ (* (v i) 256) (v (inc i))))</pre></details></article></html>

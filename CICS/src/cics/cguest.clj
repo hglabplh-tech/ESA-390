@@ -102,13 +102,10 @@
     text))
 
 
-(defn ^{:static true :edit "2026-12-21"} execute
-  "Run C and the existing assembler services in one isolated transaction and return the job spool."
-  [source storage & [tx panel]]
-  (let [tx (or tx "CTRN")
-        {:keys [source sites]} (preprocess source)
-        c (GuestC. source)
-        program (image sites tx) state (atom (boot program tx)) out (atom [])
+(defn ^{:static true :edit "2026-12-21"} execute-sites
+  "Run one translated guest in a fresh assembler service context."
+  [sites tx runner]
+  (let [program (image sites tx) state (atom (boot program tx)) out (atom [])
         emit (fn [line] (check (< (count @out) 4000) "CICS output limit") (swap! out conj line))
         {:keys [CGBUF CGKEY]} (:symbols program)
         service (fn [i data key]
@@ -127,7 +124,7 @@
                             (System/arraycopy (.getBytes (String. raw "Cp037") "ISO-8859-1") 0 data 0 length)))
                         rc))))]
     (check (:boundary @state) "CICS task rejected")
-    (let [rc (.run c (Heap. 4096 storage) (cd/device {:emit emit :cics service :panel panel}))
+    (let [rc (runner emit service)
           end (resume program @state (if (zero? rc) :CGDONE :ABORT))]
       (check (:halted? end) "CICS task failed to terminate")
       {:rc (if (zero? rc) (cc/reg end 15) rc) :spool @out})))
@@ -139,3 +136,19 @@
   (let [{:keys [source sites]} (preprocess (slurp file :encoding "UTF-8"))]
     (println source)
     (doseq [line (keep :code sites)] (println (str "/*\n" line "\n*/")))))
+
+
+(defn execute
+  "Run the C90 guest with the common transaction service."
+  [source storage & [tx panel]]
+  (let [{:keys [source sites]} (preprocess source) c (GuestC. source)]
+    (execute-sites sites (or tx "CTRN") (fn [emit service] (.run c (Heap. 4096 storage) (cd/device {:emit emit :cics service :panel panel}))))))
+
+(defn translate!
+  "Append a checked service descriptor or return a termination command."
+  [body sites]
+  (let [i (count @sites)]
+    (case (statement body sites)
+      "exit(0);" :return
+      "exit(12);" :abort
+      i)))

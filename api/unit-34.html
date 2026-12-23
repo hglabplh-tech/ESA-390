@@ -1,0 +1,173 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.pipeline</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.pipeline</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/pipeline.clj</p><a href='unit-39.html'>esa390.commands</a> · <a href='unit-100.html'>esa390.rexx.parse</a><article id='L22'><h2><a href='#L22'>bounded</a></h2><small>Public · line 22</small><pre>(bounded [rows])</pre><p>Realize a stream within the interpreter's record and storage quota.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} bounded
+  &quot;Realize a stream within the interpreter's record and storage quota.&quot;
+  [rows]
+  (loop [xs (seq rows) n 0 size 0 out (transient [])]
+    (if-let [row (first xs)]
+      (let [row (str row) size (+ size 1 (count row))]
+        (check (and (&lt; n max-rows) (&lt;= size max-bytes)) &quot;PIPE record or storage quota&quot;)
+        (recur (next xs) (inc n) size (conj! out row)))
+      (persistent! out))))</pre></details></article><article id='L17'><h2><a href='#L17'>check</a></h2><small>Public · line 17</small><pre>(check [v msg])</pre><p>Reject unsupported or invalid pipeline operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} check
+  &quot;Reject unsupported or invalid pipeline operands.&quot;
+  [v msg] (when-not v (throw (ex-info msg {:rc 8}))) v)</pre></details></article><article id='L108'><h2><a href='#L108'>command-result</a></h2><small>Public · line 108</small><pre>(command-result [f env arg])</pre><p>Convert a CP or CMS command response to its independent RC and record stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} command-result
+  &quot;Convert a CP or CMS command response to its independent RC and record stream.&quot;
+  [f env arg]
+  (check (and f (not (s/blank? arg))) &quot;Missing command stage&quot;)
+  (check (not= &quot;PIPE&quot; (first (cmd/split-line arg))) &quot;Nested PIPE not supported&quot;)
+  (let [result (try (f env arg)
+                    (catch Exception e {:rc (or (:rc (ex-data e)) 8) :error (.getMessage e)}))
+        rc (get result :rc 0)
+        data (cond
+               (or (nil? result) (= :ok result)) nil
+               (and (map? result) (contains? result :rc)) (or (:error result) (:output result) (:response result) (:lines result) (:message result))
+               :else result)]
+    [rc (bounded (mapcat #(s/split (str %) #&quot;\n&quot; -1) (cond (nil? data) [] (sequential? data) data :else [data])))]))</pre></details></article><article id='L182'><h2><a href='#L182'>execute!</a></h2><small>Public · line 182</small><pre>(execute! [{:keys [me native! store queue vars pipe-command input tcp-stage], :as ctx} file text])</pre><p>Execute a linear pipeline using the same authorized CMS and CP session callbacks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} execute!
+  &quot;Execute a linear pipeline using the same authorized CMS and CP session callbacks.&quot;
+  [{:keys [me native! store queue vars pipe-command input tcp-stage] :as ctx} file text]
+  (check (&lt; *depth* 1) &quot;Nested PIPE not supported&quot;)
+  (binding [*depth* (inc *depth*)]
+    (let [[source &amp; tail] (stages text)
+          [op arg] (cmd/split-line source)
+          [rc rows] (case op
+                      (&quot;&lt;&quot; &quot;DISK&quot;) [0 (s/split (native! (str &quot;TYPE &quot; (file arg))) #&quot;\n&quot; -1)]
+                      &quot;LITERAL&quot; [0 [(literal arg)]]
+                      &quot;STACK&quot; [0 (first (reset-vals! queue []))]
+                      (&quot;CONSOLE&quot; &quot;CONS&quot;) [0 (if input (take max-rows (take-while some? (repeatedly input))) (first (reset-vals! queue [])))]
+                      &quot;STEM&quot; (let [stem (p/stem-name arg)]
+                               (check vars &quot;REXX required&quot;)
+                               [0 (mapv #(p/value vars (str stem %)) (range 1 (inc (number (p/value vars (str stem &quot;0&quot;))))))])
+                      &quot;VAR&quot; (do (check vars &quot;REXX required&quot;) [0 [(p/value vars (s/upper-case arg))]])
+                      (&quot;CP&quot; &quot;CMS&quot;) (command-result pipe-command op arg)
+                      (&quot;TCPIP&quot; &quot;TCPCLIENT&quot;) [0 (network-stage tcp-stage op arg [])]
+                      (cmd/unknown &quot;PIPE input&quot; op #{}))
+          result (loop [rows (bounded rows) parts tail]
+                   (if-let [stage (first parts)]
+                     (let [[op arg] (cmd/split-line stage) more (next parts)]
+                       (if-let [changed (if (#{&quot;TCPIP&quot; &quot;TCPCLIENT&quot;} op)
+                                          (network-stage tcp-stage op arg rows)
+                                          (transform op arg rows))]
+                         (recur (bounded changed) more)
+                         (do (check (nil? more) &quot;Output must be the final stage&quot;)
+                             (case op
+                               (&quot;CONSOLE&quot; &quot;CONS&quot;) (s/join &quot;\n&quot; rows)
+                               &quot;HOLE&quot; :ok
+                               (&quot;STACK&quot; &quot;QUEUE&quot;) (do (swap! queue #(bounded (concat % rows))) :ok)
+                               &quot;STEM&quot; (do (check vars &quot;REXX required&quot;) (p/collect! vars arg rows false) :ok)
+                               &quot;VAR&quot; (do (check vars &quot;REXX required&quot;) (check (&lt;= (count rows) 1) &quot;VAR requires one record&quot;)
+                                         (p/assign vars (s/upper-case arg) (or (first rows) &quot;&quot;)) :ok)
+                               (&quot;&gt;&quot; &quot;DISK&quot; &quot;&gt;&gt;&quot;) (let [dest (file arg) exists (seq (native! (str &quot;FILELIST &quot; dest)))]
+                                                   (when-not (= op &quot;&gt;&gt;&quot;) (check (not exists) &quot;Target exists&quot;))
+                                                   (store dest (s/join &quot;\n&quot; (bounded (concat (when (and exists (= op &quot;&gt;&gt;&quot;))
+                                                                                              (s/split (native! (str &quot;TYPE &quot; dest)) #&quot;\n&quot; -1)) rows)))))
+                               (cmd/unknown &quot;PIPE&quot; op #{})))))
+                     (s/join &quot;\n&quot; rows)))]
+      (if (zero? rc) result (cond-&gt; {:rc rc} (string? result) (assoc :output result))))))</pre></details></article><article id='L81'><h2><a href='#L81'>fields</a></h2><small>Public · line 81</small><pre>(fields [row spec])</pre><p>Extract a one-based inclusive column range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} fields
+  &quot;Extract a one-based inclusive column range.&quot;
+  [row spec]
+  (let [[_ a b] (re-matches #&quot;(\d+)(?:-(\d+|\*))?&quot; spec)
+        start (when a (number a))
+        end (if (= b &quot;*&quot;) (count row) (when a (number (or b a))))]
+    (check (and start (pos? start) (or (= b &quot;*&quot;) (&gt;= end start))) &quot;Invalid column range&quot;)
+    (subs row (min (count row) (dec start)) (min (count row) (max (dec start) end)))))</pre></details></article><article id='L58'><h2><a href='#L58'>literal</a></h2><small>Public · line 58</small><pre>(literal [arg])</pre><p>Remove optional quote or delimiter around a string argument.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} literal
+  &quot;Remove optional quote or delimiter around a string argument.&quot;
+  [arg]
+  (let [arg (or arg &quot;&quot;)]
+    (if (and (&gt;= (count arg) 2) (#{\' \&quot; \/} (first arg)) (= (first arg) (last arg)))
+      (subs arg 1 (dec (count arg))) arg)))</pre></details></article><article id='L169'><h2><a href='#L169'>network-stage</a></h2><small>Public · line 169</small><pre>(network-stage [driver op arg rows])</pre><p>Translate supported IBM TCPCLIENT address/port operands to the authorized TCP driver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} network-stage
+  &quot;Translate supported IBM TCPCLIENT address/port operands to the authorized TCP driver.&quot;
+  [driver op arg rows]
+  (check driver &quot;TCPIP unavailable&quot;)
+  (if (= op &quot;TCPCLIENT&quot;)
+    (let [[host port stack transport &amp; extra] (s/split (s/trim (or arg &quot;&quot;)) #&quot;\s+&quot;)]
+      (check (and host port (or (nil? stack) (= &quot;TCPIP&quot; (s/upper-case stack)))
+                  (or (nil? transport) (= &quot;TCP&quot; (s/upper-case transport))) (empty? extra))
+             &quot;TCPCLIENT IPv4 port [TCPIP [TCP]]&quot;)
+      (driver (str host &quot;:&quot; port) rows))
+    (driver arg rows)))</pre></details></article><article id='L66'><h2><a href='#L66'>number</a></h2><small>Public · line 66</small><pre>(number [arg])</pre><p>Read a bounded nonnegative integer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} number
+  &quot;Read a bounded nonnegative integer.&quot;
+  [arg]
+  (let [n (parse-long (or arg &quot;&quot;))]
+    (check (and n (&lt;= 0 n max-rows)) &quot;Invalid PIPE count&quot;) n))</pre></details></article><article id='L73'><h2><a href='#L73'>select-count</a></h2><small>Public · line 73</small><pre>(select-count [arg])</pre><p>Parse TAKE/DROP count and FIRST/LAST selection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} select-count
+  &quot;Parse TAKE/DROP count and FIRST/LAST selection.&quot;
+  [arg]
+  (let [[_ side n] (re-matches #&quot;(?i)(?:(FIRST|LAST)\s+)?(\d+)&quot; (or arg &quot;1&quot;))]
+    (check n &quot;Expected [FIRST|LAST] count&quot;)
+    [(= &quot;LAST&quot; (s/upper-case (or side &quot;&quot;))) (number n)]))</pre></details></article><article id='L91'><h2><a href='#L91'>specs</a></h2><small>Public · line 91</small><pre>(specs [row index arg])</pre><p>Build a record from column ranges, NUMBER and literals placed at columns or NEXT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} specs
+  &quot;Build a record from column ranges, NUMBER and literals placed at columns or NEXT.&quot;
+  [row index arg]
+  (let [tokens (re-seq #&quot;/[^/]*/|\S+&quot; (or arg &quot;&quot;))]
+    (check (and (seq tokens) (even? (count tokens))) &quot;SPECS requires item/position pairs&quot;)
+    (reduce (fn [out [item place]]
+              (let [part (cond
+                           (s/starts-with? item &quot;/&quot;) (literal item)
+                           (= &quot;NUMBER&quot; (s/upper-case item)) (str (inc index))
+                           :else (fields row item))
+                    col (if (= &quot;NEXT&quot; (s/upper-case place)) (count out) (dec (number place)))
+                    _ (check (and (&gt;= col 0) (&lt;= (+ col (count part)) max-rows)) &quot;SPECS output column limit&quot;)
+                    out (str out (apply str (repeat (max 0 (- (+ col (count part)) (count out))) \space)))]
+                (str (subs out 0 col) part (subs out (+ col (count part))))))
+            &quot;&quot; (partition 2 tokens))))</pre></details></article><article id='L33'><h2><a href='#L33'>stages</a></h2><small>Public · line 33</small><pre>(stages [text])</pre><p>Split top-level stages; quoted operands and slash-delimited strings protect separators.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} stages
+  &quot;Split top-level stages; quoted operands and slash-delimited strings protect separators.&quot;
+  [text]
+  (check (and (string? text) (&lt;= (count text) 16384)) &quot;PIPE command length limit&quot;)
+  (let [[_ sep tail] (re-matches #&quot;(?is)\s*\(\s*SEP(?:ARATOR)?\s+([^\s()])\s*\)\s*(.*)&quot; text)
+        sep (if sep (first sep) \|)
+        text (or tail text)]
+    (check (not (#{\' \&quot; \/} sep)) &quot;Invalid pipeline separator&quot;)
+    (loop [xs (seq text) part &quot;&quot; quote nil slash-left 0 out []]
+      (if-let [c (first xs)]
+        (cond
+          quote (recur (next xs) (str part c) (when-not (= c quote) quote) slash-left out)
+          (pos? slash-left) (recur (next xs) (str part c) nil (if (= c \/) (dec slash-left) slash-left) out)
+          (= c sep) (do (check (not (s/blank? part)) &quot;Empty PIPE stage&quot;)
+                         (check (&lt; (count out) 63) &quot;PIPE stage limit&quot;)
+                         (recur (next xs) &quot;&quot; nil 0 (conj out (s/trim part))))
+          (#{\' \&quot;} c) (recur (next xs) (str part c) c 0 out)
+          (and (= c \/)
+               (re-find #&quot;(?i)^\s*(LOCATE|NLOCATE|CHANGE|SPLIT|CHOP|SPECS?)\b&quot; part))
+          (recur (next xs) (str part c) nil (if (re-find #&quot;(?i)^\s*CHANGE\s*$&quot; part) 2 1) out)
+          :else (recur (next xs) (str part c) nil 0 out))
+        (do (check (and (nil? quote) (zero? slash-left) (not (s/blank? part))) &quot;Incomplete PIPE stage&quot;)
+            (conj out (s/trim part)))))))</pre></details></article><article id='L123'><h2><a href='#L123'>transform</a></h2><small>Public · line 123</small><pre>(transform [op arg rows])</pre><p>Apply one built-in filter to the current records.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} transform
+  &quot;Apply one built-in filter to the current records.&quot;
+  [op arg rows]
+  (case op
+    &quot;SORT&quot; (let [[direction range] (if (re-find #&quot;(?i)^(ASCENDING|DESCENDING)(?:\s|$)&quot; (or arg &quot;&quot;))
+                                    (s/split (s/upper-case arg) #&quot;\s+&quot; 2)
+                                    [&quot;ASCENDING&quot; arg])
+                 sorted (sort-by #(if (s/blank? range) % (fields % range)) rows)]
+             (if (= direction &quot;DESCENDING&quot;) (reverse sorted) sorted))
+    &quot;REVERSE&quot; (reverse rows)
+    &quot;UNIQUE&quot; (distinct rows)
+    (&quot;UPPER&quot; &quot;LOWER&quot; &quot;XLATE&quot; &quot;TRANSLATE&quot;) (let [mode (if (#{&quot;UPPER&quot; &quot;LOWER&quot;} op) op (s/upper-case (or arg &quot;UPPER&quot;)))]
+                                          (check (#{&quot;UPPER&quot; &quot;LOWER&quot;} mode) &quot;XLATE UPPER or LOWER&quot;)
+                                          (map (if (= mode &quot;UPPER&quot;) s/upper-case s/lower-case) rows))
+    &quot;LOCATE&quot; (filter #(s/includes? % (literal arg)) rows)
+    &quot;NLOCATE&quot; (remove #(s/includes? % (literal arg)) rows)
+    &quot;FIND&quot; (filter #(s/starts-with? % (literal arg)) rows)
+    &quot;NFIND&quot; (remove #(s/starts-with? % (literal arg)) rows)
+    (&quot;TAKE&quot; &quot;DROP&quot;) (let [[last? n] (select-count arg)]
+                      ((if last? (if (= op &quot;TAKE&quot;) take-last drop-last)
+                           (if (= op &quot;TAKE&quot;) take drop)) n rows))
+    &quot;COUNT&quot; (let [mode (s/upper-case (or arg &quot;LINES&quot;))]
+              [(str (case mode
+                      (&quot;LINES&quot; &quot;RECORDS&quot;) (count rows)
+                      (&quot;BYTES&quot; &quot;CHARS&quot;) (reduce + 0 (map count rows))
+                      &quot;WORDS&quot; (reduce + 0 (map #(count (re-seq #&quot;\S+&quot; %)) rows))
+                      (check false &quot;COUNT LINES, BYTES or WORDS&quot;)))])
+    &quot;CHOP&quot; (if (re-matches #&quot;\d+&quot; (or arg &quot;&quot;))
+             (let [n (number arg)] (map #(subs % 0 (min n (count %))) rows))
+             (let [pat (literal arg)] (check (seq pat) &quot;CHOP string or column&quot;)
+               (map #(if-let [i (s/index-of % pat)] (subs % 0 i) %) rows)))
+    &quot;STRIP&quot; (let [mode (s/upper-case (or arg &quot;BOTH&quot;))]
+              (check (#{&quot;BOTH&quot; &quot;LEADING&quot; &quot;TRAILING&quot;} mode) &quot;STRIP BOTH, LEADING or TRAILING&quot;)
+              (map (case mode &quot;LEADING&quot; s/triml &quot;TRAILING&quot; s/trimr s/trim) rows))
+    &quot;CHANGE&quot; (let [[_ old new] (re-matches #&quot;(?s)/([^/]+)/([^/]*)/&quot; (or arg &quot;&quot;))]
+               (check old &quot;CHANGE /old/new/&quot;) (map #(s/replace % old new) rows))
+    &quot;SPLIT&quot; (let [pat (literal arg)] (check (seq pat) &quot;SPLIT delimiter&quot;)
+              (mapcat #(s/split % (re-pattern (java.util.regex.Pattern/quote pat)) -1) rows))
+    &quot;JOIN&quot; (let [sep (literal arg)]
+             (check (&lt;= (+ (reduce + 0 (map count rows)) (* (max 0 (dec (count rows))) (count sep))) max-bytes) &quot;JOIN quota&quot;)
+             [(s/join sep rows)])
+    &quot;DUPLICATE&quot; (let [n (number (or arg &quot;1&quot;))] (mapcat #(repeat (inc n) %) rows))
+    (&quot;SPECS&quot; &quot;SPEC&quot;) (map-indexed #(specs %2 %1 arg) rows)
+    nil))</pre></details></article></html>

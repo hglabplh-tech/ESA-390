@@ -1,0 +1,107 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.session</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.session</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/session.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-1.html'>cics.compiler</a> · <a href='unit-3.html'>cics.region</a> · <a href='unit-6.html'>cics.tables</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-88.html'>esa390.panel-stream</a> · <a href='unit-99.html'>esa390.rexx.panel</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L31'><h2><a href='#L31'>administer!</a></h2><small>Private · line 31</small><pre>(administer! [m cmd])</pre><p>Parse CEDA and CEMT operand lists. Import only from the caller's authenticated CMS disk.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} administer!
+  &quot;Parse CEDA and CEMT operand lists. Import only from the caller's authenticated CMS disk.&quot;
+  [m cmd]
+  (let [{:keys [cp transaction tok]} @m
+        manage (fn [&amp; args] (apply cp/cics-directory! cp (:tok transaction) args))
+        cmd (-&gt; cmd (s/replace #&quot;\s+&quot; &quot; &quot;) (s/replace #&quot;\bTRANS\(&quot; &quot;TRANSACTION(&quot;)
+                (s/replace #&quot;(TRANSACTION\([A-Z0-9]{4}\)(?: PROGRAM\([A-Z0-9@$#]{1,8}\))? )PANEL\(&quot; &quot;$1MAPSET(&quot;)
+                (s/replace #&quot;(CEDA (?:DEFINE|ALTER|DELETE|VIEW) )PANEL\(&quot; &quot;$1MAPSET(&quot;))
+        read! (fn [id type mode]
+                (if (:own? transaction)
+                  (do (check (nil? mode) &quot;VSE library has no CMS file mode&quot;)
+                      (cp/command! cp (:tok transaction)
+                                   (str (if (= type &quot;C&quot;) &quot;CLIST &quot; &quot;PANELGET &quot;) id &quot; &quot; type)))
+                  (do (check (= :cms (:system @m)) &quot;Import from a linked CMS session&quot;)
+                      (cp/command! cp tok (str &quot;TYPE &quot; id &quot; &quot; type &quot; &quot; (or mode &quot;A&quot;))))))]
+    (or
+     (when-let [[_ member mode target] (re-matches #&quot;PANELC ([A-Z0-9@$#]{1,8})(?: ([A-Z]))?(?: AS ([A-Z0-9@$#]{1,8}))?&quot; cmd)]
+       (manage &quot;DEFINE&quot; (or target member) &quot;MAPSET&quot; (ps/encode (ps/parse-source (read! member &quot;PANEL&quot; mode)))))
+     (when-let [[_ kind id] (re-matches #&quot;(?:CEMT INQUIRE|CEDA VIEW) (TRANSACTION|PROGRAM|MAPSET)(?:\(([A-Z0-9@$#]{1,8}|\*)\))?&quot; cmd)]
+       (manage &quot;INQUIRE&quot; (when-not (= id &quot;*&quot;) id) kind))
+     (when-let [[_ tx state] (re-matches #&quot;CEMT SET TRANSACTION\(([A-Z0-9]{4})\) (ENABLED|DISABLED)&quot; cmd)]
+       (manage (if (= state &quot;ENABLED&quot;) &quot;ENABLE&quot; &quot;DISABLE&quot;) tx nil))
+     (when-let [[_ action kind name from member mode]
+                (re-matches #&quot;CEDA (DEFINE|ALTER) (PROGRAM|MAPSET)\(([A-Z0-9@$#]{1,8})\)(?: (SOURCE|STREAM|PANEL)\(([A-Z0-9@$#]{1,8})\))?(?: MODE\(([A-Z])\))?&quot; cmd)]
+       (check (or (nil? from) (if (= kind &quot;PROGRAM&quot;) (= from &quot;SOURCE&quot;) (#{&quot;STREAM&quot; &quot;PANEL&quot;} from))) &quot;Wrong source type&quot;)
+       (let [data (read! (or member name) (if (= kind &quot;PROGRAM&quot;) &quot;C&quot; (or from &quot;STREAM&quot;)) mode)]
+         (manage action name kind (if (= from &quot;PANEL&quot;) (ps/encode (ps/parse-source data)) data))))
+     (when-let [[_ action tx program panel]
+                (re-matches #&quot;CEDA (DEFINE|ALTER) TRANSACTION\(([A-Z0-9]{4})\)(?: PROGRAM\(([A-Z0-9@$#]{1,8})\))?(?: MAPSET\(([A-Z0-9@$#]{1,8})\))?&quot; cmd)]
+       (check (or program (and (= action &quot;ALTER&quot;) panel)) &quot;Specify PROGRAM or change MAPSET&quot;)
+       (manage (if (= action &quot;DEFINE&quot;) &quot;CREATE&quot; &quot;CHANGE&quot;) tx program panel))
+     (when-let [[_ kind id] (re-matches #&quot;CEDA DELETE (TRANSACTION|PROGRAM|MAPSET)\(([A-Z0-9@$#]{1,8})\)&quot; cmd)]
+       (manage (if (= kind &quot;TRANSACTION&quot;) &quot;DELETE&quot; &quot;REMOVE&quot;) id kind))
+     (throw (ex-info &quot;Invalid CEDA or CEMT syntax. See CICS-C.md&quot; {})))))</pre></details></article><article id='L122'><h2><a href='#L122'>command!</a></h2><small>Public · line 122</small><pre>(command! [m cmd])</pre><p>Route resource management and transaction entry inside the current DOS/VSE CICS login.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} command!
+  &quot;Route resource management and transaction entry inside the current DOS/VSE CICS login.&quot;
+  [m cmd]
+  (if (re-find #&quot;^(CEDA|CEMT|PANELC) &quot; cmd)
+    (administer! m cmd)
+    (launch! m cmd)))</pre></details></article><article id='L9'><h2><a href='#L9'>enter!</a></h2><small>Public · line 9</small><pre>(enter! [m target secret])</pre><p>Checks CICS installation and performs the VSE session or authenticates the target user.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} enter!
+  &quot;Checks CICS installation and performs the VSE session or authenticates the target user.&quot;
+  [m target secret]
+  (let [{:keys [cp tok dir uid]} @m
+        user (or target (when (= :vse (:system @m)) uid) &quot;VSE&quot;)
+        _ (when-not (get-in @(:state cp) [:users user :cics]) (throw (ex-info &quot;Install CICS on this VSE user first&quot; {})))
+        own? (= user uid)
+        t (if own? tok (secret #(cp/logon! cp user %)))]
+    (when t
+      (try
+        (let [cache (or (:region-cache @m) (atom (:regions @m)))
+              r (locking cache
+                  (or (get @cache user)
+                      (let [created (region/disk-region cp (str (io/file dir (str user &quot;-CICS.img&quot;))) :vse)]
+                        (swap! cache assoc user created)
+                        created)))]
+          (swap! m #(-&gt; % (assoc-in [:regions user] r)
+                        (assoc :transaction {:tok t :own? own? :user user})))
+          (str &quot;CICS &quot; user &quot; READY   CEDA | CEMT | LIST | CREATE txid phase | START txid | QUIT&quot;))
+        (catch Exception e (when-not own? (cp/command! cp t &quot;LOGOFF&quot;)) (throw e))))))</pre></details></article><article id='L92'><h2><a href='#L92'>launch!</a></h2><small>Private · line 92</small><pre>(launch! [m cmd])</pre><p>Processes the CICS directory and starts fresh or pre-registered tasks; limits immediate chains to 32 tasks; see CICS/COMMANDS.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} launch!
+  &quot;Processes the CICS directory and starts fresh or pre-registered tasks; limits immediate chains to 32 tasks; see CICS/COMMANDS.md.&quot;
+  [m cmd]
+  (let [{:keys [cp transaction regions]} @m
+        {:keys [tok user own?]} transaction
+        [op tx phase more] (s/split cmd #&quot;\s+&quot; 4)]
+    (when more (throw (ex-info &quot;Wrong CICS operands&quot; {})))
+    (case op
+      (&quot;QUIT&quot; &quot;EXIT&quot; &quot;CESF&quot; &quot;LOGOFF&quot;) (do (when-not own? (cp/command! cp tok &quot;LOGOFF&quot;))
+                                         (swap! m dissoc :transaction) &quot;CICS session ended&quot;)
+      (&quot;CREATE&quot; &quot;CHANGE&quot; &quot;DROP&quot; &quot;DELETE&quot; &quot;LIST&quot;) (cp/cics-directory! cp tok op tx phase)
+      (let [pending (:pending transaction)
+            resume? (or (= op &quot;RESUME&quot;) (empty? op) (= op (:id pending)))
+            first-id (cond resume? (:id pending) (= op &quot;START&quot;) tx :else op)]
+        (when-not (re-matches #&quot;[A-Z0-9]{4}&quot; (or first-id &quot;&quot;))
+          (throw (ex-info &quot;Use START txid or RESUME with a pending transaction&quot; {})))
+        (loop [id first-id comm (if resume? (:commarea pending) []) depth 0]
+          (when (&gt;= depth 32) (throw (ex-info &quot;Immediate chain exceeds 32 tasks&quot; {:next id})))
+          (let [member (cp/cics-directory! cp tok &quot;START&quot; id nil)
+                _ (swap! m update :transaction dissoc :pending)
+                result (run-member! cp tok (regions user) id comm member)
+                target (:next result)]
+            (if (and target (:immediate? result))
+              (recur target (:commarea result) (inc depth))
+              (do
+                (when target
+                  (swap! m assoc-in [:transaction :pending] {:id target :commarea (:commarea result)}))
+                (select-keys result [:rc :panel :eib :steps :next :immediate? :output])))))))))</pre></details></article><article id='L67'><h2><a href='#L67'>run-member!</a></h2><small>Private · line 67</small><pre>(run-member! [cp tok region id comm {:keys [c-source storage entry-map entry-stream panels], :as member}])</pre><p>Show a bound entry map once. Supply its values to C or pass the bound stream to an assembler panel call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} run-member!
+  &quot;Show a bound entry map once. Supply its values to C or pass the bound stream to an assembler panel call.&quot;
+  [cp tok region id comm {:keys [c-source storage entry-map entry-stream panels] :as member}]
+  (let [embedded? (and entry-stream (seq panels))
+        form (when (and entry-stream (not embedded?)) (ps/decode entry-stream))
+        fields (:fields form)
+        screen (when form (term/build-panel fields))
+        answer (when form (term/panel-result screen (cp/panel-dialog! cp tok screen fields)))
+        result (if c-source
+                 (let [panel (fn [name]
+                               (check (and answer (or (= name &quot;ENTRY&quot;) (= name entry-map))) &quot;No assigned entry map&quot;)
+                               (rp/filled fields (:values answer) false))
+                       r (cg/execute c-source storage id panel)]
+                   (assoc r :output (:spool r) :eib {:trnid id}))
+                 (let [image (compiler/bind-transaction member id)
+                       bound (if embedded?
+                               (let [name (if (contains? panels entry-map) entry-map
+                                            (do (check (= 1 (count panels)) &quot;Ambiguous mapset&quot;) (first (keys panels))))]
+                                 (assoc-in image [:panels name] entry-stream)) image)]
+                   (region/run! (assoc region :image bound) tok &quot;T001&quot; id comm)))]
+    (cond-&gt; result
+      answer (assoc :panel {:panel entry-map :key (:key answer)
+                            :command (get (:bindings form) (s/upper-case (name (:key answer))) &quot;&quot;)}))))</pre></details></article></html>

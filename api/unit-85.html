@@ -1,0 +1,129 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/supervisor.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-13.html'>esa390.assembly</a> · <a href='unit-14.html'>esa390.assets</a> · <a href='unit-21.html'>esa390.cc</a> · <a href='unit-22.html'>esa390.cdevices</a> · <a href='unit-68.html'>esa390.interpreter</a> · <a href='unit-84.html'>esa390.mvs.storage</a> · <a href='unit-111.html'>esa390.svc</a> · <a href='unit-120.html'>esa390.vsam</a><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [x msg])</pre><p>If the guest order breaks off in a controlled manner in the case of an invalid parameter.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;If the guest order breaks off in a controlled manner in the case of an invalid parameter.&quot;
+  [x msg] (when-not x (throw (ex-info msg {}))) x)</pre></details></article><article id='L92'><h2><a href='#L92'>dispatch</a></h2><small>Private · line 92</small><pre>(dispatch [program initial memory cpus quantum cancelled? executor])</pre><p>Selects the highest ready priorities, grants available locks and rotates equal-priority TCBs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} dispatch
+  &quot;Selects the highest ready priorities, grants available locks and rotates equal-priority TCBs.&quot;
+  [program initial memory cpus quantum cancelled? executor]
+  (let [locks (:locks initial) done (:ended initial)]
+    (loop [queue [initial] next-id 2 steps 0 rc 0 rounds 0 peak 0]
+      (check (not (cancelled?)) &quot;Job cancelled&quot;)
+      (check (&lt; steps 1000000) &quot;MVS instruction limit&quot;)
+      (if (empty? queue)
+        {:rc rc :tasks (dec next-id) :pthreads (count @(:threads initial)) :instructions steps :dispatches rounds :peak-cpus peak
+         :frames (.resident ^esa390.mvs.storage.Frames @memory) :free-bytes (reduce + (vals @(:free initial)))}
+        (let [active (-&gt;&gt; (sort-by :priority &gt; queue)
+                          (filter (fn [c]
+                                    (cond (:joining c) (contains? @done (:joining c))
+                                          (:waiting c) (bit-test (event {:memory @memory} (:waiting c)) 30)
+                                          (:blocked c) (not (contains? @locks (:blocked c)))
+                                          :else true))))
+              chosen (reduce (fn [v c]
+                               (cond (= cpus (count v)) (reduced v)
+                                     (and (:blocked c) (get @locks (:blocked c))) v
+                                     :else (do (when-let [key (:blocked c)] (swap! locks assoc key (:tid c)))
+                                               (conj v (if-let [child (:joining c)]
+                                                         (-&gt; c (dissoc :joining) (cc/put-r 0 (@done child)))
+                                                         c))))) [] active)
+              _ (check (seq chosen) &quot;WAIT deadlock&quot;)
+              ids (set (map :tid chosen)) pending (filterv #(not (ids (:tid %))) queue)
+              signal (atom false) run #(slice program memory % quantum signal)
+              results (if (= 1 (count chosen)) [(run (first chosen))]
+                        (mapv (fn [f] (try (.get f) (catch java.util.concurrent.ExecutionException e (throw (.getCause e)))))
+                              (.invokeAll executor (mapv (fn [c] (reify java.util.concurrent.Callable (call [_] (run c)))) chosen))))
+              [ready next-id] (reduce
+                                (fn [[v id] c]
+                                  (cond
+                                    (:halted? c)
+                                    (do (swap! done assoc (:tid c) (get c :thread-result (:exit c)))
+                                        (swap! locks #(into {} (remove (fn [[_ owner]] (= owner (:tid c))) %))) [v id])
+                                    (:attach c)
+                                    (let [base (dissoc c :attach :pthread)]
+                                      (when (:pthread c) (swap! (:threads c) conj id))
+                                      (check (&lt;= id 256) &quot;ATTACH limit&quot;)
+                                      [(conj v (cc/put-r base 1 id)
+                                             (assoc base :tid id :pc (:attach c) :steps 0
+                                                    :psw (psw/new-psw (psw/snapshot c)))) (inc id)])
+                                    :else [(conj v c) id])) [pending next-id] results)]
+          (recur ready next-id (+ steps (reduce + (map #(- (:steps %1) (:steps %2)) results chosen)))
+                 (apply max rc (map #(:exit % 0) results)) (inc rounds) (max peak (count chosen))))))))</pre></details></article><article id='L13'><h2><a href='#L13'>event</a></h2><small>Private · line 13</small><pre>(event [cpu p])</pre><p>Read an aligned ECB in the common address space.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} event
+  &quot;Read an aligned ECB in the common address space.&quot;
+  [cpu p]
+  (check (and (&gt;= p 0) (zero? (mod p 4))) &quot;Invalid ECB&quot;)
+  (cc/number-of (cc/read-b cpu p 4)))</pre></details></article><article id='L139'><h2><a href='#L139'>execute</a></h2><small>Public · line 139</small><pre>(execute [source storage output cancelled? &amp; [{:keys [cpus quantum services-extra], :or {cpus 2, quantum 64}}]])</pre><p>Builds one address space and runs TCBs on one to four real Java workers with independent PSWs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} execute
+  &quot;Builds one address space and runs TCBs on one to four real Java workers with independent PSWs.&quot;
+  [source storage output cancelled? &amp; [{:keys [cpus quantum services-extra]
+                                       :or {cpus 2 quantum 64}}]]
+  (check (and (&lt;= 1 cpus 4) (&lt;= 1 quantum 4096)) &quot;Invalid dispatcher settings&quot;)
+  (let [{:keys [instructions bytes locations entry sections]}
+        (asm/assemble source {:copies {&quot;PANEL&quot; (assets/text &quot;src/esa390/PANEL.mac&quot;)
+                                      &quot;TASK&quot; (assets/text &quot;MVS/TASK.mac&quot;)
+                                      &quot;VSAM&quot; (assets/text &quot;src/esa390/VSAM.mac&quot;)}})
+        start (.indexOf locations entry) heap (* 8 (quot (+ (count bytes) 7) 8))
+        _ (check (and (nil? sections) (&gt;= start 0) (&lt;= heap storage)) &quot;Invalid MVS load module&quot;)
+        initial (assoc (vm/initial-state) :pc start :priority 128 :locks (atom {})
+                       :strict-svc? true :svc-table (merge services services-extra)
+                       :entries locations :program-locations (conj locations (count bytes))
+                       :free (atom (sorted-map heap (- storage heap))) :allocated (atom {})
+                       :threads (atom #{}) :joined (atom #{}) :ended (atom {}) :wto output :tid 1)
+        memory (atom (storage/load-image storage bytes))
+        executor (java.util.concurrent.Executors/newFixedThreadPool cpus)]
+    (swap! (:psw initial) assoc :problem 1)
+    (try (dispatch instructions initial memory cpus quantum cancelled? executor)
+         (finally (.shutdownNow executor)))))</pre></details></article><article id='L62'><h2><a href='#L62'>instruction</a></h2><small>Private · line 62</small><pre>(instruction [program cpu memory])</pre><p>Shares immutable memory snapshots. Retry a conflicting store from the saved PSW. Never replay a supervisor call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} instruction
+  &quot;Shares immutable memory snapshots. Retry a conflicting store from the saved PSW. Never replay a supervisor call.&quot;
+  [program cpu memory]
+  (check (&lt; (:pc cpu) (count program)) &quot;Expected EXIT SVC&quot;)
+  (let [svc? (= :SVC (first (program (:pc cpu))))
+        run #(vm/step program (assoc cpu :memory %))]
+    (if svc?
+      (locking memory
+        (let [out (run @memory)]
+          (reset! memory (:memory out))
+          (assoc out :dispatch true)))
+      (let [before @memory snapshot (psw/snapshot cpu) after (run before)]
+        (if (identical? before (:memory after)) after
+          (locking memory
+            (let [out (if (identical? before @memory) after
+                        (do (reset! (:psw cpu) snapshot) (run @memory)))]
+              (reset! memory (:memory out)) out)))))))</pre></details></article><article id='L20'><h2><a href='#L20'>service</a></h2><small>Private · line 20</small><pre>(service [cpu [_ _ _ code]])</pre><p>Processes an SVC request using the local register conventions from MVS/README.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} service
+  &quot;Processes an SVC request using the local register conventions from MVS/README.md.&quot;
+  [cpu [_ _ _ code]]
+  (let [p (cc/reg cpu 1) n (cc/reg cpu 0) ok (cc/put-r cpu 15 0)]
+    (case code
+      1 (if (bit-test (event cpu p) 30) ok (assoc ok :waiting p))
+      2 (do (event cpu p) (cc/write-b ok p (cc/octets (bit-or 0x40000000 (bit-and n 0x3fffffff)))))
+      3 (assoc cpu :halted? true :exit (bit-and 4095 (cc/reg cpu 15)))
+      (4 5 120) (cd/storage-service cpu [nil nil nil code])
+      11 (let [ms (System/currentTimeMillis)]
+           (-&gt; ok (cc/put-r 0 (quot (mod ms 86400000) 10)) (cc/put-r 1 (quot ms 86400000))))
+      13 (throw (ex-info (str &quot;ABEND &quot; n) {:code n}))
+      35 (do (check (and (&lt;= 1 n 126) (&gt;= p 0)) &quot;WTO address or length&quot;)
+             ((:wto cpu) (String. (byte-array (map unchecked-byte (cc/read-b cpu p n))) &quot;Cp037&quot;)) ok)
+      180 (let [idx (.indexOf (:entries cpu) p)]
+            (if (neg? idx) (cc/put-r cpu 15 22) (assoc ok :attach idx :pthread true)))
+      181 (cond (= p (:tid cpu)) (cc/put-r cpu 15 35)
+                (not (contains? @(:threads cpu) p)) (cc/put-r cpu 15 3)
+                (contains? @(:joined cpu) p) (cc/put-r cpu 15 22)
+                :else (do (swap! (:joined cpu) conj p) (assoc ok :joining p)))
+      182 (assoc cpu :halted? true :exit 0 :thread-result n)
+      183 (cc/put-r ok 1 (:tid cpu))
+      42 (let [idx (.indexOf (:entries cpu) p)]
+           (check (&gt;= idx 0) &quot;Invalid ATTACH entry&quot;)
+           (assoc ok :attach idx))
+      44 (do (check (&lt;= 0 n 255) &quot;Invalid CHAP priority&quot;) (assoc ok :priority n))
+      56 (let [owner (get @(:locks cpu) p)]
+           (cond (= owner (:tid cpu)) (cc/put-r cpu 15 8)
+                 owner (assoc ok :blocked p)
+                 :else (do (swap! (:locks cpu) assoc p (:tid cpu)) ok)))
+      48 (if (= (get @(:locks cpu) p) (:tid cpu))
+           (do (swap! (:locks cpu) dissoc p) ok) (cc/put-r cpu 15 8))
+      62 (if (contains? @(:ended cpu) p)
+           (do (swap! (:ended cpu) dissoc p) ok)
+           (cc/put-r cpu 15 8)))))</pre></details></article><article id='L81'><h2><a href='#L81'>slice</a></h2><small>Private · line 81</small><pre>(slice [program memory cpu quantum signal])</pre><p>Run up to one quantum on a worker. Yield at interrupts, contention and service boundaries.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} slice
+  &quot;Run up to one quantum on a worker. Yield at interrupts, contention and service boundaries.&quot;
+  [program memory cpu quantum signal]
+  (loop [c (dissoc cpu :waiting :blocked) left quantum]
+    (let [out (instruction program c memory)]
+      (if (or (:halted? out) (:dispatch out) (= left 1) @signal)
+        (do (when (:dispatch out) (reset! signal true))
+            (dissoc out :memory :dispatch))
+        (recur out (dec left))))))</pre></details></article></html>

@@ -1,0 +1,21 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.emit</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.emit</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/emit.clj</p><a href='unit-13.html'>esa390.assembly</a> · <a href='unit-65.html'>esa390.host-io</a> · <a href='unit-73.html'>esa390.linkage</a> · <a href='unit-87.html'>esa390.object-deck</a><article id='L25'><h2><a href='#L25'>-main</a></h2><small>Public · line 25</small><pre>(-main [&amp; args])</pre><p>Checks the three call parameters and prevents overwriting of the source text. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+  &quot;Checks the three call parameters and prevents overwriting of the source text. See docs/OBJECT-DECK.md.&quot;
+  [&amp; args]
+  (when-not (= 3 (count args))
+    (throw (ex-info &quot;Aufruf: esa390.emit quelle.asm CSECT ziel.obj&quot; {})))
+  (let [[src section dest] args]
+    (when (= (.getCanonicalFile (io/file src)) (.getCanonicalFile (io/file dest)))
+      (throw (ex-info &quot;Quelle und Ziel identisch&quot; {})))
+    (println (emit! dest section (hio/read-text src :encoding &quot;UTF-8&quot;)))))</pre></details></article><article id='L9'><h2><a href='#L9'>emit</a></h2><small>Public · line 9</small><pre>(emit [section input])
+(emit [section input opts])</pre><p>Source code or IR -&gt; binary object deck as byte[].</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} emit
+  &quot;Source code or IR -&gt; binary object deck as byte[].&quot;
+  ([section input] (emit section input {}))
+  ([section input opts]
+   (obj/raw (mapcat identity (link/deck section (asm/assemble input opts))))))</pre></details></article><article id='L16'><h2><a href='#L16'>emit!</a></h2><small>Public · line 16</small><pre>(emit! [path section input])
+(emit! [path section input opts])</pre><p>Writes the full deck into a binary output stream and reports section, card and byte count.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} emit!
+  &quot;Writes the full deck into a binary output stream and reports section, card and byte count.&quot;
+  ([path section input] (emit! path section input {}))
+  ([path section input opts]
+  (let [^bytes data (emit section input opts)]
+    (hio/call! (fn [] (with-open [out (io/output-stream path)] (.write out data))))
+    {:section section :cards (quot (alength data) 80) :bytes (alength data)})))</pre></details></article></html>

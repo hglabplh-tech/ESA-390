@@ -1,0 +1,132 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.region</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.region</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/region.clj</p><a href='unit-1.html'>cics.compiler</a> · <a href='unit-6.html'>cics.tables</a> · <a href='unit-7.html'>cics.translate</a> · <a href='unit-13.html'>esa390.assembly</a> · <a href='unit-14.html'>esa390.assets</a> · <a href='unit-21.html'>esa390.cc</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.dasd</a> · <a href='unit-65.html'>esa390.host-io</a> · <a href='unit-68.html'>esa390.interpreter</a> · <a href='unit-88.html'>esa390.panel-stream</a> · <a href='unit-107.html'>esa390.state</a> · <a href='unit-110.html'>esa390.subsystem3270</a> · <a href='unit-111.html'>esa390.svc</a> · <a href='unit-120.html'>esa390.vsam</a><article id='L46'><h2><a href='#L46'>disk-region</a></h2><small>Public · line 46</small><pre>(disk-region [host path &amp; [system]])</pre><p>Checks FCT and KSDS, loads the common page and publishes data sets and CICS.STATE in a single image replacement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} disk-region
+  &quot;Checks FCT and KSDS, loads the common page and publishes data sets and CICS.STATE in a single image replacement.&quot;
+  [host path &amp; [system]]
+  (let [r (open-region host)
+        file (:dsname (first (get-in r [:image :tables :FCT])))
+        create? (not (.exists (io/file path)))]
+    (when create? (dasd/format! path (or system :mvs) &quot;CIC001&quot; 2))
+    (with-open [v (dasd/mount path)]
+      (when create? (vs/define! v {:org :KSDS :name file :keys [4 0] :max 32 :tracks 2}))
+      (let [spec (first (filter #(= file (:name %)) (vs/listcat v)))]
+        (check (= [:KSDS [4 0] 32 32] ((juxt :org :keys :average :max) spec)) &quot;FCT and KSDS disagree&quot;))
+      (with-open [h (vs/open v file)]
+        (let [records (vs/scan h)]
+          (check (&lt;= (count records) 14) &quot;Demo FCT capacity exceeded&quot;)
+          (doseq [[idx row] (map-indexed vector records)]
+            (swap! (:page r) (fn [p] (:memory (cc/write-b {:memory p} (+ 1024 (* idx 36))
+                                            (concat [0 0 0 1] (:data row))))))))))
+    (let [target (.toPath (.getAbsoluteFile (io/file path)))
+          rt (:runtime host)
+          present? (fn [v] (some #(= &quot;CICS.STATE&quot; (:name %)) (dasd/directory v)))]
+      (with-open [v (dasd/mount path)]
+        (when (present? v)
+          (let [p (mapv #(bit-and 255 %) (first (dasd/records v &quot;CICS.STATE&quot;)))]
+            (check (= 4096 (count p)) &quot;Invalid CICS checkpoint&quot;)
+            (check (= (set (map vec (rows p))) (set (map vec (rows @(:page r))))) &quot;KSDS checkpoint mismatch&quot;)
+            (reset! (:page r) p))))
+      (assoc r :publish
+        (fn [old new]
+          (when (or (not= (subvec old 8 24) (subvec new 8 24))
+                    (not= (subvec old 800 3072) (subvec new 800 3072)))
+            (locking (:gate rt)
+              (check (not @(:closing rt)) &quot;CP stopping&quot;)
+              ;; Keep committed resources and journal. Discard task slots and locks.
+              (let [clean (concat (repeat 4 0) (subvec new 4 32) (repeat 768 0)
+                                  (subvec new 800 3072) (repeat 1024 0))
+                    tmp (hio/call! #(Files/createTempFile (.getParent target) &quot;.cics-&quot; &quot;.tmp&quot;
+                                                   (make-array java.nio.file.attribute.FileAttribute 0)))]
+                (try
+                  (hio/call! #(Files/copy target tmp (into-array StandardCopyOption [StandardCopyOption/REPLACE_EXISTING])))
+                  (with-open [v (dasd/mount (str tmp))]
+                    (when-not (= (subvec old 1024 1536) (subvec new 1024 1536))
+                      (with-open [h (vs/open v file)] (.publish h (rows old) (rows new))))
+                    (when-not (present? v) (dasd/create! v &quot;CICS.STATE&quot; {:lrecl 4096}))
+                    (dasd/store! v &quot;CICS.STATE&quot; [(byte-array (map unchecked-byte clean))] false))
+                  (hio/call! #(store/replace! tmp target))
+                  (store/mark! rt)
+                  (finally (hio/call! #(Files/deleteIfExists tmp))))))))))))</pre></details></article><article id='L16'><h2><a href='#L16'>open-region</a></h2><small>Public · line 16</small><pre>(open-region [host])
+(open-region [host image])</pre><p>Initialises a region with its own fair block and 4096 shared bytes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} open-region
+  &quot;Initialises a region with its own fair block and 4096 shared bytes.&quot;
+  ([host] (open-region host (build)))
+  ([host image]
+   {:host host :image image :lock (ReentrantLock. true) :page (atom (vec (repeat 4096 0)))}))</pre></details></article><article id='L39'><h2><a href='#L39'>rows</a></h2><small>Private · line 39</small><pre>(rows [p])</pre><p>Extracts only occupied 32-byte sets for publication in the KSDS. See CICS/COMMANDS.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rows
+  &quot;Extracts only occupied 32-byte sets for publication in the KSDS. See CICS/COMMANDS.md.&quot;
+  [p]
+  (mapv (fn [a] (byte-array (map unchecked-byte (subvec p (+ a 4) (+ a 36)))))
+        (filter #(= 1 (p (+ % 3))) (range 1024 1528 36))))</pre></details></article><article id='L95'><h2><a href='#L95'>run!</a></h2><small>Public · line 95</small><pre>(run! [r tok term tx])
+(run! [{:keys [host image page lock publish]} tok term tx comm])</pre><p>Runs a task with private memory and releases occupied resources when cancelled.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run!
+  &quot;Runs a task with private memory and releases occupied resources when cancelled.&quot;
+  ([r tok term tx] (run! r tok term tx []))
+  ([{:keys [host image page lock publish]} tok term tx comm]
+   (let [uid (cp/command! host tok &quot;QUERY USERID&quot;)
+         _ (check (and (re-matches #&quot;[A-Z0-9]{4}&quot; tx) (re-matches #&quot;[A-Z0-9]{4}&quot; term)
+                       (&lt;= (count comm) 256) (every? #(&lt;= 0 % 255) comm)) &quot;Invalid request&quot;)
+         eib (t/pack :EIB {:trnid tx :trmid term :user uid :calen (count comm) :aid [0]})
+         last-safe (volatile! nil)
+         enter (fn [cpu _]
+                 (check (not (.isHeldByCurrentThread lock)) &quot;Recursive region latch&quot;)
+                 (.lockInterruptibly lock)
+                 (assoc cpu :memory (into (into (subvec (:memory cpu) 0 8192) @page)
+                                          (subvec (:memory cpu) 12288))))
+         leave (fn [cpu _]
+                 (check (.isHeldByCurrentThread lock) &quot;Region latch missing&quot;)
+                 (let [changed (vec (subvec (:memory cpu) 8192 12288))]
+                   (when publish (publish @page changed))
+                   (reset! page changed))
+                 (vreset! last-safe cpu)
+                 (.unlock lock) cpu)
+         last-panel (atom nil)
+         show (fn [cpu _]
+                (let [id (str/trim (ps/decode-text (cc/read-b cpu (cc/reg cpu 1) 8)))
+                      stream (check (get-in image [:panels id]) (str &quot;Missing panel &quot; id))
+                      {:keys [fields bindings]} (ps/decode stream)
+                      p (term/build-panel fields)
+                      reply (cp/panel-dialog! host tok p fields)
+                      response (term/panel-result p reply)
+                      aid (str/upper-case (name (:key response)))
+                      n (cc/reg cpu 3)]
+                  (reset! last-panel (assoc response :panel id :command (get bindings aid &quot;&quot;)))
+                  (when (pos? n) (check (&lt;= (count reply) n) &quot;Panel reply exceeds buffer&quot;))
+                  (cond-&gt; (-&gt; cpu (cc/write-b 12320 [(first reply)]) (cc/put-r 0 (count reply)) (cc/put-r 15 0))
+                    (pos? n) (cc/write-b (cc/reg cpu 2) reply))))
+         stop (fn [cpu _] (assoc cpu :halted? true))
+         cpu (-&gt; (vm/initial-state)
+                 (assoc :memory (into (:bytes image) (repeat (- 16384 (count (:bytes image))) 0))
+                        :strict-svc? true :pc (.indexOf (:locations image) (:entry image))
+                        :program-locations (conj (:locations image) (count (:bytes image))))
+                 (cc/write-b 12288 eib) (cc/write-b 12416 comm)
+                 (svc/install 237 show) (svc/install 238 enter) (svc/install 239 leave) (svc/install 246 stop)
+                 (cp/install-terminal host tok))
+         execute #(vm/run (:instructions image) {:cpu %1 :max-steps %2})]
+     (try
+       (let [end (execute cpu (:maxstep (first (get-in image [:tables :SIT]))))
+             v (:memory end) result (t/unpack :EIB v 12288)]
+         (check (:halted? end) &quot;No CICS RETURN&quot;)
+         (cond-&gt; {:rc (get-in end [:gpr 15]) :eib result :steps (:steps end)
+                  :commarea (subvec v 12416 (+ 12416 (:calen result)))}
+           (and (zero? (get-in end [:gpr 15])) (#{1 2} (v 12328)))
+           (assoc :next (t/text (subvec v 12324 12328)) :immediate? (= 2 (v 12328)))
+           @last-panel (assoc :panel (dissoc @last-panel :values))))
+       (catch Exception e
+         (when (.isHeldByCurrentThread lock) (.unlock lock))
+         (when-let [safe @last-safe]
+           (let [slot (get-in safe [:gpr 13])]
+             (when (and (&lt;= 8224 slot 8784) (= (subvec (:memory safe) 12288 12292)
+                                             (subvec @page (- slot 8192) (- slot 8188)))
+                        (some pos? (subvec (:memory safe) 12288 12292)))
+               (execute (assoc safe :pc (.indexOf (:locations image) (get-in image [:symbols :ABORT]))) 2000))))
+         (throw e))
+       (finally (when (.isHeldByCurrentThread lock) (.unlock lock)))))))</pre></details></article><article id='L23'><h2><a href='#L23'>snapshot</a></h2><small>Public · line 23</small><pre>(snapshot [{:keys [page]}])</pre><p>Read a version of the region and decode active tasks, locks, journals and payloads.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} snapshot
+  &quot;Read a version of the region and decode active tasks, locks, journals and payloads.&quot;
+  [{:keys [page]}]
+  (let [p @page rows (fn [k offset step n] (mapv #(t/unpack k p (+ offset (* % step))) (range n)))]
+    {:file-state {:open? (zero? (p 20)) :enabled? (zero? (p 21))}
+     :csa (t/unpack :CSA p 0)
+     :tasks (filterv #(pos? (:task %)) (rows :TCA 32 80 8))
+     :units (filterv #(pos? (:task %)) (rows :UOW 80 80 8))
+     :locks (filterv #(pos? (:owner %)) (rows :ENQ 672 32 4))
+     :journal (filterv #(pos? (:seq %)) (rows :JCT 800 32 7))
+     :file (into {} (for [i (range 14) :let [a (+ 1024 (* 36 i))] :when (= 1 (p (+ a 3)))]
+                      [(t/text (subvec p (+ a 4) (+ a 8))) (subvec p (+ a 4) (+ a 36))]))
+     :ts (cc/number-of (subvec p 1536 1540)) :td (cc/number-of (subvec p 2048 2052))
+     :cwa (subvec p 2560 2816)}))</pre></details></article></html>

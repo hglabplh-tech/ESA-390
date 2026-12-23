@@ -1,0 +1,40 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.graphics</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.graphics</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/graphics.clj</p><a href='unit-110.html'>esa390.subsystem3270</a><article id='L29'><h2><a href='#L29'>issue</a></h2><small>Public · line 29</small><pre>(issue [{:keys [drawing panel-driver vars]} line])</pre><p>Keep drawings private to one EXEC and wait for an AID on SHOW. Return the key in GRAPHKEY.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} issue
+  &quot;Keep drawings private to one EXEC and wait for an AID on SHOW. Return the key in GRAPHKEY.&quot;
+  [{:keys [drawing panel-driver vars]} line]
+  (let [[verb args] (s/split (s/trim line) #&quot;\s+&quot; 2)
+        op (s/upper-case verb) arg (or args &quot;&quot;) parts (s/split arg #&quot;\s+&quot; (if (= op &quot;TEXT&quot;) 3 0))
+        numbers (mapv parse-long (if (= op &quot;TEXT&quot;) (take 2 parts) parts))
+        color (s/upper-case arg)]
+    (case op
+      &quot;CLEAR&quot; (reset! drawing {:rgb 0x00ffff :shapes []})
+      &quot;COLOR&quot; (swap! drawing assoc :rgb (or (palette color)
+                                             (when (re-matches #&quot;#[0-9A-F]{6}&quot; color) (Integer/parseInt (subs color 1) 16))
+                                             (throw (ex-info &quot;Unknown color&quot; {}))))
+      &quot;SHOW&quot; (let [screen (atom (assoc (t/write-stream (t/blank) [245 194]) :graphics (:shapes @drawing)))]
+               (when-not panel-driver (throw (ex-info &quot;Attach a 3270 terminal&quot; {})))
+               (panel-driver #(deref screen)
+                             (fn [action &amp; [k]] (when (= :press action)
+                                              (swap! screen assoc :reply k))) nil)
+               (swap! vars assoc &quot;GRAPHKEY&quot; (s/upper-case (name (or (:reply @screen) :clear)))))
+      (&quot;LINE&quot; &quot;BOX&quot; &quot;FILL&quot; &quot;ELLIPSE&quot; &quot;TEXT&quot;)
+      (do (when-not (and (= (count parts) (if (= op &quot;TEXT&quot;) 3 4))
+                         (every? #(and % (&lt;= 0 % 4096)) numbers)
+                         (&lt; (count (:shapes @drawing)) 512) (&lt; (count arg) 256))
+            (throw (ex-info &quot;Invalid coordinates or graphics capacity&quot; {})))
+          (swap! drawing update :shapes conj
+                 (into [op (:rgb @drawing)] (cond-&gt; numbers (= op &quot;TEXT&quot;) (conj (last parts))))))
+      (throw (ex-info &quot;Use CLEAR COLOR LINE BOX FILL ELLIPSE TEXT SHOW&quot; {})))
+    {:rc 0}))</pre></details></article><article id='L13'><h2><a href='#L13'>paint</a></h2><small>Public · line 13</small><pre>(paint [g shapes])</pre><p>Draw ordered primitives inside the terminal surface, preserving the status line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} paint
+  &quot;Draw ordered primitives inside the terminal surface, preserving the status line.&quot;
+  [g shapes]
+  (let [p (.create g 22 12 880 528)]
+    (try
+      (doseq [[op rgb x y a b] shapes]
+        (.setColor p (Color. (int rgb)))
+        (case op
+          &quot;LINE&quot; (.drawLine p x y a b)
+          &quot;BOX&quot; (.drawRect p x y a b)
+          &quot;FILL&quot; (.fillRect p x y a b)
+          &quot;ELLIPSE&quot; (.drawOval p x y a b)
+          &quot;TEXT&quot; (.drawString p ^String a (int x) (int y))))
+      (finally (.dispose p)))))</pre></details></article></html>

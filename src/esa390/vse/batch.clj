@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.vse.batch
   "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
-  (:require [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+  (:require [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
             [clojure.string :as s]))
 
@@ -67,6 +67,8 @@
               _ (swap! log conj (str "JOB " job " VOLUME " serial))
               builtin {"VMWRITE" write-cards "VSLIST" list-cluster}
               library (atom (or (:phases spec) {}))
+              first-deck (atom nil)
+              decks (atom {}) language (atom nil)
               objects (atom [])
               members (atom (:c-library spec {}))
               scripts (atom {})
@@ -74,6 +76,37 @@
                    :devices (merge {address serial "DISK" serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
+                          (#{"COBOL" "FORTVS"} pgm)
+                          (let [deck (if (= "FORTVS" pgm) (bl/fortran (read-phase compile "FORTRAN"))
+                                         (bl/compile-cobol (read-phase compile "COBOL") #(read-phase % "COPY")))]
+                            (check (= pgm (or @language pgm)) "Mixed link unsupported")
+                            (reset! language pgm)
+                            (check (empty? @objects) "Finish assembler link first")
+                            (compare-and-set! first-deck nil compile)
+                            (swap! decks assoc compile deck)
+                            {:pgm pgm :rc 0 :spool [(str pgm " OBJECT " compile)]})
+
+                          (and link (seq @decks))
+                          (let [entry @first-deck target (or phase entry)]
+                            (check (and (empty? @objects) (not (builtin target)) (not (jcl/programs target))
+                                        (not (#{"IDCAMS" "ASSEMBLY" "CC" "FORTVS" "CICSF77" "CICSCBL" "COBOL" "CICS" "LNKEDT"} target))
+                                        (not (get-in spec [:cics :programs target]))
+                                        (not (some #{target} (vals (get-in spec [:cics :transactions])))))
+                                   "Invalid language link target")
+                            (swap! library assoc target
+                                   (if (= "FORTVS" @language)
+                                     {:kind :fortran :deck (bl/link-fortran (vals @decks))}
+                                     {:kind :cobol :deck (@decks entry) :programs @decks}))
+                            (reset! language nil)
+                            (reset! first-deck nil) (reset! decks {})
+                            {:pgm pgm :rc 0 :spool [(str "INSTALLED " target)]})
+
+                          (= "CICSF77" pgm)
+                          (do (check (get-in spec [:cics :owner]) "Install CICS first")
+                              (assoc (lang/execute-fortran (read-phase compile "FORTRAN")) :pgm pgm))
+                          (= "CICSCBL" pgm)
+                          (do (check (get-in spec [:cics :owner]) "Install CICS first")
+                              (assoc (lang/execute (read-phase compile "COBOL")) :pgm pgm))
                           (= "CICS" pgm)
                           (do (check (get-in spec [:cics :owner]) "Install CICS on this DOS/VSE guest first")
                               (check compile "Use EXEC CICS,SOURCE=member")
@@ -100,7 +133,7 @@
                           (let [phase (or phase (ffirst @objects))]
                             (check phase "LNKEDT requires object decks")
                             (check (not (or (builtin phase) (jcl/programs phase)
-                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC"} phase))) "Reserved phase name")
+                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC" "FORTVS" "CICSF77" "CICSCBL" "COBOL"} phase))) "Reserved phase name")
                             (check (not (get-in spec [:cics :programs phase])) "Name belongs to a CICS C program")
                             (when-not cics
                               (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
@@ -121,11 +154,15 @@
                           :else
                           (let [built? (or (jcl/programs pgm) (builtin pgm) (= "IDCAMS" pgm))
                                 installed (@library pgm)]
-                            (check (not-any? #(= pgm (first %)) @objects) "Run LNKEDT before EXEC")
+                            (check (and (not (@decks pgm)) (not-any? #(= pgm (first %)) @objects)) "Run LNKEDT before EXEC")
                             (check (not= :cics (:kind installed)) "Use CICS to start a CICS phase")
                             (jcl/step! (if built? env
                                          (assoc-in env [:programs pgm]
-                                                   (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed))))
+                                                   (case (:kind installed)
+                                                     :fortran (fn [{:keys [files]}] (bl/run-fortran (:deck installed) files (constantly false)))
+                                                     :cobol
+                                                     (fn [{:keys [files]}] (bl/batch installed files (constantly false)))
+                                                     (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed)))))
                                        step))))
               rc (reduce (fn [highest step]
                            (let [{:keys [rc pgm spool written]} (perform step)]

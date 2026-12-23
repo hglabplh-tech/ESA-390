@@ -1,0 +1,44 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.relocations</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.relocations</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/relocations.clj</p><a href='unit-12.html'>esa390.address-resolution</a> · <a href='unit-50.html'>esa390.directives</a> · <a href='unit-57.html'>esa390.expressions</a><article id='L36'><h2><a href='#L36'>be</a></h2><small>Public · line 36</small><pre>(be [n v])</pre><p>Breaks down a number into bytes, highest-ordered byte first.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} be
+  &quot;Breaks down a number into bytes, highest-ordered byte first.&quot;
+  [n v] (mapv #(bit-and 255 (bit-shift-right v (* 8 %))) (reverse (range n))))</pre></details></article><article id='L8'><h2><a href='#L8'>declare-names</a></h2><small>Public · line 8</small><pre>(declare-names [st {:keys [directive args]}])</pre><p>Registers external names. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} declare-names
+  &quot;Registers external names. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [directive args]}]
+  (d/check (seq args) &quot;Symbol fehlt&quot; directive)
+  (reduce (fn [a x]
+            (let [k (keyword (s/upper-case x))]
+              (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;OBJ-Symbol ungültig&quot; x)
+              (if (= directive :ENTRY) (update a :entries conj k)
+                  (assoc-in a [:externals k] directive)))) st args))</pre></details></article><article id='L41'><h2><a href='#L41'>patch</a></h2><small>Public · line 41</small><pre>(patch [st])</pre><p>Sets the address correction at the intended location. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} patch
+  &quot;Sets the address correction at the intended location. See docs/OBJECT-DECK.md.&quot;
+  [st]
+  (doseq [x (:entries st)] (d/check (= :code (get-in st [:domains x])) &quot;ENTRY fehlt&quot; x))
+  (doseq [x (keys (:externals st))] (d/check (not (contains? (:symbols st) x)) &quot;Extern und lokal&quot; x))
+  (reduce
+   (fn [a {:keys [expr offset width type] :as item}]
+     (let [[v terms] (expr/evaluate (assoc st :offset offset) expr)]
+       (when (= type :Q)
+         (d/check (= :DXD (get-in st [:externals (keyword (s/upper-case expr))])) &quot;Q requires DXD&quot; expr))
+       (d/check (&lt;= (- (bit-shift-left 1 (dec (* 8 width)))) v (dec (bit-shift-left 1 (* 8 width))))
+                &quot;Address overflow&quot; expr)
+       (reduce (fn [state [domain weight]]
+                 (d/check (or (= domain :code) (get-in st [:externals domain]))
+                          &quot;DSECT is not loadable&quot; expr)
+                 (update state :relocations into
+                         (repeat (abs weight) (assoc item :target domain :negative? (neg? weight)))))
+               (update a :bytes #(reduce-kv (fn [b i x] (assoc b (+ offset i) x)) % (be width v)))
+               (sort-by (comp str key) terms))))
+   st (:addresses st)))</pre></details></article><article id='L19'><h2><a href='#L19'>reserve</a></h2><small>Public · line 19</small><pre>(reserve [st spec])</pre><p>Reserve the required area. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reserve
+  &quot;Reserve the required area. See docs/OBJECT-DECK.md.&quot;
+  [st spec]
+  (let [{:keys [type length value]} spec
+        width (or length (d/widths type))
+        names (when value (d/split-fields value))]
+    (d/check (and (seq names) (&lt;= 1 width 4) (or (not= type :V) (= width 4)))
+             &quot;Ungültige Adresskonstante&quot; spec)
+    (let [n (*' width (count names) (:repeat spec))]
+      (d/check (&lt;= n 0xffffff) &quot;Adressfeld zu groß&quot; spec)
+      (reduce (fn [a [i x]]
+                (let [st1 (if (= type :V) (declare-names a {:directive :EXTRN :args [x]}) a)]
+                  (update st1 :addresses conj {:offset (+ (:offset st) (* i width))
+                                               :expr x :width width :type type})))
+              st (map-indexed vector (take (quot n width) (cycle names)))))))</pre></details></article></html>

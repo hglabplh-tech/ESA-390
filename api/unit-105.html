@@ -1,0 +1,18 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.source</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.source</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/source.clj</p><a href='unit-50.html'>esa390.directives</a><article id='L6'><h2><a href='#L6'>synonyms</a></h2><small>Public · line 6</small><pre>(synonyms [source])</pre><p>Replaces synonyms in the order of their OPSYN definitions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} synonyms
+  &quot;Replaces synonyms in the order of their OPSYN definitions.&quot;
+  [source]
+  (loop [[line &amp; more] (s/split-lines source) table {} out []]
+    (if-not line (s/join &quot;\n&quot; out)
+      (let [[_ a b] (re-matches #&quot;(?i)\s*([A-Z@#$][A-Z0-9@#$]*)\s+OPSYN(?:\s+(\w+))?\s*&quot; line)]
+        (if a
+          (recur more (assoc table (s/upper-case a) (when b (get table (s/upper-case b) (s/upper-case b)))) out)
+          (let [[_ prefix first-op tail] (re-matches #&quot;(\s*)(\S+)(.*)&quot; line)
+                [_ space op rest] (when tail (re-matches #&quot;(\s+)(\S+)(.*)&quot; tail))
+                key1 (some-&gt; first-op s/upper-case) key2 (some-&gt; op s/upper-case)
+                emit (fn [key] (or (table key) (throw (ex-info &quot;Deleted operation&quot; {:op key}))))]
+            (recur more table
+                   (conj out (cond
+                               (re-find #&quot;^\s*([;*]|$)&quot; line) line
+                               (contains? table key1) (str prefix (emit key1) tail)
+                               (contains? table key2) (str prefix first-op space (emit key2) rest)
+                               :else line)))))))))</pre></details></article></html>

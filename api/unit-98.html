@@ -1,0 +1,79 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.files</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.files</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/files.clj</p><a href='unit-100.html'>esa390.rexx.parse</a><article id='L68'><h2><a href='#L68'>execio</a></h2><small>Public · line 68</small><pre>(execio [{:keys [read-file write-file vars positions queue empty-records?]} line])</pre><p>Transfers records between guest file and REXX variables.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execio
+  &quot;Transfers records between guest file and REXX variables.&quot;
+  [{:keys [read-file write-file vars positions queue empty-records?]} line]
+  (let [[_ amount op fnm ft fm first-row options]
+        (re-matches #&quot;(?i)EXECIO\s+(\*|\d+)\s+(DISKR|DISKW)\s+(\S+)\s+(\S+)(?:\s+([A-Z]))?(?:\s+(\d+))?\s*(?:\(\s*([^)]*)\)?)?&quot; (s/trim line))
+        _ (p/check op &quot;Invalid EXECIO&quot;)
+        id (file-id (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;)))
+        opts (s/upper-case (or options &quot;&quot;))
+        stem (second (re-find #&quot;\bSTEM\s+([A-Z0-9_@$#.]+)&quot; opts))
+        read? (= &quot;DISKR&quot; (s/upper-case op)) rows (records read-file id)
+        i (dec (number first-row (if read? (inc (get @positions [:record id] 0)) (inc (count rows)))))
+        available (if read? (max 0 (- (count rows) i))
+                    (if stem (number (p/value vars (str stem &quot;0&quot;)) 0) (count @queue)))
+        requested (if (= amount &quot;*&quot;) available (number amount 0))
+        n (if (and stem (not read?)) requested (min requested available))]
+    (p/check (and (&lt;= 0 n 65536) (&lt;= 0 i)) &quot;EXECIO count or position&quot;)
+    (when (and read? (not empty-records?) (nil? (read-file id))) (throw (ex-info &quot;File not found&quot; {:file id})))
+    (if read?
+      (let [data (take n (drop i rows))]
+        (if stem (do (p/assign vars (str stem &quot;0&quot;) n)
+                     (doseq [[k x] (map-indexed vector data)] (p/assign vars (str stem (inc k)) x)))
+          (swap! queue into data))
+        (swap! positions assoc [:record id] (+ i n)))
+      (when (pos? n)
+        (let [data (if stem (map #(p/value vars (str stem (inc %))) (range n)) (take n @queue))]
+          (p/check (&lt;= i (count rows)) &quot;Bad EXECIO start record&quot;)
+          (write-file id (s/join &quot;\n&quot; (concat (take i rows) data (drop (+ i n) rows))))
+          (when-not stem (swap! queue #(vec (drop n %)))))))
+    (when (re-find #&quot;\bFINIS\b&quot; opts) (swap! positions dissoc [:record id] id))
+    (if (&lt; n requested) 2 0)))</pre></details></article><article id='L7'><h2><a href='#L7'>file-id</a></h2><small>Public · line 7</small><pre>(file-id [name])</pre><p>Normalizes the CMS file specification.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-id
+  &quot;Normalizes the CMS file specification.&quot;
+  [name]
+  (let [[fnm ft fm &amp; extra] (s/split (s/upper-case (s/trim name)) #&quot;[.\s]+&quot;)]
+    (p/check (and (nil? extra) (every? #(and % (re-matches #&quot;[A-Z0-9$#@]{1,8}&quot; %)) [fnm ft])
+                  (re-matches #&quot;[A-Z]&quot; (or fm &quot;A&quot;))) &quot;Expected CMS filename filetype [mode]&quot;)
+    (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;))))</pre></details></article><article id='L22'><h2><a href='#L22'>number</a></h2><small>Private · line 22</small><pre>(number [x default])</pre><p>Checks a numeric file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
+  &quot;Checks a numeric file.&quot;
+  [x default] (if (s/blank? x) default (Integer/parseInt x)))</pre></details></article><article id='L16'><h2><a href='#L16'>records</a></h2><small>Private · line 16</small><pre>(records [read id])</pre><p>Read the record sequence.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} records
+  &quot;Read the record sequence.&quot;
+  [read id]
+  (if-let [v (read id)] (vec (s/split v #&quot;\n&quot; -1)) []))</pre></details></article><article id='L27'><h2><a href='#L27'>stream</a></h2><small>Public · line 27</small><pre>(stream [{:keys [read-file write-file positions say pull]} op [name data start]])</pre><p>Processes the REXX stream operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stream
+  &quot;Processes the REXX stream operation.&quot;
+  [{:keys [read-file write-file positions say pull]} op [name data start]]
+  (if (s/blank? name)
+    (case op (&quot;LINEOUT&quot; &quot;CHAROUT&quot;) (do (say (or data &quot;&quot;)) &quot;0&quot;)
+          (&quot;LINEIN&quot; &quot;CHARIN&quot;) (pull false) (throw (ex-info &quot;Missing stream&quot; {})))
+    (let [id (file-id name) v (read-file id) lines (if v (vec (s/split v #&quot;\n&quot; -1)) [])
+          txt (or v &quot;&quot;) offset (get @positions id 0)
+          seek #(swap! positions assoc id %)
+          close #(swap! positions dissoc id)
+          linepos (fn [n] (min (count lines) (count (s/split (subs txt 0 (min n (count txt))) #&quot;\n&quot; -1))))
+          index (fn [n] (reduce + 0 (map #(inc (count %)) (take n lines))))]
+      (case op
+        &quot;STREAM&quot; (case (s/upper-case (or data &quot;S&quot;))
+                   &quot;C&quot; (case (s/upper-case start)
+                         (&quot;CLOSE&quot; &quot;RESET&quot; &quot;OPEN&quot; &quot;OPEN READ&quot; &quot;OPEN WRITE&quot;) (do (close) &quot;READY&quot;)
+                         &quot;OPEN WRITE REPLACE&quot; (do (write-file id &quot;&quot;) (close) &quot;READY&quot;)
+                         &quot;QUERY EXISTS&quot; (if v id &quot;&quot;)
+                         &quot;QUERY SIZE&quot; (str (count txt))
+                         &quot;ERROR&quot;)
+                   (if v &quot;READY&quot; &quot;UNKNOWN&quot;))
+        &quot;LINES&quot; (str (if (&gt; offset (count txt)) 0 (max 0 (- (count lines) (dec (linepos offset))))))
+        &quot;CHARS&quot; (str (max 0 (- (count txt) offset)))
+        &quot;LINEIN&quot; (let [pos (if (s/blank? data) offset (index (dec (number data 1))))
+                       end (or (s/index-of txt &quot;\n&quot; pos) (count txt))]
+                   (cond (= start &quot;0&quot;) (do (seek pos) &quot;&quot;)
+                         (or (nil? v) (&gt; pos (count txt))) &quot;&quot;
+                         :else (do (seek (inc end)) (subs txt pos end))))
+        &quot;CHARIN&quot; (let [pos (min (count txt) (dec (number data (inc offset))))
+                       n (number start 1) end (min (count txt) (+ n pos))]
+                   (seek end) (subs txt pos end))
+        &quot;LINEOUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
+                    (let [i (dec (number start (inc (count lines))))]
+                      (p/check (&lt;= 0 i (count lines)) &quot;Invalid record number&quot;)
+                      (write-file id (s/join &quot;\n&quot; (assoc lines i data))) &quot;0&quot;))
+        &quot;CHAROUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
+                    (let [pos (dec (number start (inc (count txt))))]
+                      (p/check (&lt;= 0 pos (count txt)) &quot;Invalid character position&quot;)
+                      (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) &quot;0&quot;))))))</pre></details></article></html>

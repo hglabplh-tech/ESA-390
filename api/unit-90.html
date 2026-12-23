@@ -1,0 +1,90 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.parser</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.parser</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/parser.clj</p><a href='unit-50.html'>esa390.directives</a> · <a href='unit-60.html'>esa390.formats</a><article id='L110'><h2><a href='#L110'>address</a></h2><small>Private · line 110</small><pre>(address [kind s])</pre><p>Decomposes the memory addressing.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} address
+  &quot;Decomposes the memory addressing.&quot;
+  [kind s]
+  (let [[_ disp inner] (re-matches #&quot;([^(),]+)(?:\(([^()]*)\))?&quot; s)
+        xs (when inner (mapv str/trim (str/split inner #&quot;,&quot; -1)))
+        [a b] xs
+        fields (case kind
+                 :db (case (count xs) 0 [&quot;0&quot;] 1 [a] nil)
+                 :dxb (case (count xs) 0 [&quot;0&quot; &quot;0&quot;] 1 [&quot;0&quot; a]
+                            2 [(if (empty? a) &quot;0&quot; a) b] nil)
+                 (:dl4b :dl8b :drb) (case (count xs) 1 [a &quot;0&quot;] 2 [a b] nil))]
+    (when-not (and disp fields)
+      (throw (ex-info &quot;Ungültige Speicherangabe&quot; {:kind kind :token s})))
+    (mapv scalar (f/parts kind) (into [(str/trim disp)] fields))))</pre></details></article><article id='L151'><h2><a href='#L151'>known?</a></h2><small>Private · line 151</small><pre>(known? [m])</pre><p>Check the Mnemonic against the command catalog.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} known?
+  &quot;Check the Mnemonic against the command catalog.&quot;
+  [m] (or (dir/directives m) (op/opcodes m) (aliases m)))</pre></details></article><article id='L126'><h2><a href='#L126'>machine-line</a></h2><small>Private · line 126</small><pre>(machine-line [line])</pre><p>A free HLASM line -&gt; [Mnemonic Format Opcode &amp; Operands].</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} machine-line
+  &quot;A free HLASM line -&gt; [Mnemonic Format Opcode &amp; Operands].&quot;
+  [line]
+  (let [s (-&gt; line (str/replace #&quot;;.*$&quot; &quot;&quot;) str/trim str/upper-case)
+        [name args] (str/split s #&quot;\s+&quot; 2)
+        [m mask] (get aliases (keyword name) [(keyword name)])
+        fmt (f/formats m)
+        ks (f/columns fmt)
+        tokens (if args (mapv str/trim (str/split args #&quot;,(?![^()]*\))&quot; -1)) [])
+        ts (if mask (into [(str mask)] tokens) tokens)]
+    (when-not fmt (throw (ex-info &quot;Unbekannter Befehl&quot; {:line line})))
+    (when-not (= (count ks) (count ts))
+      (throw (ex-info &quot;Falsche Operandenzahl&quot; {:line line :expected ks})))
+    (with-meta
+      (into [m fmt (op/opcodes m)]
+          (f/operands fmt (mapv (fn [k x] (if (f/parts k) (address k x) (scalar k x)))
+                                ks ts)))
+      {:mnemonic (keyword name)})))</pre></details></article><article id='L85'><h2><a href='#L85'>number</a></h2><small>Private · line 85</small><pre>(number [s])</pre><p>Read the numerical operand.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
+  &quot;Read the numerical operand.&quot;
+  [s]
+  (cond
+    (re-matches #&quot;X'[0-9A-F]+'&quot; s) (Long/parseLong (subs s 2 (dec (count s))) 16)
+    (re-matches #&quot;0X[0-9A-F]+&quot; s) (Long/parseLong (subs s 2) 16)
+    (re-matches #&quot;[+-]?[0-9]+&quot; s) (Long/parseLong s)
+    :else (throw (ex-info &quot;Zahl erwartet&quot; {:token s}))))</pre></details></article><article id='L146'><h2><a href='#L146'>op-key</a></h2><small>Private · line 146</small><pre>(op-key [x])</pre><p>Normalizes the command word to the instruction catalog key.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} op-key
+  &quot;Normalizes the command word to the instruction catalog key.&quot;
+  [x] (when x (keyword (str/upper-case x))))</pre></details></article><article id='L156'><h2><a href='#L156'>parse-line</a></h2><small>Public · line 156</small><pre>(parse-line [line])</pre><p>Transfers a command line to the intermediate representation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse-line
+  &quot;Transfers a command line to the intermediate representation.&quot;
+  [line]
+  (let [s (str/trim line)
+        [a b c] (str/split s #&quot;\s+&quot; 3)
+        labelled (and b (known? (op-key b))
+                      (or (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
+        label (when labelled (op-key a))
+        op (op-key (if labelled b a))
+        args (if labelled c (second (str/split s #&quot;\s+&quot; 2)))]
+    (if (dir/directives op)
+      (dir/parse label op args)
+      (let [ir (machine-line (if labelled (str b &quot; &quot; c) s))]
+        (if label (vary-meta ir assoc :label label) ir)))))</pre></details></article><article id='L193'><h2><a href='#L193'>parse-source</a></h2><small>Public · line 193</small><pre>(parse-source [source])</pre><p>Forms the sequence of analyzed source lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse-source
+  &quot;Forms the sequence of analyzed source lines.&quot;
+  [source]
+  (-&gt;&gt; (str/split-lines source)
+       (remove #(re-find #&quot;^\s*(?:$|[;*])&quot; %))
+       (mapv source-row)))</pre></details></article><article id='L95'><h2><a href='#L95'>scalar</a></h2><small>Private · line 95</small><pre>(scalar [k s])</pre><p>Interprets a single operand value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} scalar
+  &quot;Interprets a single operand value.&quot;
+  [k s]
+  (cond
+    (and (= k :r) (re-matches #&quot;R[0-9]+&quot; s)) (number (subs s 1))
+    (and (#{:rel16 :rel32} k) (str/starts-with? s &quot;*&quot;))
+    (let [n (if (= s &quot;*&quot;) 0
+                (if (re-matches #&quot;\*[+-].+&quot; s)
+                  (* (if (= \- (second s)) -1 1) (number (subs s 2)))
+                  (throw (ex-info &quot;Relatives Ziel erwartet&quot; {:token s}))))]
+      (when (odd? n) (throw (ex-info &quot;Ungerader Sprungabstand&quot; {:bytes n})))
+      (quot n 2))
+    :else (number s)))</pre></details></article><article id='L172'><h2><a href='#L172'>source-row</a></h2><small>Public · line 172</small><pre>(source-row [line])</pre><p>Determines label, operation and operands of a source line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} source-row
+  &quot;Determines label, operation and operands of a source line.&quot;
+  [line]
+  (let [s (str/trim line)
+        [a b c] (str/split s #&quot;\s+&quot; 3)
+        labelled (and b (known? (op-key b))
+                      (or (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
+        op (op-key (if labelled b a))
+        args (if labelled c (second (str/split s #&quot;\s+&quot; 2)))]
+    (if (or (dir/directives op) (not (known? op)) (nil? args))
+      (parse-line line)
+      (let [tokens (dir/split-fields args)]
+        (if (some #(str/starts-with? % &quot;=&quot;) tokens)
+          {:op op :label (when labelled (op-key a)) :operands tokens}
+          (try (parse-line line)
+               (catch clojure.lang.ExceptionInfo err
+                 (if (some #(re-find #&quot;(?i)[A-Z@#$]&quot; %) tokens)
+                   {:op op :label (when labelled (op-key a)) :operands tokens}
+                   (throw err)))))))))</pre></details></article></html>

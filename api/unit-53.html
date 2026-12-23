@@ -1,0 +1,27 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.eprop</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.eprop</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/eprop.clj</p><a href='unit-35.html'>esa390.cms.script</a> · <a href='unit-101.html'>esa390.rexx.runtime</a> · <a href='unit-102.html'>esa390.rights</a><article id='L26'><h2><a href='#L26'>execute</a></h2><small>Public · line 26</small><pre>(execute [id args source forward])</pre><p>Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.&quot;
+  [id args source forward]
+  (let [failed (atom false)
+        route (fn [env line _]
+                (let [[_ cmd] (re-matches #&quot;(?i)MSG\s+OPERATOR\s+([^\r\n]+)&quot; (s/trim line))]
+                  (try
+                    (when-not (and (= env &quot;CP&quot;) cmd (&lt;= (count line) 4096))
+                      (throw (ex-info &quot;Only ADDRESS CP MSG OPERATOR is allowed&quot; {})))
+                    (let [reply (forward cmd)]
+                      (when-not (zero? (:rc reply)) (reset! failed true))
+                      (if (zero? (:rc reply)) (:result reply) reply))
+                    (catch Exception e (reset! failed true) (throw e)))))]
+    (binding [rx/*io* {:initial-env &quot;CP&quot; :input (constantly nil)
+                       :source-id (str &quot;CMS COMMAND &quot; id &quot; EXEC A&quot;)
+                       :arguments (if args [args] []) :route-command route}]
+      (let [res (script/execute :rexx source [] (constantly {:rc 8}))]
+        {:rc (if @failed 8 (:rc res)) :exec id :output (:output res)}))))</pre></details></article><article id='L14'><h2><a href='#L14'>request</a></h2><small>Public · line 14</small><pre>(request [db actor body])</pre><p>Checks sender and explicit EXEC names. input text is never used as REXX source text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} request
+  &quot;Checks sender and explicit EXEC names. input text is never used as REXX source text.&quot;
+  [db actor body]
+  (let [[_ member args] (re-matches #&quot;(?i)(?:EXEC\s+)?([A-Z0-9@$#]{1,8})(?:[ \t]+([^\r\n]*))?&quot; (s/trim body))
+        id (some-&gt; member s/upper-case)]
+    (when-not (and id (&lt;= (count body) 4096)
+                   (rights/allowed? db actor &quot;SMSG EPROP&quot; [] &quot;DIRECT&quot;)
+                   (rights/allowed? db actor &quot;EXEC EPROP&quot; [id] &quot;DIRECT&quot;))
+      (throw (ex-info &quot;EPROP EXEC denied&quot; {})))
+    [id args]))</pre></details></article></html>

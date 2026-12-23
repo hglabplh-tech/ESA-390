@@ -1,0 +1,177 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vsam</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vsam</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vsam.clj</p><a href='unit-13.html'>esa390.assembly</a> · <a href='unit-27.html'>esa390.cms</a> · <a href='unit-47.html'>esa390.dasd</a> · <a href='unit-65.html'>esa390.host-io</a> · <a href='unit-68.html'>esa390.interpreter</a> · <a href='unit-111.html'>esa390.svc</a><article id='L152'><h2><a href='#L152'>catalog-command</a></h2><small>Private · line 152</small><pre>(catalog-command [env files line])</pre><p>Performs the catalog operation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} catalog-command
+  &quot;Performs the catalog operation.&quot;
+  [env files line]
+  (let [v (select-volume env line)
+        name (param line &quot;NAME&quot;)
+        cat (param line &quot;CATALOG&quot;)
+        params (fn [x] (mapv #(nth % 1) (re-seq #&quot;([A-Z]+)\s*\(&quot; x)))]
+    (cond
+      (re-find #&quot;^DEFINE (?:USERCATALOG|MASTERCATALOG|CLUSTER)\b&quot; line)
+      (let [cluster? (s/starts-with? line &quot;DEFINE CLUSTER&quot;)
+            org (cond (not cluster?) :CATALOG
+                      (re-find #&quot;\bLINEAR\b&quot; line) :LDS
+                      (re-find #&quot;\bNONINDEXED\b&quot; line) :ESDS
+                      (re-find #&quot;\bNUMBERED\b&quot; line) (if (apply = (or (numbers line &quot;RECORDSIZE&quot;) [80 80])) :RRDS :VRRDS)
+                      :else :KSDS)
+            sizes (or (numbers line &quot;RECORDSIZE&quot;) (if (= org :LDS) [4096 4096] [80 80]))
+            keys (or (numbers line &quot;KEYS&quot;) (if (= org :KSDS) [8 0] [0 0]))
+            [primary secondary] (or (numbers line &quot;TRACKS&quot;) (numbers line &quot;CYLINDERS&quot;) [1])
+            tracks (if (numbers line &quot;CYLINDERS&quot;) (* primary 15) primary)]
+        (check (and name (= 2 (count sizes)) (= 2 (count keys))
+                    (&lt;= (count (re-seq #&quot;\b(?:NONINDEXED|INDEXED|LINEAR|NUMBERED)\b&quot; line)) 1)
+                    (zero? (or secondary 0))
+                    (every? #{&quot;CLUSTER&quot; &quot;USERCATALOG&quot; &quot;MASTERCATALOG&quot; &quot;NAME&quot; &quot;VOLUMES&quot; &quot;CATALOG&quot; &quot;RECORDSIZE&quot; &quot;KEYS&quot; &quot;TRACKS&quot; &quot;CYLINDERS&quot;}
+                            (params line))) &quot;Unsupported DEFINE options&quot;)
+        (let [r (define! v {:name name :org org :catalog (or cat &quot;MASTER&quot;) :average (first sizes)
+                            :max (second sizes) :keys keys :tracks tracks})]
+          [(str &quot;DEFINED &quot; (:name r) &quot; &quot; (clojure.core/name org))]))
+      (re-find #&quot;^LISTCAT\b&quot; line)
+      (for [r (listcat v) :when (and (or (nil? cat) (= cat (:catalog r)))
+                                    (or (nil? (param line &quot;ENTRIES&quot;)) (= (param line &quot;ENTRIES&quot;) (:name r))))]
+        (str (:name r) &quot; &quot; (clojure.core/name (:org r)) &quot; CATALOG=&quot; (:catalog r) &quot; MAX=&quot; (:max r)))
+      (re-matches #&quot;DELETE [A-Z0-9.$#@-]+(?: CLUSTER| USERCATALOG)?&quot; line)
+      (let [ds (second (s/split line #&quot; &quot;))] (delete! v ds) [(str &quot;DELETED &quot; ds)])
+      (re-matches #&quot;REPRO INFILE\([A-Z0-9]+\) OUTFILE\([A-Z0-9]+\)&quot; line)
+      (let [in (files (param line &quot;INFILE&quot;)) out (files (param line &quot;OUTFILE&quot;))]
+        (check (and (:name out) (:volume out) in) &quot;REPRO requires input and target DD&quot;)
+        (with-open [h (open (:volume out) (:name out))]
+          (let [rows (cond (:data in) (:data in)
+                           (some #(= (:name in) (:name %)) (listcat (:volume in)))
+                           (with-open [src (open (:volume in) (:name in))] (mapv :data (scan src)))
+                           :else (d/records (:volume in) (:name in)))
+                spec (.-spec h)]
+            (doseq [[i r] (map-indexed vector rows)]
+              (put! h (if (= Vsam$Org/LDS (.org spec)) (* i 4096) (inc i))
+                    (if (string? r) (d/encode r (if (= (.average spec) (.max spec)) (.max spec) (count r))) r)))
+            [(str &quot;REPRO &quot; (count rows))])))
+      :else (throw (ex-info &quot;Unsupported IDCAMS statement&quot; {:line line})))))</pre></details></article><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [ok msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok msg] (when-not ok (throw (ex-info msg {}))))</pre></details></article><article id='L26'><h2><a href='#L26'>define!</a></h2><small>Public · line 26</small><pre>(define! [v {:keys [name org catalog average max keys tracks], :or {catalog &quot;MASTER&quot;, tracks 1, keys [0 0]}}])</pre><p>Create a VSAM cluster.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define!
+  &quot;Create a VSAM cluster.&quot;
+  [v {:keys [name org catalog average max keys tracks]
+                  :or {catalog &quot;MASTER&quot; tracks 1 keys [0 0]}}]
+  (let [n (or max (if (= org :LDS) 4096 80))
+        spec (Vsam$Spec. name catalog (Vsam$Org/valueOf (clojure.core/name org))
+                          (int (or average n)) (int n) (int (first keys)) (int (second keys)))]
+    (Vsam/define v spec (int tracks)) (spec-map spec)))</pre></details></article><article id='L51'><h2><a href='#L51'>delete!</a></h2><small>Public · line 51</small><pre>(delete! [v name])</pre><p>Remove the cluster.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} delete!
+  &quot;Remove the cluster.&quot;
+  [v name] (Vsam/drop v name))</pre></details></article><article id='L107'><h2><a href='#L107'>erase!</a></h2><small>Public · line 107</small><pre>(erase! [h k])</pre><p>Delete a record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} erase!
+  &quot;Delete a record.&quot;
+  [^Vsam h k] (let [[a b] (location h k)] (.erase h a b)))</pre></details></article><article id='L97'><h2><a href='#L97'>fetch</a></h2><small>Public · line 97</small><pre>(fetch [h k])</pre><p>Read the requested record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fetch
+  &quot;Read the requested record.&quot;
+  [^Vsam h k] (let [[a b] (location h k)] (row (.get h a b))))</pre></details></article><article id='L36'><h2><a href='#L36'>format-vse!</a></h2><small>Public · line 36</small><pre>(format-vse! [path serial cylinders catalog])</pre><p>Create a new DOS/VSE ESADASD volume and initialize its master catalog through the Java VSAM driver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} format-vse!
+  &quot;Create a new DOS/VSE ESADASD volume and initialize its master catalog through the Java VSAM driver.&quot;
+  [path serial cylinders catalog]
+  (check (and (re-matches #&quot;[A-Z0-9$#@][A-Z0-9$#@.\-]{0,43}&quot; (or catalog &quot;&quot;))
+              (not= catalog &quot;MASTER&quot;) (integer? cylinders) (&lt;= 1 cylinders 1024)) &quot;Invalid DOS VSAM catalog or geometry&quot;)
+  (d/format! path :vse serial cylinders)
+  (try
+    (with-open [v (d/mount path)]
+      (define! v {:name catalog :org :CATALOG :max 80})
+      (d/label v))
+    (catch Exception e
+      (hio/call! #(java.nio.file.Files/deleteIfExists (.toPath (io/file path))))
+      (throw e))))</pre></details></article><article id='L201'><h2><a href='#L201'>idcams</a></h2><small>Public · line 201</small><pre>(idcams [env {:keys [files]}])</pre><p>Processes the IDCAMS control cards.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} idcams
+  &quot;Processes the IDCAMS control cards.&quot;
+  [env {:keys [files]}]
+  (let [cards (get-in files [&quot;SYSIN&quot; :data])
+        lines (-&gt;&gt; cards (map s/trim) (remove #(or (empty? %) (s/starts-with? % &quot;*&quot;)))
+                   (s/join &quot;\n&quot;) s/upper-case (#(s/replace % #&quot;-\n&quot; &quot; &quot;)) s/split-lines
+                   (map #(s/replace % #&quot;\s+&quot; &quot; &quot;)))]
+    (check (seq lines) &quot;IDCAMS needs SYSIN&quot;)
+    {:spool (vec (mapcat #(catalog-command env files %) lines))}))</pre></details></article><article id='L244'><h2><a href='#L244'>install</a></h2><small>Public · line 244</small><pre>(install [cpu handles])</pre><p>Binds SVC 247 to the open clusters.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
+  &quot;Binds SVC 247 to the open clusters.&quot;
+  [cpu handles] (svc/install cpu 247 (fn [c ir] (service handles c ir))))</pre></details></article><article id='L82'><h2><a href='#L82'>keyed?</a></h2><small>Private · line 82</small><pre>(keyed? [h])</pre><p>Checks for key organisation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} keyed?
+  &quot;Checks for key organisation.&quot;
+  [^Vsam h] (= Vsam$Org/KSDS (.org (.-spec h))))</pre></details></article><article id='L21'><h2><a href='#L21'>listcat</a></h2><small>Public · line 21</small><pre>(listcat [v])</pre><p>Lists the catalogued clusters.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} listcat
+  &quot;Lists the catalogued clusters.&quot;
+  [v] (mapv spec-map (Vsam/list v)))</pre></details></article><article id='L87'><h2><a href='#L87'>location</a></h2><small>Private · line 87</small><pre>(location [h k])</pre><p>Determines the location of the record.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} location
+  &quot;Determines the location of the record.&quot;
+  [h k] (if (keyed? h) [0 (raw k)] [(long k) nil]))</pre></details></article><article id='L122'><h2><a href='#L122'>next!</a></h2><small>Public · line 122</small><pre>(next! [h])</pre><p>Read the next record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} next!
+  &quot;Read the next record.&quot;
+  [^Vsam h] (row (.next h)))</pre></details></article><article id='L138'><h2><a href='#L138'>numbers</a></h2><small>Private · line 138</small><pre>(numbers [line k])</pre><p>Read numerical catalog values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} numbers
+  &quot;Read numerical catalog values.&quot;
+  [line k] (when-let [v (param line k)] (mapv #(Integer/parseInt %) (s/split v #&quot;[ ,]+&quot;))))</pre></details></article><article id='L56'><h2><a href='#L56'>open</a></h2><small>Public · line 56</small><pre>(open [v name])</pre><p>Opens a closable VSAM access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} open
+  &quot;Opens a closable VSAM access.&quot;
+  ^Vsam [v name] (Vsam. v name))</pre></details></article><article id='L132'><h2><a href='#L132'>param</a></h2><small>Private · line 132</small><pre>(param [line field])</pre><p>Decodes a control parameter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} param
+  &quot;Decodes a control parameter.&quot;
+  [line field]
+  (second (re-find (re-pattern (str &quot;\\b&quot; field &quot;\\s*\\(\\s*([^()]+?)\\s*\\)&quot;)) line)))</pre></details></article><article id='L112'><h2><a href='#L112'>point!</a></h2><small>Public · line 112</small><pre>(point! [h k])</pre><p>Positions the sequential access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} point!
+  &quot;Positions the sequential access.&quot;
+  [^Vsam h k] (let [[a b] (location h k)] (.point h a b)))</pre></details></article><article id='L249'><h2><a href='#L249'>program</a></h2><small>Public · line 249</small><pre>(program [source bindings])
+(program [source bindings options])</pre><p>Creates the VSAM program call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} program
+  &quot;Creates the VSAM program call.&quot;
+  ([source bindings] (program source bindings {}))
+  ([source bindings options]
+  (let [{:keys [sections instructions bytes locations entry]} (asm/assemble source {:copies {&quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
+    (check (and (nil? sections) (seq instructions) (some #{entry} locations)) &quot;Expected single executable CSECT&quot;)
+    (fn [{:keys [files]}]
+      (let [handles (atom {})]
+        (try
+          (doseq [[id dd] bindings]
+            (let [{:keys [volume name]} (files dd)]
+              (check volume &quot;VSAM DD missing&quot;)
+              (swap! handles assoc id (open volume name))))
+          (let [cpu (-&gt; (vm/initial-state) (merge (select-keys options [:machine-handler :hercules])) (assoc :pc (.indexOf locations entry)
+                           :memory (vec bytes) :program-locations (conj locations (count bytes)))
+                        (install @handles)
+                        (svc/install 246 (fn [c _] (assoc c :halted? true))))
+                end (vm/run instructions {:cpu cpu :max-steps (:max-steps options 100000)})]
+            {:rc (get-in end [:gpr 15]) :gpr (:gpr end) :memory (:memory end) :steps (:steps end)})
+          (finally (doseq [h (vals @handles)] (.close ^Vsam h)))))))))</pre></details></article><article id='L92'><h2><a href='#L92'>put!</a></h2><small>Public · line 92</small><pre>(put! [h addr data])</pre><p>Add one record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} put!
+  &quot;Add one record.&quot;
+  [^Vsam h addr data] (row (.put h (long addr) (raw data))))</pre></details></article><article id='L61'><h2><a href='#L61'>raw</a></h2><small>Private · line 61</small><pre>(raw [x])</pre><p>Transfers data set bytes to the display of the Java interface.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} raw
+  &quot;Transfers data set bytes to the display of the Java interface.&quot;
+  [x]
+  (cond (bytes? x) x
+        (string? x) (d/encode x (count x))
+        :else (do (check (and (sequential? x) (every? #(and (integer? %) (&lt;= -128 % 255)) x)) &quot;Invalid bytes&quot;)
+                  (byte-array (map unchecked-byte x)))))</pre></details></article><article id='L212'><h2><a href='#L212'>rc</a></h2><small>Private · line 212</small><pre>(rc [cpu code])</pre><p>Sets the return code.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
+  &quot;Sets the return code.&quot;
+  [cpu code] (assoc-in cpu [:gpr 15] code))</pre></details></article><article id='L117'><h2><a href='#L117'>rewind!</a></h2><small>Public · line 117</small><pre>(rewind! [h])</pre><p>Reset the cursor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} rewind!
+  &quot;Reset the cursor.&quot;
+  [^Vsam h] (.rewind h))</pre></details></article><article id='L70'><h2><a href='#L70'>row</a></h2><small>Private · line 70</small><pre>(row [r])</pre><p>Transfers the record result to a map.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} row
+  &quot;Transfers the record result to a map.&quot;
+  [^Vsam$Row r]
+  {:address (.address r) :key (mapv #(bit-and 255 %) (.key r))
+   :data (mapv #(bit-and 255 %) (.data r))})</pre></details></article><article id='L127'><h2><a href='#L127'>scan</a></h2><small>Public · line 127</small><pre>(scan [h])</pre><p>Read the cluster's record sequence.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} scan
+  &quot;Read the cluster's record sequence.&quot;
+  [^Vsam h] (mapv row (.scan h)))</pre></details></article><article id='L143'><h2><a href='#L143'>select-volume</a></h2><small>Private · line 143</small><pre>(select-volume [env line])</pre><p>Select the requested volume.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} select-volume
+  &quot;Select the requested volume.&quot;
+  [env line]
+  (let [vs (:volumes env) ser (or (param line &quot;VOLUMES&quot;) (:default-volume env) (when (= 1 (count vs)) (ffirst vs)))
+        v (vs ser)]
+    (check (and v (= (:system env) (:system (d/label v)))) &quot;Select one mounted volume with VOLUMES or :default-volume&quot;)
+    v))</pre></details></article><article id='L217'><h2><a href='#L217'>service</a></h2><small>Public · line 217</small><pre>(service [handles cpu _])</pre><p>Processes the guest program’s VSAM request.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} service
+  &quot;Processes the guest program’s VSAM request.&quot;
+  [handles cpu _]
+  (try
+    (let [r #(cms/reg cpu %) op (r 0) p (r 1) n (r 2) a (r 3)
+          ^Vsam h (or (get handles (r 4)) (throw (Vsam$Feedback. 16 &quot;No DD at R4&quot;)))
+          k #(if (keyed? h) (cms/storage cpu a (.keyLength (.-spec h))) a)
+          data #(cms/storage cpu p n)]
+      (case op
+        0 (do (rewind! h) (rc cpu 0))
+        (1 2) (do (data)
+                  (let [row (if (= op 1) (fetch h (k)) (row (.next h (int n))))
+                        bytes (:data row)]
+                    (if (&gt; (count bytes) n) (rc cpu 16)
+                      (cond-&gt; (-&gt; cpu (rc 0) (assoc-in [:gpr 2] (count bytes))
+                                  (update :memory #(reduce-kv (fn [m i b] (assoc m (+ p i) b)) (if (vector? %) % (vec %)) bytes)))
+                        (not (keyed? h)) (assoc-in [:gpr 3] (:address row))))))
+        3 (let [out (put! h a (data))]
+            (cond-&gt; (rc cpu 0) (not (keyed? h)) (assoc-in [:gpr 3] (:address out))))
+        4 (do (update! h (k) (data)) (rc cpu 0))
+        5 (do (erase! h (k)) (rc cpu 0))
+        6 (do (point! h (k)) (rc cpu 0))
+        (rc cpu 16)))
+    (catch Vsam$Feedback e (rc cpu (.-code e)))
+    (catch clojure.lang.ExceptionInfo _ (rc cpu 16))))</pre></details></article><article id='L14'><h2><a href='#L14'>spec-map</a></h2><small>Private · line 14</small><pre>(spec-map [x])</pre><p>Transforms the catalogue definition into a map.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} spec-map
+  &quot;Transforms the catalogue definition into a map.&quot;
+  [^Vsam$Spec x]
+  {:name (.name x) :catalog (.catalog x) :org (keyword (.name (.org x)))
+   :average (.average x) :max (.max x) :keys [(.keyLength x) (.keyOffset x)]})</pre></details></article><article id='L77'><h2><a href='#L77'>text</a></h2><small>Public · line 77</small><pre>(text [r])</pre><p>Decodes the set data with Cp037.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes the set data with Cp037.&quot;
+  [r] (String. ^bytes (raw (:data r)) &quot;Cp037&quot;))</pre></details></article><article id='L102'><h2><a href='#L102'>update!</a></h2><small>Public · line 102</small><pre>(update! [h k data])</pre><p>Change the existing record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} update!
+  &quot;Change the existing record.&quot;
+  [^Vsam h k data] (let [[a b] (location h k)] (.update h a b (raw data))))</pre></details></article></html>

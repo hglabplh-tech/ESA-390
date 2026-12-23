@@ -1,0 +1,124 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.translate</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.translate</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/translate.clj</p><a href='unit-6.html'>cics.tables</a> · <a href='unit-65.html'>esa390.host-io</a><article id='L149'><h2><a href='#L149'>-main</a></h2><small>Public · line 149</small><pre>(-main [file])</pre><p>Translates a source file and writes the assembly result to the console.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+  &quot;Translates a source file and writes the assembly result to the console.&quot;
+  [file] (println (translate (hio/read-text file))))</pre></details></article><article id='L101'><h2><a href='#L101'>checked-call</a></h2><small>Private · line 101</small><pre>(checked-call [body pool prefix seqno])</pre><p>Register dynamic jump targets or set a private jump for RESP and NOHANDLE.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} checked-call
+  &quot;Register dynamic jump targets or set a private jump for RESP and NOHANDLE.&quot;
+  [body pool prefix seqno]
+  (let [raw (-&gt; body s/upper-case s/trim (s/replace #&quot;\s+&quot; &quot; &quot;))
+        [_ bindings] (re-matches #&quot;(?:HANDLE CONDITION|ON(?: CONDITION)?) (.+)&quot; raw)
+        [_ resp] (re-find #&quot;\b(?:RESP|RC)\(([A-Z@$#][A-Z0-9@$#]*)\)&quot; raw)
+        catch? (or resp (re-find #&quot;\bNOHANDLE\b&quot; raw))
+        core (-&gt; raw (s/replace #&quot;\b(?:RESP|RC)\([A-Z@$#][A-Z0-9@$#]*\)|\bNOHANDLE\b&quot; &quot;&quot;)
+                 s/trim (s/replace #&quot;^SYNCH?POINT(?: COMMIT)?$&quot; &quot;SYNCPOINT&quot;)
+                 (s/replace &quot;SYNCHPOINT ROLLBACK&quot; &quot;SYNCPOINT ROLLBACK&quot;))
+        landing (str prefix &quot;R&quot; seqno)]
+    (cond
+      bindings
+      (vec (mapcat (fn [token]
+                     (let [[_ key label] (re-matches #&quot;([A-Z]+)(?:\(([A-Z@$#][A-Z0-9@$#]*)\))?&quot; token)
+                           code (check (conditions key) &quot;Unknown CICS condition&quot;)]
+                       [(if label (str &quot;LA 7,&quot; label) &quot;LHI 7,0&quot;) (str &quot;ST 7,ONVEC+&quot; (* 4 code))]))
+                   (s/split bindings #&quot; &quot;)))
+      (re-find #&quot;^(RETURN|ABEND)\b&quot; core)
+      (do (check (not catch?) &quot;No response after transaction end&quot;) (emit core pool prefix))
+      :else
+      (let [code (emit core pool prefix)
+            pre (if catch? [(str &quot;LA 7,&quot; landing) &quot;ST 7,ERRBACK&quot;] [])
+            post (if catch? [(str &quot;\n&quot; landing &quot; ST 15,20(11)&quot;) &quot;XC ERRBACK(4),ERRBACK&quot;] [&quot;ST 15,20(11)&quot;])]
+        (vec (concat pre code [&quot;LHI 15,0&quot;] post (when resp [(str &quot;ST 15,&quot; resp)])))))))</pre></details></article><article id='L14'><h2><a href='#L14'>emit</a></h2><small>Private · line 14</small><pre>(emit [body pool prefix])</pre><p>Checks option names, lengths, and resources and generates register structure and service call for exactly one instruction.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} emit
+  &quot;Checks option names, lengths, and resources and generates register structure and service call for exactly one instruction.&quot;
+  [body pool prefix]
+  (let [raw (s/upper-case (s/trim body))
+        pattern #&quot;([A-Z]+)\(('[A-Z0-9@$#]{1,8}'|[A-Z0-9@$#]+)\)&quot;
+        args (re-seq pattern raw)
+        opts (into {} (map (fn [[_ k v]] [k v]) args))
+        op (-&gt; raw (s/replace pattern &quot; &quot;) s/trim (s/replace #&quot;\s+&quot; &quot; &quot;))
+        id (forms op)
+        buffer (or (opts &quot;INTO&quot;) (opts &quot;FROM&quot;) (opts &quot;RIDFLD&quot;))
+        n (Integer/parseInt (or (opts &quot;LENGTH&quot;) &quot;32&quot;))
+        need (fn [required] (check (and (= (count args) (count opts)) (= (set required) (set (keys opts)))) (str &quot;Bad operands &quot; raw)))
+        literal (fn [value]
+                  (check (and value (s/starts-with? value &quot;'&quot;)) &quot;Quoted resource required&quot;)
+                  (let [k (str prefix (count @pool))]
+                    (swap! pool conj (str k &quot; DC CL8&quot; value)) k))]
+    (doseq [x (keep opts [&quot;FROM&quot; &quot;INTO&quot; &quot;RIDFLD&quot; &quot;PTR&quot;])]
+      (check (re-matches #&quot;[A-Z@$#][A-Z0-9@$#]*&quot; x) &quot;Expected assembler symbol&quot;))
+    (check (&lt;= 1 n 4095) &quot;Length out of bounds&quot;)
+    (cond
+      (and (= op &quot;ADDRESS&quot;) (= 1 (count opts)) (#{&quot;COMMAREA&quot; &quot;EIB&quot; &quot;TWA&quot;} (ffirst opts)))
+      (emit (str &quot;ADDRESS &quot; (ffirst opts) &quot; PTR(&quot; (second (first opts)) &quot;)&quot;) pool prefix)
+      (and (#{&quot;SET OPEN&quot; &quot;SET OPEN ENABLED&quot; &quot;SET ENABLED OPEN&quot; &quot;SET CLOSED&quot;
+              &quot;SET CLOSED DISABLED&quot; &quot;SET DISABLED CLOSED&quot; &quot;SET DISABLED&quot; &quot;SET ENABLED&quot;} op)
+           (opts &quot;FILE&quot;))
+      (do (need [&quot;FILE&quot;])
+          [(str &quot;LHI 0,&quot; (case op &quot;SET OPEN&quot; 14 &quot;SET CLOSED&quot; 15 &quot;SET ENABLED&quot; 16
+                                 &quot;SET DISABLED&quot; 17 (&quot;SET OPEN ENABLED&quot; &quot;SET ENABLED OPEN&quot;) 18 19))
+           (str &quot;LA 3,&quot; (literal (opts &quot;FILE&quot;))) &quot;BAS 14,SERVICE&quot;])
+      (and (#{&quot;RETURN&quot; &quot;RETURN IMMEDIATE&quot;} op) (opts &quot;TRANSID&quot;))
+      (let [tx (opts &quot;TRANSID&quot;) area (opts &quot;COMMAREA&quot;)]
+        (need (if area [&quot;TRANSID&quot; &quot;COMMAREA&quot; &quot;LENGTH&quot;] [&quot;TRANSID&quot;]))
+        (check (re-matches #&quot;'[A-Z0-9]{4}'&quot; tx) &quot;Expected quoted four-character TRANSID&quot;)
+        (into (if area (emit (str &quot;PUT COMMAREA FROM(&quot; area &quot;) LENGTH(&quot; n &quot;)&quot;) pool prefix)
+                        [&quot;XC 28(4,9),28(9)&quot;])
+              [(str &quot;MVC 36(4,9),&quot; (literal tx))
+               (str &quot;MVI 40(9),&quot; (if (= op &quot;RETURN&quot;) 1 2)) &quot;B RETURN&quot;]))
+      (re-matches #&quot;(WRITE|READ) (COMMAREA|TWA|CWA)&quot; op)
+      (emit (s/replace-first raw #&quot;^(WRITE|READ)&quot; (if (s/starts-with? op &quot;WRITE&quot;) &quot;PUT&quot; &quot;GET&quot;)) pool prefix)
+      (re-matches #&quot;(PUT|GET|WRITE|READ) (TD|TS)&quot; op)
+      (emit (s/replace-first raw #&quot;^(PUT|GET|WRITE|READ)&quot;
+                             (if (re-find #&quot;^(PUT|WRITE)&quot; op) &quot;WRITEQ&quot; &quot;READQ&quot;)) pool prefix)
+      (and (= op &quot;RETURN&quot;) (opts &quot;COMMAREA&quot;))
+      (do (need [&quot;COMMAREA&quot; &quot;LENGTH&quot;])
+          (conj (emit (str &quot;PUT COMMAREA FROM(&quot; (opts &quot;COMMAREA&quot;) &quot;) LENGTH(&quot; n &quot;)&quot;) pool prefix) &quot;B RETURN&quot;))
+      (#{&quot;RETURN&quot; &quot;ABEND&quot; &quot;SYNCPOINT&quot; &quot;SYNCPOINT ROLLBACK&quot;} op)
+      (do (need []) [({&quot;RETURN&quot; &quot;B RETURN&quot; &quot;ABEND&quot; &quot;B ABORT&quot; &quot;SYNCPOINT&quot; &quot;BAS 14,COMMIT&quot;
+                       &quot;SYNCPOINT ROLLBACK&quot; &quot;BAS 14,BACKOUT&quot;} op)])
+      (and (#{&quot;SEND&quot; &quot;DISPLAY&quot;} op) (opts &quot;PANEL&quot;))
+      (do (need (if (opts &quot;INTO&quot;) [&quot;PANEL&quot; &quot;INTO&quot; &quot;LENGTH&quot;] [&quot;PANEL&quot;]))
+          [(str &quot;LA 1,&quot; (literal (opts &quot;PANEL&quot;)))
+           (if buffer (str &quot;LA 2,&quot; buffer) &quot;LHI 2,0&quot;)
+           (str &quot;LHI 3,&quot; (if buffer n 0)) &quot;SVC 237&quot;])
+      (#{&quot;SEND&quot; &quot;RECEIVE&quot;} op)
+      (do (need [(if (= op &quot;SEND&quot;) &quot;FROM&quot; &quot;INTO&quot;) &quot;LENGTH&quot;])
+          [(str (if (= op &quot;SEND&quot;) &quot;PWRITE &quot; &quot;PWAIT &quot;) buffer &quot;,&quot; n)])
+      (#{&quot;ADDRESS COMMAREA&quot; &quot;ADDRESS TWA&quot; &quot;ADDRESS EIB&quot;} op)
+      (do (need [&quot;PTR&quot;]) [(str &quot;LA 1,&quot; ({&quot;ADDRESS COMMAREA&quot; 128 &quot;ADDRESS TWA&quot; 384 &quot;ADDRESS EIB&quot; 0} op) &quot;(9)&quot;)
+                          (str &quot;ST 1,&quot; (opts &quot;PTR&quot;))])
+      (re-matches #&quot;(GET|PUT) (COMMAREA|TWA)&quot; op)
+      (let [get? (s/starts-with? op &quot;GET&quot;) ca? (s/ends-with? op &quot;COMMAREA&quot;) p (if ca? 128 384)]
+        (need [(if get? &quot;INTO&quot; &quot;FROM&quot;) &quot;LENGTH&quot;])
+        (check (&lt;= n 256) &quot;Task area overflow&quot;)
+        (cond-&gt; [(str &quot;LHI 5,&quot; n) (if ca? &quot;CHI 5,256&quot; &quot;C 5,TWASIZE&quot;) &quot;BH INVALID&quot;
+                 (if get? (str &quot;MVC &quot; buffer &quot;(&quot; n &quot;),&quot; p &quot;(9)&quot;)
+                   (str &quot;MVC &quot; p &quot;(&quot; n &quot;,9),&quot; buffer))]
+          (and ca? (not get?)) (conj &quot;ST 5,28(11)&quot;)))
+      id
+      (let [file? (#{1 2 3 12 13} id) area? (#{8 9} id) lock? (#{10 11} id)
+            res (cond file? &quot;FILE&quot; lock? &quot;RESOURCE&quot; :else &quot;QUEUE&quot;)
+            keys (cond lock? [&quot;RESOURCE&quot;] (= id 3) [&quot;FILE&quot; &quot;RIDFLD&quot;]
+                       :else (cond-&gt; [&quot;LENGTH&quot; (if (#{1 5 7 9 13} id) &quot;INTO&quot; &quot;FROM&quot;)]
+                               (not area?) (conj res) file? (conj &quot;RIDFLD&quot;)))]
+        (need keys)
+        (check (if area? (&lt;= n 256) (= n 32)) &quot;Record length mismatch&quot;)
+        [(str &quot;LHI 0,&quot; id) (str &quot;LA 1,&quot; (or buffer &quot;0&quot;)) (str &quot;LHI 2,&quot; n)
+         (str &quot;LA 3,&quot; (literal (if area? &quot;'CWA'&quot; (opts res))))
+         (str &quot;LA 4,&quot; (or (opts &quot;RIDFLD&quot;) &quot;0&quot;)) &quot;BAS 14,SERVICE&quot;])
+      :else (throw (ex-info &quot;Unknown EXEC CICS&quot; {:body raw})))))</pre></details></article><article id='L128'><h2><a href='#L128'>translate</a></h2><small>Public · line 128</small><pre>(translate [src])
+(translate [src prefix])</pre><p>Collects multiline EXEC-CICS statements up to END-EXEC and attaches the literal pool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} translate
+  &quot;Collects multiline EXEC-CICS statements up to END-EXEC and attaches the literal pool.&quot;
+  ([src] (translate src &quot;ZC&quot;))
+  ([src prefix]
+   (let [pool (atom [])
+         lines (s/split-lines src)
+         out (loop [xs lines out []]
+               (if-let [line (first xs)]
+                 (if-let [[_ label first-part] (re-matches #&quot;(?i)^\s*(?:([A-Z@$#][A-Z0-9@$#]*)\s+)?EXEC\s+CICS\s+(.+)&quot; line)]
+                   (let [[body tail] (loop [a first-part more (next xs)]
+                                      (if-let [[_ b] (re-matches #&quot;(?i)(.*?)\s+END-EXEC\.?\s*&quot; a)]
+                                        [b more]
+                                        (do (check (seq more) &quot;Missing END-EXEC&quot;)
+                                            (recur (str a &quot; &quot; (s/trim (first more))) (next more)))))
+                         code (checked-call body pool prefix (count out))]
+                     (recur tail (conj out (str (or label &quot;&quot;) &quot; &quot; (s/join &quot;\n &quot; code)))))
+                   (recur (next xs) (conj out line)))
+                 out))]
+     (s/join &quot;\n&quot; (concat out @pool)))))</pre></details></article></html>

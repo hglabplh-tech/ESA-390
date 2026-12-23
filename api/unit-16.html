@@ -1,0 +1,18 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.auth</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.auth</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/auth.clj</p><article id='L16'><h2><a href='#L16'>credential</a></h2><small>Public · line 16</small><pre>(credential [chars])</pre><p>Generates the check value to be stored for a password.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} credential
+  &quot;Generates the check value to be stored for a password.&quot;
+  [chars]
+  (when-not (&lt;= 12 (alength ^chars chars) 512) (throw (ex-info &quot;Use 12 to 512 characters&quot; {})))
+  (let [salt (byte-array 16) enc (Base64/getEncoder)]
+    (.nextBytes (SecureRandom.) salt)
+    {:salt (.encodeToString enc salt) :hash (.encodeToString enc (derive-key chars salt))}))</pre></details></article><article id='L8'><h2><a href='#L8'>derive-key</a></h2><small>Private · line 8</small><pre>(derive-key [chars salt])</pre><p>Derives the comparison value from password sign and salt.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} derive-key
+  &quot;Derives the comparison value from password sign and salt.&quot;
+  [chars salt]
+  (let [spec (PBEKeySpec. chars salt 600000 256)]
+    (try (.getEncoded (.generateSecret (SecretKeyFactory/getInstance &quot;PBKDF2WithHmacSHA256&quot;) spec))
+         (finally (.clearPassword spec)))))</pre></details></article><article id='L25'><h2><a href='#L25'>valid?</a></h2><small>Public · line 25</small><pre>(valid? [c chars])</pre><p>Checks the validity of the input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} valid?
+  &quot;Checks the validity of the input.&quot;
+  [c chars]
+  (let [dec (Base64/getDecoder)]
+    (and c chars (&lt;= 1 (alength ^chars chars) 512)
+         (MessageDigest/isEqual (.decode dec ^String (:hash c))
+                                (derive-key chars (.decode dec ^String (:salt c)))))))</pre></details></article></html>

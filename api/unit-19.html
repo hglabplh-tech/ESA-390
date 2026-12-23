@@ -1,0 +1,48 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.boot-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.boot-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/boot_test.clj</p><a href='unit-26.html'>esa390.classic</a> · <a href='unit-35.html'>esa390.cms.script</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-55.html'>esa390.es9000</a> · <a href='unit-69.html'>esa390.ipl</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L54'><h2><a href='#L54'>field-api</a></h2><small>Test · line 54</small><pre>(field-api [])</pre><p>Check editable and protected 3270 panel fields.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check editable and protected 3270 panel fields.&quot;} field-api
+  (let [panel (t/build-panel [{:row 1 :col 2 :width 20 :text &quot;TITLE&quot;}
+                              {:id :name :row 3 :col 2 :width 12 :input true :cursor true}
+                              {:id :pin :row 4 :col 2 :width 8 :input true :hidden true :numeric true}])
+        screen (-&gt; (t/blank) (t/write-stream (:stream panel)) (t/type-text &quot;HARRY&quot;) t/tab (t/type-text &quot;1234&quot;))
+        result (t/panel-result panel (:reply (t/press screen :pf12)))]
+    (is (= {:name &quot;HARRY&quot; :pin &quot;1234&quot;} (:values result)))
+    (is (= :pf12 (:key result)))
+    (is (not (.contains ((t/display screen) 3) &quot;1234&quot;)))))</pre></details></article><article id='L45'><h2><a href='#L45'>languages</a></h2><small>Test · line 45</small><pre>(languages [])</pre><p>Exercise script execution through the guest language interface.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise script execution through the guest language interface.&quot;} languages
+  (let [exec #(script/execute :exec2 % [] identity)]
+    (is (= [&quot;4&quot;] (:output (exec &quot;&amp;I = 0\n&amp;LOOP 1 4\n&amp;I = &amp;I + 1\n&amp;TYPE &amp;I&quot;))))
+    (is (= [&quot;6&quot;] (:output (exec &quot;&amp;I = 1\n&amp;LOOP -END WHILE &amp;I &lt; 6\n-END &amp;I = &amp;I + 1\n&amp;TYPE &amp;I&quot;))))
+    (is (= 9 (:rc (script/execute :exec2 &quot;&amp;ERROR &amp;EXIT &amp;RETCODE\nFAIL\n&amp;EXIT 0&quot; [] (constantly {:rc 9})))))
+    (is (= 6 (:rc (exec &quot;&amp;I = 2 * 9 / 3\n&amp;EXIT &amp;I&quot;))))
+    (is (= 1 (:rc (script/execute :rexx &quot;n = 2\nif n &gt; 1 then exit 1\nexit 0&quot; [] identity))))))</pre></details></article><article id='L9'><h2><a href='#L9'>startup</a></h2><small>Test · line 9</small><pre>(startup [])</pre><p>Start the VM from a clean lab directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Start the VM from a clean lab directory.&quot;} startup
+  (sandbox
+   (fn [root]
+     (let [m (es/machine root) pw (.toCharArray (str (java.util.UUID/randomUUID)))
+           cmd #(es/issue! m % (fn [f] (f pw))) file (str root &quot;/249.ckd&quot;)]
+       (try
+         (is (thrown? Exception (cmd &quot;IPL 249&quot;)))
+         (cmd &quot;POWER ON&quot;)
+         (is (thrown? Exception (cmd &quot;LOAD 123&quot;)))
+         (cmd &quot;IPL 249&quot;)
+         (is (= 1024 (get-in @m [:boot :entry])))
+         (cmd &quot;PASSWORD MAIN&quot;) (cmd &quot;LOGIN MAIN&quot;)
+         (is (= [&quot;SUM = 9&quot; &quot;MAIN&quot;] (:output (cmd &quot;EXEC TOTAL 2 3 4&quot;))))
+         (is (= 4 (:rc (cmd &quot;EXEC2 TOTAL -6 1 1&quot;))))
+         (is (= [&quot;SUM = 15&quot; &quot;MAIN&quot;] (:output (cmd &quot;REXX COUNT 5&quot;))))
+         (is (= 0 (:rc (cmd &quot;CICSDEMO SAVE&quot;))))
+         (is (= 0 (:rc (cmd &quot;CICSDEMO AREA&quot;))))
+         (is (thrown-with-msg? Exception #&quot;Missing BAD TEXT&quot; (cmd &quot;LOAD BAD&quot;)))
+         (let [h (:cp @m) path (str root &quot;/scripts&quot;)]
+           (d/format! path :fba &quot;SCR001&quot; 64)
+           (cp/register! h &quot;SCR&quot; :fba path)
+           (cp/admin! h &quot;ASSIGN DISK MAIN 191 SCR 2 60 RW&quot;)
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE HELLO EXEC A &amp;TRACE OFF\n&amp;TYPE HELLO &amp;1\n&amp;EXIT 0&quot;)
+           (is (= [&quot;HELLO WORLD&quot;] (:output (cmd &quot;EXEC HELLO WORLD&quot;)))))
+         (cmd &quot;LOGOFF&quot;) (cmd &quot;SYSTEM RESET&quot;) (cmd &quot;LOAD 249&quot;)
+         (is (= &quot;MAIN  CMS READY&quot; (cmd &quot;LOGIN MAIN&quot;)))
+         (is (= 14 (:rc (cmd &quot;CICSDEMO SAVE&quot;))))
+         (ipl/build! file)
+         (is (= 3 (:steps (ipl/load! file))))
+         (with-open [v (d/mount file :ckd true)]
+           (d/record! v 0 0 1 (t/ebcdic &quot;IPL1&quot;) (assoc ipl/record1 8 255)))
+         (is (thrown? Exception (ipl/load! file)))
+         (finally (es/stop! m)))))))</pre></details></article></html>

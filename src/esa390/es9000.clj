@@ -532,6 +532,23 @@
   (show-console! m nil))
 
 
+(defn install-application-icon!
+  "Use the bundled PNG for direct macOS JAR launches. Respect the native Dock icon provided by start.sh or jpackage."
+  []
+  (when (and (s/starts-with? (System/getProperty "os.name" "") "Mac")
+             (not (Boolean/getBoolean "esa390.dock.configured"))
+             (not (java.awt.GraphicsEnvironment/isHeadless)))
+    (try
+      (when (java.awt.Taskbar/isTaskbarSupported)
+        (let [bar (java.awt.Taskbar/getTaskbar)]
+          (when (.isSupported bar java.awt.Taskbar$Feature/ICON_IMAGE)
+            (when-let [url (io/resource "icons/es9000.png")]
+              (when-let [image (javax.imageio.ImageIO/read url)]
+                (.setIconImage bar image))))))
+      (catch Exception e
+        (binding [*out* *err*] (println "Dock icon unavailable:" (.getMessage e)))))))
+
+
 (defn ^{:static true :edit "2026-12-20"} -main
   "Selects graphical console or text operation and the CP directory."
   [& args]
@@ -559,4 +576,4 @@
                  (try (let [r (binding [rx/*io* {:echo rx/print-line :input read-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
                  (recur))))
            (finally (stop! m) (shutdown-agents)))
-      (SwingUtilities/invokeLater #(desktop! m))))))
+      (SwingUtilities/invokeLater #(do (install-application-icon!) (desktop! m)))))))

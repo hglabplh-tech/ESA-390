@@ -13,44 +13,77 @@ import java.nio.charset.StandardCharsets;
 public final class Fortran77 {
   /** Guest services supplied by the owning CMS session. */
   public interface Devices {
-    /** Read a terminal record or return null at EOF. */
+        /** Dispatch a translated transaction using scalar guest fields.
+         * @param site translated command index
+         * @param get scalar field reader
+         * @param put scalar field writer
+         * @return computed integer or guest status
+         */
+        default int cics(int site, java.util.function.Function<String,String> get,
+                         java.util.function.BiConsumer<String,String> put) {
+            throw new UnsupportedOperationException("CICS transaction required");
+        }
+    /** Read a terminal record or return null at EOF.
+     * @return resulting text
+     */
     String input();
 
-    /** Read a text member through CMS. */
+    /** Read a text member through CMS.
+     * @param member member for read
+     * @return resulting text
+     */
     String read(String member);
 
-    /** Replace a text member subject to CMS disk access checks. */
+    /** Replace a text member subject to CMS disk access checks.
+     * @param member member for write
+     * @param data record buffer
+     */
     void write(String member, String data);
 
-    /** Publish one line on the console. */
+    /** Publish one line on the console.
+     * @param record record for print
+     */
     void print(String record);
   }
 
   /** Identifies normalized guest source decks to the CMS loader. */
   public static final String MAGIC = "ESA390 F77 1\n";
 
+  /** FORTRAN lexical pattern. */
   private static final Pattern TOK =
       Pattern.compile(
           "'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\\.[A-Z]+\\.|(?:\\d+(?:\\.(?![A-Z]+\\.)\\d*)?|\\.\\d+)(?:[ED][+-]?\\d+)?|[A-Z][A-Z0-9_]*|\\*\\*|//|<=|>=|==|/=|[-+*/(),:=<>]",
           Pattern.CASE_INSENSITIVE);
 
-  /** Reject invalid guest operations with a diagnostic. */
+  /** Reject invalid guest operations with a diagnostic.
+   * @param ok ok for check
+   * @param message message for check
+   */
   static void check(boolean ok, String message) {
     if (!ok) throw new IllegalArgumentException(message);
   }
 
-  /** Recognize a literal string. */
+  /** Recognize a literal string.
+   * @param s input text
+   * @return whether the condition holds
+   */
   static boolean quoted(String s) {
     return s.startsWith("'") || s.startsWith("\"");
   }
 
-  /** Decode doubled delimiters inside a character constant. */
+  /** Decode doubled delimiters inside a character constant.
+   * @param s input text
+   * @return resulting text
+   */
   static String literal(String s) {
     String q = s.substring(0, 1);
     return s.substring(1, s.length() - 1).replace(q + q, q);
   }
 
-  /** Tokenize a logical record, preserving literal case. */
+  /** Tokenize a logical record, preserving literal case.
+   * @param line source or output record
+   * @return result of scan
+   */
   static List<String> scan(String line) {
     Matcher m = TOK.matcher(line);
     List<String> ts = new ArrayList<>();
@@ -69,25 +102,46 @@ public final class Fortran77 {
     return ts;
   }
 
-  /** One source statement with a local branch label. */
+  /** One source statement with a local branch label.
+   * @param line source or output record
+   * @param label label for Stmt
+   * @param t source token
+   */
   record Stmt(int line, String label, List<String> t) {}
 
   /** Program unit with pre-indexed local labels. */
   static final class Unit {
+    /** Create an empty Unit instance. */
+    Unit() {}
+
+    /** Type for Unit. */
     String name = "", type = "";
+    /** Formal arguments. */
     List<String> args = new ArrayList<>();
+    /** Subprogram for Unit. */
     boolean subprogram;
+    /** Last specification statement index. */
     int specEnd;
+    /** Code for Unit. */
     List<Stmt> code = new ArrayList<>();
+    /** Labels for Unit. */
     Map<String, Integer> labels = new HashMap<>();
   }
 
-  /** A callable alternate or primary entry into a single program unit. */
+  /** A callable alternate or primary entry into a single program unit.
+   * @param unit unit for Entry
+   * @param name logical name
+   * @param args args for Entry
+   * @param start start for Entry
+   */
   record Entry(Unit unit,String name,List<String> args,int start) {}
+  /** Entries for Fortran77. */
   private final Map<String,Entry> entries=new HashMap<>();
+  /** Specification statement names. */
   private static final Set<String> SPEC=Set.of("INTEGER","REAL","DOUBLE","LOGICAL","COMPLEX","CHARACTER",
       "DIMENSION","PARAMETER","IMPLICIT","DATA","COMMON","SAVE","EXTERNAL","INTRINSIC","EQUIVALENCE","FORMAT");
 
+  /** Recognized executable operations. */
   private static final Set<String> OPS =
       Set.of(
           "COMPLEX",
@@ -118,6 +172,7 @@ public final class Fortran77 {
           "GOTO",
           "CONTINUE",
           "RETURN",
+          "CICSCALL",
           "STOP",
           "CALL",
           "READ",
@@ -135,15 +190,25 @@ public final class Fortran77 {
           "SUBROUTINE",
           "FUNCTION",
           "ENTRY");
+  /** Initialized for Fortran77. */
   private final Set<String> initialized = new HashSet<>();
+  /** Units for Fortran77. */
   private final Map<String, Unit> units = new LinkedHashMap<>();
+  /** Guest device adapter. */
   private final Devices io;
+  /** Budget for Fortran77. */
   private long budget = 2000000;
+  /** Bytes written for Fortran77. */
   private long bytesWritten;
+  /** Storage for Fortran77. */
   private int depth, storage;
+  /** Main for Fortran77. */
   private String main;
+  /** Common for Fortran77. */
   private final Map<String, List<Cell>> common = new HashMap<>();
+  /** Saved for Fortran77. */
   private final Map<String, Map<String, Var>> saved = new HashMap<>();
+  /** Files for Fortran77. */
   private final Map<Integer, FileUnit> files = new HashMap<>();
 
   /** Charge the session's operation budget, including loops and array expansion. */
@@ -151,8 +216,21 @@ public final class Fortran77 {
     check(--budget >= 0 && !Thread.currentThread().isInterrupted(), "FORTRAN execution limit");
   }
 
-  /** Compile fixed-format cards to a checked, reloadable local deck. */
+  /** Compile fixed-format cards to a checked, reloadable local deck.
+   * @param source guest source text
+   * @return resulting text
+   */
   public static String compile(String source) {
+    String out = cards(source);
+    new Fortran77(out, null);
+    return out;
+  }
+
+  /** Join fixed-form cards before statement translation.
+   * @param source guest source text
+   * @return resulting text
+   */
+  public static String cards(String source) {
     check(source.length() <= 524288, "FORTRAN source too large");
     StringBuilder deck = new StringBuilder(MAGIC);
     int n = 0;
@@ -170,12 +248,13 @@ public final class Fortran77 {
         deck.append(text);
       } else deck.append('\n').append(n).append(':').append(label).append(':').append(text);
     }
-    String out = deck.toString();
-    new Fortran77(out, null);
-    return out;
+    return deck.toString();
   }
 
-  /** Validate all decks again at load time, including manually edited TEXT files. */
+  /** Validate all decks again at load time, including manually edited TEXT files.
+   * @param deck compiled program text
+   * @param io guest device adapter
+   */
   private Fortran77(String deck, Devices io) {
     this.io = io;
     check(deck.startsWith(MAGIC) && deck.length() < 1048576, "Invalid F77 TEXT");
@@ -262,7 +341,10 @@ public final class Fortran77 {
     }
   }
 
-  /** Combine independent guest program units, validating the resulting program before LOAD. */
+  /** Combine independent guest program units, validating the resulting program before LOAD.
+   * @param decks compiled program units
+   * @return resulting text
+   */
   public static String link(List<String> decks) {
     StringBuilder joined = new StringBuilder(MAGIC);
     for (String deck : decks) {
@@ -275,7 +357,11 @@ public final class Fortran77 {
     return out;
   }
 
-  /** Execute a fresh instance with independent storage and sequential units. */
+  /** Execute a fresh instance with independent storage and sequential units.
+   * @param deck compiled program text
+   * @param io guest device adapter
+   * @return computed integer or guest status
+   */
   public static int run(String deck, Devices io) {
     Fortran77 vm = new Fortran77(deck, io);
     check(vm.main != null, "Missing FORTRAN main program");
@@ -293,37 +379,57 @@ public final class Fortran77 {
 
   /** End all active calls on STOP. */
   static final class Stop extends RuntimeException {
+    /** Guest completion code. */
     final int rc;
 
+    /** Initialize the Stop instance from its supplied state.
+     * @param rc guest completion status
+     */
     Stop(int rc) {
       this.rc = rc;
     }
   }
 
-  /** Apply I through N integer typing. */
+  /** Apply I through N integer typing.
+   * @param n count or position
+   * @return resulting text
+   */
   static String implicit(String n) {
     return "IJKLMN".contains(n.substring(0, 1)) ? "INTEGER" : "REAL";
   }
 
-  /** Convert a numeric expression to an integer. */
+  /** Convert a numeric expression to an integer.
+   * @param a first operand
+   * @return computed integer or guest status
+   */
   static int integer(Object a) {
     return ((Number) a).intValue();
   }
 
-  /** Widen a numeric expression for mathematical operations. */
+  /** Widen a numeric expression for mathematical operations.
+   * @param a first operand
+   * @return result of num
+   */
   static double num(Object a) {
     return ((Number) a).doubleValue();
   }
 
-  /** Convert a value for list-directed output. */
+  /** Convert a value for list-directed output.
+   * @param a first operand
+   * @return resulting text
+   */
   static String show(Object a) {
     return a instanceof Boolean b ? (b ? "T" : "F") : String.valueOf(a);
   }
 
   /** A shared scalar storage location. */
   static final class Cell {
+    /** Value for Cell. */
     Object value;
 
+    /** Initialize the Cell instance from its supplied state.
+     * @param value value for Cell
+     */
     Cell(Object value) {
       this.value = value;
     }
@@ -331,16 +437,26 @@ public final class Fortran77 {
 
   /** Column-major array or scalar, optionally backed by a caller's storage. */
   final class Var {
+    /** Type for Var. */
     String type;
+    /** Character width. */
     int len = 1;
+    /** Data for Var. */
     Cell[] data;
+    /** Extents by array dimension. */
     int[] lo = {}, sizes = {};
 
+    /** Initialize the Var instance from its supplied state.
+     * @param type type for Var
+     */
     Var(String type) {
       this.type = type;
     }
 
-    /** Convert a value at assignment time. */
+    /** Convert a value at assignment time.
+     * @param v value to convert
+     * @return result of cast
+     */
     Object cast(Object v) {
       return switch (type) {
         case "COMPLEX" -> Z.of(v);
@@ -352,7 +468,9 @@ public final class Fortran77 {
       };
     }
 
-    /** Reserve scalar storage or a bounded array. */
+    /** Reserve scalar storage or a bounded array.
+     * @param count count for allocate
+     */
     void allocate(int count) {
       check(count > 0 && count <= 262144 - storage, "Guest storage limit");
       if (type.equals("CHARACTER")) check((long) count * len <= 4194304, "Character storage limit");
@@ -363,7 +481,10 @@ public final class Fortran77 {
       for (int i = 0; i < count; i++) data[i] = new Cell(zero);
     }
 
-    /** Calculate an offset with bounds checking in every dimension. */
+    /** Calculate an offset with bounds checking in every dimension.
+     * @param args args for index
+     * @return computed integer or guest status
+     */
     int index(List<Object> args) {
       check(args.size() == lo.length, "Wrong rank");
       int offset = 0;
@@ -378,8 +499,21 @@ public final class Fortran77 {
 
   /** Connected logical record file. Binary records use portable framed Base64 within a CMS member. */
   final class FileUnit {
-    final String name; final boolean direct,binary; final int recl;
-    final List<String> lines=new ArrayList<>(); int at; boolean dirty;
+    /** Name for FileUnit. */
+    final String name; /** Binary for FileUnit. */
+    final boolean direct,binary; /** Record length. */
+    final int recl;
+    /** Lines for FileUnit. */
+    final List<String> lines=new ArrayList<>(); /** Current record or edit index. */
+    int at; /** Whether records require writeback. */
+    boolean dirty;
+    /** Initialize the FileUnit instance from its supplied state.
+     * @param name logical name
+     * @param status status for FileUnit
+     * @param direct direct for FileUnit
+     * @param binary binary for FileUnit
+     * @param recl recl for FileUnit
+     */
     FileUnit(String name,String status,boolean direct,boolean binary,int recl) {
       this.name=name;this.direct=direct;this.binary=binary;this.recl=recl;
       check(Set.of("OLD","NEW","UNKNOWN").contains(status),"Unsupported STATUS");
@@ -412,7 +546,14 @@ public final class Fortran77 {
       }
       check(lines.size()<=10000,"File record limit");dirty=old==null;
     }
+    /** Process file format metadata.
+     * @return resulting text
+     */
     String header(){return "ESA390 F77U 1 "+(direct?"D "+recl:"S");}
+    /** Complete outstanding file operations.
+     * @param len len for finish
+     * @param data record buffer
+     */
     void finish(int len,StringBuilder data){
       check(len>=-1&&len<=65535 && (len!=-1||direct),"Invalid record length");
       if(len==-1){check(data.length()==0,"Invalid sparse record");lines.add(null);}
@@ -422,6 +563,7 @@ public final class Fortran77 {
         lines.add(data.toString());
       }
     }
+    /** Publish modified records through the device adapter. */
     void flush(){
       if(!dirty)return;
       String data;
@@ -438,6 +580,10 @@ public final class Fortran77 {
       check(data.length()<=4194304,"File size limit");
       io.write(name,data);dirty=false;
     }
+    /** Fetch a record and handle end of file.
+     * @param rec rec for read
+     * @return resulting text
+     */
     String read(Integer rec){
       if(direct){check(rec!=null&&rec>=1&&rec<=10000,"Direct access needs REC=1..10000");
         check(rec<=lines.size()&&lines.get(rec-1)!=null,"Direct record not found");at=rec;return lines.get(rec-1);}
@@ -445,6 +591,10 @@ public final class Fortran77 {
       if(at>=lines.size())throw new EndOfFile();
       return lines.get(at++);
     }
+    /** Append a record subject to file limits.
+     * @param line source or output record
+     * @param rec rec for write
+     */
     void write(String line,Integer rec){
       if(direct){
         check(rec!=null&&rec>=1&&rec<=10000,"Direct access needs REC=1..10000");
@@ -461,7 +611,10 @@ public final class Fortran77 {
   }
 
   /** Distinguish normal EOF from an error in I/O control handling. */
-  static final class EndOfFile extends RuntimeException {}
+  static final class EndOfFile extends RuntimeException {
+    /** Create an empty EndOfFile instance. */
+    EndOfFile() {}
+}
 
   /** Precedence levels, lowest to highest. */
   static final List<Set<String>> PREC =
@@ -475,29 +628,46 @@ public final class Fortran77 {
           Set.of("*", "/"),
           Set.of("**"));
 
-  /** Complex single-precision value and the arithmetic used by F77 intrinsics. */
+  /** Complex single-precision value and the arithmetic used by F77 intrinsics.
+   * @param re re for Z
+   * @param im im for Z
+   */
   record Z(double re, double im) {
-    /** Promote a real value to the complex plane. */
+    /** Promote a real value to the complex plane.
+     * @param v value to convert
+     * @return result of of
+     */
     static Z of(Object v) {
       return v instanceof Z z ? z : new Z(num(v), 0);
     }
 
-    /** Compute a complex product. */
+    /** Compute a complex product.
+     * @param b second operand
+     * @return result of times
+     */
     Z times(Z b) {
       return new Z(re * b.re - im * b.im, im * b.re + re * b.im);
     }
 
-    /** Compute the principal logarithm. */
+    /** Compute the principal logarithm.
+     * @return result of log z
+     */
     Z logZ() {
       return new Z(log(hypot(re, im)), atan2(im, re));
     }
 
-    /** Compute the complex exponential. */
+    /** Compute the complex exponential.
+     * @return result of exp z
+     */
     Z expZ() {
       return new Z(exp(re) * cos(im), exp(re) * sin(im));
     }
 
-    /** Compute a binary operation or comparison. */
+    /** Compute a binary operation or comparison.
+     * @param op op for op
+     * @param b second operand
+     * @return result of op
+     */
     Object op(String op, Z b) {
       return switch (op) {
         case "+" -> new Z(re + b.re, im + b.im);
@@ -517,13 +687,20 @@ public final class Fortran77 {
       };
     }
 
-    /** Produce a list-directed complex constant. */
+    /** Produce a list-directed complex constant.
+     * @return resulting text
+     */
     public String toString() {
       return "(" + (float) re + "," + (float) im + ")";
     }
   }
 
-  /** Evaluate one binary operator using integer division for integer operands. */
+  /** Evaluate one binary operator using integer division for integer operands.
+   * @param op op for binary
+   * @param a first operand
+   * @param b second operand
+   * @return result of binary
+   */
   static Object binary(String op, Object a, Object b) {
     if (a instanceof Z || b instanceof Z) return Z.of(a).op(op, Z.of(b));
     if (op.equals("//")) {
@@ -579,27 +756,51 @@ public final class Fortran77 {
     return r;
   }
 
-  /** A counted DO context with its terminal statement and loop variable. */
+  /** A counted DO context with its terminal statement and loop variable.
+   * @param first first for Loop
+   * @param last last for Loop
+   * @param var var for Loop
+   * @param end end for Loop
+   * @param step step for Loop
+   */
   record Loop(int first, int last, Var var, Object end, Object step) {}
 
   /** One guest program unit activation. */
   final class Frame {
+    /** Unit for Frame. */
     final Unit unit;
+    /** Entry for Frame. */
     final Entry entry;
+    /** Starting for Frame. */
     boolean starting;
+    /** Dummy arguments unavailable at this entry. */
     final Set<String> absent = new HashSet<>();
+    /** Vars for Frame. */
     Map<String, Var> vars = new HashMap<>();
+    /** Types for Frame. */
     final Map<String, String> types = new HashMap<>();
+    /** Arguments for Frame. */
     final Set<String> arguments = new HashSet<>();
+    /** Loops for Frame. */
     final Deque<Loop> loops = new ArrayDeque<>();
+    /** Branches for Frame. */
     final Deque<Boolean> branches = new ArrayDeque<>();
+    /** Tokens of the active statement. */
     List<String> ts;
+    /** Current statement position. */
     int pos, pc, here;
+    /** Io inquiry for Frame. */
     boolean strict,ioInquiry;
+    /** Internal for Frame. */
     Var internal;
+    /** Statement functions for Frame. */
     final Map<String, List<String>> statementFunctions = new HashMap<>();
 
-    /** Evaluate an inline statement function with local dummy arguments. */
+    /** Evaluate an inline statement function with local dummy arguments.
+     * @param id guest identifier
+     * @param values values for inline
+     * @return result of inline
+     */
     Object inline(String id, List<Object> values) {
       check(depth++ < 48, "Call depth exceeded");
       List<String> outer = ts;
@@ -627,8 +828,16 @@ public final class Fortran77 {
       }
     }
 
+    /** Initialize the Frame instance from its supplied state.
+     * @param unit unit for Frame
+     * @param args args for Frame
+     */
     Frame(Unit unit,List<Var> args){this(entries.get(unit.name),args);}
 
+    /** Initialize the Frame instance from its supplied state.
+     * @param e e for Frame
+     * @param args args for Frame
+     */
     Frame(Entry e,List<Var> args) {
       check(e!=null,"Missing subprogram");
       entry=e;unit=e.unit;
@@ -642,30 +851,43 @@ public final class Fortran77 {
       starting=e.start>0;
     }
 
-    /** Current token or empty end marker. */
+    /** Current token or empty end marker.
+     * @return resulting text
+     */
     String peek() {
       return pos < ts.size() ? ts.get(pos) : "";
     }
 
-    /** Consume a token. */
+    /** Consume a token.
+     * @return resulting text
+     */
     String take() {
       check(pos < ts.size(), "Missing operand");
       return ts.get(pos++);
     }
 
-    /** Consume an optional keyword. */
+    /** Consume an optional keyword.
+     * @param t source token
+     * @return whether the condition holds
+     */
     boolean eat(String t) {
       if (!peek().equals(t)) return false;
       pos++;
       return true;
     }
 
-    /** Match a required token. */
+    /** Match a required token.
+     * @param s input text
+     */
     void need(String s) {
       check(eat(s), "Expected " + s + " near " + peek());
     }
 
-    /** Find or declare a scalar. */
+    /** Find or declare a scalar.
+     * @param name logical name
+     * @param type type for var
+     * @return result of var
+     */
     Var var(String name, String type) {
       check(!absent.contains(name)||starting||pc<=unit.specEnd,"Inactive ENTRY dummy "+name);
       if (!vars.containsKey(name)) {
@@ -678,7 +900,9 @@ public final class Fortran77 {
       return vars.get(name);
     }
 
-    /** Read argument expressions through the closing parenthesis. */
+    /** Read argument expressions through the closing parenthesis.
+     * @return result of list
+     */
     List<Object> list() {
       List<Object> out = new ArrayList<>();
       if (!eat(")")) {
@@ -690,7 +914,10 @@ public final class Fortran77 {
       return out;
     }
 
-    /** Parse one expression with right-associative powers. */
+    /** Parse one expression with right-associative powers.
+     * @param level level for expr
+     * @return result of expr
+     */
     Object expr(int level) {
       tick();
       String t = take();
@@ -732,7 +959,11 @@ public final class Fortran77 {
       return v;
     }
 
-    /** Evaluate numeric, character and conversion intrinsics. */
+    /** Evaluate numeric, character and conversion intrinsics.
+     * @param name logical name
+     * @param a first operand
+     * @return result of intrinsic
+     */
     Object intrinsic(String name, List<Object> a) {
       Object first = a.get(0);
       double x = first instanceof Number ? num(first) : 0,
@@ -812,7 +1043,9 @@ public final class Fortran77 {
       return r;
     }
 
-    /** Bind writable actual variables by reference and expressions by value. */
+    /** Bind writable actual variables by reference and expressions by value.
+     * @return result of actuals
+     */
     List<Var> actuals() {
       List<Var> out = new ArrayList<>();
       if (!eat(")")) {
@@ -860,7 +1093,11 @@ public final class Fortran77 {
       return out;
     }
 
-    /** Invoke a guest routine. */
+    /** Invoke a guest routine.
+     * @param id guest identifier
+     * @param args args for call
+     * @return result of call
+     */
     Object call(String id, List<Var> args) {
       check(depth++ < 48, "Call depth exceeded");
       int before = storage;
@@ -872,7 +1109,9 @@ public final class Fortran77 {
       }
     }
 
-    /** Declare scalars and arrays with explicit lower bounds. */
+    /** Declare scalars and arrays with explicit lower bounds.
+     * @param kind kind for declare
+     */
     void declare(String kind) {
       if (kind.equals("DOUBLE")) need("PRECISION");
       int len = 1;
@@ -928,14 +1167,21 @@ public final class Fortran77 {
       } while (eat(","));
     }
 
-    /** Resolve a branch target within this unit only. */
+    /** Resolve a branch target within this unit only.
+     * @param id guest identifier
+     * @return computed integer or guest status
+     */
     int label(String id) {
       Integer i = unit.labels.get(Integer.valueOf(id).toString());
       check(i != null, "Undefined label " + id);
       return i;
     }
 
-    /** Locate an ELSE or END IF at the matching nesting level. */
+    /** Locate an ELSE or END IF at the matching nesting level.
+     * @param loop loop for matchBlock
+     * @param allowElse allow else for matchBlock
+     * @return computed integer or guest status
+     */
     int matchBlock(boolean loop, boolean allowElse) {
       int nested = 0;
       for (int j = pc; j < unit.code.size(); j++) {
@@ -992,7 +1238,9 @@ public final class Fortran77 {
       } while (eat(","));
     }
 
-    /** Parse one parenthesized I/O control list. */
+    /** Parse one parenthesized I/O control list.
+     * @return result of controls
+     */
     Map<String, String> controls() {
       Map<String, String> c = new HashMap<>();
       need("(");
@@ -1019,7 +1267,10 @@ public final class Fortran77 {
       return c;
     }
 
-    /** Expand lists of scalar or array values, including implied DO lists. */
+    /** Expand lists of scalar or array values, including implied DO lists.
+     * @param out out for items
+     * @param read read for items
+     */
     void items(List<Object> out, boolean read) {
       do {
         tick();
@@ -1072,10 +1323,16 @@ public final class Fortran77 {
       } while (eat(","));
     }
 
-    /** One writable READ operand. */
+    /** One writable READ operand.
+     * @param var var for Target
+     * @param cell cell for Target
+     */
     record Target(Var var, Cell cell) {}
 
-    /** Resolve a FORMAT label or runtime character expression. */
+    /** Resolve a FORMAT label or runtime character expression.
+     * @param spec spec for format
+     * @return result of format
+     */
     F77Format format(String spec) {
       if(spec.equals("*"))return null;
       if(spec.startsWith("("))return new F77Format(spec);
@@ -1084,7 +1341,10 @@ public final class Fortran77 {
       return new F77Format(t.get(1));
     }
 
-    /** Set IOSTAT independently of END or ERR branching. */
+    /** Set IOSTAT independently of END or ERR branching.
+     * @param ctl ctl for ioAction
+     * @param action action for ioAction
+     */
     void ioAction(Map<String,String> ctl,Runnable action) {
       Var status=ctl.containsKey("IOSTAT")?var(ctl.get("IOSTAT"),null):null;
       if(status!=null)status.data[0].value=status.cast(0);
@@ -1099,14 +1359,25 @@ public final class Fortran77 {
       }
     }
 
-    /** Read one logical formatted record. */
+    /** Read one logical formatted record.
+     * @param no no for getRecord
+     * @param f field descriptor
+     * @param rec rec for getRecord
+     * @param index index for getRecord
+     * @return resulting text
+     */
     String getRecord(int no,FileUnit f,Integer rec,int index) {
       if(internal!=null){if(index!=0)throw new EndOfFile();return show(internal.data[0].value);}
       if(no==5){String line=io.input();if(line==null)throw new EndOfFile();return line;}
       return f.read(rec);
     }
 
-    /** Store a completed record only after the formatted transfer has succeeded. */
+    /** Store a completed record only after the formatted transfer has succeeded.
+     * @param no no for putRecords
+     * @param f field descriptor
+     * @param rec rec for putRecords
+     * @param rows rows for putRecords
+     */
     void putRecords(int no,FileUnit f,Integer rec,List<String> rows) {
       check((internal==null&&(f==null||!f.direct))||rows.size()==1,"Multiple records on direct or scalar internal unit");
       for(String row:rows){
@@ -1116,7 +1387,11 @@ public final class Fortran77 {
         else f.write(row,rec);
       }
     }
-    /** Replace record columns, including positioning backwards. */
+    /** Replace record columns, including positioning backwards.
+     * @param line source or output record
+     * @param col col for writeColumns
+     * @param text input text
+     */
     void writeColumns(StringBuilder line,int col,String text){
       check(col>=0&&col+text.length()<=65535,"Record too long");
       if(col>line.length())line.append(" ".repeat(col-line.length()));
@@ -1125,7 +1400,10 @@ public final class Fortran77 {
       line.replace(col,end,text);
     }
 
-    /** Encode typed values to big-endian logical unformatted records. */
+    /** Encode typed values to big-endian logical unformatted records.
+     * @param values values for pack
+     * @return encoded byte sequence
+     */
     byte[] pack(List<Object> values){
       try{
         ByteArrayOutputStream buf=new ByteArrayOutputStream();
@@ -1147,7 +1425,10 @@ public final class Fortran77 {
       }catch(IOException e){throw new IllegalArgumentException(e);}
     }
 
-    /** Decode according to the receiving variable declarations, without partial assignment. */
+    /** Decode according to the receiving variable declarations, without partial assignment.
+     * @param raw raw for unpack
+     * @param values values for unpack
+     */
     void unpack(byte[] raw,List<Object> values) {
       ByteBuffer b=ByteBuffer.wrap(raw);
       List<Object> decoded=new ArrayList<>();
@@ -1167,8 +1448,16 @@ public final class Fortran77 {
       for(int i=0;i<decoded.size();i++)((Target)values.get(i)).cell.value=decoded.get(i);
     }
 
-    /** A component of a complex formatted input item. */
+    /** A component of a complex formatted input item.
+     * @param target target for Part
+     * @param component component for Part
+     */
     record Part(Target target,int component) {}
+    /** Expand the formatted I/O item list.
+     * @param values values for formatItems
+     * @param read read for formatItems
+     * @return result of format items
+     */
     List<Object> formatItems(List<Object> values,boolean read){
       List<Object> out=new ArrayList<>();
       for(Object x:values){
@@ -1180,7 +1469,15 @@ public final class Fortran77 {
       return out;
     }
 
-    /** Formatted and list-directed transfers, including tabs, record boundaries and reversion. */
+    /** Formatted and list-directed transfers, including tabs, record boundaries and reversion.
+     * @param no no for formatted
+     * @param f field descriptor
+     * @param rec rec for formatted
+     * @param spec spec for formatted
+     * @param values values for formatted
+     * @param read read for formatted
+     * @param zeroBlank zero blank for formatted
+     */
     void formatted(int no,FileUnit f,Integer rec,String spec,List<Object> values,boolean read,boolean zeroBlank){
       F77Format fmt=format(spec);
       if(fmt==null){
@@ -1260,9 +1557,16 @@ public final class Fortran77 {
       }
       if(!read)putRecords(no,f,rec,appendRecord(rows,line));
     }
+    /** Add a record to the current output transfer.
+     * @param rows rows for appendRecord
+     * @param line source or output record
+     * @return result of append record
+     */
     List<String> appendRecord(List<String> rows,StringBuilder line){rows.add(line.toString());return rows;}
 
-    /** Parse I/O controls and dispatch the selected record mode. */
+    /** Parse I/O controls and dispatch the selected record mode.
+     * @param op op for transfer
+     */
     void transfer(String op) {
       boolean read=op.equals("READ");Map<String,String> ctl;
       if(op.equals("PRINT")||read&&!peek().equals("(")){
@@ -1472,6 +1776,19 @@ public final class Fortran77 {
             internal = null;
           }
           return;
+        case "CICSCALL": {
+          int site = Integer.parseInt(take());
+          int rc = io.cics(site, id -> {
+            Var v = vars.get(id);
+            check(v != null && v.lo.length == 0, "Expected declared scalar " + id);
+            return show(v.data[0].value);
+          }, (id, value) -> {
+            Var v = vars.get(id);
+            v.data[0].value = v.cast(v.type.equals("CHARACTER") ? value : Integer.valueOf(value));
+          });
+          if (rc != 0) throw new Stop(rc);
+          return;
+        }
         case "CALL":
           {
             String name = take();
@@ -1607,7 +1924,9 @@ public final class Fortran77 {
       }
     }
 
-    /** Dispatch statements and advance shared DO termination labels. */
+    /** Dispatch statements and advance shared DO termination labels.
+     * @return result of execute
+     */
     Object execute() {
       while (pc < unit.code.size()) {
         if(starting && pc>=unit.specEnd){pc=entry.start; starting=false;}

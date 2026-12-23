@@ -15,5 +15,9 @@ file="target/$name"
 if [ ! -s "$file" ]; then file="$name"; fi
 echo "[3/3] $file"
 file="$PWD/$file"
+icon="$PWD/icons/es9000.icns"
 cd "$origin"
+if [ "$(uname -s)" = Darwin ] && [ -r "$icon" ]; then
+    exec java "-Xdock:name=ES/9000" "-Xdock:icon=$icon" -Desa390.dock.configured=true -jar "$file" "$@"
+fi
 exec java -jar "$file" "$@"

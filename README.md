@@ -1,4 +1,14 @@
-# ESA/390 0.76.0
+# ESA/390 0.80.1
+
+[Release and verification guide](RELEASE-0.80.1.md) · [Documentation](DOCUMENTATION.md) · [Packaged API](api/index.html)
+
+[FORTRAN transactions](RELEASE-0.80.0.md)
+
+[FORTRAN batch](RELEASE-0.79.0.md)
+
+[COBOL CICS](RELEASE-0.78.0.md)
+
+[COBOL batch](RELEASE-0.77.0.md)
 
 [Release 0.76.0](RELEASE-0.76.0.md) · [COBOL COPY and subprogram linkage](COBOL-CALL.md)
 

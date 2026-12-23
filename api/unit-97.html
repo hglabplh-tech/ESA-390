@@ -1,0 +1,132 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.expression</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.expression</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/expression.clj</p><a href='unit-98.html'>esa390.rexx.files</a> · <a href='unit-100.html'>esa390.rexx.parse</a> · <a href='unit-114.html'>esa390.tcpip</a><article id='L50'><h2><a href='#L50'>c2x</a></h2><small>Private · line 50</small><pre>(c2x [x])</pre><p>Outputs the Cp037 bytes as hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} c2x
+  &quot;Outputs the Cp037 bytes as hex digits.&quot;
+  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (.getBytes ^String x &quot;Cp037&quot;))))</pre></details></article><article id='L120'><h2><a href='#L120'>calc</a></h2><small>Private · line 120</small><pre>(calc [op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
+  &quot;Calculates the result of the operator application.&quot;
+  [op a b]
+  (let [n #(bigdec %) render #(str (.toPlainString (.stripTrailingZeros ^java.math.BigDecimal %)))
+        cmp #(try (compare (n a) (n b)) (catch NumberFormatException _ (compare (s/trim a) (s/trim b))))]
+    (when (#{&quot;|&quot; &quot;&amp;&quot; &quot;&amp;&amp;&quot;} op) (p/check (every? #{&quot;0&quot; &quot;1&quot;} [a b]) &quot;Logical value expected&quot;))
+    (case op
+      &quot;**&quot; (let [k (num b)]
+             (p/check (&lt;= -999  k 999) &quot;Power exceeds local limits&quot;)
+             (render (.pow ^java.math.BigDecimal (n a) k (java.math.MathContext. 9 java.math.RoundingMode/HALF_UP))))
+      &quot;&amp;&amp;&quot; (truth (not= a b))
+      &quot;\\==&quot; (truth (not= a b))
+      &quot;&gt;&gt;&quot; (truth (pos? (compare a b))) &quot;&lt;&lt;&quot; (truth (neg? (compare a b)))
+      (&quot;&gt;&gt;=&quot; &quot;\\&lt;&lt;&quot;) (truth (not (neg? (compare a b))))
+      (&quot;&lt;&lt;=&quot; &quot;\\&gt;&gt;&quot;) (truth (not (pos? (compare a b))))
+      &quot;\\&gt;&quot; (truth (not (pos? (cmp)))) &quot;\\&lt;&quot; (truth (not (neg? (cmp))))
+      &quot;||&quot; (str a b) &quot; &quot; (str a &quot; &quot; b)
+      &quot;+&quot; (render (+ (n a) (n b))) &quot;-&quot; (render (- (n a) (n b))) &quot;*&quot; (render (* (n a) (n b)))
+      &quot;/&quot; (render (with-precision 9 (/ (n a) (n b)))) &quot;%&quot; (str (quot (bigint a) (bigint b))) &quot;//&quot; (str (rem (bigint a) (bigint b)))
+      &quot;==&quot; (truth (= a b)) &quot;=&quot; (truth (zero? (cmp))) (&quot;&lt;&gt;&quot; &quot;&gt;&lt;&quot; &quot;\\=&quot;) (truth (not (zero? (cmp))))
+      &quot;&lt;&quot; (truth (neg? (cmp))) &quot;&gt;&quot; (truth (pos? (cmp))) &quot;&lt;=&quot; (truth (not (pos? (cmp)))) &quot;&gt;=&quot; (truth (not (neg? (cmp))))
+      &quot;|&quot; (truth (or (= a &quot;1&quot;) (= b &quot;1&quot;))) &quot;&amp;&quot; (truth (and (= a &quot;1&quot;) (= b &quot;1&quot;))))))</pre></details></article><article id='L67'><h2><a href='#L67'>call</a></h2><small>Public · line 67</small><pre>(call [{:keys [vars queue env arguments], :as ctx} f [x y z :as args]])</pre><p>Calls the selected built-in function.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} call
+  &quot;Calls the selected built-in function.&quot;
+  [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
+  (let [words #(vec (re-seq #&quot;\S+&quot; x))]
+    (case f
+      &quot;SOCKET&quot; (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) &quot;45 EOPNOTSUPP SOCKET unavailable&quot;)
+      (&quot;DIAG&quot; &quot;DIAGRC&quot;) (let [verbose (= &quot;?&quot; y)
+                               params (if verbose (into [x] (drop 2 args)) args)]
+                           (try ((p/check (:diag ctx) &quot;CMS session required&quot;) f params)
+                             (catch Exception e
+                               (when verbose ((:say ctx) (.getMessage e)))
+                               (throw e))))
+      &quot;X2D&quot; (convert x 16 10 y) &quot;D2X&quot; (d2x x y)
+      &quot;C2X&quot; (c2x x) &quot;X2C&quot; (x2c x)
+      &quot;X2B&quot; (convert x 16 2 nil) &quot;B2X&quot; (convert x 2 16 nil)
+      &quot;C2D&quot; (convert (c2x x) 16 10 (when y (* 2 (num y))))
+      &quot;D2C&quot; (x2c (d2x x (when y (* 2 (num y)))))
+      &quot;LENGTH&quot; (str (count x))
+      &quot;WORDS&quot; (str (count (words)))
+      &quot;WORD&quot; (get (words) (dec (num y)) &quot;&quot;)
+      &quot;SUBWORD&quot; (s/join &quot; &quot; (take (if z (num z) Integer/MAX_VALUE) (drop (dec (num y)) (words))))
+      &quot;STRIP&quot; (case (some-&gt; y s/upper-case) &quot;L&quot; (s/triml x) &quot;T&quot; (s/trimr x) (s/trim x))
+      &quot;SPACE&quot; (s/join (apply str (repeat (if y (num y) 1) (or z &quot; &quot;))) (words))
+      &quot;TRANSLATE&quot; (if y (apply str (replace (zipmap z (concat y (repeat \space))) x)) (s/upper-case x))
+      &quot;LOWER&quot; (s/lower-case x) &quot;UPPER&quot; (s/upper-case x)
+      &quot;POS&quot; (str (inc (or (s/index-of y x (if z (dec (num z)) 0)) -1)))
+      &quot;LEFT&quot; (apply str (take (num y) (concat x (repeat (or z &quot; &quot;)))))
+      &quot;RIGHT&quot; (apply str (take-last (num y) (pad x (num y) (or z &quot; &quot;))))
+      &quot;SUBSTR&quot; (let [xs (drop (dec (num y)) x)] (apply str (if z (take (num z) (concat xs (repeat &quot; &quot;))) xs)))
+      &quot;REVERSE&quot; (s/reverse x)
+      &quot;ADDRESS&quot; @env &quot;QUEUED&quot; (str (count @queue))
+      &quot;OUTTRAP&quot; (let [trap (:trap ctx) prior (or @trap &quot;OFF&quot;)]
+                  (when x
+                    (let [stem (when-not (= &quot;OFF&quot; (s/upper-case x)) (p/stem-name x))]
+                      (when stem (p/collect! vars stem [] false))
+                      (reset! trap stem)))
+                  prior)
+      &quot;ARG&quot; (if x (get arguments (dec (num x)) &quot;&quot;) (str (count arguments)))
+      &quot;VALUE&quot; (let [id (s/upper-case x) v (p/value vars id)] (when y (p/assign vars id y)) v)
+      &quot;DATATYPE&quot; (let [n (re-matches #&quot;[+-]?\d+(?:\.\d+)?&quot; x)]
+                   (if y (truth (case (s/upper-case y) &quot;W&quot; (re-matches #&quot;[+-]?\d+&quot; x)
+                                      &quot;X&quot; (re-matches #&quot;(?i)[a-f0-9 ]*&quot; x) &quot;N&quot; n false)) (if n &quot;NUM&quot; &quot;CHAR&quot;)))
+      (&quot;LINEIN&quot; &quot;LINEOUT&quot; &quot;CHARIN&quot; &quot;CHAROUT&quot; &quot;LINES&quot; &quot;CHARS&quot; &quot;STREAM&quot;) (files/stream ctx f args)
+      (throw (ex-info (str &quot;Unknown REXX function &quot; f) {})))))</pre></details></article><article id='L28'><h2><a href='#L28'>convert</a></h2><small>Private · line 28</small><pre>(convert [x radix target n])</pre><p>Converts a REXX expression.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} convert
+  &quot;Converts a REXX expression.&quot;
+  [x radix target n]
+  (let [digits (s/replace x #&quot;\s&quot; &quot;&quot;) _ (p/check (re-matches (if (= radix 16) #&quot;(?i)[0-9A-F]*&quot; #&quot;[01]*&quot;) digits) &quot;Invalid digits&quot;)
+        digits (width digits (when (= target 10) n))
+        v (BigInteger. (str &quot;0&quot; digits) radix)
+        bits (* (if (= radix 16) 4 1) (count digits))
+        signed (and n (= target 10) (pos? bits) (.testBit v (dec bits)))]
+    (cond (= target 10) (str (if signed (.subtract v (.shiftLeft BigInteger/ONE bits)) v))
+          :else (width (s/upper-case (.toString v target))
+                       (if (= target 2) bits (quot (+ bits 3) 4))))))</pre></details></article><article id='L41'><h2><a href='#L41'>d2x</a></h2><small>Private · line 41</small><pre>(d2x [x n])</pre><p>Converts a decimal number into hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} d2x
+  &quot;Converts a decimal number into hex digits.&quot;
+  [x n]
+  (let [v (BigInteger. x)]
+    (p/check (or n (not (neg? v))) &quot;Negative D2X requires a width&quot;)
+    (when n (p/check (&lt;= 0 (num n) 65536) &quot;Bad width&quot;))
+    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L144'><h2><a href='#L144'>evaluate</a></h2><small>Public · line 144</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
+  &quot;Evaluates the expression with the variable stock.&quot;
+  [ctx tokens]
+  (let [ts (atom (seq tokens)) next-token #(first @ts)
+        pop-token #(let [x (first @ts)] (swap! ts next) x)]
+    (letfn [(args []
+              (pop-token)
+              (if (= &quot;)&quot; (next-token)) (do (pop-token) [])
+                (loop [a []]
+                  (let [v (when-not (#{&quot;,&quot; &quot;)&quot;} (next-token)) (expr 1))
+                        a (conj a v)]
+                    (case (pop-token) &quot;,&quot; (recur a) &quot;)&quot; a (throw (ex-info &quot;Bad function arguments&quot; {})))))))
+            (primary []
+              (let [x (p/check (pop-token) &quot;Missing expression&quot;)]
+                (cond (re-matches #&quot;(FIELD|MODIFIED)\.'[A-Z][A-Z0-9_]*'&quot; x)
+                      (let [id (s/replace x &quot;'&quot; &quot;&quot;)] (get @(:vars ctx) id id))
+                      (p/quoted? x) (p/unquote-text x)
+                      (= x &quot;(&quot;) (let [v (expr 1)] (p/check (= &quot;)&quot; (pop-token)) &quot;Missing )&quot;) v)
+                      (= x &quot;-&quot;) (calc &quot;-&quot; &quot;0&quot; (primary))
+                      (= x &quot;+&quot;) (primary)
+                      (= x &quot;\\&quot;) (truth (= &quot;0&quot; (p/check (#{&quot;0&quot; &quot;1&quot;} (primary)) &quot;Logical value expected&quot;)))
+                      (and (p/variable? x) (= &quot;(&quot; (next-token))) (call ctx x (args))
+                      (p/variable? x) (p/value (:vars ctx) x)
+                      (or (precedence x) (#{&quot;)&quot; &quot;,&quot;} x)) (throw (ex-info &quot;Operand expected&quot; {}))
+                      :else x)))
+            (expr [minimum]
+              (loop [x (primary)]
+                (let [op (next-token) explicit (precedence op)
+                      priority (or explicit (if (or (nil? op) (#{&quot;)&quot; &quot;,&quot;} op)) 0 4))]
+                  (if (&lt; priority minimum) x
+                    (do (when explicit (pop-token))
+                        (recur (calc (if explicit op &quot; &quot;) x (expr (inc priority)))))))))]
+      (if-not (seq tokens) &quot;&quot;
+        (let [value (expr 1)] (p/check (nil? @ts) &quot;Extra expression tokens&quot;) value)))))</pre></details></article><article id='L9'><h2><a href='#L9'>num</a></h2><small>Private · line 9</small><pre>(num [v])</pre><p>Interprets the REXX value as a number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} num
+  &quot;Interprets the REXX value as a number.&quot;
+  [v] (Integer/parseInt (str v)))</pre></details></article><article id='L14'><h2><a href='#L14'>pad</a></h2><small>Private · line 14</small><pre>(pad [x n c])</pre><p>Fill the result to the desired width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pad
+  &quot;Fill the result to the desired width.&quot;
+  [x n c] (str (apply str (repeat (max 0 (- n (count x))) c)) x))</pre></details></article><article id='L62'><h2><a href='#L62'>truth</a></h2><small>Private · line 62</small><pre>(truth [b])</pre><p>Determines the logic REXX value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} truth
+  &quot;Determines the logic REXX value.&quot;
+  [b] (if b &quot;1&quot; &quot;0&quot;))</pre></details></article><article id='L19'><h2><a href='#L19'>width</a></h2><small>Private · line 19</small><pre>(width [s n])</pre><p>Adjusts the string to the requested result width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} width
+  &quot;Adjusts the string to the requested result width.&quot;
+  [s n]
+  (if (nil? n) s
+    (let [n (num n) _ (p/check (&lt;= 0 n 65536) &quot;Invalid conversion width&quot;)
+          x (pad s n &quot;0&quot;)]
+      (subs x (- (count x) n)))))</pre></details></article><article id='L55'><h2><a href='#L55'>x2c</a></h2><small>Private · line 55</small><pre>(x2c [x])</pre><p>Decodes hex numbers as characters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} x2c
+  &quot;Decodes hex numbers as characters.&quot;
+  [x]
+  (let [v (s/replace x #&quot;\s&quot; &quot;&quot;)]
+    (String. (.parseHex (java.util.HexFormat/of) (if (odd? (count v)) (str &quot;0&quot; v) v)) &quot;Cp037&quot;)))</pre></details></article></html>

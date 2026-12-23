@@ -1,0 +1,210 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.subsystem3270</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.subsystem3270</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/subsystem3270.clj</p><a href='unit-15.html'>esa390.attributes3270</a> · <a href='unit-27.html'>esa390.cms</a> · <a href='unit-111.html'>esa390.svc</a><article id='L24'><h2><a href='#L24'>address</a></h2><small>Public · line 24</small><pre>(address [p])</pre><p>Coded the buffer address.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} address
+  &quot;Coded the buffer address.&quot;
+  [p] [(codes (quot p 64)) (codes (mod p 64))])</pre></details></article><article id='L51'><h2><a href='#L51'>attribute</a></h2><small>Public · line 51</small><pre>(attribute [t i])</pre><p>Determines the attributes of the field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} attribute
+  &quot;Determines the attributes of the field.&quot;
+  [t i] (or (second (owner (:fields t) i)) 0))</pre></details></article><article id='L213'><h2><a href='#L213'>backspace</a></h2><small>Public · line 213</small><pre>(backspace [t])</pre><p>Delete the previous input character.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} backspace
+  &quot;Delete the previous input character.&quot;
+  [t]
+  (let [t (move t -1) p (:cursor t) field (first (owner (:fields t) p))]
+    (check (editable? t p))
+    (cond-&gt; (assoc-in t [:cells p] 0) field (update-in [:fields field] bit-set 0))))</pre></details></article><article id='L13'><h2><a href='#L13'>blank</a></h2><small>Public · line 13</small><pre>(blank [])</pre><p>Creates an empty 3270 buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} blank
+  &quot;Creates an empty 3270 buffer.&quot;
+  [] {:cells (vec (repeat size 0)) :fields (sorted-map) :cursor 0 :locked? true})</pre></details></article><article id='L289'><h2><a href='#L289'>build-panel</a></h2><small>Public · line 289</small><pre>(build-panel [fields])</pre><p>One-based row/column for first character. Each field owns an attribute before and after.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build-panel
+  &quot;One-based row/column for first character. Each field owns an attribute before and after.&quot;
+  [fields]
+  (let [used (atom #{}) ids (atom {})]
+    (check (&lt;= (count (filter :cursor fields)) 1))
+    {:stream
+     (into [245 195]
+           (mapcat
+            (fn [{:keys [id row col width text input hidden numeric bright cursor xa mdt skip selectable] :or {text &quot;&quot;}}]
+              (let [p (+ (* (dec row) 80) (dec col)) start (wrap (dec p)) end (wrap (+ p width))
+                    cells (map wrap (range (dec p) (inc (+ p width))))
+                    text (if (#{1 3} (get xa 227)) (s/upper-case text) text)
+                    a (+ (if input 0 32) (if (or numeric skip) 16 0) (if mdt 1 0)
+                         (cond hidden 12 bright 8 selectable 4 :else 0))]
+                (check (and (&lt;= 1 row 24) (&lt;= 1 col 80) (&lt;= 1 width (- 81 col))
+                            (&lt;= (count text) width) (not-any? @used cells)
+                            (or (not cursor) input) (or (not input) (and id (not (@ids id))))))
+                (swap! used into cells)
+                (when input (swap! ids assoc id p))
+                (concat [17] (address start) (xa/field-order (codes a) xa) (when cursor [19]) (ebcdic text)
+                        [17] (address end) [29 240]))) fields))
+     :inputs @ids}))</pre></details></article><article id='L29'><h2><a href='#L29'>check</a></h2><small>Private · line 29</small><pre>(check [ok])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok] (when-not ok (throw (ex-info &quot;Invalid 3270 address, order or field&quot; {}))))</pre></details></article><article id='L156'><h2><a href='#L156'>display</a></h2><small>Public · line 156</small><pre>(display [t])</pre><p>Creates the visible screen lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} display
+  &quot;Creates the visible screen lines.&quot;
+  [t]
+  (let [a (byte-array (map-indexed (fn [i b]
+                                    (unchecked-byte (if (&lt; b 64) 64 (masked-byte t i b))))
+                                   (:cells t)))]
+    (mapv #(String. a (* % 80) 80 &quot;Cp037&quot;) (range 24))))</pre></details></article><article id='L251'><h2><a href='#L251'>display-service</a></h2><small>Private · line 251</small><pre>(display-service [cp screen terminal! state ir])</pre><p>Transfers the display to the terminal.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} display-service
+  &quot;Transfers the display to the terminal.&quot;
+  [cp screen terminal! state ir]
+  (let [p (bit-and (cms/reg state 1) (if (= 1 (:amode31 @(:psw state))) 0x7fffffff 0xffffff))
+        n (cms/reg state 0)]
+    (if (= (nth ir 3) 248)
+      (do (terminal! :write (cms/storage state p n)) (assoc-in state [:gpr 15] 0))
+      (locking cp
+        (if-let [reply (if (= 244 (nth ir 3)) (read-buffer (screen)) (:reply (screen)))]
+          (let [mem (:memory state)]
+            (require-buffer! (and (&lt;= (count reply) n) (&lt;= (+ p (count reply)) (count mem))) &quot;Short terminal buffer&quot;)
+            (let [b (if (bytes? mem) (aclone ^bytes mem) (byte-array (map unchecked-byte mem)))]
+              (System/arraycopy (byte-array (map unchecked-byte reply)) 0 b (int p) (count reply))
+              (when-not (= 244 (nth ir 3)) (terminal! :read))
+              (-&gt; state (assoc :memory (if (vector? mem) (mapv #(bit-and 255 %) b) b)) (assoc-in [:gpr 0] (count reply)) (assoc-in [:gpr 15] 0))))
+          (assoc-in state [:gpr 15] 4))))))</pre></details></article><article id='L76'><h2><a href='#L76'>distance</a></h2><small>Private · line 76</small><pre>(distance [a b])</pre><p>Calculates the cyclic distance.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} distance
+  &quot;Calculates the cyclic distance.&quot;
+  [a b] (let [v (wrap (- b a))] (if (zero? v) size v)))</pre></details></article><article id='L130'><h2><a href='#L130'>ebcdic</a></h2><small>Public · line 130</small><pre>(ebcdic [s])</pre><p>Converts characters with Cp037 to signless EBCDIC bytes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ebcdic
+  &quot;Converts characters with Cp037 to signless EBCDIC bytes.&quot;
+  [s] (mapv #(bit-and % 255) (.getBytes ^String s &quot;Cp037&quot;)))</pre></details></article><article id='L63'><h2><a href='#L63'>editable?</a></h2><small>Private · line 63</small><pre>(editable? [t p])</pre><p>Checks the input permission at the position.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} editable?
+  &quot;Checks the input permission at the position.&quot;
+  [t p] (and (not (contains? (:fields t) p)) (not (bit-test (attribute t p) 5))))</pre></details></article><article id='L279'><h2><a href='#L279'>install</a></h2><small>Public · line 279</small><pre>(install [cpu host screen terminal!])</pre><p>Install terminal services in the CPU dispatch table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
+  &quot;Install terminal services in the CPU dispatch table.&quot;
+  [cpu host screen terminal!]
+  (-&gt; cpu
+      (svc/install 244 (fn [s i] (display-service host screen terminal! s i)))
+      (svc/install 245 (fn [s i] (wait-input host screen terminal! s i)))
+      (svc/install 248 (fn [s i] (display-service host screen terminal! s i)))
+      (svc/install 249 (fn [s i] (display-service host screen terminal! s i)))))</pre></details></article><article id='L150'><h2><a href='#L150'>masked-byte</a></h2><small>Public · line 150</small><pre>(masked-byte [t i b])</pre><p>Mask occupied hidden cells with CP037 asterisks without changing host input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} masked-byte
+  &quot;Mask occupied hidden cells with CP037 asterisks without changing host input.&quot;
+  [t i b]
+  (if (= 12 (bit-and 12 (attribute t i))) (if (zero? b) 0 0x5c) b))</pre></details></article><article id='L208'><h2><a href='#L208'>move</a></h2><small>Public · line 208</small><pre>(move [t n])</pre><p>Move the cursor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} move
+  &quot;Move the cursor.&quot;
+  [t n] (check (not (:locked? t))) (update t :cursor #(wrap (+ % n))))</pre></details></article><article id='L46'><h2><a href='#L46'>owner</a></h2><small>Private · line 46</small><pre>(owner [m i])</pre><p>Seek the relevant field attribute.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} owner
+  &quot;Seek the relevant field attribute.&quot;
+  [m i] (or (first (rsubseq m &lt;= i)) (first (rseq m))))</pre></details></article><article id='L198'><h2><a href='#L198'>panel</a></h2><small>Public · line 198</small><pre>(panel [user])</pre><p>Creates the screen mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} panel
+  &quot;Creates the screen mask.&quot;
+  [user]
+  (write-stream (blank)
+    (concat [245 195 29 240] (ebcdic (str &quot;VM/ESA    &quot; user &quot;     3278-2&quot;))
+            [17] (address 161) (ebcdic &quot;COMMAND ===&gt;&quot;) [29 64 19]
+            [17] (address 239) [29 240]
+            [17] (address 1841) (ebcdic &quot;ENTER  Submit     PF3  Exit&quot;))))</pre></details></article><article id='L313'><h2><a href='#L313'>panel-result</a></h2><small>Public · line 313</small><pre>(panel-result [panel bytes])</pre><p>Assigns the returned values to the panel fields.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} panel-result
+  &quot;Assigns the returned values to the panel fields.&quot;
+  [panel bytes]
+  (let [{:keys [key cursor fields]} (parse-reply bytes)]
+    {:key key :cursor cursor
+     :values (into {} (for [[id p] (:inputs panel) :when (contains? fields p)]
+                        [id (String. (byte-array (map unchecked-byte (fields p))) &quot;Cp037&quot;)]))}))</pre></details></article><article id='L233'><h2><a href='#L233'>parse-reply</a></h2><small>Public · line 233</small><pre>(parse-reply [[aid x y &amp; xs]])</pre><p>Breaks down the response into AID, cursor, and field content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse-reply
+  &quot;Breaks down the response into AID, cursor, and field content.&quot;
+  [[aid x y &amp; xs]]
+  (let [key (some (fn [[k v]] (when (= aid v) k)) aids)]
+    (check key)
+    (if (nil? x) {:key key}
+      (loop [data xs fields (sorted-map)]
+        (cond (empty? data) {:key key :cursor (pos2 x y) :fields fields}
+              (not= 17 (first data)) {:key key :cursor (pos2 x y) :unformatted (vec data)}
+              :else (let [[_ a b &amp; more] data [v tail] (split-with #(not= 17 %) more)]
+                      (recur tail (assoc fields (pos2 a b) (vec v)))))))))</pre></details></article><article id='L34'><h2><a href='#L34'>pos2</a></h2><small>Private · line 34</small><pre>(pos2 [x y])</pre><p>Determines the position from the two address bytes.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pos2
+  &quot;Determines the position from the two address bytes.&quot;
+  [x y]
+  (let [p (if (&lt; x 64) (+ (* x 256) y) (+ (* 64 (bit-and x 63)) (bit-and y 63)))]
+    (check (&lt; p size)) p))</pre></details></article><article id='L172'><h2><a href='#L172'>press</a></h2><small>Public · line 172</small><pre>(press [t key])</pre><p>Process the AID button.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} press
+  &quot;Process the AID button.&quot;
+  [t key]
+  (let [aid (aids key) m (:fields t)]
+    (check (and aid (not (:locked? t))))
+    (when (= key :enter)
+      (doseq [[p attrs] (:extended t) :let [v (get attrs 193 0) a (m p)]
+              :when (and (pos? v) (not (bit-test a 5)))]
+        (when (bit-test v 1) (check (odd? a)))
+        (when (and (bit-test v 2) (odd? a))
+          (let [end (or (ffirst (subseq m &gt; p)) (ffirst m))]
+            (check (every? #(pos? ((:cells t) (wrap (+ p %)))) (range 1 (distance p end))))))))
+    (let [reply (if (#{:clear :pa1 :pa2 :pa3} key) [aid]
+                  (vec (concat [aid] (address (:cursor t))
+                         (if (empty? m) (remove zero? (:cells t))
+                           (mapcat (fn [[p a]]
+                                     (when (odd? a)
+                                       (let [start (wrap (inc p))
+                                             end (or (ffirst (subseq m &gt; p)) (ffirst m))]
+                                         (concat [17] (address start)
+                                           (remove zero? (for [i (range 1 (distance p end))]
+                                                           ((:cells t) (wrap (+ p i)))))))))
+                                   m)))))]
+      (assoc (if (= key :clear) (blank) t) :reply reply :locked? true))))</pre></details></article><article id='L68'><h2><a href='#L68'>put-byte</a></h2><small>Private · line 68</small><pre>(put-byte [t p b])</pre><p>Sets a character in the screen buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} put-byte
+  &quot;Sets a character in the screen buffer.&quot;
+  [t p b] (cond-&gt; (-&gt; t (assoc-in [:cells p] b) (update :fields dissoc p))
+              (:extended t) (update :extended dissoc p)
+              (:characters t) (update :characters dissoc p)
+              (seq (:sa t)) (assoc-in [:characters p] (:sa t))))</pre></details></article><article id='L221'><h2><a href='#L221'>read-buffer</a></h2><small>Public · line 221</small><pre>(read-buffer [t])</pre><p>Read the terminal buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-buffer
+  &quot;Read the terminal buffer.&quot;
+  [t]
+  (vec (concat [(or (first (:reply t)) 96)] (address (:cursor t))
+               (mapcat (fn [i] (if-let [a (get (:fields t) i)]
+                                 (xa/field-order (codes a) (get-in t [:extended i]))
+                                 (let [current (get-in t [:characters i]) previous (get-in t [:characters (dec i)])]
+                                   (concat (when (not= current previous)
+                                             (concat [40 0 0] (mapcat (fn [[k v]] [40 k v]) (sort current))))
+                                           [((:cells t) i)])))) (range size)))))</pre></details></article><article id='L246'><h2><a href='#L246'>require-buffer!</a></h2><small>Private · line 246</small><pre>(require-buffer! [v msg])</pre><p>Check the available buffer size.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} require-buffer!
+  &quot;Check the available buffer size.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))))</pre></details></article><article id='L56'><h2><a href='#L56'>style</a></h2><small>Public · line 56</small><pre>(style [t p])</pre><p>Connects field and character attributes, with SA taking precedence over the character in question.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} style
+  &quot;Connects field and character attributes, with SA taking precedence over the character in question.&quot;
+  [t p]
+  (when-not (contains? (:fields t) p)
+    (merge (get (:extended t) (first (owner (:fields t) p))) (get (:characters t) p))))</pre></details></article><article id='L81'><h2><a href='#L81'>tab</a></h2><small>Public · line 81</small><pre>(tab [t])</pre><p>Jumps to the next input field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tab
+  &quot;Jumps to the next input field.&quot;
+  [t]
+  (let [i (:cursor t) m (:fields t)
+        p (first (filter #(editable? t (wrap (inc %))) (concat (keys (into (sorted-map) (subseq m &gt;= i))) (keys m))))]
+    (assoc t :cursor (if p (wrap (inc p)) 0))))</pre></details></article><article id='L135'><h2><a href='#L135'>type-text</a></h2><small>Public · line 135</small><pre>(type-text [t s])</pre><p>Takes over keyboard text while observing field protection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} type-text
+  &quot;Takes over keyboard text while observing field protection.&quot;
+  [t s]
+  (check (not (:locked? t)))
+  (reduce (fn [t b]
+            (let [p (:cursor t) [field attr] (owner (:fields t) p)
+                  b (if (#{1 2} (get (style t p) 227))
+                      (first (ebcdic (s/upper-case (String. (byte-array [(unchecked-byte b)]) &quot;Cp037&quot;)))) b)]
+              (check (and (editable? t p) (or (not (bit-test (or attr 0) 4)) (&lt;= 240 b 249))))
+              (let [result (cond-&gt; (-&gt; t (assoc-in [:cells p] b) (assoc :cursor (wrap (inc p))))
+                             field (assoc-in [:fields field] (bit-set attr 0)))]
+                (if (contains? (:fields t) (:cursor result)) (tab result) result))))
+          t (ebcdic s)))</pre></details></article><article id='L269'><h2><a href='#L269'>wait-input</a></h2><small>Private · line 269</small><pre>(wait-input [cp screen terminal! state ir])</pre><p>Wait for a terminal response.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} wait-input
+  &quot;Wait for a terminal response.&quot;
+  [cp screen terminal! state ir]
+  (locking cp
+    (loop []
+      (if (:reply (screen))
+        (display-service cp screen terminal! state ir)
+        (do (.wait cp) (recur))))))</pre></details></article><article id='L41'><h2><a href='#L41'>wrap</a></h2><small>Private · line 41</small><pre>(wrap [i])</pre><p>Cyclically returns a position to the buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} wrap
+  &quot;Cyclically returns a position to the buffer.&quot;
+  [i] (mod i size))</pre></details></article><article id='L89'><h2><a href='#L89'>write-stream</a></h2><small>Public · line 89</small><pre>(write-stream [old data])</pre><p>Processes the 3270 order of the data stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} write-stream
+  &quot;Processes the 3270 order of the data stream.&quot;
+  [old data]
+  (let [[cmd wcc &amp; orders] (map #(bit-and 255 %) data)]
+    (check (and wcc (#{1 5 13 241 245 126} cmd)))
+    (loop [t (cond-&gt; (if (#{1 241} cmd) old (blank))
+               (bit-test wcc 0) (update :fields #(into (sorted-map) (for [[k a] %] [k (bit-clear a 0)])))
+               (bit-test wcc 1) (assoc :locked? false))
+           p (if (#{1 241} cmd) (:cursor old) 0) xs orders]
+      (if-let [b (first xs)]
+        (let [[_ x y z] xs nextp (wrap (inc p))]
+          (case b
+            17 (recur t (pos2 x y) (drop 3 xs))
+            40 (do (check (and x y))
+                   (recur (cond (zero? x) (dissoc t :sa)
+                                (zero? y) (update t :sa dissoc x)
+                                :else (assoc-in t [:sa x] y)) p (drop 3 xs)))
+            (41 44)
+            (let [modify? (= b 44) data (take (* 2 x) (drop 2 xs))
+                  pairs (into {} (map vec (partition 2 data)))
+                  _ (check (and (= x (count pairs)) (or (not modify?) (contains? (:fields t) p))))
+                  attr (bit-and 63 (get pairs 192 (if modify? (get-in t [:fields p]) 0)))
+                  extra (merge (when modify? (get-in t [:extended p])) (dissoc pairs 192))]
+              (recur (-&gt; t (assoc-in [:fields p] attr) (assoc-in [:cells p] 0)
+                         (assoc-in [:extended p] extra) (update :characters dissoc p))
+                     nextp (drop (+ 2 (* 2 x)) xs)))
+            29 (do (check x) (recur (-&gt; t (assoc-in [:fields p] (bit-and x 63)) (assoc-in [:cells p] 0)
+                                        (update :extended dissoc p) (update :characters dissoc p))
+                                     nextp (drop 2 xs)))
+            19 (recur (assoc t :cursor p) p (next xs))
+            5 (recur t (:cursor (tab (assoc t :cursor p))) (next xs))
+            (60 18) (let [end (pos2 x y) fill? (= b 60)]
+                      (check (or (not fill?) z))
+                      (recur (reduce (fn [t n] (let [a (wrap (+ p n))]
+                                                 (if (or fill? (editable? t a)) (put-byte t a (if fill? z 0)) t)))
+                                     t (range (distance p end))) end (drop (if fill? 4 3) xs)))
+            (do (check (or (zero? b) (&gt;= b 64)))
+                (recur (put-byte t p b) nextp (next xs)))))
+        (dissoc t :sa)))))</pre></details></article></html>

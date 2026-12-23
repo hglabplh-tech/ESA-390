@@ -22,7 +22,11 @@ public final class Streams {
      */
     byte[] transfer(String name, String mode, byte[] output);
 
-    /** Open an operator-approved guest TCPIP device, or reject it. */
+    /** Open an operator-approved guest TCPIP device, or reject it.
+     * @param endpoint endpoint for openTcp
+     * @return result of open tcp
+     * @throws java.io.IOException if the device operation fails
+     */
     default TcpConnection openTcp(String endpoint) throws java.io.IOException {
       throw new java.io.IOException("TCPIP device unavailable");
     }
@@ -96,6 +100,7 @@ public final class Streams {
 
     /** Byte buffer and logical length can differ after extending writes. */
     byte[] data;
+    /** Socket associated with this stream. */
     TcpConnection tcp;
 
     /** Current position and valid byte count. */
@@ -139,6 +144,8 @@ public final class Streams {
      *
      * @param n requested bytes
      * @return actual data
+
+     * @throws java.io.IOException if the device operation fails
      */
     byte[] take(int n) throws java.io.IOException {
       if (!mode.startsWith("r") && !mode.contains("+"))
@@ -169,6 +176,8 @@ public final class Streams {
      *
      * @param bytes input
      * @return number of bytes accepted
+
+     * @throws java.io.IOException if the device operation fails
      */
     int send(byte[] bytes) throws java.io.IOException {
       if (mode.startsWith("r") && !mode.contains("+"))

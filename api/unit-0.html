@@ -1,0 +1,117 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.cguest</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.cguest</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/cguest.clj</p><a href='unit-1.html'>cics.compiler</a> · <a href='unit-6.html'>cics.tables</a> · <a href='unit-21.html'>esa390.cc</a> · <a href='unit-22.html'>esa390.cdevices</a> · <a href='unit-68.html'>esa390.interpreter</a> · <a href='unit-111.html'>esa390.svc</a><article id='L133'><h2><a href='#L133'>-main</a></h2><small>Public · line 133</small><pre>(-main [file])</pre><p>Print translated C followed by the assembler service listing for a local development source.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} -main
+  &quot;Print translated C followed by the assembler service listing for a local development source.&quot;
+  [file]
+  (let [{:keys [source sites]} (preprocess (slurp file :encoding &quot;UTF-8&quot;))]
+    (println source)
+    (doseq [line (keep :code sites)] (println (str &quot;/*\n&quot; line &quot;\n*/&quot;)))))</pre></details></article><article id='L75'><h2><a href='#L75'>boot</a></h2><small>Private · line 75</small><pre>(boot [program tx])</pre><p>Create a private region for one job step. Shared and private pages remain in the same CPU across calls.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} boot
+  &quot;Create a private region for one job step. Shared and private pages remain in the same CPU across calls.&quot;
+  [program tx]
+  (let [eib (tables/pack :EIB {:trnid tx :trmid &quot;T001&quot; :user &quot;CUSER&quot; :calen 0 :aid [0]})
+        cpu (-&gt; (vm/initial-state)
+                (assoc :memory (into (:bytes program) (repeat (- 16384 (count (:bytes program))) 0))
+                       :strict-svc? true :program-locations (conj (:locations program) (count (:bytes program))))
+                (cc/write-b 12288 eib)
+                (svc/install 238 (fn [c _] c))
+                (svc/install 239 (fn [c _] c))
+                (svc/install 253 (fn [c _] (assoc c :halted? true :boundary true)))
+                (svc/install 246 (fn [c _] (assoc c :halted? true))))]
+    (resume program cpu :BOOT)))</pre></details></article><article id='L90'><h2><a href='#L90'>encode</a></h2><small>Private · line 90</small><pre>(encode [data])</pre><p>Convert a fixed-length guest character buffer to unsigned EBCDIC octets.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} encode
+  &quot;Convert a fixed-length guest character buffer to unsigned EBCDIC octets.&quot;
+  [data]
+  (mapv #(bit-and 255 %) (.getBytes (String. ^bytes data &quot;ISO-8859-1&quot;) &quot;Cp037&quot;)))</pre></details></article><article id='L141'><h2><a href='#L141'>execute</a></h2><small>Public · line 141</small><pre>(execute [source storage &amp; [tx panel]])</pre><p>Run the C90 guest with the common transaction service.</p><details><summary>Source</summary><pre>(defn execute
+  &quot;Run the C90 guest with the common transaction service.&quot;
+  [source storage &amp; [tx panel]]
+  (let [{:keys [source sites]} (preprocess source) c (GuestC. source)]
+    (execute-sites sites (or tx &quot;CTRN&quot;) (fn [emit service] (.run c (Heap. 4096 storage) (cd/device {:emit emit :cics service :panel panel}))))))</pre></details></article><article id='L105'><h2><a href='#L105'>execute-sites</a></h2><small>Public · line 105</small><pre>(execute-sites [sites tx runner])</pre><p>Run one translated guest in a fresh assembler service context.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} execute-sites
+  &quot;Run one translated guest in a fresh assembler service context.&quot;
+  [sites tx runner]
+  (let [program (image sites tx) state (atom (boot program tx)) out (atom [])
+        emit (fn [line] (check (&lt; (count @out) 4000) &quot;CICS output limit&quot;) (swap! out conj line))
+        {:keys [CGBUF CGKEY]} (:symbols program)
+        service (fn [i data key]
+                  (let [{:keys [length key? send? input?]} (get sites i)]
+                    (check (and (:boundary @state) (= length (alength ^bytes data))
+                                (= (if key? 4 0) (alength ^bytes key))) &quot;Invalid CICS buffers&quot;)
+                    (if send? (do (emit (String. ^bytes data &quot;ISO-8859-1&quot;)) 0)
+                      (let [cpu (cond-&gt; @state
+                                  (pos? length) (cc/write-b CGBUF (encode data))
+                                  key? (cc/write-b CGKEY (encode key)))
+                            end (reset! state (resume program cpu (keyword (str &quot;CG&quot; i))))
+                            rc (cc/reg end 15)]
+                        (check (:boundary end) (str &quot;CICS task stopped RC &quot; rc))
+                        (when (and input? (zero? rc))
+                          (let [raw (byte-array (map unchecked-byte (cc/read-b end CGBUF length)))]
+                            (System/arraycopy (.getBytes (String. raw &quot;Cp037&quot;) &quot;ISO-8859-1&quot;) 0 data 0 length)))
+                        rc))))]
+    (check (:boundary @state) &quot;CICS task rejected&quot;)
+    (let [rc (runner emit service)
+          end (resume program @state (if (zero? rc) :CGDONE :ABORT))]
+      (check (:halted? end) &quot;CICS task failed to terminate&quot;)
+      {:rc (if (zero? rc) (cc/reg end 15) rc) :spool @out})))</pre></details></article><article id='L58'><h2><a href='#L58'>image</a></h2><small>Private · line 58</small><pre>(image [sites tx])</pre><p>Link a private transaction and interrupt at each C boundary using a reserved SVC.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} image
+  &quot;Link a private transaction and interrupt at each C boundary using a reserved SVC.&quot;
+  [sites tx]
+  (let [member (s/join &quot;\n&quot; (concat [&quot;CGSTART SVC 253&quot;] (keep :code sites)
+                                      [&quot;CGDONE EXEC CICS RETURN END-EXEC&quot; &quot;CGBUF DS CL256&quot; &quot;CGKEY DS CL4&quot;]))
+        phase (compiler/application &quot;CUSER&quot; &quot;CMAIN&quot; member nil)]
+    (compiler/bind-transaction (:image phase) tx)))</pre></details></article><article id='L48'><h2><a href='#L48'>preprocess</a></h2><small>Public · line 48</small><pre>(preprocess [source])</pre><p>Skip C comments and literals. Return executable C plus the matching assembler call sites.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} preprocess
+  &quot;Skip C comments and literals. Return executable C plus the matching assembler call sites.&quot;
+  [source]
+  (check (&lt;= 1 (count source) 65536) &quot;CICS source size&quot;)
+  (let [sites (atom [])
+        pattern #&quot;(?is)/\*.*?\*/|//[^\n]*|\&quot;(?:\\.|[^\&quot;\\])*\&quot;|'(?:\\.|[^'\\])*'|\bEXEC\s+CICS\s+([^;]*);&quot;
+        code (s/replace source pattern (fn [[whole body]] (if body (statement body sites) whole)))]
+    {:source code :sites @sites}))</pre></details></article><article id='L67'><h2><a href='#L67'>resume</a></h2><small>Private · line 67</small><pre>(resume [{:keys [locations symbols instructions]} cpu label])</pre><p>Continue at a compiler-generated label until the next boundary or task end.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} resume
+  &quot;Continue at a compiler-generated label until the next boundary or task end.&quot;
+  [{:keys [locations symbols instructions]} cpu label]
+  (let [pc (.indexOf locations (symbols label))]
+    (check (&gt;= pc 0) &quot;Invalid CICS entry&quot;)
+    (vm/run instructions {:cpu (assoc cpu :pc pc :halted? false :boundary false) :max-steps 50000})))</pre></details></article><article id='L9'><h2><a href='#L9'>statement</a></h2><small>Private · line 9</small><pre>(statement [body sites])</pre><p>Validate a C statement and bind its operands to fixed kernel buffers. Never splice C expressions into assembly.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} statement
+  &quot;Validate a C statement and bind its operands to fixed kernel buffers. Never splice C expressions into assembly.&quot;
+  [body sites]
+  (let [raw (-&gt; body s/trim (s/replace #&quot;(?i)\s+END-EXEC$&quot; &quot;&quot;) (s/replace #&quot;\s+&quot; &quot; &quot;))
+        pattern #&quot;(?i)\b([A-Z]+)\s*\(\s*([A-Z0-9_@$#]+|'[A-Z0-9@$#]{1,8}'|\&quot;[A-Z0-9@$#]{1,8}\&quot;)\s*\)&quot;
+        pairs (mapv (fn [[_ k v]] [(s/upper-case k) v]) (re-seq pattern raw))
+        opts (into {} pairs)
+        verb (-&gt; raw (s/replace pattern &quot; &quot;) s/trim s/upper-case (s/replace #&quot;\s+&quot; &quot; &quot;))
+        resp (opts &quot;RESP&quot;) data (or (opts &quot;FROM&quot;) (opts &quot;INTO&quot;)) key (opts &quot;RIDFLD&quot;)
+        n (or (parse-long (or (opts &quot;LENGTH&quot;) &quot;0&quot;)) -1)
+        id (count @sites)]
+    (check (and (= (count pairs) (count opts)) (&lt; id 64)
+                (re-matches #&quot;[A-Z ]+&quot; verb)
+                (every? #(re-matches #&quot;[A-Za-z_][A-Za-z0-9_]*&quot; %) (remove nil? [resp data key]))
+                (not (and (opts &quot;FROM&quot;) (opts &quot;INTO&quot;)))
+                (if data (&lt;= 1 n 256) (nil? (opts &quot;LENGTH&quot;)))) &quot;Invalid CICS operands&quot;)
+    (case verb
+      (&quot;RETURN&quot; &quot;ABEND&quot;) (do (check (empty? pairs) &quot;Unexpected end operands&quot;)
+                             (if (= verb &quot;RETURN&quot;) &quot;exit(0);&quot; &quot;exit(12);&quot;))
+      (let [send? (#{&quot;SEND&quot; &quot;SEND TEXT&quot;} verb)
+            _ (check (or (and send? (opts &quot;FROM&quot;) (every? #{&quot;FROM&quot; &quot;LENGTH&quot; &quot;RESP&quot;} (keys opts)))
+                         (re-matches #&quot;(?:READ(?: UPDATE)?|WRITE|REWRITE|DELETE|(?:READQ|WRITEQ) (?:TS|TD)|(?:PUT|GET) (?:TWA|CWA|COMMAREA)|ENQ|DEQ|SYNC(?:H)?POINT(?: COMMIT| ROLLBACK)?)&quot; verb))
+                     (str &quot;Unsupported CICS command &quot; verb))
+            args (for [[k v] pairs :when (not= k &quot;RESP&quot;)]
+                   (str k &quot;(&quot; (case k
+                                (&quot;FROM&quot; &quot;INTO&quot;) &quot;CGBUF&quot;
+                                &quot;RIDFLD&quot; &quot;CGKEY&quot;
+                                &quot;LENGTH&quot; n
+                                (&quot;QUEUE&quot; &quot;FILE&quot; &quot;RESOURCE&quot;)
+                                (do (check (re-matches #&quot;['\&quot;][A-Za-z0-9@$#]{1,8}['\&quot;]&quot; v) &quot;Expected resource literal&quot;)
+                                    (s/replace (s/upper-case v) &quot;\&quot;&quot; &quot;'&quot;))
+                                (throw (ex-info &quot;Unsupported CICS option&quot; {:name k}))) &quot;)&quot;))
+            call (str &quot;cics_call(&quot; id &quot;,&quot; (or data 0) &quot;,&quot; n &quot;,&quot; (or key 0) &quot;,&quot; (if (opts &quot;INTO&quot;) 1 0) &quot;)&quot;)]
+        (swap! sites conj {:length n :key? (boolean key) :input? (boolean (opts &quot;INTO&quot;)) :send? send?
+                           :code (when-not send? (str &quot;CG&quot; id &quot; EXEC CICS &quot; verb &quot; &quot; (s/join &quot; &quot; args)
+                                                      &quot; NOHANDLE END-EXEC\n SVC 253&quot;))})
+        (if resp (str resp &quot; = &quot; call &quot;;&quot;) (str &quot;{int cg_status=&quot; call &quot;; if(cg_status) exit(cg_status);}&quot;))))))</pre></details></article><article id='L147'><h2><a href='#L147'>translate!</a></h2><small>Public · line 147</small><pre>(translate! [body sites])</pre><p>Append a checked service descriptor or return a termination command.</p><details><summary>Source</summary><pre>(defn translate!
+  &quot;Append a checked service descriptor or return a termination command.&quot;
+  [body sites]
+  (let [i (count @sites)]
+    (case (statement body sites)
+      &quot;exit(0);&quot; :return
+      &quot;exit(12);&quot; :abort
+      i)))</pre></details></article><article id='L96'><h2><a href='#L96'>validate!</a></h2><small>Public · line 96</small><pre>(validate! [text])</pre><p>Compile both halves of a CICS program before making the member visible in the directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} validate!
+  &quot;Compile both halves of a CICS program before making the member visible in the directory.&quot;
+  [text]
+  (let [{:keys [source sites]} (preprocess text)]
+    (GuestC. source)
+    (image sites &quot;CTRN&quot;)
+    text))</pre></details></article></html>

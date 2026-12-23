@@ -1,0 +1,35 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.install-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.install-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/install_test.clj</p><a href='unit-45.html'>esa390.cp</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-51.html'>esa390.display</a> · <a href='unit-72.html'>esa390.lab</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L23'><h2><a href='#L23'>installation</a></h2><small>Test · line 23</small><pre>(installation [])</pre><p>Verify guest installation in a fresh directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify guest installation in a fresh directory.&quot;} installation
+  (sandbox (fn [root]
+    (let [dir (lab/create! (str root &quot;/new&quot;))]
+      (with-open [h (cp/open! dir)]
+        (cp/password! h &quot;MAIN&quot; (pw))
+        (let [a (cp/logon! h &quot;MAIN&quot; (pw)) c #(cp/command! h a %)]
+          (is (some #{&quot;STAMP XEDIT C&quot;} (c &quot;FILELIST C&quot;)))
+          (doseq [user [&quot;DEV&quot; &quot;USERB&quot;]]
+            (is (= 0 (:rc (c (str &quot;MSG OPERATOR CREATE USER &quot; user &quot; 1M&quot;)))))
+            (is (= 0 (:rc (c (str &quot;MSG OPERATOR INSTALL CMS &quot; user (if (= user &quot;DEV&quot;) &quot; ABC&quot; &quot; AB&quot;))))))
+            (cp/set-password! h a user (pw)))
+          (c &quot;WRITE SHARED DATA C main&quot;)))
+      (with-open [h (cp/open! dir)]
+        (is (thrown? Exception (cp/logon! h &quot;DEV&quot; (char-array &quot;bad&quot;))))
+        (let [t (cp/logon! h &quot;DEV&quot; (pw)) c #(cp/command! h t %)]
+          (is (= &quot;main&quot; (c &quot;TYPE SHARED DATA P&quot;)))
+          (is (thrown? Exception (c &quot;ERASE SHARED DATA P&quot;)))
+          (is (thrown? Exception (c &quot;WRITE SHARED DATA P modified&quot;)))
+          (doseq [m [&quot;A&quot; &quot;B&quot; &quot;C&quot;]] (is (= :ok (c (str &quot;WRITE TEST DATA &quot; m &quot; demo&quot;)))))
+          (is (thrown? Exception (cp/set-password! h t &quot;MAIN&quot; (pw))))
+          (is (= 0 (:rc (c &quot;EXEC XEDIT TEST DATA B&quot;))))
+          (is (= 0 (:rc (cp/xedit! h t &quot;STAMP.XEDIT&quot; nil))))
+          (is (= 0 (:rc (cp/xedit! h t &quot;FILE&quot; nil))))
+          (is (= &quot;1: demo&quot; (c &quot;TYPE TEST DATA B&quot;))))
+        (let [u (cp/logon! h &quot;USERB&quot; (pw))]
+          (is (thrown? Exception (cp/command! h u &quot;FILELIST C&quot;)))
+          (is (= &quot;main&quot; (cp/command! h u &quot;TYPE SHARED DATA P&quot;)))))))))</pre></details></article><article id='L14'><h2><a href='#L14'>login</a></h2><small>Test · line 14</small><pre>(login [])</pre><p>Inspect the fields on the initial login panel.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Inspect the fields on the initial login panel.&quot;} login
+  (let [p (display/login-panel)
+        screen (-&gt; (t/write-stream (t/blank) (:stream p)) (t/type-text &quot;DEV&quot;) t/tab (t/type-text &quot;Secret123456&quot;))
+        r (t/panel-result p (:reply (t/press screen :enter)))]
+    (is (= &quot;DEV&quot; (get-in r [:values :user])))
+    (is (= &quot;Secret123456&quot; (get-in r [:values :pass])))
+    (is (not (.contains (str (t/display screen)) &quot;Secret&quot;)))))</pre></details></article><article id='L9'><h2><a href='#L9'>pw</a></h2><small>Public · line 9</small><pre>(pw [])</pre><p>Creates the password of the test installation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} pw
+  &quot;Creates the password of the test installation.&quot;
+  [] (char-array &quot;Demo Password 20&quot;))</pre></details></article></html>

@@ -1,0 +1,346 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.core-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.core-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/core_test.clj</p><a href='unit-4.html'>cics.region-test</a> · <a href='unit-18.html'>esa390.batch-languages-test</a> · <a href='unit-19.html'>esa390.boot-test</a> · <a href='unit-25.html'>esa390.cics-install-test</a> · <a href='unit-38.html'>esa390.command-test</a> · <a href='unit-46.html'>esa390.cp-test</a> · <a href='unit-48.html'>esa390.dasd-test</a> · <a href='unit-49.html'>esa390.desktop-test</a> · <a href='unit-54.html'>esa390.eprop-test</a> · <a href='unit-58.html'>esa390.extensions-test</a> · <a href='unit-60.html'>esa390.formats</a> · <a href='unit-61.html'>esa390.fortran-test</a> · <a href='unit-64.html'>esa390.handlers</a> · <a href='unit-66.html'>esa390.host-io-test</a> · <a href='unit-67.html'>esa390.install-test</a> · <a href='unit-68.html'>esa390.interpreter</a> · <a href='unit-70.html'>esa390.ispf-test</a> · <a href='unit-74.html'>esa390.list-test</a> · <a href='unit-79.html'>esa390.module-test</a> · <a href='unit-80.html'>esa390.mvs-test</a> · <a href='unit-87.html'>esa390.object-deck</a> · <a href='unit-89.html'>esa390.panel-test</a> · <a href='unit-90.html'>esa390.parser</a> · <a href='unit-92.html'>esa390.release51-test</a> · <a href='unit-93.html'>esa390.release65-test</a> · <a href='unit-95.html'>esa390.rexx-test</a> · <a href='unit-103.html'>esa390.rights-test</a> · <a href='unit-108.html'>esa390.state-test</a> · <a href='unit-109.html'>esa390.stream-test</a> · <a href='unit-113.html'>esa390.system-test</a> · <a href='unit-116.html'>esa390.terminal-focus-test</a> · <a href='unit-118.html'>esa390.transfer-test</a> · <a href='unit-119.html'>esa390.tso-test</a> · <a href='unit-122.html'>esa390.vse-test</a> · <a href='unit-127.html'>esa390.windows-test</a> · <a href='unit-128.html'>esa390.xedit-test</a><article id='L52'><h2><a href='#L52'>-main</a></h2><small>Public · line 52</small><pre>(-main [&amp; _])</pre><p>Performs the registered tests.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+  &quot;Performs the registered tests.&quot;
+  [&amp; _]
+  (let [{:keys [fail error]} (run-tests 'esa390.batch-languages-test 'esa390.fortran-test 'esa390.release65-test 'esa390.command-test 'esa390.release51-test 'esa390.eprop-test 'esa390.rights-test 'esa390.extensions-test 'esa390.state-test 'esa390.desktop-test 'esa390.windows-test 'esa390.terminal-focus-test 'esa390.host-io-test 'esa390.cics-install-test 'esa390.list-test 'esa390.install-test 'esa390.tso-test 'esa390.ispf-test 'esa390.mvs-test 'esa390.vse-test 'esa390.transfer-test 'esa390.stream-test 'esa390.panel-test 'esa390.xedit-test 'esa390.module-test 'esa390.rexx-test 'esa390.boot-test 'cics.region-test 'esa390.core-test 'esa390.dasd-test 'esa390.cp-test 'esa390.system-test)]
+    (shutdown-agents)
+    (when (pos? (+ fail error)) (System/exit 1))))</pre></details></article><article id='L313'><h2><a href='#L313'>actual-branches</a></h2><small>Test · line 313</small><pre>(actual-branches [])</pre><p>Execute conditional branches for taken and untaken cases.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Execute conditional branches for taken and untaken cases.&quot;} actual-branches
+  (doseq [[a branch taken] [[1 &quot;BNE&quot; true] [0 &quot;BNE&quot; false] [0 &quot;BE&quot; true]
+                             [-1 &quot;BL&quot; true] [1 &quot;BH&quot; true]]]
+    (let [history (atom [])
+          end (vm/run (p/parse-source (str &quot;LHI 1,&quot; a &quot;\nCHI 1,0\n&quot; branch &quot; 16\nLHI 2,9\nLR 3,2&quot;))
+                      {:trace (fn [before _ after] (swap! history conj [before after]))})]
+      (is (= (if taken 0 9) (get-in end [:gpr 3])))
+      (is (= (if taken 4 5) (:steps end)))
+      (is (= 0 (psw/cc (ffirst @history))))
+      (is (= (psw/cc end) (psw/cc (second (second @history)))))))
+  (is (= 2 (:steps (vm/run (p/parse-source &quot;CR 1,2\nJE 4\nLHI 2,9&quot;)))))
+  (is (thrown? Exception (vm/run (p/parse-source &quot;B 1&quot;)))))</pre></details></article><article id='L60'><h2><a href='#L60'>alias-source</a></h2><small>Public · line 60</small><pre>(alias-source [[m [base mask]]])</pre><p>Creates a line for the jump alias.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} alias-source
+  &quot;Creates a line for the jump alias.&quot;
+  [[m [base mask]]]
+  (str (name m) &quot; &quot; (case base
+                      :BCR &quot;14&quot; :BC &quot;0(12)&quot; :BRC (if mask &quot;*+2&quot; &quot;15,*+2&quot;)
+                      (:BRCT :BRAS) &quot;2,*+2&quot; (:BRXH :BRXLE) &quot;2,4,*+2&quot;)))</pre></details></article><article id='L10'><h2><a href='#L10'>assemble</a></h2><small>Public · line 10</small><pre>(assemble [s])</pre><p>Coded a test instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Coded a test instruction.&quot;
+  [s] (d/encode (p/parse-line s)))</pre></details></article><article id='L39'><h2><a href='#L39'>cards</a></h2><small>Test · line 39</small><pre>(cards [])</pre><p>Check object card splitting and record layout.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check object card splitting and record layout.&quot;} cards
+  (let [rows (conj (vec (repeat 27 (p/parse-line &quot;LR 1,2&quot;)))
+                   (p/parse-line &quot;MVC 256(10,12),512(13)&quot;))
+        [esd x y end :as cards] (d/deck &quot;DEMO&quot; rows)]
+    (is (= [80 80 80 80] (mapv count cards)))
+    (is (= [0 0 60] (subvec esd 29 32)))
+    (is (= [0 56] (subvec x 10 12)))
+    (is (= [0 0 56] (subvec y 5 8)))
+    (is (= [0 4] (subvec y 10 12)))
+    (is (= (d/machine-code rows) (concat (subvec x 16 72) (subvec y 16 20))))
+    (is (= &quot;END&quot; (String. (d/raw (subvec end 1 4)) &quot;Cp037&quot;)))))</pre></details></article><article id='L229'><h2><a href='#L229'>cards-of</a></h2><small>Public · line 229</small><pre>(cards-of [src])</pre><p>Extracts the object maps of a test source.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cards-of
+  &quot;Extracts the object maps of a test source.&quot;
+  [src]
+  (mapv vec (partition 80 (map #(bit-and 255 %) (emit/emit &quot;MAIN&quot; src)))))</pre></details></article><article id='L129'><h2><a href='#L129'>catalog-test</a></h2><small>Test · line 129</small><pre>(catalog-test [])</pre><p>Check the instruction catalog against the expected inventory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the instruction catalog against the expected inventory.&quot;} catalog-test
+  (is (= 503 (count ins/instructions) (count ins/by-key)))
+  (is (= (set (keys j/jump-table)) (set (keys ins/by-key))))
+  (doseq [[s k fmt] ins/instructions]
+    (let [{:keys [variant base opcode]} (ins/lookup s)]
+      (is (= s (name k)))
+      (is (= variant (esa390.formats/formats base)))
+      (is (= opcode (esa390.opcodes/opcodes base)))
+      (is (= fmt (keyword (first (re-find #&quot;^([A-Z]+)&quot; (name variant))))))))
+  (is (= 54 (count (set (vals dir/directives)))))
+  (is (= 10 (:id (p/parse-line &quot;TABLE DSECT&quot;)))))</pre></details></article><article id='L378'><h2><a href='#L378'>cms-base</a></h2><small>Public · line 378</small><pre>(cms-base [])</pre><p>Creates the CMS test CPU.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cms-base
+  &quot;Creates the CMS test CPU.&quot;
+  []
+  (-&gt; (vm/initial-state) cms/install
+      (assoc :memory (vec (repeat 512 0)))
+      (assoc-in [:gpr 1] 256)
+      (cms-put 256 (concat (.getBytes &quot;STATE   TEST    &quot; &quot;Cp037&quot;) (repeat 8 255)))))</pre></details></article><article id='L387'><h2><a href='#L387'>cms-call</a></h2><small>Public · line 387</small><pre>(cms-call [cpu n])</pre><p>Runs a CMS-SVC and delivers the logged call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cms-call
+  &quot;Runs a CMS-SVC and delivers the logged call.&quot;
+  [cpu n] (:last-svc (vm/execute cpu (p/parse-line (str &quot;SVC &quot; n)))))</pre></details></article><article id='L413'><h2><a href='#L413'>cms-extended-frame</a></h2><small>Test · line 413</small><pre>(cms-extended-frame [])</pre><p>Decode the extended CMS parameter frame.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Decode the extended CMS parameter frame.&quot;} cms-extended-frame
+  (let [cpu (-&gt; (cms-base) (assoc-in [:gpr 1] 0x0b000100) (assoc-in [:gpr 0] 32)
+                (cms-put 32 [0 0 1 0 0 0 1 8 0 0 1 12])
+                (assoc-in [:gpr 13] 96) (cms-put 192 [11 7 0 0 0xf0])
+                (assoc-in [:gpr 2] 400))
+        entry (cms/program-entry cpu)]
+    (is (= &quot;TEST&quot; (get-in (cms-call cpu 202) [:args :eplist :arguments])))
+    (is (= &quot;TEST&quot; (get-in entry [:eplist :arguments])))
+    (is (= [400 31 true 7] (mapv entry [:scblock :caller-amode :cmscall? :useuflg])))
+    (is (thrown? Exception (cms-call (cms-put cpu 43 [1]) 202)))
+    (is (nil? (:scblock (cms/program-entry (cms-put cpu 196 [128])))))))</pre></details></article><article id='L392'><h2><a href='#L392'>cms-linkage</a></h2><small>Test · line 392</small><pre>(cms-linkage [])</pre><p>Inspect CMS service linkage and preserved CPU state.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Inspect CMS service linkage and preserved CPU state.&quot;} cms-linkage
+  (let [cpu (cms-base) before (psw/snapshot cpu)
+        result (vm/run (p/parse-source &quot;SVC 202&quot;) {:cpu cpu})]
+    (is (= [&quot;STATE&quot; &quot;TEST&quot;] (get-in result [:last-svc :args :tokens])))
+    (is (= :vm-cms (get-in result [:last-svc :profile])))
+    (is (= before (psw/snapshot result)))
+    (is (= (:gpr cpu) (:gpr result)))
+    (is (= (:memory cpu) (:memory result)))
+    (is (= :opaque (:status (cms-call cpu 204))))
+    (is (= :unmapped (:status (cms-call cpu 99))))
+    (is (= [:DYNALLOC] (:names (cms-call (vm/initial-state) 99))))
+    (is (= 256 (count cms/jump-table)))
+    (is (= :subcom (get-in (cms-call (assoc-in cpu [:gpr 1] 0x02000100) 202) [:args :kind])))
+    (is (thrown? Exception (cms-call (assoc cpu :strict-svc? true) 202)))
+    (is (thrown? Exception (cms-call (assoc cpu :cms-scan-limit 2) 202)))
+    (is (thrown? Exception (cms-call (assoc-in cpu [:gpr 1] 511) 202)))
+    (is (thrown? Exception (cms-call (assoc-in cpu [:gpr 1] 0x06000100) 202)))
+    (is (thrown? Exception (cms-call (assoc cpu :locations [16777216]) 202)))
+    (is (= 7 (get-in (cms-call (svc/install cpu 202 (fn [c _] (assoc-in c [:last-svc :custom] 7))) 202) [:custom])))))</pre></details></article><article id='L426'><h2><a href='#L426'>cms-os-input</a></h2><small>Test · line 426</small><pre>(cms-os-input [])</pre><p>Check OS-style input to the CMS service decoder.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check OS-style input to the CMS service decoder.&quot;} cms-os-input
+  (let [cpu (-&gt; (cms-base) (assoc-in [:gpr 0] 1) (assoc-in [:gpr 1] 16)
+                (cms-put 16 [0 0 0 42]))]
+    (is (= 42 (get-in (cms-call cpu 1) [:args :ecbs 0 :value])))
+    (is (= 42 (get-in (cms-call cpu 2) [:args :old-value])))
+    (is (= :freemain (get-in (cms-call cpu 10) [:args :operation])))
+    (is (= {:operation :getmain :subpool 4 :length 64}
+           (:args (cms-call (-&gt; cpu (assoc-in [:gpr 0] 0x04000040) (assoc-in [:gpr 1] -1)) 10))))
+    (is (= &quot;STATE   &quot; (get-in (cms-call (assoc-in cpu [:gpr 0] 256) 9) [:args :name])))
+    (doseq [n (keys cms/profiles)] (is (:stub? (cms-call (cms-base) n))))))</pre></details></article><article id='L372'><h2><a href='#L372'>cms-put</a></h2><small>Public · line 372</small><pre>(cms-put [cpu a data])</pre><p>Writes test data to the guest memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cms-put
+  &quot;Writes test data to the guest memory.&quot;
+  [cpu a data]
+  (update cpu :memory #(reduce-kv (fn [m i x] (assoc m (+ a i) x)) % (vec data))))</pre></details></article><article id='L305'><h2><a href='#L305'>compare-storage</a></h2><small>Test · line 305</small><pre>(compare-storage [])</pre><p>Compare storage operands and observe the resulting condition codes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare storage operands and observe the resulting condition codes.&quot;} compare-storage
+  (doseq [[line expected] [[&quot;C 1,0&quot; 2] [&quot;CL 1,0&quot; 1] [&quot;CH 1,0&quot; 2]
+                           [&quot;CLI 0,255&quot; 0] [&quot;CLC 0(2),2&quot; 2] [&quot;TM 0,3&quot; 3]
+                           [&quot;TM 1,3&quot; 1] [&quot;TM 2,255&quot; 0] [&quot;XC 0(4),0&quot; 0]
+                           [&quot;CP 4(1),5(1)&quot; 1] [&quot;AP 4(1),5(1)&quot; 2]]]
+    (is (= expected (psw/cc (execute-cc line 0 0 {:memory [255 1 0 0 0x1d 0x2c]}))) line)))</pre></details></article><article id='L92'><h2><a href='#L92'>control</a></h2><small>Test · line 92</small><pre>(control [])</pre><p>Step a parsed register program through control flow.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Step a parsed register program through control flow.&quot;} control
+  (let [pg (p/parse-source &quot;LR 1,2\nAR 1,2\nBR 14&quot;)
+        seen (atom [])]
+    (is (= 1 (:pc (vm/step pg (vm/initial-state)))))
+    (with-redefs [h/op-lr (fn [cpu _] (assoc cpu :next-pc 2 :tag 9))
+                  h/op-br (fn [cpu _] (assoc cpu :halted? true))]
+      (let [end (vm/run pg {:trace (fn [_ ir _] (swap! seen conj (vm/mnemonic ir)))})]
+        (is (= [:LR :BR] @seen))
+        (is (= 9 (:tag end)))
+        (is (:halted? end))))
+    (is (thrown? clojure.lang.ExceptionInfo (vm/run pg {:max-steps 1})))
+    (is (thrown? clojure.lang.ExceptionInfo (vm/run [[:BAD :RR 0 1 2]])))
+    (is (thrown? clojure.lang.ExceptionInfo (vm/run (p/parse-source &quot;LHI 1,5&quot;) {:table j/esa93})))
+    (is (= :BCR (:last-op (vm/run [[:BCR :RR-mask 7 15 0]]))))))</pre></details></article><article id='L270'><h2><a href='#L270'>cross-section</a></h2><small>Test · line 270</small><pre>(cross-section [])</pre><p>Resolve address constants across control sections.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Resolve address constants across control sections.&quot;} cross-section
+  (let [a (asm/assemble &quot;ONE CSECT\nDC A(FIELD+2)\nTWO CSECT\nDS F\nFIELD DS F&quot;)]
+    (is (= [0 0 0 6] (:bytes a)))
+    (is (= :TWO (get-in a [:relocations 0 :target]))))
+  (is (thrown? Exception (asm/assemble &quot;MAIN CSECT\nDC Q(MAIN)&quot;))))</pre></details></article><article id='L182'><h2><a href='#L182'>deck-linkage</a></h2><small>Test · line 182</small><pre>(deck-linkage [])</pre><p>Check host example linkage through the object deck.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check host example linkage through the object deck.&quot;} deck-linkage
+  (let [src (slurp &quot;examples/host.asm&quot;) a (asm/assemble src)
+        cards (mapv vec (partition 80 (map #(bit-and 255 %) (emit/emit &quot;DEMO&quot; src))))]
+    (is (= [0 4 8 40] (:locations a)))
+    (is (= [16 0 12] (last (first (:instructions a)))))
+    (is (= [32 36] (mapv :offset (:relocations a))))
+    (is (= [&quot;ESD&quot; &quot;ESD&quot; &quot;ESD&quot; &quot;TXT&quot; &quot;RLD&quot; &quot;END&quot;]
+           (mapv #(String. (d/raw (subvec % 1 4)) &quot;Cp037&quot;) cards)))
+    (is (= [0 1 0 1 12 0 0 32 0 2 0 1 28 0 0 36] (subvec (cards 4) 16 32)))
+    (is (= [0 0 0 24] (subvec (:bytes a) 32 36))))
+  (is (= 2 (count (filter #(= &quot;RLD&quot; (String. (d/raw (take 3 (rest %))) &quot;Cp037&quot;))
+                           (partition 80 (emit/emit &quot;T&quot; &quot;T CSECT\nDC 8A(T)&quot;))))))
+  (is (= [0 0 0 8] (:bytes (asm/assemble &quot;DC A(8)&quot;))))
+  (is (= [1 2] (:bytes (asm/assemble &quot;COPY DATA&quot; {:copies {&quot;DATA&quot; &quot;DC X'0102'&quot;}}))))
+  (is (= [7 254] (:bytes (asm/assemble &quot;MACRO\nRET\nBR 14\nMEND\nRET&quot;)))))</pre></details></article><article id='L68'><h2><a href='#L68'>dispatch-coverage</a></h2><small>Test · line 68</small><pre>(dispatch-coverage [])</pre><p>Verify dispatch coverage for reference instructions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify dispatch coverage for reference instructions.&quot;} dispatch-coverage
+  (let [src (concat (mapcat #(map first (edn/read-string (slurp (io/resource %))))
+                            [&quot;examples.edn&quot; &quot;additional.edn&quot;])
+                    (map alias-source p/aliases))
+        rows (mapv p/parse-line src)
+        ops (set (map vm/mnemonic rows))]
+    (is (= ops (set (keys j/jump-table))))
+    (is (= 503 (count (set (vals j/jump-table)))))
+    (is (= 284 (count j/esa93)))
+    (doseq [row rows]
+      (let [m (vm/mnemonic row)
+            handler (get j/jump-table m)
+            calls (atom [])]
+        (is (= (str &quot;op-&quot; (str/lower-case (name m))) (str (:name (meta handler)))))
+        (with-redefs-fn {handler (fn [cpu ir] (swap! calls conj ir) cpu)}
+          #(vm/execute (assoc (vm/initial-state) :operator-check (constantly true)) row))
+        (is (= [row] @calls))
+        (is (#{2 4 6} (count (d/encode row))))))
+    (let [dry (fn [table] (zipmap (keys table) (repeat (constantly nil))))]
+      (is (= 503 (:steps (vm/run rows {:cpu {:operator-check (constantly true)} :table (dry j/jump-table)}))))
+    (is (= 284 (:steps (vm/run (filterv #(contains? j/esa93 (vm/mnemonic %)) rows)
+                                {:cpu {:operator-check (constantly true)} :table (dry j/esa93)})))))))</pre></details></article><article id='L277'><h2><a href='#L277'>execute-cc</a></h2><small>Public · line 277</small><pre>(execute-cc [line a b &amp; [extra]])</pre><p>Performs the test operation with prepared registers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute-cc
+  &quot;Performs the test operation with prepared registers.&quot;
+  [line a b &amp; [extra]]
+  (vm/execute (merge (vm/initial-state) {:gpr (assoc (vec (repeat 16 0)) 1 a 2 b)} extra)
+              (p/parse-line line)))</pre></details></article><article id='L327'><h2><a href='#L327'>extended-cc</a></h2><small>Test · line 327</small><pre>(extended-cc [])</pre><p>Check condition codes for extended operations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check condition codes for extended operations.&quot;} extended-cc
+  (let [cpu (assoc (vm/initial-state) :memory [1 2 1 3]
+                   :gpr (assoc (vec (repeat 16 0)) 1 2 2 2 3 2))
+        end (vm/execute cpu (p/parse-line &quot;CLCL 0,2&quot;))]
+    (is (= 1 (psw/cc end)))
+    (is (= [1 1 3 1] (subvec (:gpr end) 0 4))))
+  (is (= [0 0 0 7] (:memory (execute-cc &quot;CS 1,2,0&quot; 0 7 {:memory [0 0 0 0]}))))
+  (is (= 1 (psw/cc (execute-cc &quot;CS 1,2,0&quot; 1 7 {:memory [0 0 0 0]}))))
+  (is (= 2 (psw/cc (execute-cc &quot;TRT 0(2),2&quot; 0 0 {:memory [0 1 0 8]}))))
+  (is (= 1 (psw/cc (execute-cc &quot;CDR 0,2&quot; 0 0 {:fpr [-1 0 2]}))))
+  (is (= 2 (psw/cc (execute-cc &quot;LPDR 0,2&quot; 0 0 {:fpr [0 0 -2]})))))</pre></details></article><article id='L221'><h2><a href='#L221'>global-invocations</a></h2><small>Test · line 221</small><pre>(global-invocations [])</pre><p>Track macro globals across successive expansions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Track macro globals across successive expansions.&quot;} global-invocations
+  (let [src &quot;MACRO\nCOUNTUP\nGBLA &amp;N\n&amp;N SETA &amp;N+1\nDC H'&amp;N'\nMEND\nCOUNTUP\nCOUNTUP&quot;]
+    (is (= [0 1 0 2] (:bytes (asm/assemble src))))
+    (is (= [0 1 0 2] (:bytes (asm/assemble src))))))</pre></details></article><article id='L165'><h2><a href='#L165'>hfp</a></h2><small>Test · line 165</small><pre>(hfp [])</pre><p>Compare hexadecimal floating-point encodings with known bytes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare hexadecimal floating-point encodings with known bytes.&quot;} hfp
+  (doseq [[k x expected] [[:E &quot;1&quot; &quot;41 10 00 00&quot;] [:E &quot;-2.5&quot; &quot;C1 28 00 00&quot;]
+                          [:D &quot;0.5&quot; &quot;40 80 00 00 00 00 00 00&quot;]
+                          [:L &quot;1&quot; &quot;41 10 00 00 00 00 00 00 33 00 00 00 00 00 00 00&quot;]
+                          [:E &quot;0&quot; &quot;00 00 00 00&quot;]]]
+    (is (= expected (d/hex (fp/encode k x))))
+    (is (== (bigdec x) (fp/decode (d/raw (fp/encode k x))))))
+  (doseq [k [:E :D :L] i (range -64 64)]
+    (let [x (fp/decode (into [(+ 64 i) 16] (repeat 2 0)))]
+      (is (== x (fp/decode (fp/encode k x))))))
+  (doseq [x [&quot;1E100&quot; &quot;1E-100&quot; &quot;NaN&quot;]] (is (thrown? Exception (fp/encode :E x))))
+  (let [b (:bytes (asm/assemble (slurp &quot;examples/float_macro.asm&quot;)))]
+    (is (= 1.5 (fp/read-number b 0 :E)))
+    (is (= -2.5 (fp/read-number b 8 :D))))
+  (is (= [1 2 3 4] (:bytes (asm/assemble &quot;DC E'1'&quot; {:data-hooks {:E (constantly [1 2 3 4])}})))))</pre></details></article><article id='L462'><h2><a href='#L462'>hfp-exact</a></h2><small>Test · line 462</small><pre>(hfp-exact [])</pre><p>Compare exact hexadecimal floating-point execution results.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare exact hexadecimal floating-point execution results.&quot;} hfp-exact
+  (let [run (fn [ops mem] (vm/run (mapv p/parse-line ops) {:cpu {:memory mem}}))
+        c (run [&quot;LD 0,0&quot; &quot;SD 0,8&quot; &quot;STD 0,16&quot;]
+               [65 32 0 0 0 0 0 1 65 32 0 0 0 0 0 0 0 0 0 0 0 0 0 0])]
+    (is (= [52 16 0 0 0 0 0 0] (subvec (:memory c) 16)))
+    (is (= 2 (:cc @(:psw c))))
+    (is (= [64 85 85 85 85 85 85 85]
+           (subvec (:memory (run [&quot;LD 2,0&quot; &quot;DD 2,8&quot; &quot;STD 2,0&quot;]
+                                [65 16 0 0 0 0 0 0 65 48 0 0 0 0 0 0])) 0 8)))))</pre></details></article><article id='L210'><h2><a href='#L210'>host-controls</a></h2><small>Test · line 210</small><pre>(host-controls [])</pre><p>Assemble channel command words and control directives.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Assemble channel command words and control directives.&quot;} host-controls
+  (let [a (asm/assemble &quot;READ CCW0 X'02',BUF,X'20',80\nWRITE CCW1 1,BUF,0,80\nBUF DS CL80&quot;)]
+    (is (= [2 0 0 16 32 0 0 80 1 0 0 80 0 0 0 16] (subvec (:bytes a) 0 16)))
+    (is (= [1 12] (mapv :offset (:relocations a)))))
+  (is (= {12 0} (:bases (asm/assemble &quot;USING *,12\nPUSH USING\nDROP 12\nPOP USING&quot;))))
+  (is (= -2.5 (vm/read-floating {:memory (fp/encode :D &quot;-2.5&quot;)} 0 :D)))
+  (is (= :custom (vm/read-floating {:read-hfp (constantly :custom)} 0 :D)))
+  (is (thrown? Exception (asm/assemble &quot;POP USING&quot;)))
+  (is (thrown? Exception (asm/assemble &quot;MNOTE 8,'Abbruch'&quot;))))</pre></details></article><article id='L284'><h2><a href='#L284'>live-psw</a></h2><small>Test · line 284</small><pre>(live-psw [])</pre><p>Ensure CPU instances retain independent PSW state.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Ensure CPU instances retain independent PSW state.&quot;} live-psw
+  (let [cpu (vm/initial-state) other (vm/initial-state) a (:psw cpu)]
+    (is (instance? clojure.lang.Atom a))
+    (swap! a assoc :ia 1234)
+    (is (identical? a (:psw (vm/execute cpu (p/parse-line &quot;CHI 1,1&quot;)))))
+    (is (= [1234 1] (mapv @a [:ia :cc])))
+    (is (= 0 (psw/cc other)))
+    (is (thrown? Exception (psw/set-cc! cpu 4))))
+  (doseq [[op a b cc] [[&quot;CR&quot; 2 2 0] [&quot;CR&quot; 0xffffffff 1 1] [&quot;CLR&quot; -1 1 2]
+                       [&quot;AR&quot; 2147483647 1 3] [&quot;SR&quot; -2147483648 1 3]
+                       [&quot;ALR&quot; -1 1 2] [&quot;ALR&quot; -1 2 3] [&quot;SLR&quot; 1 1 2]
+                       [&quot;LTR&quot; 0 -7 1] [&quot;LPR&quot; 0 -2147483648 3]
+                       [&quot;XR&quot; 5 5 0] [&quot;NR&quot; 3 2 1] [&quot;OR&quot; 1 4 1]]]
+    (is (= cc (psw/cc (execute-cc (str op &quot; 1,2&quot;) a b))) op))
+  (is (= -2147483648 (get-in (execute-cc &quot;AR 1,2&quot; 2147483647 1) [:gpr 1])))
+  (is (= 3 (psw/cc (execute-cc &quot;SPM 1&quot; 0x3f000000 0))))
+  (is (= 2 (psw/cc (execute-cc &quot;ALCR 1,2&quot; -1 0 {:cc 2}))))
+  (is (= 1 (psw/cc (execute-cc &quot;SRA 1,3&quot; -8 0))))
+  (is (= 3 (psw/cc (execute-cc &quot;SLA 1,1&quot; 0x40000000 0)))))</pre></details></article><article id='L438'><h2><a href='#L438'>machine-effects</a></h2><small>Test · line 438</small><pre>(machine-effects [])</pre><p>Inspect registers and memory after machine operations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Inspect registers and memory after machine operations.&quot;} machine-effects
+  (let [run (fn [lines bytes] (vm/run (mapv p/parse-line lines) {:cpu {:memory (vec bytes)}}))
+        cpu (run [&quot;LHI 1,4&quot; &quot;LHI 2,0&quot; &quot;AR 2,1&quot; &quot;BCT 1,8&quot; &quot;MHI 2,3&quot; &quot;SLL 2,1&quot;
+                  &quot;STM 1,2,0&quot; &quot;LM 3,4,0&quot; &quot;CVD 4,8&quot; &quot;CVB 5,8&quot; &quot;STH 5,16&quot; &quot;IC 6,17&quot;] (repeat 32 0))]
+    (is (= [0 60 0 60 60 60] (subvec (:gpr cpu) 1 7)))
+    (is (= [6 12] (subvec (:memory cpu) 14 16)))
+    (is (= [1 1 1 1 1] (:memory (run [&quot;MVC 1(4,0),0&quot;] [1 0 0 0 0]))))
+    (is (= [0x12 0x3c 0xf1 0xf2 0xc3]
+           (subvec (:memory (run [&quot;PACK 3(2,0),0(3,0)&quot; &quot;UNPK 5(3,0),3(2,0)&quot;] [241 242 195 0 0 0 0 0])) 3)))
+    (is (== 6.0 (get-in (run [&quot;LHI 1,3&quot; &quot;CDFBR 2,1&quot; &quot;ADR 2,2&quot; &quot;STD 2,0&quot; &quot;LD 4,0&quot;] (repeat 8 0)) [:fpr 4])))
+    (let [c (run [&quot;EDMK 0(4,0),4(0)&quot;] [64 32 32 32 18 60])]
+      (is (= [64 241 242 243 18 60] (:memory c)))
+      (is (= 1 (get-in c [:gpr 1])))
+      (is (= 2 (:cc @(:psw c)))))
+    (is (thrown? clojure.lang.ExceptionInfo (run [&quot;SSCH 0(0)&quot;] (repeat 8 0))))
+    (let [seen (atom false)]
+      (is (thrown-with-msg? Exception #&quot;Privileged operation&quot;
+             (vm/run [(p/parse-line &quot;SSCH 0(0)&quot;)]
+                     {:cpu {:machine-handler (fn [c _] (reset! seen true) c)}})))
+      (is (false? @seen)))
+    (is (= :SSCH (:seen (vm/run [(p/parse-line &quot;SSCH 0(0)&quot;)]
+                              {:cpu {:operator-check (constantly true) :machine-handler (fn [c ir] (assoc c :seen (first ir)))}}))))))</pre></details></article><article id='L261'><h2><a href='#L261'>macro-complex</a></h2><small>Test · line 261</small><pre>(macro-complex [])</pre><p>Expand nested macro expressions and substitutions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Expand nested macro expressions and substitutions.&quot;} macro-complex
+  (is (= [0 14] (:bytes (asm/assemble
+   &quot;MACRO\nCALC &amp;N\nLCLA &amp;K\n&amp;K SETA 2+3*&amp;N\n&amp;OK SETB (&amp;K EQ 14 AND NOT 0)\nAIF (&amp;OK).GOOD\nMEXIT\n.GOOD ANOP\nDC H'&amp;K'\nMEND\nCALC 4&quot;))))
+  (is (= [0 2] (:bytes (asm/assemble
+   &quot;MACRO\nSEL &amp;N\nAGO (&amp;N).A,.B\n.A ANOP\nDC H'1'\nMEXIT\n.B ANOP\nDC H'2'\nMEND\nSEL 2&quot;))))
+  (is (= [0 1 0 2 0 0 0 0 0 3] (:bytes (asm/assemble
+   &quot;MAIN CSECT\nDC H'1'\nDATA LOCTR\nDC H'3'\nMAIN LOCTR\nDC H'2'&quot;)))))</pre></details></article><article id='L142'><h2><a href='#L142'>mixed-source</a></h2><small>Test · line 142</small><pre>(mixed-source [])</pre><p>Assemble the mixed instruction and data field example.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Assemble the mixed instruction and data field example.&quot;} mixed-source
+  (let [src (slurp &quot;examples/fields.asm&quot;)
+        {:keys [symbols bytes bases dsects instructions]} (asm/assemble src)]
+    (is (= {:RECORD 16} dsects))
+    (is (= [0 4 0 4 12 18 21 24] (mapv symbols [:ID :TEXT :BEGIN :MSG :NUM :PRICE :FLAGS :BUF])))
+    (is (empty? bases))
+    (is (= 2 (count instructions)))
+    (is (= &quot;18 35 07 FE C8 81 93 93 96 5A 40 40 00 00 00 2A FF FE 12 34 5C F0 0F 00 00 00 00 00 00 00 00 00&quot; (d/hex bytes)))
+    (is (= bytes (mapv #(bit-and % 255) (take 32 (drop 96 (emit/emit &quot;DEMO&quot; src)))))))
+  (is (= [193 107 94 125 130] (:bytes (asm/assemble &quot;DC C'A,;''b' ; Ende&quot;))))
+  (is (= [255 255 255 254 18 61 241 210]
+         (:bytes (asm/assemble &quot;DC F'-2',P'-123',Z'-12'&quot;))))
+  (is (= [1 1 0 0 2] (:bytes (asm/assemble &quot;DC 2C'Hi'\nDS F&quot;
+      {:data-hooks {:C (constantly [1]) [:DS :F] (constantly [2])}}))) &quot;alignment&quot;)
+  (is (= :ok (:custom (asm/assemble &quot;COPY TEST&quot; {:directive-hooks {:COPY (fn [st _] (assoc st :custom :ok))}}))))
+  (is (= [7 254 7 0 0 0] (:bytes (asm/assemble &quot;BR 14\nCNOP 0,4\nORG 6&quot;))))
+  (doseq [src [&quot;DC X'GG'&quot; &quot;DC H'32768'&quot; &quot;DC C'abc&quot; &quot;DS BAD&quot; &quot;DC F&quot; &quot;COPY TEST&quot;
+               &quot;END\nBR 14&quot; &quot;X DS F\nX DS H&quot; &quot;A DSECT\nLR 2,3&quot;]]
+    (is (thrown? Exception (asm/assemble src)))))</pre></details></article><article id='L110'><h2><a href='#L110'>psw-and-emission</a></h2><small>Test · line 110</small><pre>(psw-and-emission [])</pre><p>Compare reset PSW state and emitted machine instructions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare reset PSW state and emitted machine instructions.&quot;} psw-and-emission
+  (is (= psw/reset-psw @(:psw (vm/initial-state))))
+  (is (thrown? Exception (psw/load-ipl (repeat 8 0))))
+  (doseq [cc (range 4) mask (range 16)]
+    (let [p (psw/load-ipl [0 8 (* cc 16) 0 128 0 1 0])]
+      (is (= [cc 1 256] (mapv p [:cc :amode31 :ia])))
+      (is (= (pos? (bit-and mask ([8 4 2 1] cc)))
+             (psw/matches? {:psw p} mask)))))
+  (let [src (slurp &quot;examples/cc.asm&quot;)
+        data (vec (emit/emit &quot;CCDEMO&quot; src))]
+    (is (= data (vec (emit/emit &quot;CCDEMO&quot; (p/parse-source src)))))
+    (is (= 240 (count data)))
+    (is (= &quot;19 23 47 70 C0 0C 18 42 07 FE 07 00 18 43 07 FE&quot;
+           (d/hex (map #(bit-and 255 %) (subvec data 96 112)))))))</pre></details></article><article id='L15'><h2><a href='#L15'>reference</a></h2><small>Test · line 15</small><pre>(reference [])</pre><p>Compare instruction encodings with the reference examples.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare instruction encodings with the reference examples.&quot;} reference
+  (let [examples (mapcat #(edn/read-string (slurp (io/resource %))) [&quot;examples.edn&quot; &quot;additional.edn&quot;])]
+    (is (= 432 (count examples) (count op/opcodes)))
+    (is (= (set (keys op/opcodes)) (set (keys f/formats))
+           (set (map #(first (p/parse-line (first %))) examples))))
+    (doseq [[s h] examples]
+      (is (= h (str/replace (d/hex (assemble s)) &quot; &quot; &quot;&quot;)) s))))</pre></details></article><article id='L254'><h2><a href='#L254'>rounding</a></h2><small>Test · line 254</small><pre>(rounding [])</pre><p>Verify signed rounding behavior for each tested mode.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify signed rounding behavior for each tested mode.&quot;} rounding
+  (doseq [[mode pos neg] [[1 1 1] [4 0 0] [5 0 0] [6 1 0] [7 0 1]]]
+    (let [x (str &quot;1.000000476837158203125R&quot; mode)]
+      (is (= pos (last (fp/encode :EH x))))
+      (is (= neg (last (fp/encode :EH (str &quot;-&quot; x))))))))</pre></details></article><article id='L235'><h2><a href='#L235'>sections-and-rld</a></h2><small>Test · line 235</small><pre>(sections-and-rld [])</pre><p>Check relocation dictionary entries for multiple sections.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check relocation dictionary entries for multiple sections.&quot;} sections-and-rld
+  (let [src (slurp &quot;examples/multi.asm&quot;)
+        a (asm/assemble src) parts (:sections a) cards (cards-of src)]
+    (is (= [:MAIN :DATA] (mapv :section parts)))
+    (is (= [12 16] (mapv #(count (:bytes %)) parts)))
+    (is (= 16 (get-in a [:symbols :LIMIT])))
+    (is (= [24 53 7 254] (subvec (:bytes a) 0 4)))
+    (is (= 7 (count cards)))
+    (is (= [0 2 0 1 12 0 0 4] (subvec (cards 4) 16 24)))
+    (is (= [0 1 0 2 12 0 0 0] (subvec (cards 5) 16 24))))
+  (is (= [0 0 0 4] (subvec (:bytes (asm/assemble &quot;A1 DS F\nA2 DC A(A2-A1)&quot;)) 4)))
+  (is (= [0 2 0 1 14 0 0 0] (subvec ((cards-of &quot;EXTRN OUT\nDC A(4-OUT)&quot;) 3) 16 24)))
+  (is (= 44 (nth ((cards-of &quot;AREA DXD 2F\nDC Q(AREA)&quot;) 3) 20)))
+  (is (= 2 (nth (last (cards-of &quot;MAIN CSECT\nDC F'0'\nNEXT CSECT\nHERE BR 14\nEND HERE&quot;)) 15)))
+  (is (= 7 (expr/absolute &quot;1+2*3&quot;)))
+  (is (= -4 (expr/absolute &quot;-(5+3)/2&quot;)))
+  (is (thrown? Exception (expr/absolute &quot;1+2abc&quot;))))</pre></details></article><article id='L24'><h2><a href='#L24'>special-values</a></h2><small>Test · line 24</small><pre>(special-values [])</pre><p>Encode signed immediates and boundary operands.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Encode signed immediates and boundary operands.&quot;} special-values
+  (doseq [[s h] [[&quot;ahi r3,-1&quot; &quot;A7 3A FF FF&quot;] [&quot;LHI 0,-32768&quot; &quot;A7 08 80 00&quot;]
+                 [&quot;BRC 15,*-6&quot; &quot;A7 F4 FF FD&quot;] [&quot;LARL 14,*-2&quot; &quot;C0 E0 FF FF FF FF&quot;]
+                 [&quot;BR 14&quot; &quot;07 FE&quot;] [&quot;L R3,4095(R5,R12)&quot; &quot;58 35 CF FF&quot;]
+                 [&quot;MVC 0(256,12),0(13)&quot; &quot;D2 FF C0 00 D0 00&quot;]
+                 [&quot;AP 1(16,12),2(1,13)&quot; &quot;FA F0 C0 01 D0 02&quot;]
+                 [&quot;MVI 0(12),X'FF'&quot; &quot;92 FF C0 00&quot;]]]
+    (is (= h (d/hex (assemble s)))))
+  (is (= &quot;00000111 11111110&quot; (d/binary (assemble &quot;BR R14&quot;))))
+  (doseq [s [&quot;LR 16,0&quot; &quot;ST 2,4096(,1)&quot; &quot;MVC 0(0,1),2(3)&quot; &quot;LR 1&quot; &quot;J *+3&quot;
+             &quot;LHI 3,32768&quot; &quot;AP 0(17,2),0(1,3)&quot; &quot;L 1,1(2,3,4)&quot; &quot;BAD 3&quot;]]
+    (is (thrown? clojure.lang.ExceptionInfo (assemble s))))
+  (is (thrown? clojure.lang.ExceptionInfo (d/encode [:LR :RR 0 1 2]))))</pre></details></article><article id='L342'><h2><a href='#L342'>supervisor-calls</a></h2><small>Test · line 342</small><pre>(supervisor-calls [])</pre><p>Verify SVC dispatch coverage and service effects.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify SVC dispatch coverage and service effects.&quot;} supervisor-calls
+  (is (= (set (range 256)) (set (keys svc/catalog)) (set (keys svc/jump-table))))
+  (is (= 256 (count (set (vals svc/jump-table)))))
+  (is (= [:WTO :WTOR] (:names (svc/catalog 35))))
+  (is (= [:DYNALLOC] (:names (svc/catalog 99))))
+  (doseq [n (range 256)]
+    (let [ir (p/parse-line (str &quot;SVC &quot; n))
+          cpu (vm/initial-state)
+          before (psw/snapshot cpu)
+          end (vm/execute cpu ir)]
+      (is (= [10 n] (d/encode ir)))
+      (is (= n (get-in end [:last-svc :code])))
+      (is (true? (get-in end [:last-svc :stub?])))
+      (is (= before (psw/snapshot end)))
+      (is (= (:gpr cpu) (:gpr end)))
+      (is (= 1 (:pc end)))))
+  (let [pg (p/parse-source &quot;SVC 35&quot;)
+        guest (svc/install (vm/initial-state) 35 (fn [cpu ir] (assoc cpu :received ir)))
+        other (vm/initial-state)]
+    (is (= (first pg) (:received (vm/run pg {:cpu guest}))))
+    (is (nil? (:received (vm/run pg {:cpu other}))))
+    (is (thrown? clojure.lang.ExceptionInfo (vm/run pg {:cpu {:strict-svc? true}})))
+    (is (thrown? clojure.lang.ExceptionInfo (svc/install other 256 identity)))
+    (is (thrown? clojure.lang.ExceptionInfo (svc/install other -1 identity)))
+    (is (= :halt (with-redefs [svc/svc-035 (fn [cpu _] (assoc cpu :reason :halt :halted? true))]
+                   (:reason (vm/run pg)))))))</pre></details></article><article id='L199'><h2><a href='#L199'>symbolic-operands</a></h2><small>Test · line 199</small><pre>(symbolic-operands [])</pre><p>Resolve symbolic addresses into encoded operands.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Resolve symbolic addresses into encoded operands.&quot;} symbolic-operands
+  (is (= [88 16 48 4] (:bytes (asm/assemble &quot;REC DSECT\nDS F\nFLD DS F\nMAIN CSECT\nUSING REC,3\nL 1,FLD&quot;))))
+  (is (= [167 244 0 3] (subvec (:bytes (asm/assemble &quot;J FIN\nLR 1,2\nFIN BR 14&quot;)) 0 4)))
+  (is (= 12 (count (:bytes (asm/assemble &quot;USING *,12\nL 1,=F'5'\nL 2,=F'5'&quot;)))))
+  (is (= 20 (count (:bytes (asm/assemble &quot;USING *,12\nL 1,=F'5'\nLTORG\nL 2,=F'5'&quot;)))))
+  (is (= [210 2 192 6 192 9] (subvec (:bytes (asm/assemble &quot;USING *,12\nMVC DEST,SRC\nDEST DS CL3\nSRC DC C'abc'&quot;)) 0 6)))
+  (doseq [src [&quot;USING *,12\nDROP 12\nL 1,V\nV DS F&quot; &quot;DC A(MISSING)&quot; &quot;ENTRY MISSING&quot;
+               &quot;USING *,12\nL 1,V\nDS 4096C\nV DS F&quot; &quot;MACRO\nHELLO&quot;]]
+    (is (thrown? Exception (asm/assemble src)))))</pre></details></article></html>

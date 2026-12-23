@@ -1,0 +1,160 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.grid</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.grid</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/grid.clj</p><a href='unit-39.html'>esa390.commands</a> · <a href='unit-45.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.display</a> · <a href='unit-101.html'>esa390.rexx.runtime</a> · <a href='unit-110.html'>esa390.subsystem3270</a><article id='L10'><h2><a href='#L10'>command-screen</a></h2><small>Public · line 10</small><pre>(command-screen [uid output {:keys [line pos scroll]} status])</pre><p>Builds a 24 by 80 command screen with scrollback and a horizontally scrolling input line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command-screen
+  &quot;Builds a 24 by 80 command screen with scrollback and a horizontally scrolling input line.&quot;
+  [uid output {:keys [line pos scroll]} status]
+  (let [rows (vec (mapcat #(or (seq (re-seq #&quot;.{1,80}&quot; %)) [&quot;&quot;]) (s/split-lines output)))
+        end (max 0 (- (count rows) (min scroll (max 0 (- (count rows) 20)))))
+        left (max 0 (- pos 73))
+        page (subvec rows (max 0 (- end 20)) end)
+        lines (concat [(str &quot; &quot; uid &quot;       3278-2         &quot; status
+                            (when (pos? scroll) &quot;   SCROLLBACK&quot;))]
+                      page (repeat (- 20 (count page)) &quot;&quot;)
+                      [status (str &quot;===&gt; &quot; (subs line left))
+                       (str &quot; F3 Clear    F7/F8 Scroll    Up/Down History    Enter Submit    &quot; (if (s/starts-with? uid &quot;MVS/TSO&quot;) &quot;ISPF&quot; &quot;HELP&quot;))])
+        cells (mapv #(max 64 %) (t/ebcdic (apply str (map #(format &quot;%-80.80s&quot; %) lines))))
+        stream (concat [245 194 29 40] (subvec cells 1 79) [29 32]
+                       (subvec cells 80 1764) [29 64] (subvec cells 1765 1839)
+                       [29 32] (subvec cells 1840) [17] (t/address (+ 1765 (- pos left))) [19])]
+    (assoc (t/write-stream (t/blank) stream) :locked? (= status &quot;RUNNING&quot;))))</pre></details></article><article id='L41'><h2><a href='#L41'>edit-line</a></h2><small>Public · line 41</small><pre>(edit-line [{:keys [line pos history index], :as state} key text])</pre><p>Changes the command text and cursor without altering protected output rows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edit-line
+  &quot;Changes the command text and cursor without altering protected output rows.&quot;
+  [{:keys [line pos history index] :as state} key text]
+  (let [a (subs line 0 pos) b (subs line pos)
+        recall (fn [n] (let [v (get history n &quot;&quot;)] (assoc state :index n :line v :pos (count v))))]
+    (case key
+      :text (assoc state :line (str a text b) :pos (+ pos (count text)) :scroll 0)
+      8 (if (zero? pos) state (assoc state :line (str (subs a 0 (dec pos)) b) :pos (dec pos)))
+      127 (assoc state :line (str a (apply str (next b))))
+      37 (assoc state :pos (max 0 (dec pos)))
+      39 (assoc state :pos (min (count line) (inc pos)))
+      36 (assoc state :pos 0)
+      35 (assoc state :pos (count line))
+      38 (recall (max 0 (dec index)))
+      40 (recall (min (count history) (inc index)))
+      (27 114) (recall (count history))
+      (118 33) (update state :scroll + 20)
+      (119 34) (update state :scroll #(max 0 (- % 20)))
+      state)))</pre></details></article><article id='L29'><h2><a href='#L29'>enter-line</a></h2><small>Public · line 29</small><pre>(enter-line [line])</pre><p>Submit edited text as modified 3270 fields, reassembling long commands in order.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} enter-line
+  &quot;Submit edited text as modified 3270 fields, reassembling long commands in order.&quot;
+  [line]
+  (apply str
+    (for [part (partition-all 72 line)
+          :let [panel (t/build-panel [{:row 23 :col 6 :width 73 :input true :cursor true :id :cmd}])
+                v (apply str part)
+                screen (-&gt; (t/blank) (t/write-stream (:stream panel)) (t/type-text v) (t/press :enter))
+                result (get-in (t/panel-result panel (:reply screen)) [:values :cmd])]]
+      (if (= result v) result (throw (ex-info &quot;Input cannot round-trip through CP037&quot; {}))))))</pre></details></article><article id='L62'><h2><a href='#L62'>message-pages</a></h2><small>Private · line 62</small><pre>(message-pages [{:keys [from text all]}])</pre><p>Builds protected 3270 pages without interpreting user-supplied bytes as orders.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} message-pages
+  &quot;Builds protected 3270 pages without interpreting user-supplied bytes as orders.&quot;
+  [{:keys [from text all]}]
+  (let [lines (mapcat #(or (seq (re-seq #&quot;.{1,78}&quot; %)) [&quot;&quot;]) (s/split (s/replace text #&quot;[\p{Cntrl}&amp;&amp;[^\n]]&quot; &quot; &quot;) #&quot;\n&quot; -1))
+        pages (vec (partition-all 21 lines))]
+    (map (fn [n rows]
+            (let [header (str (if all &quot; MSG ALL FROM &quot; &quot; MSG FROM &quot;) from &quot;    &quot; (inc n) &quot;/&quot; (count pages))
+                  body (concat [header &quot;&quot;] rows (repeat (- 21 (count rows)) &quot;&quot;) [&quot; ENTER&quot;])
+                  cells (t/ebcdic (apply str (map #(format &quot;%-80.80s&quot; %) body)))]
+              (t/write-stream (t/blank) (concat [245 194 29 40] (map #(max 64 %) (rest cells))))))
+          (range) pages)))</pre></details></article><article id='L75'><h2><a href='#L75'>terminal</a></h2><small>Public · line 75</small><pre>(terminal [machine output submit busy])</pre><p>Enter advances the overlay without sending an AID to the pending panel, command line or editor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} terminal
+  &quot;Enter advances the overlay without sending an AID to the pending panel, command line or editor.&quot;
+  [machine output submit busy]
+  (let [{:keys [cp tok uid worker]} @machine
+        state (atom {:line &quot;&quot; :pos 0 :scroll 0 :history [] :index 0})
+        request (atom nil) closed (atom false) pending (atom false) pending-screen (atom nil)
+        visible (atom true) inbox (atom []) detach (atom nil)
+        receive (fn [m]
+                  (locking inbox
+                    (cond (or @closed (not @visible)) :offline
+                          (&gt;= (count @inbox) 32) :full
+                          :else (do (swap! inbox conj (delay (message-pages m))) :ok))))
+        asm? #(when-let [job (:job @machine)] (not (.isDone job)))
+        editor? #(boolean (get-in @(:live cp) [tok :editor]))
+        model (fn [] (cond
+                       (seq @inbox) (first @(first @inbox))
+                       (:screen @request) ((:screen @request))
+                       (and @pending @pending-screen (not @request) (not (asm?))) (assoc @pending-screen :locked? true)
+                       (and (not @request) (or (editor?) (asm?))) (cp/screen cp tok)
+                       :else (command-screen (str (if (:tso @machine) &quot;MVS/TSO&quot; (case (:system @machine) :mvs &quot;MVS&quot; :vse &quot;DOS/VSE&quot; &quot;VM/CMS&quot;)) &quot;  &quot; (or (get-in @machine [:tso :id]) uid &quot;LOGIN&quot;)) (.getText output) @state
+                                             (cond @request &quot;INPUT&quot; @busy &quot;RUNNING&quot; :else &quot;READY&quot;))))
+        view (proxy [JPanel] []
+               (paintComponent [g] (when-not @closed (try (display/paint g (model))
+                                                          (catch Exception _ nil)))))
+        refresh #(.repaint view)
+        timer (Timer. 300 (reify ActionListener (actionPerformed [_ _] (refresh))))
+        finish (fn [value] (when-let [r @request] (reset! request nil) (deliver (:done r) value)))
+        wait! (fn [req]
+                (let [done (promise)]
+                  (SwingUtilities/invokeLater
+                   (fn [] (if @closed (deliver done nil)
+                            (do (reset! request (assoc req :done done)) (refresh)))))
+                  @done))
+        handle (fn [k text shift alt]
+                 (let [{:keys [screen terminal]} @request
+                       ispf? (and screen (:ispf-editor (screen)))
+                       directory? (and (editor?) (not screen) (get-in @(:live cp) [tok :editor :directory]))
+                       record-editor? (or ispf? (and (editor?) (not screen) (not directory?)))
+                       k (if (and record-editor? alt) (case k 79 155 80 :toggle-prefix 85 20 k) k)
+                       k (if (or ispf? record-editor?) (get {33 118 34 119} k k) k)
+                       pf (when (and (number? k) (&lt;= 112 k 123)) (+ (- k 111) (if shift 12 0)))
+                       aid (cond (and alt (#{49 50 51} k)) (keyword (str &quot;pa&quot; (- k 48)))
+                                 pf (keyword (str &quot;pf&quot; pf)) (= k 10) :enter (= k 27) :clear)]
+                   (cond
+                     (seq @inbox)
+                     (when (= aid :enter)
+                       (locking inbox
+                         (let [pages (next @(first @inbox))]
+                           (swap! inbox #(if pages (assoc % 0 (delay pages)) (vec (rest %)))))))
+                     (and @pending (not @request) (not (asm?))) nil
+                     (or screen (and (not @request) (or (asm?) (and (editor?) (not @busy)))))
+                     (when-not (and @pending (not screen) (not @request))
+                       (let [send (or terminal #(apply cp/terminal! cp tok %&amp;))]
+                         (cond
+                           (and ispf? (= k 115)) (send :stroke 36 nil false)
+                           (and ispf? (not aid)) (send :stroke k text shift)
+                           (and (or screen (asm?)) aid) (do (send :press aid) (when (and screen (:reply (screen))) (finish true)))
+                           (and (not screen) (= aid :enter)
+                                (not (get-in @(:live cp) [tok :editor :directory]))
+                                (let [v (cp/screen cp tok) p (:cursor v)]
+                                  (and (&lt;= 2 (quot p 80) 19) (&gt;= (mod p 80) 7)
+                                       (not-any? #(odd? (get-in v [:fields (* 80 %)] 0)) (range 2 21))
+                                       (even? (get-in v [:fields 1765] 0)))))
+                           (send :move (- 87 (mod (:cursor (cp/screen cp tok)) 80)))
+                           (and (not screen) aid)
+                           (do (reset! pending-screen (cp/screen cp tok))
+                               (reset! pending true)
+                               (.execute worker
+                                 (fn [] (try (binding [rx/*io* {:panel-driver (fn [s t _] (wait! {:screen s :terminal t}))
+                                                                          :echo (fn [line] (SwingUtilities/invokeLater
+                                                                                            #(.append output (str line &quot;\n&quot;))))
+                                                                          :input #(wait! {})}]
+                                               (if (= k 27) (cp/terminal! cp tok :home)
+                                                 (cp/editor-key! cp tok (or pf :enter))))
+                                             (finally (reset! pending false) (reset! pending-screen nil) (refresh))))))
+                           (and (not screen) (editor?))
+                           (send :stroke k text shift)
+                           text (send :text text)
+                           (= k 9) (send :tab)
+                           (= k 8) (send :backspace)
+                           (#{37 38 39 40} k) (send :move ({37 -1 38 -80 39 1 40 80} k))
+                           (and (not screen) (#{36 35 155 127} k)) (send ({36 :home 35 :erase 155 :insert 127 :delete} k)))))
+                     (or @request (not @busy))
+                     (if (= k 10)
+                       (let [{:keys [line history]} @state
+                             line (enter-line line)
+                             h (if (or @request (s/blank? line)) history (vec (take-last 100 (conj history (if (:tso @machine) line (commands/safe-password-line line))))))]
+                         (reset! state {:line &quot;&quot; :pos 0 :scroll 0 :index (count h) :history h})
+                         (if @request (finish line) (submit line)))
+                       (swap! state edit-line k text)))
+                   (refresh)))]
+    (.setPreferredSize view (Dimension. 926 582))
+    (.setFocusable view true)
+    (.setFocusTraversalKeysEnabled view false)
+    (.addKeyListener view
+      (proxy [KeyAdapter] []
+        (keyTyped [e]
+          (let [c (.getKeyChar e)]
+            (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
+              (try (handle :text (str c) false false) (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+        (keyPressed [e]
+          (try (handle (.getKeyCode e) nil (.isShiftDown e) (.isAltDown e))
+               (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+    {:visible visible :view view :model model :handle handle :request request
+     :start (fn [] (when tok (reset! detach (cp/attach-display! cp tok receive))) (.start timer) (.requestFocusInWindow view))
+     :close (fn [] (locking inbox (reset! closed true) (when-let [f @detach] (f)) (reset! inbox [])) (.stop timer) (finish nil))
+     :input #(wait! {}) :panel (fn [screen terminal] (wait! {:screen screen :terminal terminal}))}))</pre></details></article></html>

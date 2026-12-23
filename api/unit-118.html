@@ -313,7 +313,21 @@
     (is (= &quot;***     &quot; (subs (first (t/display v)) 1 9) (subs (first (t/display remote)) 1 9)))
     (is (= (t/ebcdic &quot;***&quot;) (subvec (:cells remote) 1 4)))
     (is (= &quot;** &quot; (subs (first (t/display (t/backspace v))) 1 4)))
-    (is (= &quot;a B&quot; (get-in (t/panel-result panel (:reply (t/press v :enter))) [:values :pin])))))</pre></details></article><article id='L78'><h2><a href='#L78'>poll-until!</a></h2><small>Public · line 78</small><pre>(poll-until! [terminal pred message])</pre><p>Refresh a headless client until it has the desired screen.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} poll-until!
+    (is (= &quot;a B&quot; (get-in (t/panel-result panel (:reply (t/press v :enter))) [:values :pin])))))</pre></details></article><article id='L451'><h2><a href='#L451'>numbered-pages</a></h2><small>Test · line 451</small><pre>(numbered-pages [])</pre><p>Page through a hundred virtual rows and verify prefix edits and redraws.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Page through a hundred virtual rows and verify prefix edits and redraws.&quot;} numbered-pages
+  (let [e (x/init &quot;FILE DATA A&quot; nil)
+        numbered (:buffer (p/stroke (p/render e) :toggle-prefix nil false))
+        labels #(mapv (fn [line] (subs line 1 6)) (subvec (vec (t/display (p/render %))) 2 21))
+        pages (take 6 (iterate #(x/command % &quot;FORWARD&quot; &quot;&quot; {}) numbered))
+        end (last pages)
+        changed (first (p/receive end (p/stroke (assoc (p/render end) :cursor 1607) :text &quot;Z&quot; false)))
+        first-page (x/command changed &quot;TOP&quot; &quot;&quot; {})
+        insert (first (p/receive first-page (p/stroke (assoc (p/render first-page) :cursor 161) :text &quot;I&quot; false)))]
+    (is (= (map #(format &quot;%05d&quot; %) (range 1 101)) (distinct (mapcat labels pages))))
+    (is (zero? (x/size end)))
+    (is (= &quot;00064&quot; (first (labels (x/command end &quot;BACKWARD&quot; &quot;&quot; {})))))
+    (is (= &quot;Z&quot; (get-in changed [:lines 99])))
+    (is (= &quot;Z&quot; (get-in insert [:lines 100])))
+    (is (= &quot;00101&quot; (nth (labels (x/command insert &quot;BOTTOM&quot; &quot;&quot; {})) 8)))))</pre></details></article><article id='L78'><h2><a href='#L78'>poll-until!</a></h2><small>Public · line 78</small><pre>(poll-until! [terminal pred message])</pre><p>Refresh a headless client until it has the desired screen.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} poll-until!
   &quot;Refresh a headless client until it has the desired screen.&quot;
   [terminal pred message]
   (await! #(do ((:poll terminal)) (pred)) message))</pre></details></article><article id='L379'><h2><a href='#L379'>prefix-toggle</a></h2><small>Test · line 379</small><pre>(prefix-toggle [])</pre><p>Preserve draft records and prefix commands across Alt+P and Enter.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve draft records and prefix commands across Alt+P and Enter.&quot;} prefix-toggle
@@ -322,7 +336,7 @@
         numbered (p/stroke draft :toggle-prefix nil false)
         prefixed (p/stroke (assoc numbered :cursor 241) :text &quot;D&quot; false)
         back (p/stroke prefixed :toggle-prefix nil false)]
-    (is (= &quot;=    &quot; (subs ((t/display draft) 2) 1 6)))
+    (is (= &quot;=====&quot; (subs ((t/display draft) 2) 1 6)))
     (is (= &quot;00001&quot; (subs ((t/display numbered) 2) 1 6)))
     (is (= &quot;00002&quot; (subs ((t/display numbered) 3) 1 6)))
     (is (= (:cursor draft) (:cursor numbered)))

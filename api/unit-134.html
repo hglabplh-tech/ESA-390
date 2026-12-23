@@ -52,8 +52,8 @@
   (let [{:keys [number prefix case]} (:settings e)]
     (str &quot;Insert/Alt+O &quot; (if insert? &quot;INS&quot; &quot;OVR&quot;)
          &quot;   Caps Lock/Alt+U &quot; (if (= case &quot;UPPER&quot;) &quot;ON&quot; &quot;OFF&quot;)
-         &quot;   Alt+P &quot; (cond (not prefix) &quot;OFF&quot; number &quot;00001&quot; :else &quot;=&quot;)
-         &quot;   C/CC Copy  D/DD Delete&quot;)))</pre></details></article><article id='L59'><h2><a href='#L59'>normalize</a></h2><small>Public · line 59</small><pre>(normalize [code])</pre><p>Normalizes the input text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} normalize
+         &quot;   Alt+P &quot; (cond (not prefix) &quot;OFF&quot; number &quot;00001&quot; :else &quot;=====&quot;)
+         &quot;  C/CC Copy D/DD Del&quot;)))</pre></details></article><article id='L59'><h2><a href='#L59'>normalize</a></h2><small>Public · line 59</small><pre>(normalize [code])</pre><p>Normalizes the input text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} normalize
   &quot;Normalizes the input text.&quot;
   [code]
   (let [v (s/upper-case (s/trim code))]
@@ -111,8 +111,8 @@
   (when (get-in e [:settings :prefix])
     (or (get (:pending e) i)
         (if (get-in e [:settings :number])
-          (cond (&gt; i (x/size e)) &quot;&quot; (&gt; i 99999) &quot;#####&quot; :else (format &quot;%05d&quot; i))
-          &quot;=&quot;))))</pre></details></article><article id='L113'><h2><a href='#L113'>receive</a></h2><small>Public · line 113</small><pre>(receive [e screen])</pre><p>Applies modified fields.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} receive
+          (if (&gt; i 99999) &quot;#####&quot; (format &quot;%05d&quot; i))
+          &quot;=====&quot;))))</pre></details></article><article id='L113'><h2><a href='#L113'>receive</a></h2><small>Public · line 113</small><pre>(receive [e screen])</pre><p>Applies modified fields.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} receive
   &quot;Applies modified fields.&quot;
   [e screen]
   (let [lines (t/display screen) modified #(odd? (get (:fields screen) (+ (* 80 %1) %2) 0))

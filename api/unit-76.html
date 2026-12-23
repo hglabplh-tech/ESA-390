@@ -15,7 +15,7 @@
                op #(cp/command! h operator %)]
            (is (= (cmd &quot;QUERY USERS&quot;) (cmd &quot;CP LIST USERS&quot;) (cmd &quot;LIST USERS&quot;)))
            (is (some #{&quot;OFFLINE&quot;} (cmd &quot;LIST USERS&quot;)))
-           (is (= [&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;U1&quot; &quot;U2&quot;] (cmd &quot;Q NAMES&quot;) (cmd &quot;QUERY ONLINE&quot;)
+           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot; &quot;U1       - 2001&quot; &quot;U2       - 2002&quot;] (cmd &quot;Q NAMES&quot;) (cmd &quot;QUERY ONLINE&quot;)
                   (cmd &quot;CP QUERY LOGGED ON&quot;) (cmd &quot;LIST LOGGEDON USERS&quot;)))
            (is (false? (:online? (cmd &quot;QUERY USER OFFLINE&quot;))))
            (is (true? (:online? (cmd &quot;QUERY USER U1&quot;))))
@@ -26,10 +26,10 @@
            (is (= {:forced &quot;U1&quot;} (op &quot;CP FORCE USER U1&quot;)))
            (is (thrown? Exception (ordinary &quot;QUERY USERID&quot;)))
            (is (= &quot;U2&quot; (cp/command! h u2 &quot;QUERY USERID&quot;)))
-           (is (= [&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;U2&quot;] (cmd &quot;QUERY ONLINE&quot;)))
+           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot; &quot;U2       - 2002&quot;] (cmd &quot;QUERY ONLINE&quot;)))
            (is (some #{&quot;U1&quot;} (cmd &quot;LIST USERS&quot;)))
            (is (= {:forced &quot;U2&quot;} (cmd &quot;FORCE USER U2&quot;)))
-           (is (= [&quot;MAIN&quot; &quot;OPERATOR&quot;] (cmd &quot;CP QUERY NAMES&quot;)))
+           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot;] (cmd &quot;CP QUERY NAMES&quot;)))
            (is (thrown? Exception (cmd &quot;CP FORCE USER U2&quot;)))))))))</pre></details></article><article id='L69'><h2><a href='#L69'>fullscreen-filelist</a></h2><small>Test · line 69</small><pre>(fullscreen-filelist [])</pre><p>Interactively scroll a full directory, run row commands and return from XEDIT with the same selection.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Interactively scroll a full directory, run row commands and return from XEDIT with the same selection.&quot;} fullscreen-filelist
   (sandbox
    (fn [root]

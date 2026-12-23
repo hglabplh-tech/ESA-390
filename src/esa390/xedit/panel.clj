@@ -24,8 +24,8 @@
   (when (get-in e [:settings :prefix])
     (or (get (:pending e) i)
         (if (get-in e [:settings :number])
-          (cond (> i (x/size e)) "" (> i 99999) "#####" :else (format "%05d" i))
-          "="))))
+          (if (> i 99999) "#####" (format "%05d" i))
+          "====="))))
 
 
 (defn- ^{:static true :edit "2026-12-22"} mode-legend
@@ -34,8 +34,8 @@
   (let [{:keys [number prefix case]} (:settings e)]
     (str "Insert/Alt+O " (if insert? "INS" "OVR")
          "   Caps Lock/Alt+U " (if (= case "UPPER") "ON" "OFF")
-         "   Alt+P " (cond (not prefix) "OFF" number "00001" :else "=")
-         "   C/CC Copy  D/DD Delete")))
+         "   Alt+P " (cond (not prefix) "OFF" number "00001" :else "=====")
+         "  C/CC Copy D/DD Del")))
 
 
 (defn ^{:static true :edit "2026-12-20"} render

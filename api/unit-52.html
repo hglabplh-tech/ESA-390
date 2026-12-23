@@ -11,6 +11,8 @@
                   login (fn [] (wait-for &quot;UserID&quot;) ((:type c) &quot;MAIN&quot;) ((:key c) 9) (send-line &quot;temporarypass123&quot;))]
               (login) (wait-for &quot;CMS READY&quot;)
               (let [tok ((tt/tokens h) &quot;MAIN&quot;) vm (get @(:live h) tok)]
+                (send-line &quot;CP QUERY NAMES&quot;)
+                (wait-for &quot;MAIN     - 2000&quot;)
                 (send-line &quot;CP DISCONNECT&quot;)
                 (wait-for &quot;UserID&quot;)
                 (is (get-in @(:live h) [tok :disconnected?]))
@@ -33,7 +35,7 @@
                 (es/disconnect! a)
                 (is (= &quot;WIN2&quot; (run b &quot;CP QUERY USERID&quot;))))
               (finally (es/disconnect! a) (es/disconnect! b))))
-          (finally (es/stop! m)))))))</pre></details></article><article id='L44'><h2><a href='#L44'>guests</a></h2><small>Test · line 44</small><pre>(guests [])</pre><p>Retain MVS IPL and accept VSE work while both guest consoles are detached.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain MVS IPL and accept VSE work while both guest consoles are detached.&quot;} guests
+          (finally (es/stop! m)))))))</pre></details></article><article id='L46'><h2><a href='#L46'>guests</a></h2><small>Test · line 46</small><pre>(guests [])</pre><p>Retain MVS IPL and accept VSE work while both guest consoles are detached.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain MVS IPL and accept VSE work while both guest consoles are detached.&quot;} guests
   (sandbox
     (fn [root]
       (let [m (tt/boot! root) h (:cp @m) main (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporarypass123&quot;))
@@ -47,7 +49,7 @@
             (let [ipl (cp/command! h mv &quot;D IPLINFO&quot;)]
               (cp/command! h mv &quot;DISC HOLD&quot;)
               (cp/command! h vs &quot;DISCONNECT&quot;)
-              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MVSG&quot; &quot;VSE&quot;]))
+              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MAIN     - 2000&quot; &quot;MVSG     - DSC&quot; &quot;VSE      - DSC&quot;]))
               (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
               (run &quot;WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14&quot;)
               (let [id (:id (run &quot;SUBMIT CHECK JCL A TO MVSG&quot;))
@@ -58,5 +60,6 @@
               (is (zero? (:rc (run &quot;SUBMIT COPYJOB JCL A TO VSE&quot;))))
               (is (= vs (accounts/login h &quot;VSE&quot;)))
               (is (= mv (accounts/login h &quot;MVSG&quot;)))
+              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MVSG     - 2002&quot; &quot;VSE      - 2001&quot;]))
               (is (= ipl (cp/command! h mv &quot;D IPLINFO&quot;)))))
           (finally (es/stop! m)))))))</pre></details></article></html>

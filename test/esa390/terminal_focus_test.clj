@@ -382,7 +382,7 @@
         numbered (p/stroke draft :toggle-prefix nil false)
         prefixed (p/stroke (assoc numbered :cursor 241) :text "D" false)
         back (p/stroke prefixed :toggle-prefix nil false)]
-    (is (= "=    " (subs ((t/display draft) 2) 1 6)))
+    (is (= "=====" (subs ((t/display draft) 2) 1 6)))
     (is (= "00001" (subs ((t/display numbered) 2) 1 6)))
     (is (= "00002" (subs ((t/display numbered) 3) 1 6)))
     (is (= (:cursor draft) (:cursor numbered)))
@@ -447,3 +447,19 @@
          (finally
            (swap! db assoc :login-screen (:login-screen old))
            (es/stop! m)))))))
+
+(deftest ^{:doc "Page through a hundred virtual rows and verify prefix edits and redraws."} numbered-pages
+  (let [e (x/init "FILE DATA A" nil)
+        numbered (:buffer (p/stroke (p/render e) :toggle-prefix nil false))
+        labels #(mapv (fn [line] (subs line 1 6)) (subvec (vec (t/display (p/render %))) 2 21))
+        pages (take 6 (iterate #(x/command % "FORWARD" "" {}) numbered))
+        end (last pages)
+        changed (first (p/receive end (p/stroke (assoc (p/render end) :cursor 1607) :text "Z" false)))
+        first-page (x/command changed "TOP" "" {})
+        insert (first (p/receive first-page (p/stroke (assoc (p/render first-page) :cursor 161) :text "I" false)))]
+    (is (= (map #(format "%05d" %) (range 1 101)) (distinct (mapcat labels pages))))
+    (is (zero? (x/size end)))
+    (is (= "00064" (first (labels (x/command end "BACKWARD" "" {})))))
+    (is (= "Z" (get-in changed [:lines 99])))
+    (is (= "Z" (get-in insert [:lines 100])))
+    (is (= "00101" (nth (labels (x/command insert "BOTTOM" "" {})) 8)))))

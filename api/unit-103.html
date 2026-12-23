@@ -183,4 +183,4 @@
     (p/check (not (#{&quot;PANEL.&quot; &quot;FIELD.&quot; &quot;MODIFIED.&quot;} stem)) &quot;Reserved panel stem&quot;)
     stem))</pre></details></article><article id='L224'><h2><a href='#L224'>summary</a></h2><small>Public · line 224</small><pre>(summary [r])</pre><p>Summarizes the result of execution.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} summary
   &quot;Summarizes the result of execution.&quot;
-  [r] (if (:language r) (str &quot;RC &quot; (:rc r)) r))</pre></details></article></html>
+  [r] (or (:console-text (meta r)) (if (:language r) (str &quot;RC &quot; (:rc r)) r)))</pre></details></article></html>

@@ -161,7 +161,7 @@
           (case op
             ("LOGIN" "LOGON") (do (check (not tok) "Log off first")
                         (let [auth (fn [uid chars]
-                                     (let [[t lease resumed?] (cp/logon-console! cp uid chars)
+                                     (let [[t lease resumed?] (cp/logon-console! cp uid chars (:console-id @m))
                                            system (get-in @(:live cp) [t :system])]
                                        (swap! m assoc :tok t :lease lease :uid uid :system system)
                                        (str uid (if resumed? "  RECONNECTED" (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY")))))]
@@ -370,7 +370,7 @@
                                                              (and (:grid @m) (re-find #"^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)" cmd) (vector? reply))
                                                              (if (seq reply) (s/join "\n" reply) "No files")
                                                              (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) ""
-                                                             :else reply))))
+                                                             :else (rx/summary reply)))))
                                (.setText header (if-let [t (:tso @m)] (str "TSO  " (:guest t) "  " (:id t)) (str (if guest? "  SESSION   " "  OPERATOR   ") uid "   "
                                                     (if transaction "CICS" (s/upper-case (name (or system phase)))))))
                                (.setVisible buttons (and (not (:tso @m)) (nil? transaction) (not (#{:vse :mvs} system))))
@@ -395,7 +395,7 @@
 
 (defn ^{:static true :edit "2026-12-21"} connection-cycle
   "Bind one controller connection to an ordinary guest grid and the existing authentication route."
-  [root login-cmd local?]
+  [root login-cmd local? & [console-id]]
   (let [m (guest-machine root) {:keys [worker cp]} @m
         closed (atom false)
         ui (edt! #(console-panel m nil))
@@ -410,7 +410,7 @@
                                     (catch Exception _ nil)
                                     (finally (java.util.Arrays/fill chars (char 0))))]
                     (or result (when-not @closed (recur)))))))]
-    (swap! m assoc :grid login :remote true :local-window local?)
+    (swap! m assoc :grid login :console-id console-id :remote true :local-window local?)
     (.execute worker
       (fn []
         (try
@@ -441,7 +441,8 @@
   "Recycle the guest after logout while retaining the window and TCP connection."
   ([root] (remote-session root "LOGIN" false))
   ([root cmd local?]
-   (let [cycle! #(connection-cycle root % local?)
+   (let [console-id (atom nil)
+         cycle! #(connection-cycle root % local? console-id)
          current (atom (cycle! cmd))]
      {:closed (fn []
                 (when ((:again @current))

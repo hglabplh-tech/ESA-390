@@ -17,6 +17,8 @@
                   login (fn [] (wait-for "UserID") ((:type c) "MAIN") ((:key c) 9) (send-line "temporarypass123"))]
               (login) (wait-for "CMS READY")
               (let [tok ((tt/tokens h) "MAIN") vm (get @(:live h) tok)]
+                (send-line "CP QUERY NAMES")
+                (wait-for "MAIN     - 2000")
                 (send-line "CP DISCONNECT")
                 (wait-for "UserID")
                 (is (get-in @(:live h) [tok :disconnected?]))
@@ -55,7 +57,7 @@
             (let [ipl (cp/command! h mv "D IPLINFO")]
               (cp/command! h mv "DISC HOLD")
               (cp/command! h vs "DISCONNECT")
-              (is (every? (set (run "CP QUERY NAMES")) ["MVSG" "VSE"]))
+              (is (every? (set (run "CP QUERY NAMES")) ["MAIN     - 2000" "MVSG     - DSC" "VSE      - DSC"]))
               (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
               (run "WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14")
               (let [id (:id (run "SUBMIT CHECK JCL A TO MVSG"))
@@ -66,5 +68,6 @@
               (is (zero? (:rc (run "SUBMIT COPYJOB JCL A TO VSE"))))
               (is (= vs (accounts/login h "VSE")))
               (is (= mv (accounts/login h "MVSG")))
+              (is (every? (set (run "CP QUERY NAMES")) ["MVSG     - 2002" "VSE      - 2001"]))
               (is (= ipl (cp/command! h mv "D IPLINFO")))))
           (finally (es/stop! m)))))))

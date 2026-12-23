@@ -39,3 +39,15 @@ This is a live session, not a checkpoint across CP shutdown.
 See [IBM console disconnection](https://www.ibm.com/docs/en/zvm/7.4.0?topic=machines-disconnecting-your-virtual-machine-operators-console),
 [IBM FORCE](https://www.ibm.com/docs/en/zvm/7.4.0?topic=commands-force),
 [EPROP](EPROP.md) and [regression tests](test/esa390/disconnect_test.clj).
+
+## CP QUERY NAMES
+
+    MAIN     - 2000
+    MVSG     - DSC
+    VSE      - 2001
+
+Each attached user has a four-digit hexadecimal logical terminal address,
+allocated from 2000. It is independent of the TCP port. DSC means that the
+guest remains logged on without a console. Reconnecting displays the current
+console address. LOGOFF removes the entry. See [aliases](FILELIST.md) and
+[IBM QUERY NAMES](https://www.ibm.com/docs/en/zvm/7.2.0?topic=commands-query-names).

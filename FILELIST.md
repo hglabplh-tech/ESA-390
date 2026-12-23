@@ -133,7 +133,7 @@ CP FORCE USER DEV
 
 QUERY USERS and LIST USERS list all directory accounts, including offline
 users. QUERY NAMES, QUERY ONLINE and QUERY LOGGEDON/LOGGED ON (or LIST ONLINE)
-list authenticated active CP sessions. QUERY USER id includes online? status.
+list logged-on users with a terminal address or [DSC](DISCONNECT.md). QUERY USER id includes online? status.
 Q is the QUERY abbreviation. Bare commands use automatic CP routing
 when CMS IMPCP is enabled; explicit CP always selects CP.
 

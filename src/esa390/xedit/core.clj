@@ -73,12 +73,20 @@
 
 (defn ^{:static true :edit "2026-12-20"} first-row
   "Determines the first line displayed."
-  [e] (max 1 (- (:pos e) 8)))
+  [e] (or (:page-top e) (max 1 (- (:pos e) 8))))
 
 
 (defn ^{:static true :edit "2026-12-20"} position
   "Sets the current position."
-  [e n] (assoc e :pos (min (inc (size e)) (max 0 n))))
+  [e n] (assoc (dissoc e :page-top) :pos (min (inc (size e)) (max 0 n))))
+
+(defn- page
+  "Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF."
+  [e delta]
+  (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (< (size e) 100)))
+    (let [top (max 1 (min (max 82 (- (size e) 17)) (+ (first-row e) delta)))]
+      (assoc (position e top) :page-top top))
+    (position e (+ (:pos e) delta))))
 
 
 (defn ^{:static true :edit "2026-12-20"} snapshot
@@ -272,8 +280,8 @@
       "TOP" (position e 0) ("BOT" "BOTTOM") (position e n)
       ("N" "NEXT" "DOWN" "DOW") (position e (+ (:pos e) (offset 1)))
       ("U" "UP") (position e (- (:pos e) (offset 1)))
-      ("F" "FORWARD") (position e (+ (:pos e) (* 18 (offset 1))))
-      ("B" "BACKWARD") (position e (- (:pos e) (* 18 (offset 1))))
+      ("F" "FORWARD") (page e (* 18 (offset 1)))
+      ("B" "BACKWARD") (page e (* -18 (offset 1)))
       "LEFT" (update e :col #(max 1 (- % (offset 70))))
       "RIGHT" (update e :col #(min 99999 (+ % (offset 70))))
       ("L" "LOC" "LOCATE" "FIND") (locate e arg)

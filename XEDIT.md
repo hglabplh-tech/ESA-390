@@ -111,7 +111,7 @@ The mode strip immediately above the command line shows the active settings. The
 |---|---|---|---|
 | Insert or Alt+O | Option+O | INS | Switch between insert and overwrite |
 | Caps Lock or Alt+U | Option+U | OFF | Switch between mixed and uppercase data entry |
-| Alt+P | Option+P | = | Switch between a marker and five-digit line numbers |
+| Alt+P | Option+P | ===== | Switch between a marker and five-digit line numbers |
 
 Caps Lock toggles SET CASE UPPER and SET CASE MIXED for the current editor buffer while preserving the search setting. QUERY CAPS returns ON or OFF. QUERY CASE also shows RESPECT or IGNORE. A toggle leaves the cursor, existing text, unsaved input and pending prefixes in place. It applies to subsequent text typed in the record area. The shortcut leaves the operating system lock state alone. If the desktop intercepts Caps Lock, use Alt+U. OFF preserves the characters delivered by the keyboard.
 
@@ -119,7 +119,9 @@ For a new XEDIT buffer, QUERY INSERT reports ON unless a profile changes it. Use
 
 ### Prefix display
 
-Press **Alt+P** (Mac **Option+P**) to switch between `=` and five-digit record numbers such as `00001`. The shortcut changes SET NUMBER for this buffer. Pending commands and typed prefixes stay visible. Line 100000 uses `#####` in the five-cell area. SET PREFIX OFF hides both styles.
+Press **Alt+P** (Mac **Option+P**) to switch between `=====` and five-digit record numbers such as `00001`. The shortcut changes SET NUMBER for this buffer. Pending commands and typed prefixes stay visible. Line 100000 uses `#####` in the five-cell area. SET PREFIX OFF hides both styles.
+
+Numbered mode labels blank input rows as well as existing records. In a short CMS file, Page Down (PF8) and Page Up (PF7) let you browse 00001 through 00100 without extending the file. Entering data on a later row creates the intervening records. Longer files continue past 00100. Prefixes are recalculated after insertions, deletions, paging and commands.
 
 ### Insert and overwrite mode
 

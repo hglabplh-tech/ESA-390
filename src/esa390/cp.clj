@@ -167,6 +167,15 @@
                           {:volume vol :start p :length n :mode mode :source [u a]}))))
 
 
+(defn- query-names
+  "List a consistent snapshot of logged-on guests with their current console status."
+  [cp]
+  (let [entries (mapv (fn [{:keys [uid disconnected? console-address]}]
+                        (format "%-8s - %s" uid (if disconnected? "DSC" (format "%04X" console-address))))
+                      (sort-by :uid (vals @(:live cp))))]
+    ;; Preserve one entry per guest for callers while fitting four entries per console row.
+    (with-meta entries {:console-text (s/join "\n" (map #(s/join ", " %) (partition-all 4 entries)))})))
+
 (defn ^{:static true :edit "2026-12-20"} admin!
   "Checks the management operands and changes the CP configuration."
   [cp line]
@@ -234,7 +243,7 @@
                                         (update-in spec [:spool-options :punch] dissoc :to) spec)]))))))))
         ["QUERY" "USER"] (do (arity! args 1) (assoc (dissoc (user db u) :credential :phases :decks :c-library) :online? (boolean (online cp u))))
         ["QUERY" "USERS"] (do (arity! args 0) (vec (sort (keys (:users db)))))
-        ["QUERY" "NAMES"] (do (arity! args 0) (vec (sort (map :uid (vals @(:live cp))))))
+        ["QUERY" "NAMES"] (do (arity! args 0) (query-names cp))
         ["ASSIGN" "DISK"] (assign! cp db args)
         ["DROP" "DISK"]
         (do (arity! args 2)
@@ -291,9 +300,20 @@
        :ok))))
 
 
+(defn- console-address
+  "Reuse the terminal's logical device number across logons when free. Called under the CP lock."
+  [cp terminal]
+  (let [used (into #{} (keep :console-address) (vals @(:live cp)))
+        previous (when terminal @terminal)
+        address (if (and previous (not (used previous))) previous
+                  (first (remove used (range 0x2000 0x10000))))]
+    (ensure! address "No free terminal address")
+    (when terminal (reset! terminal address))
+    address))
+
 (defn- ^{:static true :edit "2026-12-20"} login
   "Prepares the user session after signing up."
-  [cp userid password]
+  [cp userid password terminal]
   (locking cp
     (active cp)
     (let [u (s/upper-case userid) tok (UUID/randomUUID)
@@ -303,19 +323,19 @@
       (if existing
         (do
           (ensure! (get-in @(:live cp) [existing :disconnected?]) "Already logged on")
-          (swap! (:live cp) update existing assoc :disconnected? false :lease lease)
+          (swap! (:live cp) update existing assoc :disconnected? false :lease lease :console-address (console-address cp terminal))
           [existing lease true])
         (do
-          (swap! (:live cp) assoc tok {:uid u :lease lease :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
+          (swap! (:live cp) assoc tok {:uid u :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
                                     :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
           [tok lease false])))))
 (declare startup!)
 
 (defn logon-console!
   "Authenticate and claim a fresh console lease. Reconnection preserves the VM and skips PROFILE and IPL."
-  [cp u chars]
+  [cp u chars & [terminal]]
   (let [[tok lease resumed? :as result]
-        (try (login cp u chars)
+        (try (login cp u chars terminal)
              (catch Exception e (log/record! cp nil "ERROR" "LOGON-FAILED") (throw e)))]
     (try
       (when-not resumed? (startup! cp tok))
@@ -325,7 +345,7 @@
         (locking cp
           (when (= lease (get-in @(:live cp) [tok :lease]))
             (if resumed?
-              (swap! (:live cp) update tok assoc :disconnected? true :lease nil)
+              (swap! (:live cp) update tok assoc :disconnected? true :lease nil :console-address nil)
               (swap! (:live cp) dissoc tok))))
         (throw e)))))
 
@@ -347,7 +367,7 @@
     (ensure! (not (:disconnected? vm)) "Already disconnected")
     (log/record! cp (:uid vm) "INFO" "DISCONNECT")
     (reset! (:display-port vm) nil)
-    (swap! (:live cp) update tok assoc :disconnected? true :lease nil :display-port (atom nil))
+    (swap! (:live cp) update tok assoc :disconnected? true :lease nil :console-address nil :display-port (atom nil))
     (.notifyAll cp)
     (str "DISCONNECT " (:uid vm))))
 
@@ -553,7 +573,7 @@
                (swap! (:live cp) dissoc token)
                (.notifyAll cp)
                {:forced victim})
-      (= cmd "QUERY NAMES") (vec (sort (map :uid (vals @(:live cp)))))
+      (= cmd "QUERY NAMES") (query-names cp)
       (= cmd "QUERY TIME") (str (java.time.Instant/now))
       (= cmd "QUERY USERID") (if (= route "DIRECT") actor "OPERATOR")
       :else (admin! cp cmd))))

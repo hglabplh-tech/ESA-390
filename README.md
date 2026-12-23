@@ -1,4 +1,4 @@
-# ESA/390 0.80.5
+# ESA/390 0.80.6
 
 [CP DISCONNECT and reconnection](DISCONNECT.md)
 

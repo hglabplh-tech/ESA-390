@@ -223,4 +223,4 @@
 
 (defn ^{:static true :edit "2026-12-20"} summary
   "Summarizes the result of execution."
-  [r] (if (:language r) (str "RC " (:rc r)) r))
+  [r] (or (:console-text (meta r)) (if (:language r) (str "RC " (:rc r)) r)))

@@ -183,3 +183,66 @@ END"
     (is (= 42 (:rc (run-rx "say a(); exit 1; a: procedure; call b; return 0; b: procedure; exit 42"))))
     (is (thrown-with-msg? Exception #"no data" (run-rx "say empty(); exit; empty: procedure; return")))
     (is (thrown-with-msg? Exception #"nesting limit" (run-rx "say recurse(); exit; recurse: procedure; return recurse()")))))
+
+(deftest ^{:doc "Check IBM-style single-byte built-ins, omitted arguments and numeric settings."} builtins-81
+  (doseq [[source expected]
+          [["abbrev('PRINT','PR',2)" "1"] ["centre('ABC',8,'-')" "--ABC---"]
+           ["center('The blue sky',7)" "e blue "] ["compare('AB','AB.', '.')" "0"]
+           ["copies('ab',3)" "ababab"] ["delstr('ABCD',2,2)" "AD"]
+           ["delword('one  two  three',2,1)" "one  three"] ["find('a b c','b c')" "2"]
+           ["index('ABCABC','BC',4)" "5"] ["insert('x','AB',4,3,'.')" "AB..x.."]
+           ["justify('The blue sky',9,'+')" "The++blue"] ["lastpos('ab','abcab')" "4"]
+           ["overlay('AB','12345',2,3,'!')" "1AB!5"] ["verify('abc1','abc')" "4"]
+           ["verify('abc1','bc','M',3)" "3"] ["wordindex(' a  xyz',2)" "5"]
+           ["wordlength(' a  xyz',2)" "3"] ["wordpos('a b','a b a b',2)" "3"]
+           ["c2x(xrange('FE'x,'01'x))" "FEFF0001"] ["length(xrange())" "256"]
+           ["c2x(bitand('F0'x,'CC'x))" "C0"] ["c2x(bitor('F0'x,'CC'x))" "FC"]
+           ["c2x(bitxor('F0'x,'CC'x))" "3C"] ["c2x(bitxor('00FF'x,,'FF'x))" "FF00"]
+           ["strip('..abc..',,'.')" "abc"] ["substr('abc',2,5,'-')" "bc---"]
+           ["translate('ABC','x','AB','!')" "x!C"] ["translate('ABC','xy','AA')" "xBC"]
+           ["subword(' one   two  three',1,2)" "one   two"] ["space('a b',2,'_')" "a__b"]
+           ["datatype('ABC','U') datatype('1.0','W') datatype('01','B')" "1 1 1"]
+           ["abs(-15) sign(-4) max(1,2,7) min(1,2,-5)" "15 -1 7 -5"]
+           ["trunc(-3.149,2)" "-3.14"] ["format(' - 12.73',,4)" "-12.7300"] ["format(12.345,4,2)" "  12.35"]
+           ["format('12345.73',,,2,2)" "1.234573E+04"] ["format('12345.73',,3,,0)" "1.235E+4"]
+           ["format('1234567e5',,3,0)" "123456700000.000"]
+           ["random(1,6,12345)=random(1,6,12345)" "1"]
+           ["digits() fuzz() form()" "9 0 SCIENTIFIC"]
+           ["d2x(-1,4) x2d('FF',2) c2x(d2c(-127,2)) c2d('A',1)" "FFFF -1 FF81 -63"]
+           ["b2x('') x2b('')" " "]]]
+    (is (= [expected] (:output (run-rx (str "say " source)))) source))
+  (is (= ["6 1 ENGINEERING" "0.333333" "3" "6"]
+         (:output (run-rx "numeric digits 6; numeric fuzz 1; numeric form engineering; parse numeric d f m; say d f m; say 1/3; say inner(); say digits(); exit; inner: procedure; numeric digits 3; return digits()"))))
+  (doseq [bad ["length()" "copies('a',1,2)" "copies('X',-1)" "random(4,3)" "word('a',0)" "strip('a','X')" "x2b('FF F')"]]
+    (is (thrown? Exception (run-rx (str "say " bad))) bad)))
+
+(deftest ^{:doc "Round-trip the entire Cp037 byte range including distinct NEL and LF bytes."} all-octets
+  (is (= [(apply str (map #(format "%02X" %) (range 256))) "1525"]
+         (:output (run-rx "say c2x(xrange()); say c2x('1525'x)")))))
+
+(deftest ^{:doc "Share CMS variables between EXECs and restore only LASTING values after LOGOFF."} cms-pools
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root "/data")]
+         (d/format! file :fba "SCR001" 128)
+         (cp/register! h "SCR" :fba file)
+         (cp/admin! h "CREATE USER USER 64K")
+         (cp/admin! h "ASSIGN DISK USER 191 SCR 2 122 RW")
+         (let [a (accounts/login h "USER") cmd #(cp/command! h a %)]
+           (cmd "CMSFORMAT 191")
+           (cmd "ACCESS 191 A")
+           (cmd "WRITE INIT EXEC A /* REXX */
+x=value('k','one','GLOBAL')
+x=value('n','two','SESSION')
+x=value('k','three','LASTING demo')
+say userid()")
+           (cmd "WRITE READV EXEC A /* REXX */
+say value('k',,'GLOBAL')
+say value('n',,'GLOBAL')
+say value('k',,'GLOBAL demo')")
+           (is (= ["USER"] (:output (cmd "EXEC INIT"))))
+           (is (= "one" (cmd "GLOBALV GET K")))
+           (is (= ["one" "two" "three"] (:output (cmd "EXEC READV"))))
+           (cmd "LOGOFF")
+           (is (= ["" "" "three"] (:output (cp/command! h (accounts/login h "USER") "EXEC READV"))))))))))

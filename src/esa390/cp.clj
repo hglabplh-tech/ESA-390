@@ -796,6 +796,36 @@
     (commit! cp (assoc-in db [:language-repositories id] {:owner uid :data (cms/storage cpu addr 4096)}))))
 
 
+(defn- pool-data
+  "Read only this emulator's GLOBALV format and refuse unrelated files."
+  [cp tok pool]
+  (let [id (str pool " GLOBALV A")]
+    (if (seq (cms-command cp tok (str "FILELIST " id)))
+      (let [text (cms-command cp tok (str "TYPE " id))
+            _ (ensure! (s/starts-with? text "ESA390-GLOBALV-1 ") "Unrecognized GLOBALV file")
+            data (edn/read-string (subs text (count "ESA390-GLOBALV-1 ")))]
+        (ensure! (and (map? data) (every? string? (vals data))
+                      (every? #(or (string? %) (and (vector? %) (= 2 (count %)) (every? string? %))) (keys data)))
+                 "Invalid GLOBALV table")
+        data)
+      {})))
+
+(defn- global-value!
+  "Access CMS VALUE selectors through the session's GLOBALV table and disk permissions."
+  [cp tok name value selector]
+  (locking cp
+    (let [[pool group extra] (s/split (s/upper-case (s/trim selector)) #"\s+")
+          _ (ensure! (and (not extra) (#{"GLOBAL" "LASTING" "SESSION"} pool)) "Invalid VALUE selector")
+          key (if (or (nil? group) (= group "UNNAMED")) name [group name])
+          old (get-in (session cp tok) [:cms-options :values key] "")]
+      (when (some? value)
+        (when (not= pool "GLOBAL")
+          (let [data (assoc (pool-data cp tok pool) key value)]
+            (cms-command cp tok (str "WRITE " pool " GLOBALV A") (str "ESA390-GLOBALV-1 " (pr-str data)))))
+        (swap! (:live cp) assoc-in [tok :cms-options :values key] value))
+      old)))
+
+
 (defn- ^{:static true :edit "2026-12-20"} run-script
   "Link the script interpreter to the guest commands."
   [cp tok op filename args & [exact-id]]
@@ -840,7 +870,8 @@
                                  :else (cms-line! cp tok line vars))))
             :panel-io #(panel-dialog! cp tok %1 %2)
             :xedit #(xedit! cp tok %1 %2)
-            :source-id (str "CMS COMMAND " name (if macro? " XEDIT " " EXEC ") fm)
+            :global-value #(global-value! cp tok %1 %2 %3)
+            :userid (:uid (session cp tok)) :source-id (str "CMS COMMAND " name (if macro? " XEDIT " " EXEC ") fm)
             :arguments (if args [args] [])
             :input (or (:input external)
                        (fn [] (if (javax.swing.SwingUtilities/isEventDispatchThread)
@@ -868,6 +899,10 @@
                        (get-in @(:state cp) [:users uid :disks addr]))]
       (try (locking cp (cms-command cp tok (str "ACCESS " addr " " mode))) (catch Exception _ nil)))
     (when (= :cms (:system (session cp tok)))
+     (when (get-in (session cp tok) [:modes "A"])
+       (try (let [lasting (pool-data cp tok "LASTING")]
+              (swap! (:live cp) assoc-in [tok :cms-options :values] lasting))
+            (catch Exception _ (log/record! cp uid "ERROR" "GLOBALV READ"))))
      (let [status (try (select-keys (run-script cp tok "EXEC" "PROFILE" nil) [:rc :language :output])
                       (catch Exception e {:rc 16 :error (.getMessage e)}))]
       (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :profile] status))))

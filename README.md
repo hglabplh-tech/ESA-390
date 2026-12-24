@@ -1,4 +1,6 @@
-# ESA/390 0.80.8
+# ESA/390 0.81.0
+
+[REXX built-in functions](REXX-BUILTINS.md)
 
 [REXX blocks, loops and recursive procedures](REXX-CONTROL.md)
 

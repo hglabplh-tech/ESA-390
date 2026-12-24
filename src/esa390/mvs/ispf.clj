@@ -503,7 +503,7 @@
                     (binding [*exec-depth* (inc *exec-depth*)
                               rx/*io* (merge rx/*io* {:initial-env "MVS" :tcpip-enabled true :default-env "COMMAND" :panel-io show! :route-command host
                                                        :execio #(dd-operation context %1 %2)
-                                                       :source-id (str "MVS EXEC " id)})]
+                                                       :userid (:uid ctx) :source-id (str "MVS EXEC " id)})]
                       (let [r (script/execute :rexx (source ctx (if (s/ends-with? id ".EXEC") id (str id ".EXEC")))
                                               (if args [args] []) run)]
                         (if (> *exec-depth* 1) r (str (s/join "\n" (:output r)) "\nRC " (:rc r)))))))

@@ -20,6 +20,22 @@
   (let [q (str (first x))] (s/replace (subs x 1 (dec (count x))) (str q q) q)))
 
 
+(defn decode-bytes
+  "Preserve the distinction between Cp037 NEL (15) and LF (25) on Java runtimes."
+  [^bytes data]
+  (let [chars (.toCharArray (String. data "Cp037"))]
+    (dotimes [i (alength data)] (when (= 21 (aget data i)) (aset-char chars i (char 133))))
+    (String. chars)))
+
+(defn encode-bytes
+  "Encode NEL and LF reversibly, including values from bit functions."
+  [^String text]
+  (let [data (.getBytes text "Cp037")]
+    (when (= (alength data) (.length text))
+      (dotimes [i (alength data)]
+        (case (int (.charAt text i)) 133 (aset-byte data i (byte 21)) 10 (aset-byte data i (byte 37)) nil)))
+    data))
+
 (defn- ^{:static true :edit "2026-12-20"} byte-literal
   "Decodes X and B constants before expression evaluation and PARSE in the CMS character set."
   [text]
@@ -29,7 +45,7 @@
         padded (str (apply str (repeat (mod (- (count digits)) width) "0")) digits)
         data (byte-array (map #(unchecked-byte (Integer/parseInt (apply str %) (if binary? 2 16)))
                               (partition width padded)))]
-    (str "'" (s/replace (String. data "Cp037") "'" "''") "'")))
+    (str "'" (s/replace (decode-bytes data) "'" "''") "'")))
 
 
 (defn ^{:static true :edit "2026-12-20"} tokens
@@ -137,7 +153,7 @@
 
 (defn ^{:static true :edit "2026-12-20"} parse!
   "Determines input source and capitalization before applying the PARSE template."
-  [{:keys [vars arguments source-id pull] :as ctx} evaluate tokens]
+  [{:keys [vars arguments source-id pull numeric] :as ctx} evaluate tokens]
   (let [[opts rest] (split-with #{"UPPER" "LOWER" "CASELESS"} tokens)
         opts (set opts) [kind & tail] rest
         _ (check (not (and (opts "UPPER") (opts "LOWER"))) "Conflicting case options")
@@ -151,7 +167,7 @@
           ("PULL" "EXTERNAL" "LINEIN") [(fn [i] (if (zero? i) (pull (= kind "PULL")) "")) tail]
           ("SOURCE" "VERSION" "NUMERIC" "AUTHOR")
           (let [v (case kind "SOURCE" source-id "VERSION" "REXX-ESA 0.14 19 Dec 2026"
-                        "NUMERIC" "9 0 SCIENTIFIC" "AUTHOR" "ESA390")]
+                        "NUMERIC" (if numeric (s/join " " ((juxt :digits :fuzz :form) @numeric)) "9 0 SCIENTIFIC") "AUTHOR" "ESA390")]
             [(fn [i] (if (zero? i) v "")) tail])
           (throw (ex-info "Unknown PARSE source" {:source kind})))]
     (loop [xs ts i 0]

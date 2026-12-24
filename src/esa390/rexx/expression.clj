@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.rexx.expression
   (:refer-clojure :exclude [num])
-  (:require [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
+  (:require [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
   (:import [java.math BigInteger]))
 
 
@@ -28,6 +28,7 @@
 (defn- ^{:static true :edit "2026-12-20"} convert
   "Converts a REXX expression."
   [x radix target n]
+  (p/check (= "1" (bi/call {} "DATATYPE" [x (if (= radix 16) "X" "B")])) "Invalid digit grouping")
   (let [digits (s/replace x #"\s" "") _ (p/check (re-matches (if (= radix 16) #"(?i)[0-9A-F]*" #"[01]*") digits) "Invalid digits")
         digits (width digits (when (= target 10) n))
         v (BigInteger. (str "0" digits) radix)
@@ -41,7 +42,7 @@
 (defn- ^{:static true :edit "2026-12-20"} d2x
   "Converts a decimal number into hex digits."
   [x n]
-  (let [v (BigInteger. x)]
+  (let [v (.toBigIntegerExact (bi/decimal x))]
     (p/check (or n (not (neg? v))) "Negative D2X requires a width")
     (when n (p/check (<= 0 (num n) 65536) "Bad width"))
     (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))
@@ -49,14 +50,15 @@
 
 (defn- ^{:static true :edit "2026-12-20"} c2x
   "Outputs the Cp037 bytes as hex digits."
-  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (.getBytes ^String x "Cp037"))))
+  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (p/encode-bytes x))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} x2c
   "Decodes hex numbers as characters."
   [x]
+  (p/check (= "1" (bi/call {} "DATATYPE" [x "X"])) "Invalid hex grouping")
   (let [v (s/replace x #"\s" "")]
-    (String. (.parseHex (java.util.HexFormat/of) (if (odd? (count v)) (str "0" v) v)) "Cp037")))
+    (p/decode-bytes (.parseHex (java.util.HexFormat/of) (if (odd? (count v)) (str "0" v) v)))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} truth
@@ -67,8 +69,8 @@
 (defn ^{:static true :edit "2026-12-20"} call
   "Calls the selected built-in function."
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
-  (let [words #(vec (re-seq #"\S+" x))]
-    (case f
+  (bi/validate! f args)
+  (case f
       "SOCKET" (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) "45 EOPNOTSUPP SOCKET unavailable")
       ("DIAG" "DIAGRC") (let [verbose (= "?" y)
                                params (if verbose (into [x] (drop 2 args)) args)]
@@ -82,17 +84,7 @@
       "C2D" (convert (c2x x) 16 10 (when y (* 2 (num y))))
       "D2C" (x2c (d2x x (when y (* 2 (num y)))))
       "LENGTH" (str (count x))
-      "WORDS" (str (count (words)))
-      "WORD" (get (words) (dec (num y)) "")
-      "SUBWORD" (s/join " " (take (if z (num z) Integer/MAX_VALUE) (drop (dec (num y)) (words))))
-      "STRIP" (case (some-> y s/upper-case) "L" (s/triml x) "T" (s/trimr x) (s/trim x))
-      "SPACE" (s/join (apply str (repeat (if y (num y) 1) (or z " "))) (words))
-      "TRANSLATE" (if y (apply str (replace (zipmap z (concat y (repeat \space))) x)) (s/upper-case x))
       "LOWER" (s/lower-case x) "UPPER" (s/upper-case x)
-      "POS" (str (inc (or (s/index-of y x (if z (dec (num z)) 0)) -1)))
-      "LEFT" (apply str (take (num y) (concat x (repeat (or z " ")))))
-      "RIGHT" (apply str (take-last (num y) (pad x (num y) (or z " "))))
-      "SUBSTR" (let [xs (drop (dec (num y)) x)] (apply str (if z (take (num z) (concat xs (repeat " "))) xs)))
       "REVERSE" (s/reverse x)
       "ADDRESS" @env "QUEUED" (str (count @queue))
       "OUTTRAP" (let [trap (:trap ctx) prior (or @trap "OFF")]
@@ -110,12 +102,11 @@
                   \E (truth (some? value))
                   \O (truth (nil? value))
                   (throw (ex-info "ARG option must be E or O" {})))))
-      "VALUE" (let [id (s/upper-case x) v (p/value vars id)] (when y (p/assign vars id y)) v)
-      "DATATYPE" (let [n (re-matches #"[+-]?\d+(?:\.\d+)?" x)]
-                   (if y (truth (case (s/upper-case y) "W" (re-matches #"[+-]?\d+" x)
-                                      "X" (re-matches #"(?i)[a-f0-9 ]*" x) "N" n false)) (if n "NUM" "CHAR")))
+      "VALUE" (let [id (s/upper-case x)]
+                (if z ((p/check (:global-value ctx) "CMS VALUE selector unavailable") id y z)
+                  (let [v (p/value vars id)] (when y (p/assign vars id y)) v)))
       ("LINEIN" "LINEOUT" "CHARIN" "CHAROUT" "LINES" "CHARS" "STREAM") (files/stream ctx f args)
-      (throw (ex-info (str "Unknown REXX function " f) {})))))
+      (bi/call ctx f args)))
 
 
 (def ^{:static true :edit "2026-12-20"} precedence
@@ -127,14 +118,17 @@
 
 (defn- ^{:static true :edit "2026-12-20"} calc
   "Calculates the result of the operator application."
-  [op a b]
-  (let [n #(bigdec %) render #(str (.toPlainString (.stripTrailingZeros ^java.math.BigDecimal %)))
-        cmp #(try (compare (n a) (n b)) (catch NumberFormatException _ (compare (s/trim a) (s/trim b))))]
+  [ctx op a b]
+  (let [{:keys [digits fuzz]} (if (:numeric ctx) @(:numeric ctx) {:digits 9 :fuzz 0})
+        precision (java.math.MathContext. digits java.math.RoundingMode/HALF_UP)
+        comparison (java.math.MathContext. (- digits fuzz) java.math.RoundingMode/HALF_UP)
+        n bi/decimal render #(.toPlainString (.stripTrailingZeros (.round (bigdec %) precision)))
+        cmp #(try (compare (.round (n a) comparison) (.round (n b) comparison)) (catch NumberFormatException _ (compare (s/trim a) (s/trim b))))]
     (when (#{"|" "&" "&&"} op) (p/check (every? #{"0" "1"} [a b]) "Logical value expected"))
     (case op
       "**" (let [k (num b)]
              (p/check (<= -999  k 999) "Power exceeds local limits")
-             (render (.pow ^java.math.BigDecimal (n a) k (java.math.MathContext. 9 java.math.RoundingMode/HALF_UP))))
+             (render (.pow ^java.math.BigDecimal (n a) k precision)))
       "&&" (truth (not= a b))
       "\\==" (truth (not= a b))
       ">>" (truth (pos? (compare a b))) "<<" (truth (neg? (compare a b)))
@@ -143,7 +137,7 @@
       "\\>" (truth (not (pos? (cmp)))) "\\<" (truth (not (neg? (cmp))))
       "||" (str a b) " " (str a " " b)
       "+" (render (+ (n a) (n b))) "-" (render (- (n a) (n b))) "*" (render (* (n a) (n b)))
-      "/" (render (with-precision 9 (/ (n a) (n b)))) "%" (str (quot (bigint a) (bigint b))) "//" (str (rem (bigint a) (bigint b)))
+      "/" (render (.divide (n a) (n b) precision)) "%" (str (quot (bigint a) (bigint b))) "//" (str (rem (bigint a) (bigint b)))
       "==" (truth (= a b)) "=" (truth (zero? (cmp))) ("<>" "><" "\\=") (truth (not (zero? (cmp))))
       "<" (truth (neg? (cmp))) ">" (truth (pos? (cmp))) "<=" (truth (not (pos? (cmp)))) ">=" (truth (not (neg? (cmp))))
       "|" (truth (or (= a "1") (= b "1"))) "&" (truth (and (= a "1") (= b "1"))))))
@@ -167,7 +161,7 @@
                       (let [id (s/replace x "'" "")] (get @(:vars ctx) id id))
                       (p/quoted? x) (p/unquote-text x)
                       (= x "(") (let [v (expr 1)] (p/check (= ")" (pop-token)) "Missing )") v)
-                      (= x "-") (calc "-" "0" (primary))
+                      (= x "-") (calc ctx "-" "0" (primary))
                       (= x "+") (primary)
                       (= x "\\") (truth (= "0" (p/check (#{"0" "1"} (primary)) "Logical value expected")))
                       (and (p/variable? x) (= "(" (next-token)))
@@ -185,6 +179,6 @@
                       priority (or explicit (if (or (nil? op) (#{")" ","} op)) 0 4))]
                   (if (< priority minimum) x
                     (do (when explicit (pop-token))
-                        (recur (calc (if explicit op " ") x (expr (inc priority)))))))))]
+                        (recur (calc ctx (if explicit op " ") x (expr (inc priority)))))))))]
       (if-not (seq tokens) ""
         (let [value (expr 1)] (p/check (nil? @ts) "Extra expression tokens") value)))))

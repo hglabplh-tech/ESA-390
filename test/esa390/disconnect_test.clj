@@ -1,8 +1,10 @@
+;; See DISCONNECT.md for examples and guest conventions.
 (ns esa390.disconnect-test
   "Check disconnected guest lifetimes and independent terminal authentication."
   (:require [clojure.test :refer :all] [esa390.cp :as cp] [esa390.es9000 :as es]
             [esa390.accounts :as accounts] [esa390.cp-test :refer [sandbox]]
             [esa390.controller3270 :as ctl] [esa390.terminal-focus-test :as tt]))
+
 
 (deftest ^{:doc "Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup."} console
   (sandbox
@@ -43,6 +45,7 @@
               (finally (es/disconnect! a) (es/disconnect! b))))
           (finally (es/stop! m)))))))
 
+
 (deftest ^{:doc "Retain MVS IPL and accept VSE work while both guest consoles are detached."} guests
   (sandbox
     (fn [root]
@@ -71,6 +74,7 @@
               (is (every? (set (run "CP QUERY NAMES")) ["MVSG     - 2002" "VSE      - 2001"]))
               (is (= ipl (cp/command! h mv "D IPLINFO")))))
           (finally (es/stop! m)))))))
+
 
 (deftest ^{:doc "Round-trip through disconnected MVS and ISPF on the original CMS socket."} cms-tso-roundtrip
   (sandbox

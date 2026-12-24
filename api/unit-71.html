@@ -1,43 +1,70 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ipl</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ipl</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/ipl.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-22.html'>esa390.cc</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-70.html'>esa390.interpreter</a> · <a href='unit-92.html'>esa390.parser</a> · <a href='unit-113.html'>esa390.subsystem3270</a> · <a href='unit-114.html'>esa390.svc</a><article id='L21'><h2><a href='#L21'>build!</a></h2><small>Public · line 21</small><pre>(build! [path])</pre><p>Creates the start data on the IPL disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build!
-  &quot;Creates the start data on the IPL disk.&quot;
-  [path]
-  (let [code (:bytes (asm/assemble (assets/text &quot;native/ipl.asm&quot;)))]
-    (check (&lt;= 1 (count code) 144) &quot;Bootstrap must fit IPL2&quot;)
-    (disk/format! path :ckd &quot;CP0249&quot; 1)
-    (with-open [d (disk/mount path :ckd true)]
-      (disk/record! d 0 0 1 (t/ebcdic &quot;IPL1&quot;) record1)
-      (disk/record! d 0 0 2 (t/ebcdic &quot;IPL2&quot;) (take 144 (concat code (repeat 0)))))))</pre></details></article><article id='L16'><h2><a href='#L16'>check</a></h2><small>Private · line 16</small><pre>(check [cond msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [cond msg] (when-not cond (throw (ex-info msg {}))))</pre></details></article><article id='L32'><h2><a href='#L32'>decode</a></h2><small>Private · line 32</small><pre>(decode [memory entry limit])</pre><p>Decodes the start information.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decode
-  &quot;Decodes the start information.&quot;
-  [memory entry limit]
-  (loop [pc entry program []]
-    (check (&lt;= (+ pc 2) limit) &quot;IPL2 missing startup service&quot;)
-    (let [[op a b c] (subvec memory pc (min limit (+ pc 4)))]
-      (case op
-        65 (do (check (and c (zero? (mod a 16)) (&lt; b 16)) &quot;IPL LA requires absolute address&quot;)
-               (recur (+ pc 4) (conj program (parser/parse-line (str &quot;LA &quot; (quot a 16) &quot;,&quot; (+ (* b 256) c))))))
-        10 (do (check (= 243 a) &quot;Bad boot service&quot;) (conj program (parser/parse-line &quot;SVC 243&quot;)))
-        (throw (ex-info &quot;Unsupported IPL opcode&quot; {:pc pc :opcode op}))))))</pre></details></article><article id='L45'><h2><a href='#L45'>load!</a></h2><small>Public · line 45</small><pre>(load! [path])</pre><p>Loads the start state from the disk image.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
-  &quot;Loads the start state from the disk image.&quot;
-  [path]
-  (with-open [d (disk/mount path :ckd false)]
-    (let [[_ a b] (disk/records d 0 0)
-          first-record (:data a) data (:data b)]
-      (check (and (= [1 2] [(:id a) (:id b)]) (= (t/ebcdic &quot;IPL1&quot;) (:key a))
-                  (= (t/ebcdic &quot;IPL2&quot;) (:key b)) (= 24 (count first-record)) (= 144 (count data))) &quot;Bad IPL track&quot;)
-      (let [p (psw/load-ipl (subvec first-record 0 8))
-            addr (cc/number-of (subvec first-record 9 12))
-            n (cc/number-of (subvec first-record 14 16))]
-        (check (and (= (subvec first-record 0 8) (subvec record1 0 8))
-                    (= 6 (first-record 8)) (= [64 0] (subvec first-record 12 14))
-                    (= 144 n) (= addr (:ia p)) (= (subvec record1 16) (subvec first-record 16))) &quot;Invalid PSW or CCW chain&quot;)
-        (let [cpu (-&gt; (vm/initial-state)
-                      (assoc :psw (psw/new-psw p) :origin addr :memory (vec (repeat 65536 0)))
-                      (cc/write-b 0 first-record) (cc/write-b addr data)
-                      (svc/install 243 (fn [c _]
-                                         (check (= [585 370] (subvec (:gpr c) 1 3)) &quot;Wrong IPL device or mode&quot;)
-                                         (assoc c :start-cp true :halted? true))))
-              end (vm/run (decode (:memory cpu) (:ia p) (+ addr n)) {:cpu cpu})]
-          (check (:start-cp end) &quot;No startup request&quot;)
-          {:device &quot;249&quot; :entry addr :psw p :steps (:steps end) :bytes n :start-cp true})))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.interpreter</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.interpreter</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/interpreter.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-62.html'>esa390.floating-point</a> · <a href='unit-63.html'>esa390.formats</a> · <a href='unit-90.html'>esa390.object-deck</a> · <a href='unit-93.html'>esa390.parser</a> · <a href='unit-94.html'>esa390.privileged</a><article id='L23'><h2><a href='#L23'>execute</a></h2><small>Public · line 23</small><pre>(execute [cpu ir])
+(execute [table cpu [base fmt opcode &amp; args :as ir]])</pre><p>Execute one IR instruction at :pc. A nil result leaves the state unchanged.
+   Handlers can set :next-pc or stop execution with :halted? true.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Execute one IR instruction at :pc. A nil result leaves the state unchanged.
+   Handlers can set :next-pc or stop execution with :halted? true.&quot;
+  ([cpu ir] (execute dispatch/jump-table cpu ir))
+  ([table cpu [base fmt opcode &amp; args :as ir]]
+   (let [m (mnemonic ir)
+         [canonical mask] (get parser/aliases m [m])
+         handler (get table m)]
+     (when-not (and (vector? ir) (= base canonical) (contains? op/opcodes base)
+                    (= fmt (f/formats base)) (= opcode (op/opcodes base))
+                    (or (nil? mask) (= mask (first args))))
+       (throw (ex-info &quot;Inkonsistenter Zwischenvektor&quot; {:ir ir :mnemonic m})))
+     (privilege/authorize! cpu base)
+     (f/operands fmt args)
+     (when-not handler
+       (throw (ex-info &quot;Mnemonic im Profil nicht verfügbar&quot; {:mnemonic m :pc (:pc cpu)})))
+     (let [cpu (psw/ensure-atom cpu)
+           result (handler cpu ir)
+           state (if (nil? result) cpu result)]
+       (when-not (map? state)
+         (throw (ex-info &quot;Handler muss nil oder eine Zustandsmap liefern&quot; {:mnemonic m})))
+       (let [pc (get state :next-pc (inc (:pc cpu)))]
+         (when-not (and (integer? pc) (&lt;= 0 pc))
+           (throw (ex-info &quot;Ungültiger Zielindex&quot; {:pc pc})))
+         (-&gt; state (dissoc :next-pc)
+             (assoc :pc pc :steps (inc (:steps cpu)) :last-op m)))))))</pre></details></article><article id='L51'><h2><a href='#L51'>finished?</a></h2><small>Private · line 51</small><pre>(finished? [program cpu])</pre><p>Checks the termination condition of the command cycle.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finished?
+  &quot;Checks the termination condition of the command cycle.&quot;
+  [program cpu]
+  (let [pc (:pc cpu)]
+    (when-not (and (integer? pc) (&lt;= 0 pc (count program)))
+      (throw (ex-info &quot;PC außerhalb des Programms&quot; {:pc pc})))
+    (or (:halted? cpu) (= pc (count program)))))</pre></details></article><article id='L11'><h2><a href='#L11'>initial-state</a></h2><small>Public · line 11</small><pre>(initial-state [])</pre><p>Initializes Register, PSW and Execution State.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} initial-state
+  &quot;Initializes Register, PSW and Execution State.&quot;
+  []
+  {:svc-table {} :pc 0 :steps 0 :halted? false :psw (psw/new-psw) :fpr (vec (repeat 16 0)) :gpr (vec (repeat 16 0))})</pre></details></article><article id='L17'><h2><a href='#L17'>mnemonic</a></h2><small>Public · line 17</small><pre>(mnemonic [ir])</pre><p>Determines the mnemonic of the IR entry.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mnemonic
+  &quot;Determines the mnemonic of the IR entry.&quot;
+  [ir]
+  (or (:mnemonic (meta ir)) (first ir)))</pre></details></article><article id='L60'><h2><a href='#L60'>prepare</a></h2><small>Private · line 60</small><pre>(prepare [program cpu])</pre><p>Prepares CPU and program addresses for execution.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} prepare
+  &quot;Prepares CPU and program addresses for execution.&quot;
+  [program cpu]
+  (if (= program (::program cpu)) cpu
+    (let [loc (or (:program-locations cpu)
+                  (vec (reductions + (get cpu :origin 0) (map #(count (deck/encode %)) program))))]
+      (assoc cpu ::program program :locations loc :address-index (zipmap loc (range))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-floating</a></h2><small>Public · line 94</small><pre>(read-floating [cpu address type])</pre><p>Applies an already resolved byte address. No register side effect.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-floating
+  &quot;Applies an already resolved byte address. No register side effect.&quot;
+  [cpu address type]
+  ((get cpu :read-hfp fp/read-number) (:memory cpu) address type))</pre></details></article><article id='L77'><h2><a href='#L77'>run</a></h2><small>Public · line 77</small><pre>(run [program])
+(run [program {:keys [table cpu max-steps trace], :or {table dispatch/jump-table, max-steps 100000}}])</pre><p>Options: :table, :cpu, :max-steps and :trace (fn [before ir to]).</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run
+  &quot;Options: :table, :cpu, :max-steps and :trace (fn [before ir to]).&quot;
+  ([program] (run program {}))
+  ([program {:keys [table cpu max-steps trace]
+             :or {table dispatch/jump-table max-steps 100000}}]
+   (let [program (vec program)]
+     (loop [state (prepare program (psw/ensure-atom (merge (initial-state) cpu))) n 0]
+       (cond
+         (finished? program state) state
+         (&gt;= n max-steps) (throw (ex-info &quot;Schrittgrenze erreicht&quot; {:state state}))
+         :else (let [ir (program (:pc state))
+                     before (when trace (assoc state :psw (psw/new-psw (psw/snapshot state))))
+                     after (execute table state ir)]
+                 (when trace (trace before ir (assoc after :psw (psw/new-psw (psw/snapshot after)))))
+                 (recur after (inc n))))))))</pre></details></article><article id='L69'><h2><a href='#L69'>step</a></h2><small>Public · line 69</small><pre>(step [program cpu])
+(step [table program cpu])</pre><p>Exactly executes an IR entry and takes into account a set jump target during the advancement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} step
+  &quot;Exactly executes an IR entry and takes into account a set jump target during the advancement.&quot;
+  ([program cpu] (step dispatch/jump-table program cpu))
+  ([table program cpu]
+   (if (finished? program cpu) cpu
+       (execute table (prepare program cpu) (nth program (:pc cpu))))))</pre></details></article></html>

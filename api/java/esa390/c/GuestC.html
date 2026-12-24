@@ -380,35 +380,49 @@ loadScripts(document, 'script');</script>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Invoke a parsed guest function or one of the allowlisted library calls.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Stmt.html" title="interface in esa390.c">GuestC.Stmt</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#declaration(esa390.c.GuestC.Type,esa390.c.GuestC.Type,java.lang.String)" class="member-name-link">declaration</a><wbr>(<a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a>&nbsp;base,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int[]</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#commandArguments(java.lang.String%5B%5D)" class="member-name-link">commandArguments</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Construct writable strings and a NULL-terminated vector of guest addresses.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Stmt.html" title="interface in esa390.c">GuestC.Stmt</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#declaration(esa390.c.GuestC.Type,esa390.c.GuestC.Type,java.lang.String)" class="member-name-link">declaration</a><wbr>(<a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a>&nbsp;base,
  <a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a>&nbsp;t,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;id)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Compile comma-separated variable declarations.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#deref(esa390.c.GuestC.Value)" class="member-name-link">deref</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#deref(esa390.c.GuestC.Value)" class="member-name-link">deref</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Dereference a non-null pointer.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#directive(java.lang.String)" class="member-name-link">directive</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;line)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#directive(java.lang.String)" class="member-name-link">directive</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;line)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Parse virtual headers, numeric constants and ESA placement directives.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#eat(java.lang.String)" class="member-name-link">eat</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;s)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#eat(java.lang.String)" class="member-name-link">eat</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;s)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Match an optional token.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#execute(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D,java.util.function.BooleanSupplier)" class="member-name-link">execute</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#execute(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D,java.util.function.BooleanSupplier)" class="member-name-link">execute</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
  <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
  int[]&nbsp;args,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Run the initialized entry with the selected scalar argument vector.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#execute(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D,java.util.function.BooleanSupplier,java.lang.String%5B%5D)" class="member-name-link">execute</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+ <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
+ int[]&nbsp;args,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Initialize storage and devices before creating argv or evaluating main.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Expr.html" title="interface in esa390.c">GuestC.Expr</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#expr(int)" class="member-name-link">expr</a><wbr>(int&nbsp;min)</code></div>
@@ -460,82 +474,90 @@ loadScripts(document, 'script');</script>
 <div class="block">Execute a normal entry with the current MVS job cancellation predicate.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWithArgs(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D)" class="member-name-link">runWithArgs</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runCommand(esa390.c.Heap,esa390.c.Streams.Device,java.util.function.BooleanSupplier,java.lang.String%5B%5D)" class="member-name-link">runCommand</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
  <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
- int[]&nbsp;args)</code></div>
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
-<div class="block">Call a C main with scalar fullword arguments copied from assembler.</div>
+<div class="block">Start a foreground program.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWithArgs(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D,java.util.function.BooleanSupplier)" class="member-name-link">runWithArgs</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWithArgs(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D)" class="member-name-link">runWithArgs</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+ <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
+ int[]&nbsp;args)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Call a C main with scalar fullword arguments copied from assembler.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWithArgs(esa390.c.Heap,esa390.c.Streams.Device,int%5B%5D,java.util.function.BooleanSupplier)" class="member-name-link">runWithArgs</a><wbr>(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
  <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
  int[]&nbsp;args,
  <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Execute a callable entry with the current job cancellation predicate.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWorker(java.lang.String,int,int,boolean)" class="member-name-link">runWorker</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;member,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#runWorker(java.lang.String,int,int,boolean)" class="member-name-link">runWorker</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;member,
  int&nbsp;argument,
  int&nbsp;tid,
  boolean&nbsp;process)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Run a new interpreter on its own Java thread with a private stack and budget.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#safePoint()" class="member-name-link">safePoint</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#safePoint()" class="member-name-link">safePoint</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Check process control and execution deadline outside registry locks.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#stars(esa390.c.GuestC.Type)" class="member-name-link">stars</a><wbr>(<a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a>&nbsp;t)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#stars(esa390.c.GuestC.Type)" class="member-name-link">stars</a><wbr>(<a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a>&nbsp;t)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Parse pointer declarators.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Stmt.html" title="interface in esa390.c">GuestC.Stmt</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#statement()" class="member-name-link">statement</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Stmt.html" title="interface in esa390.c">GuestC.Stmt</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#statement()" class="member-name-link">statement</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Compile a statement including structured control flow.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#store(esa390.c.GuestC.Value,int)" class="member-name-link">store</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a,
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#store(esa390.c.GuestC.Value,int)" class="member-name-link">store</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a,
  int&nbsp;v)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Assign one scalar to an addressable object.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#tick()" class="member-name-link">tick</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#tick()" class="member-name-link">tick</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Stop runaway guest loops.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#type()" class="member-name-link">type</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Type.html" title="class in esa390.c">GuestC.Type</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#type()" class="member-name-link">type</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Parse scalar and named structure layouts with fullword alignment.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#typed()" class="member-name-link">typed</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private boolean</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#typed()" class="member-name-link">typed</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Recognize declaration and cast starts.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Expr.html" title="interface in esa390.c">GuestC.Expr</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#unary()" class="member-name-link">unary</a>()</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Expr.html" title="interface in esa390.c">GuestC.Expr</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#unary()" class="member-name-link">unary</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Parse prefix operators, calls and postfix lvalue selectors.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#unquote(java.lang.String)" class="member-name-link">unquote</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#unquote(java.lang.String)" class="member-name-link">unquote</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;token)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Decode quoted C strings and character constants.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#val(esa390.c.GuestC.Value)" class="member-name-link">val</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private int</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#val(esa390.c.GuestC.Value)" class="member-name-link">val</a><wbr>(<a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a>&nbsp;a)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Resolve guest lvalues.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#word(int)" class="member-name-link">word</a><wbr>(int&nbsp;v)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>private <a href="GuestC.Value.html" title="class in esa390.c">GuestC.Value</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#word(int)" class="member-name-link">word</a><wbr>(int&nbsp;v)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Create an integer expression result.</div>
 </div>
 </div>
@@ -1253,6 +1275,60 @@ loadScripts(document, 'script');</script>
 <dd><code>cancelled</code> - owning job cancellation predicate</dd>
 <dt>Returns:</dt>
 <dd>main result or exit status</dd>
+</dl>
+</section>
+</li>
+<li>
+<section class="detail" id="runCommand(esa390.c.Heap,esa390.c.Streams.Device,java.util.function.BooleanSupplier,java.lang.String[])">
+<h3>runCommand</h3>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">runCommand</span><wbr><span class="parameters">(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+ <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</span></div>
+<div class="block">Start a foreground program. Keep command strings separate from the
+ assembler ABI, where every operand is already a guest fullword.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>memory</code> - checked guest storage</dd>
+<dd><code>driver</code> - session devices</dd>
+<dd><code>cancelled</code> - job cancellation probe</dd>
+<dd><code>words</code> - program name followed by parsed command operands</dd>
+<dt>Returns:</dt>
+<dd>guest exit status</dd>
+</dl>
+</section>
+</li>
+<li>
+<section class="detail" id="commandArguments(java.lang.String[])">
+<h3>commandArguments</h3>
+<div class="member-signature"><span class="modifiers">private</span>&nbsp;<span class="return-type">int[]</span>&nbsp;<span class="element-name">commandArguments</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</span></div>
+<div class="block">Construct writable strings and a NULL-terminated vector of guest addresses.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>words</code> - program name and arguments in caller order</dd>
+<dt>Returns:</dt>
+<dd>the two fullwords passed to main</dd>
+</dl>
+</section>
+</li>
+<li>
+<section class="detail" id="execute(esa390.c.Heap,esa390.c.Streams.Device,int[],java.util.function.BooleanSupplier,java.lang.String[])">
+<h3>execute</h3>
+<div class="member-signature"><span class="modifiers">private</span>&nbsp;<span class="return-type">int</span>&nbsp;<span class="element-name">execute</span><wbr><span class="parameters">(<a href="Heap.html" title="class in esa390.c">Heap</a>&nbsp;memory,
+ <a href="Streams.Device.html" title="interface in esa390.c">Streams.Device</a>&nbsp;driver,
+ int[]&nbsp;args,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/function/BooleanSupplier.html" title="class or interface in java.util.function" class="external-link">BooleanSupplier</a>&nbsp;cancelled,
+ <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>[]&nbsp;words)</span></div>
+<div class="block">Initialize storage and devices before creating argv or evaluating main.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>memory</code> - checked guest storage</dd>
+<dd><code>driver</code> - session devices</dd>
+<dd><code>args</code> - scalar operands for assembler callers</dd>
+<dd><code>cancelled</code> - cancellation probe</dd>
+<dd><code>words</code> - foreground operands or null for a scalar call</dd>
+<dt>Returns:</dt>
+<dd>guest exit status</dd>
 </dl>
 </section>
 </li>

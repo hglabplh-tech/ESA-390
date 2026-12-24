@@ -15,6 +15,7 @@ int worker(int id) {
     return mvs_shm_detach(id);
 }
 int main(void) {
+    /* Share the segment identifier across processes, not a local pointer. */
     int id, a,b,ra,rb;
     int *p;
     id = mvs_shm_create(8);

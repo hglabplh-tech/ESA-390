@@ -1,3 +1,4 @@
+C     REWIND lets the same unit read the five squares just written.
 C     Formatted sequential CMS output and list-directed input.
       PROGRAM DEMO77
       INTEGER I,N,TOTAL

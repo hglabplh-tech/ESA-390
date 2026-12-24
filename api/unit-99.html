@@ -1,189 +1,188 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.diag</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.diag</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/diag.clj</p><a href='unit-40.html'>esa390.commands</a> · <a href='unit-103.html'>esa390.rexx.parse</a><article id='L7'><h2><a href='#L7'>binary</a></h2><small>Private · line 7</small><pre>(binary [n width])</pre><p>Transfers binary fields through the Cp037 character space of the REXX runtime without loss.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} binary
-  &quot;Transfers binary fields through the Cp037 character space of the REXX runtime without loss.&quot;
-  [n width]
-  (String. (byte-array (for [i (reverse (range width))]
-                         (unchecked-byte (unsigned-bit-shift-right (long n) (* 8 i))))) &quot;Cp037&quot;))</pre></details></article><article id='L27'><h2><a href='#L27'>console</a></h2><small>Private · line 27</small><pre>(console [cp [cmd size :as args]])</pre><p>Exactly executes one CP command under the calling identity, and a zero buffer prevents any call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} console
-  &quot;Exactly executes one CP command under the calling identity, and a zero buffer prevents any call.&quot;
-  [cp [cmd size :as args]]
-  (check (and (&lt;= 1 (count args) 2) (seq cmd) (&lt;= (count cmd) 240)
-              (not (re-find #&quot;[\r\n\x00]&quot; cmd)) (or (nil? size) (re-matches #&quot;[0-9]+&quot; size)))
-         &quot;Incorrect call to DIAG 08&quot;)
-  (let [n (Long/parseLong (or size &quot;4096&quot;))]
-    (if (zero? n) [0 0 &quot;&quot;]
-      (try
-        (let [[verb tail] (s/split (s/trim cmd) #&quot;\s+&quot; 2)
-              _ (check (and (= verb (s/upper-case verb)) (cmd/cp-line? cmd)
-                          (not (cmd/password-request cmd)))
-                       &quot;Unknown CP command&quot;)
-              command (if (= verb &quot;Q&quot;) (str &quot;QUERY &quot; tail) cmd)
-              _ (when (#{&quot;Q&quot; &quot;QUERY&quot;} verb)
-                  (check (and tail (= tail (s/upper-case tail))) &quot;Unknown QUERY operand&quot;))
-              result (cp command)
-              data (render result)]
-          [(get result :rc 0) (if (&gt; (count data) n) 1 0) (subs data 0 (min n (count data)))])
-        (catch Exception e
-          (let [msg (str (.getMessage e))]
-            (if (s/starts-with? msg &quot;Unknown&quot;) [1 0 &quot;&quot;]
-              [8 (if (&gt; (count msg) n) 1 0) (subs msg 0 (min n (count msg)))])))))))</pre></details></article><article id='L175'><h2><a href='#L175'>device</a></h2><small>Private · line 175</small><pre>(device [code me disks addr])</pre><p>Returns a local virtual device profile without physical assignment.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} device
-  &quot;Returns a local virtual device profile without physical assignment.&quot;
-  [code me disks addr]
-  (check (or (and (= code 36) (= addr &quot;-1&quot;)) (re-matches #&quot;(?i)[a-f0-9]{1,4}&quot; (or addr &quot;&quot;)))
-         &quot;Invalid device address&quot;)
-  (let [a (if (= addr &quot;-1&quot;) 9 (Integer/parseInt addr 16))
-        kind (cond (contains? disks (format &quot;%03X&quot; a)) 0x04
-                   (and (= a 0x181) (:tape me)) 0x08
-                   (= 9 a) 0x40
-                   (#{12 13 14} a) 0x10)
-        cc (if kind 2 3)]
-    [0 cc (str (binary (or kind 0) 1) (binary 0 3) (binary 0 4)
-               (binary (if (or (= code 528) (= addr &quot;-1&quot;)) a 0) 4) (binary cc 1))]))</pre></details></article><article id='L167'><h2><a href='#L167'>esm</a></h2><small>Private · line 167</small><pre>(esm [])</pre><p>Report the actual absence of an external security manager; local CP authorization remains enforced.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} esm
-  &quot;Report the actual absence of an external security manager; local CP authorization remains enforced.&quot;
-  []
-  (let [desc &quot;Local ESA390 CP authorization; no external security manager&quot;]
-    (str (format &quot;%-8s%-4s&quot; &quot;&quot; &quot;&quot;) (binary 0 1) (format &quot;%-8s&quot; &quot;ESA390&quot;)
-         (binary (count desc) 1) (format &quot;%-255s&quot; desc))))</pre></details></article><article id='L190'><h2><a href='#L190'>invoke</a></h2><small>Public · line 190</small><pre>(invoke [{:keys [me cp spool emsg language disks segment! save-language!], :as ctx} f [raw &amp; args]])</pre><p>Validates the hexadecimal function code and adds the 16-digit prefix for DIAGRC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} invoke
-  &quot;Validates the hexadecimal function code and adds the 16-digit prefix for DIAGRC.&quot;
-  [{:keys [me cp spool emsg language disks segment! save-language!] :as ctx} f [raw &amp; args]]
-  (if (= &quot;CODES&quot; (s/upper-case (or raw &quot;&quot;)))
-    (do (check (empty? args) &quot;DIAG CODES has no operands&quot;)
-        (str (when (= f &quot;DIAGRC&quot;) (format &quot;%9d %d     &quot; 0 0))
-             &quot;00 08 0C 14 24 5C 60 64 8C A0 BC C8 CC F8 210 218 270&quot;))
-    (let [[_ digits] (re-matches #&quot;(?i)0*([0-9a-f]{1,3})&quot; (or raw &quot;&quot;))
-        _ (check digits &quot;Incorrect DIAG code&quot;)
-        code (Integer/parseInt digits 16)
-        [a b] args
-        n (count args)
-        _ (when (#{0 12 96 140 160 536 624} code) (check (zero? n) &quot;Unexpected DIAG operands&quot;))
-        [rc cc data]
-        (case code
-          0 [0 0 (str &quot;VM/ESA  &quot; (binary 0 8) (format &quot;%-8s&quot; (:uid me)) (binary 0 8)
-                      (binary 0 4) (binary 0 4))]
-          8 (console cp args)
-          (12 624) [0 0 (timer (= 624 code) (get-in me [:cpu :steps] 0))]
-          20 (reader ctx args)
-          (36 528) (do (check (= n 1) &quot;Expected one device&quot;) (device code me disks a))
-          92 (let [k (Long/parseLong (or b &quot;10&quot;))]
-               (check (and (&lt;= 1 n 2) (&lt;= 0 k (count a))) &quot;Bad EMSG header&quot;)
-               [0 0 (case @emsg &quot;OFF&quot; &quot;&quot; &quot;CODE&quot; (subs a 0 k) &quot;TEXT&quot; (subs a k) a)])
-          96 [0 0 (binary (count (get-in me [:cpu :memory])) 4)]
-          100 (segment segment! args)
-          140 [0 0 (str (binary 192 1) (binary 1 1) (binary 80 2) (binary 24 2))]
-          160 [0 0 (esm)]
-          188 (spool-characteristics ctx args)
-          204 (do (check (and (= n 2) (re-matches #&quot;[A-Z0-9]{5}&quot; (or a &quot;&quot;))
-                             (re-matches #&quot;(?i)[0-9a-f]{1,8}&quot; (or b &quot;&quot;))) &quot;DIAG CC language page-address&quot;)
-                  (save-language! a (Long/parseLong b 16)) [0 0 &quot;&quot;])
-          200 (do (check (and (= n 1) (re-matches #&quot;[A-Z0-9]{5}&quot; (or a &quot;&quot;))) &quot;Bad language ID&quot;)
-                  [0 0 (reset! language a)])
-          248 (do (check (and (= n 1) (re-matches #&quot;[0-9]{4}&quot; (or a &quot;&quot;))) &quot;Expected four-digit spool ID&quot;)
-                  (let [id (Long/parseLong a) file (get spool id)]
-                    (if (= (:uid me) (:owner file))
-                      [0 1 (str (binary 0 2) (binary id 2) &quot;ESA390  &quot; (format &quot;%-8s&quot; (:from file)))]
-                      [8 3 &quot;&quot;])))
-          536 [0 0 (binary (get-in me [:cpu :cpu-serial] 0) 8)]
-          (throw (ex-info &quot;DMSREX475E Incorrect call to routine&quot; {:code raw :rc 20040})))]
-    (str (when (= f &quot;DIAGRC&quot;) (format &quot;%9d %d     &quot; rc cc)) data))))</pre></details></article><article id='L62'><h2><a href='#L62'>number!</a></h2><small>Private · line 62</small><pre>(number! [v lo hi])</pre><p>Parse a bounded decimal operand, rejecting signs and overflow.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} number!
-  &quot;Parse a bounded decimal operand, rejecting signs and overflow.&quot;
-  [v lo hi]
-  (let [n (when (re-matches #&quot;[0-9]{1,10}&quot; (or v &quot;&quot;)) (parse-long v))]
-    (check (and n (&lt;= lo n hi)) &quot;Invalid DIAG numeric operand&quot;) n))</pre></details></article><article id='L84'><h2><a href='#L84'>reader</a></h2><small>Private · line 84</small><pre>(reader [{:keys [me spool copies!]} [op addr number extra :as args]])</pre><p>Implement reader selection, buffer navigation, copy counts and descriptor enumeration.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} reader
-  &quot;Implement reader selection, buffer navigation, copy counts and descriptor enumeration.&quot;
-  [{:keys [me spool copies!]} [op addr number extra :as args]]
-  (let [{:keys [uid diag-reader diag-descriptors]} me
-        owned (into (sorted-map) (filter (fn [[_ f]] (and (= uid (:owner f)) (= :reader (:queue f)))) spool))
-        eligible (into (sorted-map) (remove (comp :held? val) owned))
-        descriptors? (#{&quot;RSFD&quot; &quot;RSFDNPR&quot;} op)
-        special? (#{&quot;RNPRSFB&quot; &quot;RNPUSFB&quot;} op)
-        select? (#{&quot;SF&quot; &quot;SFPRNSB&quot;} op)
-        width (fn [n] (* 8 (min 63 (number! (or n &quot;13&quot;) 1 999999))))]
-    (if descriptors?
-      (let [_ (check (and (&lt;= 2 (count args) 4) (or (nil? extra) (= extra &quot;3800&quot;))) &quot;Invalid descriptor operands&quot;)
-            start (number! addr 0 (if (= op &quot;RSFDNPR&quot;) 1 4294967295))
-            n (width number)
-            _ (when (and (= op &quot;RSFDNPR&quot;) (= start 1)) (reset! diag-descriptors #{}))
-            f (if (= op &quot;RSFD&quot;) (some (fn [[id f]] (when (&gt; id start) f)) owned)
-                   (some (fn [[id f]] (when-not (@diag-descriptors id) f)) owned))]
-        (if-not f (spool-reply 1 0 &quot;&quot;)
-          (do (when (= op &quot;RSFDNPR&quot;) (swap! diag-descriptors conj (:id f)))
-              (spool-reply 0 (:id f) (str (spool-block f n)
-                                           (when (or number extra) (apply str (repeat 40 (binary 0 1))))
-                                           (apply str (repeat 12 &quot; &quot;)) (apply str (repeat 136 &quot; &quot;)))))))
-      (let [_ (check (and (or select? special? (#{&quot;RNSB&quot; &quot;RPF&quot; &quot;RSF&quot; &quot;BS&quot; &quot;RLSFB&quot;} op))
-                          (re-matches #&quot;(?i)0*C&quot; (or addr &quot;&quot;))
-                          (if special? (&lt;= 2 (count args) 3)
-                            (= (count args) (if (or select? (= op &quot;RPF&quot;)) 3 2)))) &quot;Invalid DIAG 14 operands&quot;)
-            [old offset] @diag-reader
-            id (if select? (number! number 1 4294967295) (or old (ffirst eligible)))
-            file (eligible id)]
-        (cond
-          (and (= op &quot;RLSFB&quot;) (not (eligible old))) (spool-reply 2 0 &quot;&quot;)
-          (nil? file) (spool-reply 3 0 &quot;&quot;)
-          (= op &quot;SF&quot;) (do (reset! diag-reader [id 0]) (spool-reply 0 id &quot;&quot;))
-          (= op &quot;RPF&quot;) (do (copies! id (min 255 (number! number 1 4294967295)))
-                            (reset! diag-reader [id offset]) (spool-reply 0 id &quot;&quot;))
-          special? (let [n (width number)
-                         record (quot offset 80)
-                         row (get (:lines file) record)]
-                     (if (nil? row) (spool-reply 1 id &quot;&quot;)
-                       (do (reset! diag-reader [id (+ (* record 80) 80)])
-                           (spool-reply 0 id (format (str &quot;%-&quot; n &quot;.&quot; n &quot;s&quot;) row)))))
-          :else (let [data (apply str (map #(format &quot;%-80.80s&quot; %) (:lines file)))
-                      start (cond (or select? (= op &quot;RSF&quot;)) 0
-                                  (= op &quot;BS&quot;) (max 0 (- offset 8192))
-                                  (= op &quot;RLSFB&quot;) (* 4096 (quot (max 0 (dec (count data))) 4096))
-                                  :else offset)]
-                  (if (&gt;= start (count data)) (spool-reply 1 id &quot;&quot;)
-                    (do (reset! diag-reader [id (+ start 4096)])
-                        (spool-reply 0 id (format &quot;%-4096.4096s&quot; (subs data start)))))))))))</pre></details></article><article id='L14'><h2><a href='#L14'>render</a></h2><small>Private · line 14</small><pre>(render [x])</pre><p>Formats multi-line responses with the EBCDIC X'15' line separator.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} render
-  &quot;Formats multi-line responses with the EBCDIC X'15' line separator.&quot;
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.builtins</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.builtins</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/builtins.clj</p><a href='unit-104.html'>esa390.rexx.parse</a><article id='L135'><h2><a href='#L135'>bit-operation</a></h2><small>Private · line 135</small><pre>(bit-operation [f x y z])</pre><p>Operate on corresponding bytes and preserve unmatched bytes unless a pad was given.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} bit-operation
+  &quot;Operate on corresponding bytes and preserve unmatched bytes unless a pad was given.&quot;
+  [f x y z]
+  (let [a (octets x) b (octets (or y &quot;&quot;)) c (when z (first (octets (pad z))))
+        op (case f &quot;BITAND&quot; bit-and &quot;BITOR&quot; bit-or &quot;BITXOR&quot; bit-xor)]
+    (decode (map (fn [i] (let [l (get a i c) r (get b i c)]
+                           (if (and l r) (op l r) (or l r))))
+                 (range (max (count a) (count b)))))))</pre></details></article><article id='L219'><h2><a href='#L219'>call</a></h2><small>Public · line 219</small><pre>(call [{:keys [numeric rng source-lines userid vars]} f [x y z w v :as args]])</pre><p>Dispatch the REXX/VM built-ins without invoking host commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} call
+  &quot;Dispatch the REXX/VM built-ins without invoking host commands.&quot;
+  [{:keys [numeric rng source-lines userid vars]} f [x y z w v :as args]]
+  (let [settings (if numeric @numeric {:digits 9 :fuzz 0 :form &quot;SCIENTIFIC&quot;})
+        number decimal]
+    (case f
+      &quot;ABBREV&quot; (flag (and (s/starts-with? x y) (&gt;= (count y) (size (or z (count y))))))
+      (&quot;CENTER&quot; &quot;CENTRE&quot;) (let [n (size y) d (- n (count x)) c (pad z)]
+                            (if (neg? d) (let [i (quot (- d) 2)] (subs x i (+ i n)))
+                              (fit (str (fill c (quot d 2)) x) n c)))
+      &quot;COMPARE&quot; (let [n (max (count x) (count y)) c (first (pad z))]
+                  (str (or (some #(when (not= (get x % c) (get y % c)) (inc %)) (range n)) 0)))
+      &quot;COPIES&quot; (fill x (size y))
+      &quot;DELSTR&quot; (let [i (min (count x) (offset y))] (str (subs x 0 i) (subs x (min (count x) (+ i (size (or z (count x))))))))
+      (&quot;DELWORD&quot; &quot;WORD&quot; &quot;WORDINDEX&quot; &quot;WORDLENGTH&quot; &quot;SUBWORD&quot;) (word-range f x y z)
+      &quot;WORDPOS&quot; (word-position x y (offset (or z 1)))
+      &quot;FIND&quot; (word-position y x 0)
+      &quot;WORDS&quot; (str (count (words x)))
+      &quot;SPACE&quot; (let [items (words x) n (size (or y 1))]
+                (size (+ (reduce + (map count items)) (* n (max 0 (dec (count items))))))
+                (s/join (fill (pad z) n) items))
+      &quot;JUSTIFY&quot; (justify x (size y) (pad z))
+      (&quot;INSERT&quot; &quot;OVERLAY&quot;)
+      (let [insert? (= f &quot;INSERT&quot;) i (if insert? (size (or z 0)) (offset (or z 1)))
+            n (size (or w (count x))) c (pad v)]
+        (str (fit y (size i) c) (fit x n c) (subs y (min (count y) (if insert? i (+ i n))))))
+      (&quot;INDEX&quot; &quot;POS&quot; &quot;LASTPOS&quot;)
+      (let [[needle hay] (if (= f &quot;INDEX&quot;) [y x] [x y]) back (= f &quot;LASTPOS&quot;)
+            i (if z (offset z) (if back (dec (count hay)) 0))]
+        (str (if (empty? needle) 0
+               (inc (or (if back (s/last-index-of hay needle (- (inc (long i)) (count needle))) (s/index-of hay needle i)) -1)))))
+      &quot;VERIFY&quot; (let [match (option z \N) chars (set y)]
+                 (p/check (#{\M \N} match) &quot;Invalid VERIFY option&quot;)
+                 (str (or (some #(when (= (= match \M) (contains? chars (nth x %))) (inc %))
+                                (range (offset (or w 1)) (count x))) 0)))
+      &quot;XRANGE&quot; (let [a (if x (first (octets (pad x))) 0) b (if y (first (octets (pad y))) 255)]
+                 (decode (map #(mod % 256) (range a (inc (if (&lt; b a) (+ b 256) b))))))
+      (&quot;BITAND&quot; &quot;BITOR&quot; &quot;BITXOR&quot;) (bit-operation f x y z)
+      &quot;STRIP&quot; (let [opt (option y \B) c (first (pad z))
+                    _ (p/check (#{\B \L \T} opt) &quot;Invalid STRIP option&quot;)
+                    l (if (= opt \T) 0 (count (take-while #{c} x)))
+                    r (if (= opt \L) 0 (count (take-while #{c} (reverse x))))]
+                (subs x l (max l (- (count x) r))))
+      &quot;TRANSLATE&quot; (translate x y z (first (pad w)))
+      &quot;LEFT&quot; (fit x (size y) (pad z))
+      &quot;RIGHT&quot; (let [n (size y)] (str (fill (pad z) (max 0 (- n (count x)))) (subs x (max 0 (- (count x) n)))))
+      &quot;SUBSTR&quot; (let [a (subs x (min (count x) (offset y)))] (if z (fit a (size z) (pad w)) a))
+      &quot;DATATYPE&quot; (datatype x y (:digits settings))
+      &quot;DIGITS&quot; (str (:digits settings))
+      &quot;FUZZ&quot; (str (:fuzz settings))
+      &quot;FORM&quot; (:form settings)
+      &quot;ABS&quot; (str (abs (number x)))
+      &quot;SIGN&quot; (str (.signum (number x)))
+      (&quot;MAX&quot; &quot;MIN&quot;) (str (apply (if (= f &quot;MAX&quot;) max min) (map number args)))
+      &quot;TRUNC&quot; (formatted settings [x nil (or y 0)] true)
+      &quot;FORMAT&quot; (formatted settings args false)
+      &quot;RANDOM&quot; (random-value rng args)
+      &quot;USERID&quot; (or userid &quot;&quot;)
+      &quot;LINESIZE&quot; &quot;80&quot;
+      &quot;SOURCELINE&quot; (if x (p/check (get source-lines (offset x)) &quot;Source line out of range&quot;) (str (count source-lines)))
+      &quot;SYMBOL&quot; (let [id (s/upper-case x)]
+                 (cond (not (re-matches #&quot;[A-Z0-9_@$#!?.]+&quot; id)) &quot;BAD&quot;
+                       (or (contains? @vars (p/resolve-name vars id))
+                           (and (s/includes? id &quot;.&quot;) (contains? @vars (str (first (s/split id #&quot;\.&quot;)) &quot;.&quot;)))) &quot;VAR&quot;
+                       :else &quot;LIT&quot;))
+      (throw (ex-info (str &quot;Unknown REXX function &quot; f) {})))))</pre></details></article><article id='L154'><h2><a href='#L154'>datatype</a></h2><small>Private · line 154</small><pre>(datatype [x y digits])</pre><p>Classify single-byte data and recognize balanced shift-out/shift-in byte pairs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} datatype
+  &quot;Classify single-byte data and recognize balanced shift-out/shift-in byte pairs.&quot;
+  [x y digits]
+  (let [n (try (decimal x) (catch NumberFormatException _ nil))]
+    (if-not y (if n &quot;NUM&quot; &quot;CHAR&quot;)
+      (flag (case (option y nil)
+              \A (re-matches #&quot;[A-Za-z0-9]+&quot; x)
+              \B (re-matches #&quot;(?:[01]{1,4}(?: *[01]{4})*)?&quot; x)
+              \C (re-matches #&quot;(?s)(?:[^\x0e\x0f]|\x0e(?:[^\x0e\x0f]{2})*\x0f)*&quot; x)
+              \D (re-matches #&quot;(?s)\x0e(?:[^\x0e\x0f]{2})*\x0f&quot; x)
+              \L (re-matches #&quot;[a-z]+&quot; x)
+              \M (re-matches #&quot;[a-zA-Z]+&quot; x)
+              \N n
+              \S (re-matches #&quot;[a-zA-Z0-9_@$#!?.]+&quot; x)
+              \U (re-matches #&quot;[A-Z]+&quot; x)
+              \W (and n (&lt;= (.scale (.stripTrailingZeros (.round n (MathContext. digits RoundingMode/HALF_UP)))) 0))
+              \X (re-matches #&quot;(?i)(?:[a-f0-9]{1,2}(?: *[a-f0-9]{2})*)?&quot; x)
+              (throw (ex-info &quot;Invalid DATATYPE option&quot; {})))))))</pre></details></article><article id='L36'><h2><a href='#L36'>decimal</a></h2><small>Public · line 36</small><pre>(decimal [x])</pre><p>Accept surrounding blanks and whitespace separating a sign from its number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} decimal
+  &quot;Accept surrounding blanks and whitespace separating a sign from its number.&quot;
+  [x] (bigdec (s/replace-first (s/trim (str x)) #&quot;^([+-]) +&quot; &quot;$1&quot;)))</pre></details></article><article id='L130'><h2><a href='#L130'>decode</a></h2><small>Private · line 130</small><pre>(decode [xs])</pre><p>Decode an unsigned byte sequence in the guest code page.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} decode
+  &quot;Decode an unsigned byte sequence in the guest code page.&quot;
+  [xs] (p/decode-bytes (byte-array (map unchecked-byte xs))))</pre></details></article><article id='L61'><h2><a href='#L61'>fill</a></h2><small>Private · line 61</small><pre>(fill [x n])</pre><p>Repeat a string within the guest output limit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} fill
+  &quot;Repeat a string within the guest output limit.&quot;
+  [x n] (size (* n (count x))) (.repeat ^String x (int n)))</pre></details></article><article id='L66'><h2><a href='#L66'>fit</a></h2><small>Private · line 66</small><pre>(fit [x n c])</pre><p>Right-pad or truncate to exactly n characters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} fit
+  &quot;Right-pad or truncate to exactly n characters.&quot;
+  [x n c] (str (subs x 0 (min n (count x))) (fill c (max 0 (- n (count x))))))</pre></details></article><article id='L76'><h2><a href='#L76'>flag</a></h2><small>Private · line 76</small><pre>(flag [x])</pre><p>Encode a REXX logical result.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} flag
+  &quot;Encode a REXX logical result.&quot;
+  [x] (if x &quot;1&quot; &quot;0&quot;))</pre></details></article><article id='L181'><h2><a href='#L181'>formatted</a></h2><small>Private · line 181</small><pre>(formatted [settings [x before after expp expt] truncate?])</pre><p>Format a rounded decimal with optional mantissa and exponent widths.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} formatted
+  &quot;Format a rounded decimal with optional mantissa and exponent widths.&quot;
+  [settings [x before after expp expt] truncate?]
+  (let [{:keys [digits form]} settings
+        n (.round (decimal x) (MathContext. digits RoundingMode/HALF_UP))
+        _ (p/check (&lt;= -65536 (.scale n) 65536) &quot;Exponent out of range&quot;)
+        threshold (size (or expt digits)) places (when expp (size expp))
+        _ (p/check (or (nil? places) (&lt; places 10)) &quot;Invalid exponent width&quot;)
+        power (fn [v] (if (zero? v) 0 (- (.precision v) (.scale v) 1)))
+        exponent (fn [v] (let [e (power v)] (if (= form &quot;ENGINEERING&quot;) (- e (mod e 3)) e)))
+        exp? (and (not truncate?) (not= 0 places)
+                  (or (zero? threshold) (&gt;= (power n) threshold) (&lt; (power n) (* -2 threshold))))
+        scale (when after (size after))
+        round (fn [v] (if scale (.setScale v scale (if truncate? RoundingMode/DOWN RoundingMode/HALF_UP)) v))
+        e (if exp? (exponent n) 0)
+        v (round (.scaleByPowerOfTen n (- e)))
+        shift (if exp? (exponent v) 0)
+        e (+ e shift)
+        text (.toPlainString (if (zero? shift) v (round (.scaleByPowerOfTen v (- shift)))))
+        [whole frac] (s/split text #&quot;\.&quot;)]
+    (str (if before (left-pad whole (size before) &quot; &quot;) whole)
+         (when frac (str &quot;.&quot; frac))
+         (when exp?
+           (if (zero? e) (when places (fill &quot; &quot; (+ 2 places)))
+             (str &quot;E&quot; (if (neg? e) &quot;-&quot; &quot;+&quot;)
+                  (let [a (str (abs e))] (if places (left-pad a places &quot;0&quot;) a))))))))</pre></details></article><article id='L41'><h2><a href='#L41'>integer</a></h2><small>Public · line 41</small><pre>(integer [x])</pre><p>Read a whole-number argument without silently discarding fractions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} integer
+  &quot;Read a whole-number argument without silently discarding fractions.&quot;
+  [x] (.intValueExact (decimal x)))</pre></details></article><article id='L115'><h2><a href='#L115'>justify</a></h2><small>Private · line 115</small><pre>(justify [x n c])</pre><p>Normalize and truncate first, then spread excess fill from left to right.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} justify
+  &quot;Normalize and truncate first, then spread excess fill from left to right.&quot;
+  [x n c]
+  (let [v (words (fit (s/join &quot; &quot; (words x)) n &quot; &quot;))
+        gaps (dec (count v)) extra (- n (reduce + (map count v)))]
+    (if (pos? gaps)
+      (apply str (first v) (map-indexed #(str (fill c (+ (quot extra gaps) (if (&lt; %1 (rem extra gaps)) 1 0))) %2) (next v)))
+      (fit (or (first v) &quot;&quot;) n c))))</pre></details></article><article id='L174'><h2><a href='#L174'>left-pad</a></h2><small>Private · line 174</small><pre>(left-pad [x n c])</pre><p>Align an integer or exponent, rejecting undersized fields.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} left-pad
+  &quot;Align an integer or exponent, rejecting undersized fields.&quot;
+  [x n c]
+  (p/check (&lt;= (count x) n) &quot;FORMAT field too narrow&quot;)
+  (str (fill c (- n (count x))) x))</pre></details></article><article id='L125'><h2><a href='#L125'>octets</a></h2><small>Private · line 125</small><pre>(octets [x])</pre><p>Return unsigned EBCDIC code points.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} octets
+  &quot;Return unsigned EBCDIC code points.&quot;
+  [x] (mapv #(bit-and 255 %) (p/encode-bytes x)))</pre></details></article><article id='L51'><h2><a href='#L51'>offset</a></h2><small>Private · line 51</small><pre>(offset [x])</pre><p>Convert a positive REXX position to a zero-based offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} offset
+  &quot;Convert a positive REXX position to a zero-based offset.&quot;
+  [x] (let [i (integer x)] (p/check (pos? i) &quot;Position must be positive&quot;) (dec i)))</pre></details></article><article id='L71'><h2><a href='#L71'>option</a></h2><small>Private · line 71</small><pre>(option [x default])</pre><p>Read an option by its initial letter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} option
+  &quot;Read an option by its initial letter.&quot;
+  [x default] (if x (first (s/upper-case x)) default))</pre></details></article><article id='L56'><h2><a href='#L56'>pad</a></h2><small>Private · line 56</small><pre>(pad [x])</pre><p>Validate a one-character fill argument.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} pad
+  &quot;Validate a one-character fill argument.&quot;
+  [x] (if x (do (p/check (= 1 (count x)) &quot;Expected one pad character&quot;) x) &quot; &quot;))</pre></details></article><article id='L209'><h2><a href='#L209'>random-value</a></h2><small>Private · line 209</small><pre>(random-value [rng [x y z :as args]])</pre><p>Generate a repeatable sequence local to one EXEC.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} random-value
+  &quot;Generate a repeatable sequence local to one EXEC.&quot;
+  [rng [x y z :as args]]
+  (let [single (= 1 (count args))
+        lo (if single 0 (integer (or x 0))) hi (integer (or (if single x y) 999))]
+    (p/check (and (&lt;= 0 lo hi) (&lt;= (- hi lo) 100000)) &quot;Invalid RANDOM range&quot;)
+    (when z (let [seed (integer z)] (p/check (&lt;= 0 seed 999999999) &quot;Invalid seed&quot;) (.setSeed rng seed)))
+    (str (+ lo (.nextInt rng (inc (- hi lo)))))))</pre></details></article><article id='L46'><h2><a href='#L46'>size</a></h2><small>Private · line 46</small><pre>(size [x])</pre><p>Validate a guest string length before allocation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} size
+  &quot;Validate a guest string length before allocation.&quot;
+  [x] (let [n (integer x)] (p/check (&lt;= 0 n 4194304) &quot;Invalid REXX length&quot;) n))</pre></details></article><article id='L81'><h2><a href='#L81'>spans</a></h2><small>Private · line 81</small><pre>(spans [x])</pre><p>Locate blank-delimited words without losing their original spacing.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} spans
+  &quot;Locate blank-delimited words without losing their original spacing.&quot;
   [x]
-  (cond (or (nil? x) (= x :ok)) &quot;&quot;
-        (keyword? x) (s/upper-case (name x))
-        (sequential? x) (s/join (binary 21 1) (map render x))
-        (map? x) (cond (:error x) (:error x)
-                       (contains? x :result) (render (:result x))
-                       (contains? x :rc) (render (not-empty (dissoc x :rc)))
-                       :else (pr-str x))
-        :else (str x)))</pre></details></article><article id='L154'><h2><a href='#L154'>segment</a></h2><small>Private · line 154</small><pre>(segment [segment! [op name sub :as args]])</pre><p>Marshal DIAG 64 register results and the extended local query area.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} segment
-  &quot;Marshal DIAG 64 register results and the extended local query area.&quot;
-  [segment! [op name sub :as args]]
-  (check (and (#{&quot;F&quot; &quot;L&quot; &quot;O&quot; &quot;P&quot; &quot;S&quot; &quot;X&quot;} op) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; (or name &quot;&quot;))
-              (if (= op &quot;X&quot;) (and (= 3 (count args)) (#{&quot;FINDSPACE&quot; &quot;FINDSKEL&quot; &quot;FINDSEGA&quot;} sub))
-                (= 2 (count args)))) &quot;Invalid DIAG 64 operands&quot;)
-  (let [[cc start end] (segment! op name sub)
-        head (str (binary start 4) (binary end 4) (binary cc 1))]
-    [0 cc (if (= op &quot;X&quot;)
-            (str head (binary 0 7) (format &quot;%-8s%-10s&quot; name sub) (apply str (repeat 1030 (binary 0 1))))
-            head)]))</pre></details></article><article id='L75'><h2><a href='#L75'>spool-block</a></h2><small>Private · line 75</small><pre>(spool-block [file width])</pre><p>Build a documented local spool descriptor; never return host paths or another user's records.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} spool-block
-  &quot;Build a documented local spool descriptor; never return host paths or another user's records.&quot;
-  [file width]
-  (let [data (str (binary (:id file) 4) (binary (:records file) 4)
-                  (binary (:copies file) 2) (if (:held? file) &quot;H&quot; &quot; &quot;)
-                  (format &quot;%-8s%-8s%-1s%-8s&quot; (:owner file) (:from file) (:class file) (s/upper-case (name (:queue file)))))]
-    (format (str &quot;%-&quot; width &quot;.&quot; width &quot;s&quot;) data)))</pre></details></article><article id='L135'><h2><a href='#L135'>spool-characteristics</a></h2><small>Private · line 135</small><pre>(spool-characteristics [{:keys [me spool]} [mode addr :as args]])</pre><p>Query the first eligible owned file on a virtual spool device, selecting the reader if appropriate.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} spool-characteristics
-  &quot;Query the first eligible owned file on a virtual spool device, selecting the reader if appropriate.&quot;
-  [{:keys [me spool]} [mode addr :as args]]
-  (check (and (= 2 (count args)) (#{&quot;CHAR&quot; &quot;BIN&quot;} mode)
-              (re-matches #&quot;(?i)0*[CDE]&quot; (or addr &quot;&quot;))) &quot;DIAG BC CHAR|BIN 00C|00D|00E&quot;)
-  (let [q (case (s/upper-case (subs addr (dec (count addr)))) &quot;C&quot; :reader &quot;D&quot; :punch &quot;E&quot; :printer)
-        selected (when (= q :reader) (first @(:diag-reader me)))
-        eligible (fn [f] (and (= (:uid me) (:owner f)) (= q (:queue f)) (not (:held? f))))
-        f (or (when-let [f (get spool selected)] (when (eligible f) f))
-              (first (sort-by :id (filter eligible (vals spool)))))]
-    (if-not f (spool-reply 2 0 &quot;&quot;)
-      (do (when (= q :reader)
-            (when (not= selected (:id f)) (reset! (:diag-reader me) [(:id f) 0])))
-          (spool-reply 0 (:id f)
-                       (if (= mode &quot;BIN&quot;) (spool-block f 104)
-                         (format &quot;%-104.104s&quot; (format &quot;%s %s %s %s %d %d %d&quot; (name q) (:owner f) (:from f)
-                                                    (:class f) (:id f) (:records f) (:copies f)))))))))</pre></details></article><article id='L69'><h2><a href='#L69'>spool-reply</a></h2><small>Private · line 69</small><pre>(spool-reply [cc id data])</pre><p>Return the common DIAG 14/BC eight-character header plus optional data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} spool-reply
-  &quot;Return the common DIAG 14/BC eight-character header plus optional data.&quot;
-  [cc id data]
-  [0 cc (str cc &quot; &quot; (binary (or id 0) 4) &quot;  &quot; data)])</pre></details></article><article id='L52'><h2><a href='#L52'>timer</a></h2><small>Private · line 52</small><pre>(timer [extended? ticks])</pre><p>Forms the two time formats with the local counters of the virtual machine.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} timer
-  &quot;Forms the two time formats with the local counters of the virtual machine.&quot;
-  [extended? ticks]
-  (let [now (ZonedDateTime/now)
-        fmt #(.format now (DateTimeFormatter/ofPattern % java.util.Locale/ROOT))]
-    (str (fmt &quot;MM/dd/yyHH:mm:ss&quot;) (binary ticks 8) (binary ticks 8)
-         (when extended? (str (fmt &quot;MM/dd/yyyy&quot;) (binary 0 6) (fmt &quot;yyyy-MM-dd&quot;)
-                              (binary 1 1) (binary 0 5))))))</pre></details></article></html>
+  (let [m (re-matcher #&quot;[^ ]+&quot; x)]
+    (loop [v []] (if (.find m) (recur (conj v [(.start m) (.end m)])) v))))</pre></details></article><article id='L145'><h2><a href='#L145'>translate</a></h2><small>Private · line 145</small><pre>(translate [x out in c])</pre><p>Use the first matching input-table entry or an implicit EBCDIC byte index.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} translate
+  &quot;Use the first matching input-table entry or an implicit EBCDIC byte index.&quot;
+  [x out in c]
+  (if (and (nil? out) (nil? in)) (s/upper-case x)
+    (let [index (when in (into {} (reverse (map-indexed #(vector %2 %1) in))))]
+      (apply str (map (fn [ch i] (if (nil? i) ch (get out i c)))
+                      x (if in (map index x) (octets x)))))))</pre></details></article><article id='L28'><h2><a href='#L28'>validate!</a></h2><small>Public · line 28</small><pre>(validate! [f args])</pre><p>Reject missing operands and unsupported extra arguments before dispatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} validate!
+  &quot;Reject missing operands and unsupported extra arguments before dispatch.&quot;
+  [f args]
+  (when-let [[required limit] (signatures f)]
+    (p/check (and (&lt;= required (count args) limit) (every? some? (take required args)))
+             (str &quot;Incorrect arguments to &quot; f))))</pre></details></article><article id='L106'><h2><a href='#L106'>word-position</a></h2><small>Private · line 106</small><pre>(word-position [phrase text start])</pre><p>Find a contiguous word phrase starting at the requested word.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} word-position
+  &quot;Find a contiguous word phrase starting at the requested word.&quot;
+  [phrase text start]
+  (let [a (words phrase) b (words text) n (count a)]
+    (str (or (when (pos? n)
+               (some #(when (= a (subvec b % (+ % n))) (inc %))
+                     (range start (inc (- (count b) n))))) 0))))</pre></details></article><article id='L88'><h2><a href='#L88'>word-range</a></h2><small>Private · line 88</small><pre>(word-range [f x y z])</pre><p>Extract or delete a range, preserving internal blanks and word positions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} word-range
+  &quot;Extract or delete a range, preserving internal blanks and word positions.&quot;
+  [f x y z]
+  (let [v (spans x) i (offset y) n (if z (size z) (count v))
+        j (min (count v) (+ i n)) [a b] (get v i)]
+    (case f
+      &quot;WORDINDEX&quot; (str (if a (inc a) 0))
+      &quot;WORDLENGTH&quot; (str (if a (- b a) 0))
+      &quot;WORD&quot; (if a (subs x a b) &quot;&quot;)
+      &quot;SUBWORD&quot; (if (&lt; i j) (subs x a (second (v (dec j)))) &quot;&quot;)
+      &quot;DELWORD&quot; (if (&lt; i j) (str (subs x 0 a) (subs x (get-in v [j 0] (count x)))) x))))</pre></details></article><article id='L101'><h2><a href='#L101'>words</a></h2><small>Private · line 101</small><pre>(words [x])</pre><p>Split on the CMS blank character.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} words
+  &quot;Split on the CMS blank character.&quot;
+  [x] (vec (re-seq #&quot;[^ ]+&quot; x)))</pre></details></article></html>

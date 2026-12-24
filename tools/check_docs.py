@@ -36,7 +36,9 @@ def anchors(path):
 
 
 guides = {p for p in root.rglob("*.md")
-          if not {"historical", "target", ".git"}.intersection(p.relative_to(root).parts)}
+          if not {"historical", "target", ".git"}.intersection(p.relative_to(root).parts)
+          # Generated third-party license notices are not project guides.
+          and p.parent != root / "api/java/legal"}
 source_count = 0
 for suffix, marker in [("*.clj", ";;"), ("*.java", "//")]:
     for path in root.rglob(suffix):

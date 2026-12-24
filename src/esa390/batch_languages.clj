@@ -4,30 +4,30 @@
   (:import [esa390.fortran Fortran77 Fortran77$Devices] [esa390.cobol Cobol72 Cobol72$Devices]))
 
 
-(defn required
+(defn ^{:static true :edit "2026-12-24"} required
   "Reject missing assignments before any file is opened."
   [v message] (or v (throw (ex-info message {}))))
 
 
-(defn rows
+(defn ^{:static true :edit "2026-12-24"} rows
   "Decode fixed CP037 records through the existing DD or DLBL binding."
   [file]
   (mapv #(s/trimr (String. ^bytes % "Cp037")) (jcl/input (required file "Missing input binding"))))
 
 
-(defn source
+(defn ^{:static true :edit "2026-12-24"} source
   "Read all source cards for a named compiler input."
   [files id]
   (s/join "\n" (rows (required (files id) (str "Missing input " id)))))
 
 
-(defn compile-cobol
+(defn ^{:static true :edit "2026-12-24"} compile-cobol
   "Expand COPY through authorized source members and validate the resulting deck."
   [text lookup]
   (Cobol72/compile text (reify java.util.function.Function (apply [_ id] (lookup id)))))
 
 
-(defn output!
+(defn ^{:static true :edit "2026-12-24"} output!
   "Reject read-only bindings and oversized records before replacing the output."
   [dd text spool]
   (required (and dd (not (:vsam dd)) (not= "SHR" (:status dd))
@@ -38,7 +38,7 @@
     (swap! spool into (:spool result))))
 
 
-(defn batch
+(defn ^{:static true :edit "2026-12-24"} batch
   "Create a fresh run unit. No host files or CP commands are available."
   [image files cancelled?]
   (let [out (atom []) in (atom (when (files "SYSIN") (rows (files "SYSIN"))))
@@ -61,7 +61,7 @@
     {:rc rc :spool @out}))
 
 
-(defn cobol-jobs
+(defn ^{:static true :edit "2026-12-24"} cobol-jobs
   "Keep compiler results private to a single MVS job. Use step names for CALL targets."
   [cancelled?]
   (let [state (atom {})
@@ -74,15 +74,18 @@
                 (required (:deck @state) "COBOL step required")
                 (batch @state files cancelled?))}))
 
-(defn fortran
+
+(defn ^{:static true :edit "2026-12-24"} fortran
   "Compile a fixed-form input member into a validated guest deck."
   [text] (Fortran77/compile text))
 
-(defn link-fortran
+
+(defn ^{:static true :edit "2026-12-24"} link-fortran
   "Resolve program units and require a main program."
   [decks] (Fortran77/link (vec decks)))
 
-(defn run-fortran
+
+(defn ^{:static true :edit "2026-12-24"} run-fortran
   "Map units 5 and 6 to SYSIN and spool, and named files to step bindings."
   [deck files cancelled?]
   (let [out (atom []) in (atom (when (files "SYSIN") (rows (files "SYSIN"))))
@@ -99,7 +102,8 @@
                (write [_ id text] (output! (binding-for id) text out))))]
     {:rc rc :spool @out}))
 
-(defn fortran-jobs
+
+(defn ^{:static true :edit "2026-12-24"} fortran-jobs
   "Accumulate FORTRAN units in job order and link before each GO step."
   [cancelled?]
   (let [units (atom [])]

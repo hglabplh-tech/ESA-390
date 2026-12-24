@@ -167,7 +167,7 @@
                           {:volume vol :start p :length n :mode mode :source [u a]}))))
 
 
-(defn- query-names
+(defn- ^{:static true :edit "2026-12-24"} query-names
   "List a consistent snapshot of logged-on guests with their current console status."
   [cp]
   (let [entries (mapv (fn [{:keys [uid disconnected? console-address]}]
@@ -175,6 +175,7 @@
                       (sort-by :uid (vals @(:live cp))))]
     ;; Preserve one entry per guest for callers while fitting four entries per console row.
     (with-meta entries {:console-text (s/join "\n" (map #(s/join ", " %) (partition-all 4 entries)))})))
+
 
 (defn ^{:static true :edit "2026-12-20"} admin!
   "Checks the management operands and changes the CP configuration."
@@ -300,7 +301,7 @@
        :ok))))
 
 
-(defn- console-address
+(defn- ^{:static true :edit "2026-12-24"} console-address
   "Reuse the terminal's logical device number across logons when free. Called under the CP lock."
   [cp terminal]
   (let [used (into #{} (keep :console-address) (vals @(:live cp)))
@@ -310,6 +311,7 @@
     (ensure! address "No free terminal address")
     (when terminal (reset! terminal address))
     address))
+
 
 (defn- ^{:static true :edit "2026-12-20"} login
   "Prepares the user session after signing up."
@@ -331,7 +333,8 @@
           [tok lease false])))))
 (declare startup!)
 
-(defn logon-console!
+
+(defn ^{:static true :edit "2026-12-24"} logon-console!
   "Authenticate and claim a fresh console lease. Reconnection preserves the VM and skips PROFILE and IPL."
   [cp u chars & [terminal]]
   (let [[tok lease resumed? :as result]
@@ -349,18 +352,21 @@
               (swap! (:live cp) dissoc tok))))
         (throw e)))))
 
-(defn logon!
+
+(defn ^{:static true :edit "2026-12-24"} logon!
   "Return the guest identity for a newly authenticated or resumed virtual machine."
   ([cp u] (logon! cp u nil))
   ([cp u chars] (first (logon-console! cp u chars))))
 
-(defn attached?
+
+(defn ^{:static true :edit "2026-12-24"} attached?
   "Check whether a terminal still owns its VM, even after rapid reconnection elsewhere."
   [cp tok lease]
   (let [vm (get @(:live cp) tok)]
     (and vm (not (:disconnected? vm)) (= lease (:lease vm)))))
 
-(defn- detach-console!
+
+(defn- ^{:static true :edit "2026-12-24"} detach-console!
   "Release only the console under the CP lock. Background workers retain the stable VM token."
   [cp tok]
   (let [vm (ensure! (get @(:live cp) tok) "User offline")]
@@ -370,6 +376,7 @@
     (swap! (:live cp) update tok assoc :disconnected? true :lease nil :console-address nil :display-port (atom nil))
     (.notifyAll cp)
     (str "DISCONNECT " (:uid vm))))
+
 
 (defn- ^{:static true :edit "2026-12-20"} session
   "Assigns the session token to the logged-in user."
@@ -537,7 +544,7 @@
     (when-not (identical? db next-db) (commit! cp next-db)) result))
 
 
-(defn- publish-records!
+(defn- ^{:static true :edit "2026-12-24"} publish-records!
   "Publish one C or REXX spool file with the active device routing."
   [cp tok name rows]
   (locking cp
@@ -808,7 +815,7 @@
     (commit! cp (assoc-in db [:language-repositories id] {:owner uid :data (cms/storage cpu addr 4096)}))))
 
 
-(defn- pool-data
+(defn- ^{:static true :edit "2026-12-24"} pool-data
   "Read only this emulator's GLOBALV format and refuse unrelated files."
   [cp tok pool]
   (let [id (str pool " GLOBALV A")]
@@ -822,7 +829,8 @@
         data)
       {})))
 
-(defn- global-value!
+
+(defn- ^{:static true :edit "2026-12-24"} global-value!
   "Access CMS VALUE selectors through the session's GLOBALV table and disk permissions."
   [cp tok name value selector]
   (locking cp
@@ -1598,8 +1606,10 @@
       (and (#{"FORTVS" "FORT77" "FORTRAN"} op) (= :cms (:system (session cp tok))))
       (locking cp (fortran-compile! cp tok arg args))
       (= op "CRUN")
-      (let [n (name! (s/upper-case (or arg ""))) disk (list-mode (or args "A"))
-            result (execute! cp tok (command! cp tok (str "TYPE " n " ASSEMBLE " disk)))]
+      (let [n (name! (s/upper-case (or arg ""))) [mode tail] (s/split (or args "A") #"\s+" 2)
+            disk (list-mode mode)
+            result (binding [cd/*command-words* (cd/command-words n tail)]
+                     (execute! cp tok (command! cp tok (str "TYPE " n " ASSEMBLE " disk))))]
         {:rc (get-in result [:gpr 15]) :response (:response result)})
       (= op "CC")
       (let [n (name! (s/upper-case (or arg ""))) mode (s/upper-case (or args "A"))
@@ -1991,7 +2001,10 @@
                          "COMMAND" (command! cp tok line)
                          ("CMS" "CP") (command! cp tok (str env " " line))
                          (cmd/unknown "CMS environment" env #{})))
-      :exec #(run-script cp tok "REXX" % nil)
+      :exec (fn [line]
+              ;; REXX receives one argument string. PARSE ARG splits it inside the EXEC.
+              (let [[name tail] (s/split (s/trim line) #"\s+" 2)]
+                (run-script cp tok "REXX" (s/upper-case name) tail)))
       :panel (fn [id]
                (let [[source compiled?] (locking cp
                                          (if-let [mode (file-mode cp tok id "PANEL")]

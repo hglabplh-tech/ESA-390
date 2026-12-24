@@ -1,61 +1,125 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.transfer-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.transfer-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/transfer_test.clj</p><a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-57.html'>esa390.es9000</a> · <a href='unit-74.html'>esa390.lab</a><article id='L10'><h2><a href='#L10'>local-transfer</a></h2><small>Test · line 10</small><pre>(local-transfer [])</pre><p>Check local file transfers and encoding conversion.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check local file transfers and encoding conversion.&quot;} local-transfer
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/new&quot;)))
-           issue #(es/issue! m % (fn [f] (f (char-array &quot;TempUser1234&quot;))))
-           path (str root &quot;/Ä ä Source File&quot;)
-           bytes-at #(Files/readAllBytes (.toPath (io/file %)))
-           write! #(with-open [out (io/output-stream path)] (.write out ^bytes %))]
-       (try
-         (issue &quot;POWER ON&quot;) (issue &quot;IPL 249&quot;)
-         (is (thrown? Exception (issue (str &quot;UPLOAD FILE DATA A &quot; path))))
-         (issue &quot;PASSWORD MAIN&quot;) (issue &quot;LOGIN MAIN&quot;)
-         (doseq [[id mode bs] [[&quot;HELLO1 EXEC&quot; &quot;TEXT&quot; (.getBytes &quot;/* REXX */\r\nsay 'Grüße'\r\n&quot; &quot;UTF-8&quot;)]
-                               [&quot;RAW BIN&quot; &quot;BINARY&quot; (byte-array (map unchecked-byte (range 256)))]
-                               [&quot;AUTO BIN&quot; &quot;AUTO&quot; (byte-array [0 1 -1])]
-                               [&quot;EMPTY DATA&quot; &quot;TEXT&quot; (byte-array 0)]
-                               [&quot;PTEST PANEL&quot; &quot;AUTO&quot; (bytes-at &quot;CMS/CLIENT.PANEL&quot;)]
-                               [&quot;DECK TEXT&quot; &quot;DECK&quot; (bytes-at &quot;examples/ANSWER.TEXT&quot;)]]]
-           (write! bs)
-           (let [dest (str root &quot;/&quot; id &quot;.out&quot;) up (str &quot;UPLOAD &quot; id &quot; A &quot; mode &quot; \&quot;&quot; path &quot;\&quot;&quot;)
-                 down (str &quot;DOWNLOAD &quot; id &quot; A &quot; dest)]
-             (is (s/starts-with? (issue up) &quot;UPLOAD OK&quot;))
-             (is (thrown? Exception (issue up)))
-             (is (s/starts-with? (issue down) &quot;DOWNLOAD OK&quot;))
-             (is (thrown? Exception (issue down)))
-             (is (= (seq bs) (seq (bytes-at dest))))))
-         (is (= [&quot;Grüße&quot;] (:output (issue &quot;EXEC HELLO1&quot;))))
-         (is (= &quot;PTEST STREAM A&quot; (issue &quot;PANELC PTEST A&quot;)))
-         (spit path &quot;ABC 123&quot;)
-         (issue (str &quot;UPLOAD CODE DATA A ASCII &quot; path))
-         (issue (str &quot;DOWNLOAD CODE DATA A RAW &quot; root &quot;/raw&quot;))
-         (is (= [193 194 195 64 241 242 243] (mapv #(bit-and % 255) (bytes-at (str root &quot;/raw&quot;)))))
-         (issue &quot;XEDIT CODE DATA A&quot;)
-         (issue &quot;R XYZ&quot;)
-         (issue &quot;FILE&quot;)
-         (issue (str &quot;DOWNLOAD CODE DATA A RAW &quot; root &quot;/edited&quot;))
-         (is (= [231 232 233] (mapv #(bit-and % 255) (bytes-at (str root &quot;/edited&quot;)))))
-         (issue (str &quot;DOWNLOAD CODE DATA A ASCII &quot; root &quot;/ascii&quot;))
-         (is (= &quot;XYZ&quot; (slurp (str root &quot;/ascii&quot;))))
-         (spit path &quot;ÖÄÜ äöü ß&quot;)
-         (issue (str &quot;UPLOAD GERMAN DATA A TEXT273 &quot; path))
-         (is (= &quot;Cp273&quot; (:cpfs-codepage (cp/stored-member (:cp @m) (:tok @m) &quot;GERMAN DATA A&quot;))))
-         (issue (str &quot;DOWNLOAD GERMAN DATA A AUTO &quot; root &quot;/de&quot;))
-         (is (= (seq (bytes-at path)) (seq (bytes-at (str root &quot;/de&quot;)))))
-         (is (thrown? Exception (issue (str &quot;DOWNLOAD GERMAN DATA A ASCII &quot; root &quot;/loss&quot;))))
-         (is (not (.exists (io/file root &quot;loss&quot;))))
-         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A ASCII &quot; path))))
-         (spit path &quot;🙂&quot;)
-         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A TEXT &quot; path))))
-         (is (map? (issue &quot;LOAD DECK&quot;)))
-         (write! (byte-array [-1]))
-         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A TEXT &quot; path))))
-         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA Z &quot; path))))
-         (spit path &quot; replacement\n\n&quot;)
-         (issue (str &quot;UPLOAD EMPTY DATA A TEXT REPLACE &quot; path))
-         (is (= &quot; replacement\n\n&quot; (issue &quot;TYPE EMPTY DATA A&quot;)))
-         (write! (byte-array 400000))
-         (is (thrown? Exception (issue (str &quot;UPLOAD EMPTY DATA A BINARY REPLACE &quot; path))))
-         (is (= &quot; replacement\n\n&quot; (issue &quot;TYPE EMPTY DATA A&quot;)))
-         (is (thrown? Exception (cp/command! (:cp @m) (:tok @m) (str &quot;UPLOAD X DATA A &quot; path))))
-         (finally (es/stop! m)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.transfer</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.transfer</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/transfer.clj</p><a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-37.html'>esa390.cmsfs</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-68.html'>esa390.host-io</a><article id='L14'><h2><a href='#L14'>check</a></h2><small>Private · line 14</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L144'><h2><a href='#L144'>choose!</a></h2><small>Public · line 144</small><pre>(choose! [parent host tok op])</pre><p>Determines the transfer parameters in the dialog. The file operation follows on the guest worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} choose!
+  &quot;Determines the transfer parameters in the dialog. The file operation follows on the guest worker.&quot;
+  [parent host tok op]
+  (check (and host tok) &quot;LOGIN required&quot;)
+  (let [up (= op &quot;UPLOAD&quot;) chooser (JFileChooser. (System/getProperty &quot;user.home&quot;))
+        modes (sort (keys (get-in @(:live host) [tok :modes])))
+        _ (check (seq modes) &quot;ACCESS a CMS disk first&quot;)
+        ids (when-not up (vec (mapcat #(cp/command! host tok (str &quot;FILELIST &quot; %)) modes)))
+        _ (check (or up (seq ids)) &quot;No CMS files found&quot;)]
+    (when (or (not up) (= JFileChooser/APPROVE_OPTION (.showOpenDialog chooser parent)))
+      (let [member (if up (JTextField. (suggest (.getSelectedFile chooser)) 24)
+                       (JComboBox. (into-array String ids)))
+            kind (JComboBox. (into-array String (if up [&quot;AUTO&quot; &quot;TEXT&quot; &quot;TEXT273&quot; &quot;ASCII&quot; &quot;ASCII273&quot; &quot;BINARY&quot; &quot;DECK&quot;] [&quot;AUTO&quot; &quot;TEXT&quot; &quot;ASCII&quot; &quot;BINARY&quot; &quot;DECK&quot; &quot;RAW&quot;])))
+            form (doto (JPanel. (GridLayout. 0 1 4 4))
+                   (.add (JLabel. &quot;CMS filename   filetype   mode&quot;)) (.add member)
+                   (.add (JLabel. &quot;Transfer format&quot;)) (.add kind))]
+        (when (= JOptionPane/OK_OPTION (JOptionPane/showConfirmDialog parent form op JOptionPane/OK_CANCEL_OPTION))
+          (let [id (file-id (if up (.getText member) (.getSelectedItem member)))
+                [n t] (s/split id #&quot; &quot;)
+                replace? (boolean (and up (exists? host tok id)))]
+            (when-not up (.setSelectedFile chooser (io/file (.getCurrentDirectory chooser) (str n &quot;.&quot; t))))
+            (when (and (or up (= JFileChooser/APPROVE_OPTION (.showSaveDialog chooser parent)))
+                       (or (not replace?) (= JOptionPane/YES_OPTION
+                          (JOptionPane/showConfirmDialog parent (str &quot;Replace &quot; id &quot;?&quot;) &quot;CMS upload&quot; JOptionPane/YES_NO_OPTION))))
+              [host tok op id (.getAbsolutePath (.getSelectedFile chooser)) (.getSelectedItem kind) replace?])))))))</pre></details></article><article id='L124'><h2><a href='#L124'>command!</a></h2><small>Public · line 124</small><pre>(command! [host tok line])</pre><p>Decompose the transfer command and start the transmission.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
+  &quot;Decompose the transfer command and start the transmission.&quot;
+  [host tok line]
+  (let [[_ op id mode replace path] (re-matches #&quot;(?i)^\s*(UPLOAD|DOWNLOAD)\s+(\S+\s+\S+\s+\S+)\s+(?:(AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW)\s+)?(?:(REPLACE)\s+)?(.+)$&quot; line)]
+    (check path &quot;UPLOAD or DOWNLOAD name type mode [AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW] [REPLACE] path&quot;)
+    (transfer! host tok (s/upper-case op) id
+               (or (second (re-matches #&quot;\&quot;(.*)\&quot;&quot; path)) path)
+               (s/upper-case (or mode &quot;AUTO&quot;)) (boolean replace))))</pre></details></article><article id='L171'><h2><a href='#L171'>dialog!</a></h2><small>Public · line 171</small><pre>(dialog! [parent host tok op])</pre><p>Gets the synchronous interface for existing dialog callers.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dialog!
+  &quot;Gets the synchronous interface for existing dialog callers.&quot;
+  [parent host tok op]
+  (when-let [params (choose! parent host tok op)] (apply transfer! params)))</pre></details></article><article id='L80'><h2><a href='#L80'>exists?</a></h2><small>Private · line 80</small><pre>(exists? [host tok id])</pre><p>Checks if the destination file is present.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} exists?
+  &quot;Checks if the destination file is present.&quot;
+  [host tok id]
+  (some #{id} (cp/command! host tok (str &quot;FILELIST &quot; (last id)))))</pre></details></article><article id='L19'><h2><a href='#L19'>file-id</a></h2><small>Private · line 19</small><pre>(file-id [id])</pre><p>Read the destination file specification from name, type and mode.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} file-id
+  &quot;Read the destination file specification from name, type and mode.&quot;
+  [id]
+  (let [v (s/upper-case (s/trim id)) [a b m extra] (s/split v #&quot;\s+&quot;)
+        id (str a &quot; &quot; b &quot; &quot; (or m &quot;A&quot;))]
+    (check (and (nil? extra) (re-matches #&quot;[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]&quot; id))
+           &quot;Expected CMS name type mode, maximum eight characters for name and type&quot;)
+    id))</pre></details></article><article id='L29'><h2><a href='#L29'>local</a></h2><small>Private · line 29</small><pre>(local [path])</pre><p>Determines the local file path.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} local
+  &quot;Determines the local file path.&quot;
+  [path]
+  (check (not (s/blank? path)) &quot;Missing local path&quot;)
+  (.toPath (.getAbsoluteFile (io/file (if (s/starts-with? path &quot;~/&quot;)
+                                       (str (System/getProperty &quot;user.home&quot;) (subs path 1)) path)))))</pre></details></article><article id='L44'><h2><a href='#L44'>pack</a></h2><small>Private · line 44</small><pre>(pack [bs id mode])</pre><p>Packages local bytes as a CMS file depending on the transfer mode.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pack
+  &quot;Packages local bytes as a CMS file depending on the transfer mode.&quot;
+  [bs id mode]
+  (let [text (when-not (= mode &quot;BINARY&quot;) (utf8 bs))
+        mode (if (= mode &quot;AUTO&quot;)
+               (cond (and (s/includes? id &quot; TEXT &quot;) (= 2 (first bs))) &quot;DECK&quot;
+                     (and text (not (s/includes? text &quot;\u0000&quot;))) &quot;TEXT&quot;
+                     :else &quot;BINARY&quot;) mode)]
+    [mode
+     (case mode
+       (&quot;TEXT&quot; &quot;TEXT273&quot; &quot;ASCII&quot; &quot;ASCII273&quot;)
+       (let [s (check text &quot;Expected UTF-8. Choose BINARY for other encodings&quot;)
+             cp (if (s/ends-with? mode &quot;273&quot;) &quot;Cp273&quot; &quot;Cp037&quot;)]
+         (when (s/starts-with? mode &quot;ASCII&quot;) (fs/transcode s &quot;US-ASCII&quot;))
+         (fs/encoded-member s cp))
+       &quot;BINARY&quot; (str &quot;ESABIN1 &quot; (.encodeToString (Base64/getEncoder) bs))
+       &quot;DECK&quot; (do (check (s/includes? id &quot; TEXT &quot;) &quot;DECK requires CMS file type TEXT&quot;)
+                  (let [deck (module/text-file bs)] (module/cards deck) deck)))]))</pre></details></article><article id='L86'><h2><a href='#L86'>publish!</a></h2><small>Private · line 86</small><pre>(publish! [path bs])</pre><p>Publish the prepared file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} publish!
+  &quot;Publish the prepared file.&quot;
+  [path bs]
+  ;; Write first, then move without REPLACE_EXISTING. A failed transfer leaves no partial destination.
+  (hio/call! (fn [] (let [tmp (Files/createTempFile (.getParent path) &quot;.cms-&quot; &quot;.part&quot;
+                                   (make-array java.nio.file.attribute.FileAttribute 0))]
+    (try
+      (Files/write tmp ^bytes bs (into-array java.nio.file.OpenOption [StandardOpenOption/WRITE]))
+      (Files/move tmp path (make-array java.nio.file.CopyOption 0))
+      (catch FileAlreadyExistsException _ (throw (ex-info &quot;Local target exists. Choose a new filename&quot; {})))
+      (finally (Files/deleteIfExists tmp)))))))</pre></details></article><article id='L134'><h2><a href='#L134'>suggest</a></h2><small>Private · line 134</small><pre>(suggest [f])</pre><p>Suggests the local filename.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} suggest
+  &quot;Suggests the local filename.&quot;
+  [f]
+  (let [[_ base ext] (re-matches #&quot;(.+?)(?:\.([^.]+))?&quot; (.getName f))
+        clean #(apply str (take 8 (s/replace (s/upper-case %) #&quot;[^A-Z0-9@$#]&quot; &quot;&quot;)))]
+    (str (or (not-empty (clean base)) &quot;FILE&quot;) &quot; &quot;
+         (or ({&quot;ASM&quot; &quot;ASSEMBLE&quot; &quot;REXX&quot; &quot;EXEC&quot;} (clean (or ext &quot;&quot;)))
+             (not-empty (clean (or ext &quot;&quot;))) &quot;DATA&quot;) &quot; A&quot;)))</pre></details></article><article id='L99'><h2><a href='#L99'>transfer!</a></h2><small>Public · line 99</small><pre>(transfer! [host tok op id path mode replace?])</pre><p>Transfers the file in the selected text or binary mode.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} transfer!
+  &quot;Transfers the file in the selected text or binary mode.&quot;
+  [host tok op id path mode replace?]
+  (check (and host tok) &quot;LOGIN required&quot;)
+  (check (#{&quot;UPLOAD&quot; &quot;DOWNLOAD&quot;} op) &quot;Expected UPLOAD or DOWNLOAD&quot;)
+  (check (#{&quot;AUTO&quot; &quot;TEXT&quot; &quot;TEXT273&quot; &quot;ASCII&quot; &quot;ASCII273&quot; &quot;BINARY&quot; &quot;DECK&quot; &quot;RAW&quot;} mode) &quot;Invalid mode&quot;)
+  (let [id (file-id id) file (local path) upload (= op &quot;UPLOAD&quot;)
+        _ (check (not (and upload (= mode &quot;RAW&quot;))) &quot;RAW is download only&quot;)
+        _ (when (and replace? (not upload)) (check false &quot;REPLACE applies only to uploads&quot;))
+        [actual bs] (if upload
+                      (do
+                        (check (Files/isRegularFile file (make-array LinkOption 0)) &quot;Select a regular local file&quot;)
+                        (let [bs (hio/call! (fn [] (with-open [in (io/input-stream (.toFile file))] (.readNBytes in 4194305))))
+                              _ (check (&lt;= (alength bs) 4194304) &quot;File exceeds CPFS 4 MiB limit&quot;)
+                              [kind data] (pack bs id mode)]
+                          (locking host
+                            (check (or replace? (not (exists? host tok id))) &quot;CMS target exists. Choose another name or specify REPLACE&quot;)
+                            (cp/write-member! host tok id data))
+                          [kind bs]))
+                      (let [[kind bs] (unpack (cp/stored-member host tok id) mode)]
+                        (publish! file bs)
+                        [kind bs]))]
+    (str op &quot; OK   &quot; id &quot;   &quot; actual &quot;   &quot; (alength ^bytes bs) &quot; bytes   &quot; file)))</pre></details></article><article id='L64'><h2><a href='#L64'>unpack</a></h2><small>Private · line 64</small><pre>(unpack [member mode])</pre><p>Reconstructs the selected local byte stream from the CMS sets.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unpack
+  &quot;Reconstructs the selected local byte stream from the CMS sets.&quot;
+  [member mode]
+  (let [data (fs/member-text member)
+        kind (cond (map? member) &quot;TEXT&quot;
+                   (s/starts-with? data &quot;ESABIN1 &quot;) &quot;BINARY&quot;
+                   (s/starts-with? data &quot;ESATEXT1 &quot;) &quot;DECK&quot; :else &quot;TEXT&quot;)
+        mode (if (= mode &quot;AUTO&quot;) kind mode)]
+    [mode (case mode
+            (&quot;TEXT&quot; &quot;TEXT273&quot;) (fs/transcode data &quot;UTF-8&quot;)
+            (&quot;ASCII&quot; &quot;ASCII273&quot;) (fs/transcode data &quot;US-ASCII&quot;)
+            &quot;RAW&quot; (do (check (map? member) &quot;RAW requires EBCDIC storage&quot;) (fs/member-bytes member))
+            (do (check (= kind mode) (str &quot;Stored format is &quot; kind &quot;. Try AUTO&quot;))
+                (.decode (Base64/getDecoder) ^String (subs data (inc (.indexOf ^String data &quot; &quot;))))))]))</pre></details></article><article id='L37'><h2><a href='#L37'>utf8</a></h2><small>Private · line 37</small><pre>(utf8 [bs])</pre><p>Decodes local text bytes as UTF-8.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} utf8
+  &quot;Decodes local text bytes as UTF-8.&quot;
+  [bs]
+  (try (str (.decode (.newDecoder StandardCharsets/UTF_8) (ByteBuffer/wrap bs)))
+       (catch CharacterCodingException _ nil)))</pre></details></article></html>

@@ -15,6 +15,7 @@ void *worker(void *arg) {
     return arg;
 }
 int main(void) {
+    /* Check the protected state after both worker threads finish. */
     pthread_t a,b;
     void *x,*y;
     int count;

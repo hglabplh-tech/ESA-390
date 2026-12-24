@@ -1,3 +1,4 @@
+000000* Compare the edited report field with the numeric value.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. COBNUM.
        DATA DIVISION.
@@ -9,6 +10,7 @@
        77 DEBIT-AMOUNT PIC ZZZ9.99CR.
        PROCEDURE DIVISION.
            COMPUTE TOTAL = QUANTITY * PRICE.
+      * Apply the edit mask only after the calculation.
            MOVE TOTAL TO REPORT-AMOUNT.
            DISPLAY 'TOTAL=' REPORT-AMOUNT.
            SUBTRACT 40 FROM TOTAL.

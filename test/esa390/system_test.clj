@@ -128,7 +128,8 @@
              (is (= :ok (cp/command! h u "MSG OPERATOR FORCE MAIN")))
              (is (= "TEST" (:from (first (cp/command! h op "RECEIVE MSG")))))
              (is (thrown? Exception (cp/command! h u "CP FORCE MAIN")))
-             (is (= ["MAIN" "OPERATOR" "TEST"] (get-in (cp/execute! h m (slurp "examples/operator.asm")) [:response :result])))
+             ;; QUERY NAMES sorts by user ID and retains the address assigned at logon.
+             (is (= ["MAIN     - 2000" "OPERATOR - 2002" "TEST     - 2001"] (get-in (cp/execute! h m (slurp "examples/operator.asm")) [:response :result])))
              (is (= "TEST" (get-in (cmd "MSG OPERATOR FORCE USER TEST") [:result :forced])))
              (is (thrown? Exception (cp/screen h u)))
              (is (= 8 (:rc (cmd "CP MSG OPERATOR FORCE TEST"))))

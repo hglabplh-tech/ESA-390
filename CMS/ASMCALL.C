@@ -15,6 +15,7 @@ int main(void) {
     strcat(source, " L 1,4(1)\n A 15,0(1)\n BR 14\n END ADD2\n");
     a[0] = 45;
     a[1] = -3;
+    /* Check the call status before trusting the output word. */
     rc = asm_call(source, a, 2, &result);
     if (rc) return rc;
     return result != 42;

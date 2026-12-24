@@ -1,3 +1,4 @@
+C     The subroutine returns the scalar result through R.
 C     Compute an inner product through an array argument.
       PROGRAM DOT77
       INTEGER N

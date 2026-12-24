@@ -836,6 +836,27 @@ printf(\"%d %s\\n\",rc,v[0]);
 rc=system(\"CMS USERID\");printf(\"%d\\n\",rc);
 rc=guest_command(\"CMS\",\"BADVERB\",v,8);
 printf(\"%d\\n\",rc);return 0;}")
+           ;; Run the distributed samples from a clean guest disk.
+           (doseq [id ["RXPAIR" "ARGCMD" "IOQUERY" "RXSUM"]]
+             (cms (str "WRITE " id " EXEC A " (slurp (str "CMS/" id ".EXEC")))))
+           (doseq [id ["RXCALL" "ARGCMD" "ARGSHOW" "IOQUERY" "READCMD"]]
+             (cms (str "WRITE " id " C A " (slurp (str "CMS/" id ".C"))))
+             (cms (str "CC " id " A")))
+           (is (= ["RC=0 COUNT=2" "0007" "New York"]
+                  (:response (cms "CRUN RXCALL A 0007 \"New York\""))))
+           (is (= ["1: MAIN"] (:response (cms "CRUN ARGCMD A -cp -n \"QUERY USERID\""))))
+           (is (= ["MAIN"] (:output (cms "EXEC IOQUERY"))))
+           (is (= ["12"] (:output (cms "EXEC RXSUM 7 5"))))
+           (is (= ["0=[ARGSHOW]" "1=[New York]" "2=[]" "3=[0007]"]
+                  (:response (cms "CRUN ARGSHOW A \"New York\" \"\" 0007"))))
+           (binding [rx/*io* {:input (constantly "QUERY USERID")}]
+             (is (= ["Enter one guest command:" "MAIN"]
+                    (:response (cms "CRUN READCMD A -cp")))))
+           (is (= 8 (:rc (cms "CRUN READCMD A -unknown"))))
+           (is (= 8 (:rc (cms "CRUN RXCALL A one"))))
+           (is (= ["0=[ARGSHOW]"] (:response (cms "CRUN ARGSHOW A"))))
+           (is (= ["MAIN"] (:response (cms "CRUN IOQUERY A"))))
+           (is (= ["MAIN"] (:output (cms "EXEC ARGCMD -cp QUERY USERID"))))
            (cms (str "WRITE DEMO C A " (slurp "CMS/CMDDEMO.C")))
            (cms "CC DEMO A")
            (is (= ["CMS RC=0 lines=1" "MAIN" "CP RC=0 lines=1" "MAIN"] (:response (cms "CRUN DEMO A"))))
@@ -844,6 +865,10 @@ printf(\"%d\\n\",rc);return 0;}")
            (mvs "IPL 250")
            (cp/tso! host "MVSG" :init owner "ADMIN" pw)
            (tso "TSO MVSG ADMIN")
+           (tso "ALLOC ARGS.C")
+           (tso "WRITE ARGS.C int main(int n,char **v){printf(\"ARG=%s\\n\",v[1]);return 0;}")
+           (tso "CC ARGS.C ARGS.ASM")
+           (is (s/includes? (tso "CRUN ARGS.ASM Hello") "ARG=Hello"))
            (tso "ALLOC CCMD.C")
            (tso "WRITE CCMD.C int main(void){char *v[4];int rc;")
            (tso "APPEND CCMD.C rc=guest_command(\"MVS\",\"USERID\",v,4);")

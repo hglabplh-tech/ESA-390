@@ -1,3 +1,4 @@
+C     Each ENTRY starts at a different statement in the same unit.
       PROGRAM E77
       INTEGER I,J,F,G
       I=2

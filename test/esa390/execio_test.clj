@@ -1,3 +1,4 @@
+;; See EXECIO.md for examples and guest conventions.
 (ns esa390.execio-test
   (:require [clojure.test :refer :all]
             [esa390.cp-test :refer [sandbox]]
@@ -6,7 +7,8 @@
             [esa390.cp :as cp]
             [esa390.rexx.files :as files]))
 
-(deftest cms-transfers
+
+(deftest ^{:doc "Check CMS records, CP replies and spool routing in a private session."} cms-transfers
   (sandbox
    (fn [root]
      (with-open [h (cp/open! (lab/create! (str root "/data")))]
@@ -46,7 +48,8 @@
            (is (= 0 (:rc (run "'EXECIO 1 PRINT (STRING A|B'"))))
            (is (= ["A|B"] (:lines (c "READ PRT"))))))))))
 
-(deftest validation
+
+(deftest ^{:doc "Reject incompatible options before stack consumption and check short reads."} validation
   (let [q (atom ["keep"]) ctx {:queue q :positions (atom {}) :read-file (constantly "A\nB")}]
     (doseq [line ["1 DISKR T D (FIFO LIFO" "1 DISKR T D (ZONE 5 1 FIND /X/"
                   "1 DISKR T D (FIND /X" "1 DISKR T D (STEM x. VAR v"

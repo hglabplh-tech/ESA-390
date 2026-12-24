@@ -1,8 +1,10 @@
+;; See RELEASE-0.80.0.md for examples and guest conventions.
 (ns cics.languages
   (:require [cics.cguest :as cg] [clojure.string :as s] [cics.tables :refer [check]])
   (:import [esa390.fortran Fortran77 Fortran77$Devices] [esa390.cobol Cobol72 Cobol72$Devices]))
 
-(defn- translate
+
+(defn- ^{:static true :edit "2026-12-24"} translate
   "Bind named host variables separately from assembly operands."
   [sites body f77?]
   (let [names (atom {})
@@ -12,7 +14,8 @@
     (when (integer? i) (swap! sites assoc-in [i :names] @names))
     (case i :return (if f77? "STOP" "MOVE 0 TO RETURN-CODE STOP RUN") :abort (if f77? "STOP 12" "MOVE 12 TO RETURN-CODE STOP RUN") (str "CICSCALL " i))))
 
-(defn preprocess
+
+(defn ^{:static true :edit "2026-12-24"} preprocess
   "Remove sequence columns and translate commands outside quoted COBOL literals."
   [text]
   (let [sites (atom [])
@@ -21,7 +24,8 @@
               (fn [[whole body]] (if body (translate sites body false) whole)))]
     {:source src :sites @sites}))
 
-(defn- invoke
+
+(defn- ^{:static true :edit "2026-12-24"} invoke
   "Validate guest fields before dispatch and preserve bytes beyond LENGTH."
   [sites service i getter setter]
   (let [{:keys [names length]} (check (get sites i) "Unknown CICS site")
@@ -35,7 +39,8 @@
       (.accept setter (names "INTO") (str (String. data "ISO-8859-1") (subs buf length))))
     (if-let [resp (names "RESP")] (do (.accept setter resp (str rc)) 0) rc)))
 
-(defn execute
+
+(defn ^{:static true :edit "2026-12-24"} execute
   "Run translated COBOL through the shared CICS bridge."
   [text]
   (let [{:keys [source sites]} (preprocess text) deck (Cobol72/compile source)]
@@ -46,7 +51,8 @@
                             (print [_ line] (emit line))
                             (cics [_ i g p] (invoke sites service i g p))))))))
 
-(defn preprocess-fortran
+
+(defn ^{:static true :edit "2026-12-24"} preprocess-fortran
   "Translate one EXEC per logical card, retaining labels and splitting long statements."
   [text]
   (let [sites (atom [])
@@ -58,7 +64,8 @@
                      (s/join "\n     +" (map #(apply str %) (partition-all 66 stmt)))))]
     {:source (s/join "\n" lines) :sites @sites}))
 
-(defn execute-fortran
+
+(defn ^{:static true :edit "2026-12-24"} execute-fortran
   "Dispatch FORTRAN character fields through the same assembler services as COBOL and C."
   [text]
   (let [{:keys [source sites]} (preprocess-fortran text) deck (Fortran77/compile source)]
@@ -71,7 +78,8 @@
                               (print [_ line] (emit line))
                               (cics [_ i g p] (invoke sites service i g p))))))))
 
-(defn -main
+
+(defn ^{:static true :edit "2026-12-24"} -main
   "Print translated source and its call table for COBOL or FORTRAN."
   [path]
   (prn ((if (re-find #"(?i)\.(fortran|f|f77)$" path) preprocess-fortran preprocess) (slurp path))))

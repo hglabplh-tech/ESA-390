@@ -6,5 +6,6 @@ int main(void)
         total += i;
     if (total != 10)
         return 8;
+    /* Pass the EXEC exit status back to the calling guest. */
     return rexx("CMSG");
 }

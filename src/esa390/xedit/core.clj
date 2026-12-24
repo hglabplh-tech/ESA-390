@@ -80,7 +80,8 @@
   "Sets the current position."
   [e n] (assoc (dissoc e :page-top) :pos (min (inc (size e)) (max 0 n))))
 
-(defn- page
+
+(defn- ^{:static true :edit "2026-12-24"} page
   "Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF."
   [e delta]
   (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (< (size e) 100)))

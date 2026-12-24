@@ -9,6 +9,7 @@ int main(void)
     FILE *printer;
     char *card;
     int count = 0;
+    /* Use a byte count because a card may contain zero bytes. */
     card = memalloc(80);
     if (!card) return 4;
     punch = fopen("/dev/pun","wb");

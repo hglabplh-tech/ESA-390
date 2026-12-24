@@ -1,5 +1,7 @@
 # Guest commands from C90
 
+[Command arguments and REXX returns](ARGUMENTS.md)
+
 The built-in foreground C runtime supports these interfaces in CMS and MVS TSO.
 
 ~~~c

@@ -1,3 +1,4 @@
+;; See RELEASE-0.79.0.md for examples and guest conventions.
 (ns esa390.batch-languages-test
   "Run the packaged language examples through both station drivers."
   (:require [clojure.test :refer :all] [clojure.string :as s]
@@ -5,7 +6,7 @@
             [esa390.mvs.station :as m] [esa390.vse.batch :as v]))
 
 
-(defn mvs
+(defn ^{:static true :edit "2026-12-24"} mvs
   "Execute a real MVS job against a scratch SYSRES and capture its spool."
   [text]
   (sandbox (fn [root]
@@ -16,7 +17,7 @@
                       :lines @lines)))))
 
 
-(defn vse
+(defn ^{:static true :edit "2026-12-24"} vse
   "Execute VSE source members and link phases on a scratch DOS volume."
   [text]
   (sandbox (fn [root]
@@ -26,7 +27,7 @@
                           p text (fn [id ft] (slurp (str "CMS/" id "." ft))))))))
 
 
-(defn verify-output
+(defn ^{:static true :edit "2026-12-24"} verify-output
   "Require successful termination and a matching output record."
   [result expected]
   (is (= 0 (:rc result)) (str (:lines result)))
@@ -49,14 +50,17 @@
   (verify-output (mvs (slurp "MVS/CICSMVS.JCL")) "Hello from CICS")
   (verify-output (vse (slurp "VSE/CICSVSE.JCL")) "Hello from CICS"))
 
+
 (deftest ^{:doc "Round trip a queue record through CICSCBL on both guests."} CBTX
   (verify-output (mvs (slurp "CMS/CBTXM.JCL")) "COBOL OK")
   (verify-output (vse (slurp "CMS/CBTXV.JCL")) "COBOL OK"))
+
 
 (deftest ^{:doc "Check linked FORTRAN computation and reject a missing main."} f77
   (verify-output (mvs (slurp "CMS/F77M.JCL")) "10.00")
   (verify-output (vse (slurp "CMS/F77V.JCL")) "10.00")
   (is (thrown? Exception (mvs "//BAD JOB\n//GO EXEC PGM=FORTRUN"))))
+
 
 (deftest ^{:doc "Round trip a queue record through CICSF77 on both guests."} FTTX
   (verify-output (mvs (slurp "CMS/FTTXM.JCL")) "F77 OK")

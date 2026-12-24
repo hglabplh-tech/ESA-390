@@ -1412,6 +1412,51 @@ public final class GuestC {
    * @return main result or exit status
    */
   private int execute(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled) {
+    return execute(memory, driver, args, cancelled, null);
+  }
+
+  /**
+   * Start a foreground program. Keep command strings separate from the
+   * assembler ABI, where every operand is already a guest fullword.
+   * @param memory checked guest storage
+   * @param driver session devices
+   * @param cancelled job cancellation probe
+   * @param words program name followed by parsed command operands
+   * @return guest exit status
+   */
+  public int runCommand(Heap memory, Streams.Device driver, BooleanSupplier cancelled, String[] words) {
+    Function entry = functions.get("main");
+    if (entry.params.isEmpty()) return run(memory, driver, cancelled);
+    if (!entry.result.equals(INT) || !new ArrayList<>(entry.params.values()).equals(
+        List.of(INT, CHAR.pointer().pointer())))
+      throw bad("Expected int main(int argc, char **argv)");
+    return execute(memory, driver, new int[0], cancelled, words);
+  }
+
+  /** Construct writable strings and a NULL-terminated vector of guest addresses.
+   * @param words program name and arguments in caller order
+   * @return the two fullwords passed to main
+   */
+  private int[] commandArguments(String[] words) {
+    int vector = reserve(global, 4 * (words.length + 1));
+    for (int i = 0; i < words.length; i++) {
+      int address = reserve(global, words[i].length() + 1);
+      heap.string(address, words[i]);
+      heap.put(vector + 4 * i, 4, address);
+    }
+    heap.put(vector + 4 * words.length, 4, 0);
+    return new int[]{words.length, vector};
+  }
+
+  /** Initialize storage and devices before creating argv or evaluating main.
+   * @param memory checked guest storage
+   * @param driver session devices
+   * @param args scalar operands for assembler callers
+   * @param cancelled cancellation probe
+   * @param words foreground operands or null for a scalar call
+   * @return guest exit status
+   */
+  private int execute(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled, String[] words) {
     if (heap != null) throw bad("Program already executed");
     deadline = System.nanoTime() + 30_000_000_000L;
     mvs = "0".equals(driver.invoke("system", "", "")[0]);
@@ -1437,7 +1482,7 @@ public final class GuestC {
     int rc;
     try {
       for (Stmt init : globals) init.run();
-      rc = val(call("main", args));
+      rc = val(call("main", words == null ? args : commandArguments(words)));
     } catch (Exit exit) {
       rc = exit.rc;
     } catch (StackOverflowError e) {

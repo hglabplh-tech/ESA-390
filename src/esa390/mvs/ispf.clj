@@ -202,7 +202,7 @@
      {:emit emit :mvs true :guest-command (:guest-command ctx) :named-ipc (:named-ipc ctx)
       :panel (bound-fn [id] (cd/show-panel (ps/encode (with-volume #(panel-definition % id))) show! true))
       :exec (bound-fn [id]
-              (cd/local-exec (member id ".EXEC") emit
+              (cd/linked-exec id #(member % ".EXEC") emit
                              {:initial-env "MVS" :tcpip-enabled true :panel-io show! :panel-driver (:panel-driver rx/*io*)}))
       :input (when input #(cd/raw (str (input) "\n"))) :reader #(:lines (spool "READ RDR"))
       :publish (fn [name rows]
@@ -460,7 +460,7 @@
                               (run tail))
                 ("PANELC" "PANELD") (panel-convert! ctx op id args)
                 "CC" (compile-c! ctx id args)
-                "CRUN" (do (check (nil? args) "CRUN load-member") (crun! (assoc ctx :spool spool
+                "CRUN" (binding [cd/*command-words* (cd/command-words id args)] (crun! (assoc ctx :spool spool
                               :guest-command (fn [env line]
                                                (check (#{"MVS" "TSO" "CP" "COMMAND"} env) "Unknown TSO environment")
                                                (binding [*exec-depth* (inc *exec-depth*)]

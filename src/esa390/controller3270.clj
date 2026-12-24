@@ -9,7 +9,7 @@
            [java.awt Dimension KeyboardFocusManager KeyEventDispatcher] [java.awt.event KeyEvent WindowAdapter]))
 
 
-(defn report-failure!
+(defn ^{:static true :edit "2026-12-24"} report-failure!
   "Report connection failures without printing panel fields, passwords or exception data."
   [phase failure]
   (binding [*out* *err*]

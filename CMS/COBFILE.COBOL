@@ -1,3 +1,4 @@
+000000* Branch at end of file before writing the next record.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. COBFILE.
        ENVIRONMENT DIVISION.

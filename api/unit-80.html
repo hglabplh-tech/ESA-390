@@ -1,95 +1,57 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.macros</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.macros</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/macros.clj</p><a href='unit-41.html'>esa390.conditions</a> · <a href='unit-51.html'>esa390.directives</a> · <a href='unit-59.html'>esa390.expressions</a><article id='L35'><h2><a href='#L35'>arguments</a></h2><small>Private · line 35</small><pre>(arguments [params args])</pre><p>Assigns position and key parameters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} arguments
-  &quot;Assigns position and key parameters.&quot;
-  [params args]
-  (let [positional (map first (filter #(nil? (second %)) params))]
-    (loop [env (into {} params) keys positional [x &amp; xs] args]
-      (if-not x (update-vals env #(or % &quot;&quot;))
-        (let [[a v] (s/split x #&quot;=&quot; 2)
-              k (if v (str &quot;&amp;&quot; (s/upper-case a)) (first keys))]
-          (d/check (contains? env k) &quot;Unbekannter Makroparameter&quot; x)
-          (recur (assoc env k (or v a)) (if v keys (next keys)) xs))))))</pre></details></article><article id='L47'><h2><a href='#L47'>body-lines</a></h2><small>Private · line 47</small><pre>(body-lines [body initial globals])</pre><p>Determines the fuselage lines to be expanded.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} body-lines
-  &quot;Determines the fuselage lines to be expanded.&quot;
-  [body initial globals]
-  (let [targets (into {} (keep-indexed (fn [i x] (let [a (first (words x))]
-                                                   (when (s/starts-with? a &quot;.&quot;) [(s/upper-case a) i]))) body))]
-    (loop [pc 0 env initial out [] budget 10000]
-      (d/check (pos? budget) &quot;Makro-Schrittgrenze&quot; pc)
-      (if (&gt;= pc (count body)) out
-        (let [line (nth body pc) [a b c] (words line)
-              seq? (s/starts-with? a &quot;.&quot;)
-              raw (if seq? (second (s/split (s/trim line) #&quot;\s+&quot; 2)) line)
-              [op arg] (s/split (s/trim raw) #&quot;\s+&quot; 2)
-              op (s/upper-case op)
-              set-op (s/upper-case (or b &quot;&quot;))
-              jump (fn [x] (or (targets (s/upper-case x)) (throw (ex-info &quot;Sprungziel fehlt&quot; {:target x}))))
-              [next-pc bindings result]
-              (cond
-                (= op &quot;MEXIT&quot;) [(count body) env out]
-                (= op &quot;ANOP&quot;) [(inc pc) env out]
-                (= op &quot;AGO&quot;) [(conds/branch (subst env arg) jump (inc pc)) env out]
-                (= op &quot;AIF&quot;)
-                (let [[_ expression dest] (re-matches #&quot;\((.*)\)\s*(\.\w+)&quot; (subst env arg))]
-                  (d/check dest &quot;Invalid AIF&quot; arg)
-                  [(if (conds/test-value expression) (jump dest) (inc pc)) env out])
-                (#{&quot;GBLA&quot; &quot;GBLB&quot; &quot;GBLC&quot;} op)
-                (let [ks (mapv s/upper-case (fields arg))
-                      values (merge (zipmap ks (repeat (if (= op &quot;GBLC&quot;) &quot;&quot; &quot;0&quot;)))
-                                    (select-keys @globals ks))]
-                  (swap! globals merge values)
-                  [(inc pc) (merge env values) out])
-                (#{&quot;LCLA&quot; &quot;LCLB&quot; &quot;LCLC&quot;} op)
-                [(inc pc) (merge env (zipmap (map s/upper-case (fields arg)) (repeat (if (= op &quot;LCLC&quot;) &quot;&quot; &quot;0&quot;)))) out]
-                (#{&quot;SETA&quot; &quot;SETB&quot; &quot;SETC&quot;} set-op)
-                (let [v (subst env c)
-                      value (case set-op
-                              &quot;SETC&quot; (s/replace v #&quot;^'|'$&quot; &quot;&quot;)
-                              &quot;SETB&quot; (if (conds/test-value v) &quot;1&quot; &quot;0&quot;)
-                              &quot;SETA&quot; (str (expr/absolute v)))]
-                  (when (contains? @globals (s/upper-case a))
-                    (swap! globals assoc (s/upper-case a) value))
-                  [(inc pc) (assoc env (s/upper-case a) value) out])
-                :else [(inc pc) env (conj out (subst env raw))])]
-          (recur next-pc bindings result (dec budget)))))))</pre></details></article><article id='L92'><h2><a href='#L92'>expand</a></h2><small>Public · line 92</small><pre>(expand [source copies])</pre><p>Replaces macro calls before assembly.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} expand
-  &quot;Replaces macro calls before assembly.&quot;
-  [source copies]
-  (let [globals (atom {})]
-   (loop [[line &amp; more] (s/split-lines source) defs {} out [] budget 10000]
-    (d/check (pos? budget) &quot;Zu viele Makroaufrufe&quot; budget)
-    (if-not line (s/join &quot;\n&quot; out)
-      (let [[a b c] (words line) op (s/upper-case a)
-            labelled (and b (not (defs op)) (defs (s/upper-case b)))
-            macro (or (defs op) labelled)]
-        (cond
-          (re-find #&quot;^\s*(?:$|[;*])&quot; line) (recur more defs out budget)
-          (= op &quot;MACRO&quot;)
-          (let [[parts tail] (split-with #(not= &quot;MEND&quot; (s/upper-case (first (words %)))) more)]
-            (d/check (and (seq parts) (seq tail)) &quot;MEND oder Prototyp fehlt&quot; line)
-            (recur (rest tail) (conj defs (prototype (first parts) (vec (remove #(re-find #&quot;^\s*($|[;*])&quot; %) (rest parts))))) out budget))
-          (and (= op &quot;COPY&quot;) (get copies (s/upper-case b)))
-          (recur (concat (s/split-lines (get copies (s/upper-case b))) more) defs out (dec budget))
-          macro
-          (let [args (fields (if labelled c (second (s/split (s/trim line) #&quot;\s+&quot; 2))))
-                env (assoc (arguments (:params macro) args)
-                           &quot;&amp;SYSNDX&quot; (format &quot;%04d&quot; (- 10001 budget))
-                           &quot;&amp;SYSLIST&quot; (s/join &quot;,&quot; args)
-                           &quot;&amp;SYSMAC&quot; (if labelled (s/upper-case b) op))
-                _ (d/check (or (not labelled) (:label macro)) &quot;Makro akzeptiert kein Label&quot; line)
-                env (cond-&gt; env (:label macro) (assoc (:label macro) (if labelled a &quot;&quot;)))]
-            (recur (concat (body-lines (:body macro) env globals) more) defs out (dec budget)))
-          :else (recur more defs (conj out line) budget)))))))</pre></details></article><article id='L12'><h2><a href='#L12'>fields</a></h2><small>Private · line 12</small><pre>(fields [x])</pre><p>Separates the fields of the macro call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} fields
-  &quot;Separates the fields of the macro call.&quot;
-  [x] (if (s/blank? x) [] (d/split-fields x)))</pre></details></article><article id='L25'><h2><a href='#L25'>prototype</a></h2><small>Private · line 25</small><pre>(prototype [header body])</pre><p>Read the macroprototype.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} prototype
-  &quot;Read the macroprototype.&quot;
-  [header body]
-  (let [[a b c] (words header) labelled (s/starts-with? a &quot;&amp;&quot;)
-        params (fields (if labelled c (second (s/split (s/trim header) #&quot;\s+&quot; 2))))]
-    [(s/upper-case (if labelled b a))
-     {:label (when labelled (s/upper-case a)) :body body
-      :params (mapv #(let [[k v] (s/split % #&quot;=&quot; 2)] [(s/upper-case k) v]) params)}]))</pre></details></article><article id='L17'><h2><a href='#L17'>subst</a></h2><small>Private · line 17</small><pre>(subst [env line])</pre><p>Replaces formal parameters with current values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} subst
-  &quot;Replaces formal parameters with current values.&quot;
-  [env line]
-  (s/replace line #&quot;(?i)&amp;[A-Z@#$][A-Z0-9@#$]*\.?&quot;
-             #(let [k (s/upper-case (s/replace % #&quot;\.$&quot; &quot;&quot;))]
-                (or (get env k) (throw (ex-info &quot;Makrovariable fehlt&quot; {:name k}))))))</pre></details></article><article id='L7'><h2><a href='#L7'>words</a></h2><small>Private · line 7</small><pre>(words [line])</pre><p>Tokenize the macro line.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} words
-  &quot;Tokenize the macro line.&quot;
-  [line] (s/split (s/trim line) #&quot;\s+&quot; 3))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.machine</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.machine</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/machine.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-68.html'>esa390.host-io</a> · <a href='unit-90.html'>esa390.object-deck</a><article id='L68'><h2><a href='#L68'>hercules</a></h2><small>Public · line 68</small><pre>(hercules [cpu ir])</pre><p>Runs the prepared machine state via Hercules.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} hercules
+  &quot;Runs the prepared machine state via Hercules.&quot;
+  [cpu ir] (transfer cpu ir nil))</pre></details></article><article id='L10'><h2><a href='#L10'>hex</a></h2><small>Private · line 10</small><pre>(hex [val])</pre><p>Formats bytes as two-digit hex values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hex
+  &quot;Formats bytes as two-digit hex values.&quot;
+  [val] (Long/parseLong val 16))</pre></details></article><article id='L59'><h2><a href='#L59'>run-image</a></h2><small>Public · line 59</small><pre>(run-image [cpu start end])</pre><p>Run a complete memory image on a fresh CPU up to a byte-address breakpoint.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run-image
+  &quot;Run a complete memory image on a fresh CPU up to a byte-address breakpoint.&quot;
+  [cpu start end]
+  (when-not (and (every? #(and (integer? %) (even? %) (&lt;= 0 % (count (:memory cpu)))) [start end])
+                 (not= start end))
+    (throw (ex-info &quot;Invalid image entry or breakpoint&quot; {})))
+  (transfer cpu nil [start end]))</pre></details></article><article id='L73'><h2><a href='#L73'>step</a></h2><small>Public · line 73</small><pre>(step [cpu ir])</pre><p>Delegate the instruction to the configured machine adapter and report missing support as an interruption.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} step
+  &quot;Delegate the instruction to the configured machine adapter and report missing support as an interruption.&quot;
+  [cpu ir]
+  (if-let [handler (or (:machine-handler cpu) (when (:hercules cpu) hercules))]
+    (or (handler cpu ir) (throw (ex-info &quot;Machine returned no state&quot; {:ir ir})))
+    (throw (ex-info &quot;Instruction requires :machine-handler or :hercules&quot; {:ir ir :interrupt :operation}))))</pre></details></article><article id='L15'><h2><a href='#L15'>transfer</a></h2><small>Private · line 15</small><pre>(transfer [cpu ir image-range])</pre><p>Transfers the data to the machine adapter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} transfer
+  &quot;Transfers the data to the machine adapter.&quot;
+  [cpu ir image-range]
+  (let [p (psw/snapshot cpu)
+        code (when ir (deck/encode ir))
+        n (count (:memory cpu))
+        start (or (first image-range) (max 65536 (* 4096 (quot (+ n 4095) 4096))))
+        end (or (second image-range) (+ start (count code)))
+        {:keys [command modules] :or {command &quot;hercules&quot;}} (:hercules cpu)]
+    (when (or (&gt;= n 0xffffff) (&gt;= end 0xffffff) (pos? (:dat p))
+              (#{:DIDBR :DIEBR :TBDR :TBEDR :TCDB :TCEB :TCXB :THDER :THDR} (first ir)))
+      (throw (ex-info &quot;Requires a resident machine with full state&quot; {:ir ir})))
+    (let [dir (.toFile (Files/createTempDirectory &quot;esa-step&quot; (make-array java.nio.file.attribute.FileAttribute 0)))
+          file #(io/file dir %) log (file &quot;result&quot;) out (file &quot;output&quot;)]
+      (try
+        (hio/call! (fn [] (Files/write (.toPath (file &quot;input&quot;)) (deck/raw (concat (:memory cpu) (repeat (- start n) 0) code))
+                     (make-array java.nio.file.OpenOption 0))))
+        (hio/write-text! (file &quot;cpu.cnf&quot;) &quot;ARCHMODE ESA/390\nMAINSIZE 16\nNUMCPU 1\n000C 3505 dummy eof\n&quot;)
+        (hio/write-text! (file &quot;hercules.rc&quot;)
+              (str &quot;loadcore input 0\n&quot;
+                   (apply str (map-indexed #(format &quot;gpr %d=%08X\n&quot; %1 (bit-and %2 0xffffffff)) (:gpr cpu)))
+                   (format &quot;psw am=%d ia=%X cmwp=%d cc=%d\nb %X\nstart\npause 1\npsw\ngpr\nsavecore output 0 %X\nquit\n&quot;
+                           (if (zero? (:amode31 p)) 24 31) start (+ 8 (:problem p)) (:cc p) end (max 1 (dec n)))))
+        (let [args (concat [command &quot;-d&quot;] (when modules [&quot;-p&quot; modules]) [&quot;-f&quot; &quot;cpu.cnf&quot;])
+              proc (-&gt; (ProcessBuilder. ^java.util.List (vec args)) (.directory dir)
+                       (.redirectErrorStream true) (.redirectOutput log) (.start))]
+          (.close (.getOutputStream proc))
+          (try
+            (dotimes [_ 100]
+              (when (and (.isAlive proc) (not (and (.exists out) (= (.length out) (max 2 n)))))
+                (Thread/sleep 50)))
+            (finally (when (.isAlive proc) (.destroyForcibly proc)) (.waitFor proc)))
+          (let [txt (hio/read-text log)
+                after (second (str/split txt #&quot;Resuming SCRIPT file processing&quot; 2))
+                [_ hi lo] (re-find #&quot;PSW=([0-9A-Fa-f]{8}) ([0-9A-Fa-f]{8})&quot; (or after &quot;&quot;))
+                regs (mapv #(unchecked-int (hex (second %))) (take 16 (re-seq #&quot;GR\d\d=([0-9A-Fa-f]{8})&quot; (or after &quot;&quot;))))]
+            (when-not (and lo (= end (bit-and 0x7fffffff (hex lo))) (= 16 (count regs))
+                           (= (.length out) (max 2 n)) (not (re-find #&quot;(?i)program interrupt|invalid format|invalid operand&quot; (first (str/split txt #&quot;savecore output&quot;)))))
+              (throw (ex-info &quot;Hercules step failed or facility unavailable&quot; {:ir ir :log (subs txt (max 0 (- (count txt) 2400)))})))
+            (-&gt; cpu (assoc :gpr regs :memory (mapv #(bit-and 255 %) (take n (hio/call! (fn [] (Files/readAllBytes (.toPath out)))))))
+                (psw/set-cc! (bit-and 3 (bit-shift-right (hex hi) 12))))))
+        (finally (doseq [f (.listFiles dir)] (.delete f)) (.delete dir))))))</pre></details></article></html>

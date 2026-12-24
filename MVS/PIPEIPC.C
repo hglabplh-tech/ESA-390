@@ -9,6 +9,7 @@ int writer(int pipe) {
     return mvs_pipe_close(pipe,MVS_PIPE_WRITE);
 }
 int main(void) {
+    /* Five bytes must cross a four-byte buffer in multiple transfers. */
     char buf[5], extra;
     int pipe, pid, status, n=0, rc;
     pipe=mvs_pipe_create(4);

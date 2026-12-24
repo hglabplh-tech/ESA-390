@@ -12,6 +12,7 @@ int worker(int n) {
     return total;
 }
 int main(void) {
+    /* The parent and its children each own a separate global total. */
     int a, b, first, second, doneA = 0, doneB = 0, i;
     if (mvs_getpid() != 0) return 8;
     total = 100;

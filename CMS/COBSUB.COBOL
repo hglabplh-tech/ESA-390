@@ -1,3 +1,4 @@
+000000* GOBACK returns both status 7 and the updated argument.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. COBSUB.
        DATA DIVISION.

@@ -64,6 +64,15 @@
     (rp/filled fields (:values reply) false))))
 
 
+(defn ^{:static true :edit "2026-12-24"} linked-exec
+  "Look up only the validated member and expose the remaining text as one REXX argument."
+  [line lookup emit io]
+  (let [[name tail] (s/split line #"\s+" 2)]
+    (binding [rx/*io* (merge {:input (constantly nil) :say emit} io
+                             {:arguments (if tail [tail] [])})]
+      (script/execute :rexx (lookup name) [] (constantly {:rc -3})))))
+
+
 (defn ^{:static true :edit "2026-12-21"} local-exec
   "Run a linked EXEC without granting a batch job access to a CP session."
   [source emit io]
@@ -133,7 +142,8 @@
 
 (def ^:dynamic *command-depth* 0)
 
-(defn- command-result
+
+(defn- ^{:static true :edit "2026-12-24"} command-result
   "Return the guest status followed by console lines. Never invoke a host shell."
   [route environment line]
   (try
@@ -161,14 +171,17 @@
     (cics [_ index data key] ((check cics "No CICS task") index data key))
     (invoke [_ op member stem]
       (try
-        (let [id (s/upper-case member)]
+        (let [;; Validate only the program identifier. Uppercasing the tail would
+              ;; corrupt mixed-case PARSE ARG data and quoted user input.
+              [name tail] (if (= op "rexx") (s/split (s/trim member) #"\s+" 2) [member])
+              id (s/upper-case name)]
           (when-not (#{"system" "available"} op) (check (re-matches #"[A-Z0-9@$#]{1,8}" id) "Invalid member"))
           (into-array String (map str (case op
                                         "system" [(if mvs 0 8)]
                                         "available" [(if guest-command 0 8)]
                                         "command" (command-result guest-command id stem)
                                         "panel" (into [0] ((check panel "Panel unavailable") id))
-                                        "rexx" (strings ((check exec "EXEC unavailable") id) stem)))))
+                                        "rexx" (strings ((check exec "EXEC unavailable") (if tail (str id " " tail) id)) stem)))))
         (catch Exception _ (into-array String ["8"]))))
     (transfer [_ name mode data]
       (let [bin (s/includes? mode "b") write? (writable? mode)
@@ -229,7 +242,7 @@
 (defn ^{:static true :edit "2026-12-21"} batch
   "Restrict batch access to assigned DDs, SYSIN and the job output collector."
   [files emit & [mvs lookup named-ipc]]
-  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(local-exec (lookup %) emit (if mvs {:initial-env "MVS" :default-env "COMMAND" :tcpip-enabled true} {:tcpip-enabled true}))
+  (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(linked-exec % lookup emit (if mvs {:initial-env "MVS" :default-env "COMMAND" :tcpip-enabled true} {:tcpip-enabled true}))
            :input #(if-let [dd (files "SYSIN")] (dataset dd "r" nil emit) (byte-array 0))
            :reader #(map (fn [b] (String. ^bytes b "Cp037")) (jcl/input (files "SYSIN")))
            :publish (fn [n rows]
@@ -269,10 +282,30 @@
             (cc/put-r state 15 4)))))))
 
 
+(def ^:dynamic *command-words*
+  "Foreground CRUN arguments captured when installing the guest service."
+  nil)
+
+
+(defn ^{:static true :edit "2026-12-24"} command-words
+  "Keep empty quoted operands and embedded spaces. No shell is involved."
+  [program tail]
+  (loop [chars (seq tail) quoted false token nil words [program]]
+    (if-let [ch (first chars)]
+      (cond
+        (= ch \") (recur (next chars) (not quoted) (or token "") words)
+        (and (not quoted) (Character/isWhitespace ^char ch))
+        (recur (next chars) false nil (if token (conj words token) words))
+        :else (recur (next chars) quoted (str token ch) words))
+      (do (check (not quoted) "Unclosed quote in CRUN")
+          (into-array String (if token (conj words token) words))))))
+
+
 (defn ^{:static true :edit "2026-12-21"} service
   "Run a normal or callable length-prefixed C payload in a private checked arena."
   [driver & [cancelled?]]
-  (let [cancel (reify java.util.function.BooleanSupplier
+  (let [words *command-words*
+        cancel (reify java.util.function.BooleanSupplier
                  (getAsBoolean [_] (boolean (when cancelled? (cancelled?)))))]
     (fn [cpu _]
       (let [p (cc/reg cpu 1) length (unchecked-int (cc/number-of (cc/read-b cpu p 4)))
@@ -285,5 +318,6 @@
           heap (Heap. start (count (:memory cpu)))
           rc (if callable?
                (.runWithArgs program heap driver (fullword-args cpu (cc/reg cpu 2) (cc/reg cpu 0)) cancel)
-               (.run program heap driver cancel))]
+               (if words (.runCommand program heap driver cancel words)
+                         (.run program heap driver cancel)))]
         (cc/put-r cpu 15 rc)))))

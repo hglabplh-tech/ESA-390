@@ -20,6 +20,7 @@ int worker(int n) {
     return n + 40;
 }
 int main(void) {
+    /* Attach both workers before waiting for either result. */
     int a, b, first, second, i, count = 0;
     a = mvs_attach(worker, 1);
     b = mvs_attach(worker, 2);

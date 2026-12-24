@@ -1,3 +1,4 @@
+// See BUILD.md for the offline build and verification steps.
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;

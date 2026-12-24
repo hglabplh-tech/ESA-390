@@ -10,6 +10,7 @@ void *getmain(size_t size, int region);
 void freemain(void *ptr);
 /* Caller supplies pointer slots. Strings live until program exit. */
 int panel(const char *name, char **values, int capacity);
+/* Pass "EXECNAME optional text". Read return_count() immediately. */
 int rexx_stem(const char *name, const char *stem, char **values, int capacity);
 int guest_command(const char *env, const char *line, char **rows, int capacity);
 int return_count(void);

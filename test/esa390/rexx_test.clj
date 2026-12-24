@@ -141,6 +141,7 @@
   (is (thrown? Exception (run-rx "say 1 /* open")))
   (is (thrown? Exception (run-rx "if 2 then say 1"))))
 
+
 (deftest ^{:doc "Check block selection, delayed conditions and controlled repetition."} structured-control
   (let [sample "IF RC = 0 THEN DO
     SAY 'File written successfully'
@@ -163,6 +164,7 @@ END"
     (is (thrown? Exception (run-rx "if 0 then do; say 'missing'")))
     (is (thrown? Exception (run-rx "do i=1 to 2; end j")))))
 
+
 (deftest ^{:doc "Verify recursive calls resume the caller's expression, variables and loop."} internal-routines
   (let [out #(:output (run-rx %))]
     (is (= ["120" "caller"] (out "n='caller'; say fact(5); say n; exit; fact: procedure; arg n; if n<=1 then return 1; return n*fact(n-1)")))
@@ -183,6 +185,7 @@ END"
     (is (= 42 (:rc (run-rx "say a(); exit 1; a: procedure; call b; return 0; b: procedure; exit 42"))))
     (is (thrown-with-msg? Exception #"no data" (run-rx "say empty(); exit; empty: procedure; return")))
     (is (thrown-with-msg? Exception #"nesting limit" (run-rx "say recurse(); exit; recurse: procedure; return recurse()")))))
+
 
 (deftest ^{:doc "Check IBM-style single-byte built-ins, omitted arguments and numeric settings."} builtins-81
   (doseq [[source expected]
@@ -216,9 +219,11 @@ END"
   (doseq [bad ["length()" "copies('a',1,2)" "copies('X',-1)" "random(4,3)" "word('a',0)" "strip('a','X')" "x2b('FF F')"]]
     (is (thrown? Exception (run-rx (str "say " bad))) bad)))
 
+
 (deftest ^{:doc "Round-trip the entire Cp037 byte range including distinct NEL and LF bytes."} all-octets
   (is (= [(apply str (map #(format "%02X" %) (range 256))) "1525"]
          (:output (run-rx "say c2x(xrange()); say c2x('1525'x)")))))
+
 
 (deftest ^{:doc "Share CMS variables between EXECs and restore only LASTING values after LOGOFF."} cms-pools
   (sandbox

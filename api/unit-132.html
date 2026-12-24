@@ -1,222 +1,110 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit.core</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit.core</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/xedit/core.clj</p><a href='unit-103.html'>esa390.rexx.parse</a><article id='L24'><h2><a href='#L24'>amount</a></h2><small>Public · line 24</small><pre>(amount [x n])</pre><p>Determines the number of affected lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} amount
-  &quot;Determines the number of affected lines.&quot;
-  [x n] (let [v (if (= x &quot;*&quot;) n (number (or x &quot;1&quot;)))]
-                     (check (&lt;= 1 v 100000) &quot;Invalid count&quot;) v))</pre></details></article><article id='L158'><h2><a href='#L158'>change-text</a></h2><small>Public · line 158</small><pre>(change-text [e arg])</pre><p>Replaces the found text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} change-text
-  &quot;Replaces the found text.&quot;
-  [e arg]
-  (check (seq arg) &quot;CHANGE /old/new/ [count] [G]&quot;)
-  (let [[old new opts] (s/split (subs arg 1) (pattern e (subs arg 0 1)) 3)
-        _ (check (and (seq old) new) &quot;Invalid CHANGE&quot;)
-        [a b] (s/split (s/upper-case (s/trim (or opts &quot;&quot;))) #&quot;\s+&quot;)
-        i (max 0 (dec (:pos e))) end (min (size e) (+ i (amount (when-not (#{&quot;G&quot; &quot;&quot;} a) a) (size e))))
-        re (pattern e old) f (if (or (= a &quot;G&quot;) (= b &quot;G&quot;)) s/replace s/replace-first)
-        hits (filter #(re-find re ((:lines e) %)) (range i end))]
-    (when (empty? hits) (fail 2 &quot;No match&quot;))
-    (assoc (reduce #(update-in %1 [:lines %2] f re (s/re-quote-replacement new)) e hits)
-           :pos (inc (last hits)) :change arg :message (str (count hits) &quot; records matched&quot;))))</pre></details></article><article id='L13'><h2><a href='#L13'>check</a></h2><small>Public · line 13</small><pre>(check [ok msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [ok msg] (when-not ok (fail 5 msg)))</pre></details></article><article id='L271'><h2><a href='#L271'>command</a></h2><small>Public · line 271</small><pre>(command [e op arg vars])</pre><p>Processes an XEDIT command line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command
-  &quot;Processes an XEDIT command line.&quot;
-  [e op arg vars]
-  (let [i (dec (:pos e)) n (size e) line (current e) x (text-case e arg)
-        qty #(amount (not-empty arg) (- n i))
-        offset #(if (empty? arg) % (amount arg n))
-        span #(do (real! e) (min (- n i) (qty)))
-        transform #(let [k (span)] (splice e i k (mapv % (subvec (:lines e) i (+ i k)))))]
-    (case op
-      &quot;TOP&quot; (position e 0) (&quot;BOT&quot; &quot;BOTTOM&quot;) (position e n)
-      (&quot;N&quot; &quot;NEXT&quot; &quot;DOWN&quot; &quot;DOW&quot;) (position e (+ (:pos e) (offset 1)))
-      (&quot;U&quot; &quot;UP&quot;) (position e (- (:pos e) (offset 1)))
-      (&quot;F&quot; &quot;FORWARD&quot;) (page e (* 18 (offset 1)))
-      (&quot;B&quot; &quot;BACKWARD&quot;) (page e (* -18 (offset 1)))
-      &quot;LEFT&quot; (update e :col #(max 1 (- % (offset 70))))
-      &quot;RIGHT&quot; (update e :col #(min 99999 (+ % (offset 70))))
-      (&quot;L&quot; &quot;LOC&quot; &quot;LOCATE&quot; &quot;FIND&quot;) (locate e arg)
-      &quot;RLOCATE&quot; (locate e (or (:search e) (fail 5 &quot;No search&quot;)))
-      (&quot;C&quot; &quot;CH&quot; &quot;CHANGE&quot;) (change-text e arg)
-      &quot;RCHANGE&quot; (change-text e (or (:change e) (fail 5 &quot;No change&quot;)))
-      (&quot;I&quot; &quot;IN&quot; &quot;INPUT&quot;) (insert e [x])
-      (&quot;A&quot; &quot;ADD&quot;) (insert e (repeat (qty) &quot;&quot;))
-      (&quot;R&quot; &quot;REP&quot; &quot;REPLACE&quot;) (do (real! e) (assoc-in e [:lines i] x))
-      (&quot;D&quot; &quot;DEL&quot; &quot;DELETE&quot;) (splice e i (span) [])
-      (&quot;DUP&quot; &quot;DUPLICATE&quot;) (do (real! e) (insert e (repeat (qty) line)))
-      &quot;UPPERCASE&quot; (transform s/upper-case) &quot;LOWERCASE&quot; (transform s/lower-case)
-      &quot;SORT&quot; (let [k (if (empty? arg) (- n i) (span))]
-               (real! e) (splice e i k (sort (subvec (:lines e) i (+ i k)))))
-      &quot;JOIN&quot; (do (real! e) (check (&lt; (:pos e) n) &quot;No next line&quot;)
-                 (splice e i 2 [(str line arg ((:lines e) (inc i)))]))
-      &quot;SPLIT&quot; (let [c (dec (offset (:col e)))] (real! e) (check (&lt;= 0 c (count line)) &quot;Column outside line&quot;)
-                (splice e i 1 [(subs line 0 c) (subs line c)]))
-      &quot;SET&quot; (settings e arg)
-      &quot;PRESERVE&quot; (update e :saved (fnil conj []) (:settings e))
-      &quot;RESTORE&quot; (do (check (seq (:saved e)) &quot;No preserved settings&quot;)
-                    (assoc e :settings (peek (:saved e)) :saved (pop (:saved e))))
-      (&quot;EXTRACT&quot; &quot;EX&quot;) (extract e arg vars)
-      (&quot;Q&quot; &quot;QUERY&quot;) (let [k (s/upper-case arg)] (assoc e :message (str k &quot; &quot; (s/join &quot; &quot; (item e k)))))
-      (&quot;MSG&quot; &quot;MESSAGE&quot; &quot;EMSG&quot;) (assoc e :message arg)
-      &quot;HELP&quot; (assoc e :message &quot;I text | R text | /find/ | C/a/b/ * G | D n | UNDO | SAVE | FILE | QUIT&quot;)
-      &quot;UNDO&quot; (history e :undo :redo) &quot;REDO&quot; (history e :redo :undo)
-      (fail 1 (str &quot;Unknown subcommand &quot; op)))))</pre></details></article><article id='L36'><h2><a href='#L36'>contents</a></h2><small>Public · line 36</small><pre>(contents [{:keys [lines newline]}])</pre><p>Adds the editor lines to the file contents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} contents
-  &quot;Adds the editor lines to the file contents.&quot;
-  [{:keys [lines newline]}]
-  (str (s/join &quot;\n&quot; lines) (when (and (seq lines) (or newline (= &quot;&quot; (peek lines)))) &quot;\n&quot;)))</pre></details></article><article id='L64'><h2><a href='#L64'>current</a></h2><small>Public · line 64</small><pre>(current [e])</pre><p>Determines the current line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} current
-  &quot;Determines the current line.&quot;
-  [e] (get (:lines e) (dec (:pos e)) &quot;&quot;))</pre></details></article><article id='L42'><h2><a href='#L42'>dirty?</a></h2><small>Public · line 42</small><pre>(dirty? [e])</pre><p>Check for unsecured changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dirty?
-  &quot;Check for unsecured changes.&quot;
-  [e] (not= (contents e) (or (:original e) &quot;&quot;)))</pre></details></article><article id='L104'><h2><a href='#L104'>edited</a></h2><small>Public · line 104</small><pre>(edited [old new])</pre><p>Indicates the changed buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edited
-  &quot;Indicates the changed buffer.&quot;
-  [old new]
-  (if (= (:lines old) (:lines new)) new
-    (do (check (and (&lt;= (size new) 100000) (&lt;= (count (contents new)) 4194304)) &quot;Buffer limit&quot;)
-        (-&gt; new (update :alter inc) (assoc :redo [])
-            (update :undo #(vec (take-last 64 (conj % (snapshot old)))))))))</pre></details></article><article id='L196'><h2><a href='#L196'>extract</a></h2><small>Public · line 196</small><pre>(extract [e arg vars])</pre><p>Provides the requested EXTRACT values.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} extract
-  &quot;Provides the requested EXTRACT values.&quot;
-  [e arg vars]
-  (check (and vars (seq arg)) &quot;EXTRACT requires a REXX caller and delimiter&quot;)
-  (let [keys (remove empty? (map #(s/upper-case (s/trim %))
-                              (s/split (subs arg 1) (pattern e (subs arg 0 1)))))]
-    (doseq [k keys :let [v (item e k)]]
-      (doseq [[i x] (map-indexed vector (cons (count v) v))]
-        (p/assign vars (str k &quot;.&quot; i) x))) e))</pre></details></article><article id='L8'><h2><a href='#L8'>fail</a></h2><small>Public · line 8</small><pre>(fail [rc msg])</pre><p>Ends the current processing path with a diagnosis.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fail
-  &quot;Ends the current processing path with a diagnosis.&quot;
-  [rc msg] (throw (ex-info msg {:rc rc})))</pre></details></article><article id='L74'><h2><a href='#L74'>first-row</a></h2><small>Public · line 74</small><pre>(first-row [e])</pre><p>Determines the first line displayed.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} first-row
-  &quot;Determines the first line displayed.&quot;
-  [e] (or (:page-top e) (max 1 (- (:pos e) 8))))</pre></details></article><article id='L97'><h2><a href='#L97'>history</a></h2><small>Public · line 97</small><pre>(history [e from to])</pre><p>Manages the sequence of processing statuses.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} history
-  &quot;Manages the sequence of processing statuses.&quot;
-  [e from to]
-  (let [v (from e)] (check (seq v) &quot;History empty&quot;)
-    (-&gt; (merge e (peek v)) (update from pop) (update to conj (snapshot e)))))</pre></details></article><article id='L47'><h2><a href='#L47'>init</a></h2><small>Public · line 47</small><pre>(init [id text])</pre><p>Initialize the buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} init
-  &quot;Initialize the buffer.&quot;
-  [id text]
-  (let [v (records text)]
-    {:id id :recfm &quot;F&quot; :lrecl 80 :original text :lines v :newline (boolean (and text (s/ends-with? text &quot;\n&quot;)))
-     :pos (min 1 (count v)) :ins? true :undo [] :redo [] :col 1 :alter 0 :marks {}
-     :settings {:case &quot;MIXED&quot; :respect false :prefix true :number false :wrap false
-                :pf {1 &quot;HELP&quot; 2 &quot;EDIT&quot; 3 &quot;QUIT&quot; 4 &quot;CMDLINE&quot; 5 &quot;RCHANGE&quot; 6 &quot;SAVE&quot;
-                     7 &quot;BACKWARD&quot; 8 &quot;FORWARD&quot; 9 &quot;=&quot; 10 &quot;LEFT 40&quot; 11 &quot;RIGHT 40&quot; 12 &quot;FILE&quot;}}
-     :message (if text &quot;Ready&quot; &quot;New file&quot;)}))</pre></details></article><article id='L124'><h2><a href='#L124'>insert</a></h2><small>Public · line 124</small><pre>(insert [e rows])</pre><p>Add new lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} insert
-  &quot;Add new lines.&quot;
-  [e rows] (splice e (min (:pos e) (size e)) 0 rows))</pre></details></article><article id='L176'><h2><a href='#L176'>item</a></h2><small>Public · line 176</small><pre>(item [e key])</pre><p>Read a single editor property.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} item
-  &quot;Read a single editor property.&quot;
-  [e key]
-  (let [[fnm ft fm] (s/split (:id e) #&quot; &quot;) cfg (:settings e) on #(if % &quot;ON&quot; &quot;OFF&quot;)]
-    (if (re-matches #&quot;PF(?:\s+[0-9]{1,2})?&quot; key) (pf-query e key)
-      (case key
-      &quot;LINE&quot; [(:pos e)] &quot;SIZE&quot; [(size e)] &quot;FNAME&quot; [fnm] &quot;FTYPE&quot; [ft] &quot;FMODE&quot; [fm]
-      &quot;CURLINE&quot; [&quot;ON&quot; (+ 3 (- (:pos e) (first-row e))) (current e) (on (dirty? e))]
-      &quot;COLUMN&quot; [(:col e)] &quot;TOF&quot; [(if (zero? (:pos e)) 1 0)] &quot;EOF&quot; [(if (&gt; (:pos e) (size e)) 1 0)]
-      &quot;ALTER&quot; [(:alter e) (:alter e)] &quot;LENGTH&quot; [(count (current e))]
-      &quot;CASE&quot; [(:case cfg) (if (:respect cfg) &quot;RESPECT&quot; &quot;IGNORE&quot;)]
-      &quot;WIDTH&quot; [(or (:width e) (max 80 (:lrecl e)))]
-      &quot;RECFM&quot; [(:recfm e)] &quot;LRECL&quot; [(:lrecl e)]
-      &quot;CAPS&quot; [(on (= &quot;UPPER&quot; (:case cfg)))]
-      &quot;INSERT&quot; [(on (:ins? e))]
-      &quot;PREFIX&quot; [(on (:prefix cfg))] &quot;NUMBER&quot; [(on (:number cfg))] &quot;WRAP&quot; [(on (:wrap cfg))]
-      &quot;RING&quot; [(inc (count (:ring e)))] &quot;POINT&quot; [(s/join &quot; &quot; (for [[k i] (:marks e) :when (= i (:pos e))] k))]
-      (fail 5 (str &quot;Unknown item &quot; key))))))</pre></details></article><article id='L136'><h2><a href='#L136'>locate</a></h2><small>Public · line 136</small><pre>(locate [e target])</pre><p>Positioned on a hit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} locate
-  &quot;Positioned on a hit.&quot;
-  [e target]
-  (let [n (:pos e) end (inc (size e)) k (s/upper-case target)]
-    (cond
-      (= target &quot;*&quot;) (position e end)
-      (= target &quot;-*&quot;) (position e 0)
-      (s/starts-with? target &quot;.&quot;) (position e (or (get-in e [:marks k]) (fail 2 &quot;Point not found&quot;)))
-      (re-matches #&quot;:\d+&quot; target) (position e (number (subs target 1)))
-      (re-matches #&quot;[+-]?\d+&quot; target) (position e (+ n (number target)))
-      :else
-      (let [back (s/starts-with? target &quot;-&quot;) t (s/replace-first target #&quot;^[+-]&quot; &quot;&quot;)
-            _ (check (seq t) &quot;Missing target&quot;) d (first t)
-            x (if (Character/isLetterOrDigit ^char d) t
-                (subs t 1 (if (and (&gt; (count t) 1) (= d (last t))) (dec (count t)) (count t))))
-            re (pattern e x)
-            idx (if back (range (dec n) 0 -1) (range (inc n) end))
-            more (when (get-in e [:settings :wrap]) (if back (range (dec end) n -1) (range 1 n)))
-            i (some #(when (re-find re (get (:lines e) (dec %))) %) (concat idx more))]
-        (if i (assoc e :pos i :search target) (fail 2 &quot;Target not found&quot;))))))</pre></details></article><article id='L18'><h2><a href='#L18'>number</a></h2><small>Public · line 18</small><pre>(number [v])</pre><p>Read the line number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} number
-  &quot;Read the line number.&quot;
-  [v]
-  (let [n (parse-long v)] (check (and n (&lt;= -9999999 n 9999999)) &quot;Invalid number&quot;) n))</pre></details></article><article id='L315'><h2><a href='#L315'>overflow</a></h2><small>Public · line 315</small><pre>(overflow [e])</pre><p>Return the first record exceeding the buffer limit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} overflow
-  &quot;Return the first record exceeding the buffer limit.&quot;
-  [e]
-  (some identity (map-indexed (fn [i line]
-                                (if (&gt; (count line) (or (:width e) 65535))
-                                  (str &quot;Line &quot; (inc i) &quot; exceeds WIDTH &quot; (:width e))
-                                  (when (&gt; (count line) (:lrecl e))
-                                  (format &quot;Error: line %d length %d exceeds %s %d&quot;
-                                          (inc i) (count line) (:recfm e) (:lrecl e)))))
-                              (:lines e))))</pre></details></article><article id='L83'><h2><a href='#L83'>page</a></h2><small>Private · line 83</small><pre>(page [e delta])</pre><p>Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF.</p><details><summary>Source</summary><pre>(defn- page
-  &quot;Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF.&quot;
-  [e delta]
-  (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (&lt; (size e) 100)))
-    (let [top (max 1 (min (max 82 (- (size e) 17)) (+ (first-row e) delta)))]
-      (assoc (position e top) :page-top top))
-    (position e (+ (:pos e) delta))))</pre></details></article><article id='L129'><h2><a href='#L129'>pattern</a></h2><small>Public · line 129</small><pre>(pattern [e x])</pre><p>Creates the search pattern.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} pattern
-  &quot;Creates the search pattern.&quot;
-  [e x]
-  (java.util.regex.Pattern/compile (java.util.regex.Pattern/quote x)
-    (if (get-in e [:settings :respect]) 0 66)))</pre></details></article><article id='L225'><h2><a href='#L225'>pf-legend</a></h2><small>Public · line 225</small><pre>(pf-legend [e])</pre><p>Render the effective bindings, abbreviated only when the screen is too narrow.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-legend
-  &quot;Render the effective bindings, abbreviated only when the screen is too narrow.&quot;
-  [e]
-  (let [keys (sort-by key (remove (comp s/blank? val) (get-in e [:settings :pf])))
-        full (str &quot;PF &quot; (s/join &quot; &quot; (map (fn [[n cmd]] (str n &quot;=&quot; cmd)) keys)))
-        labels (map (fn [[n cmd]] (str n &quot;=&quot; (first (s/split cmd #&quot;\s+&quot;)))) keys)
-        text (if (&lt;= (count full) 79) full (str &quot;PF &quot; (s/join &quot; &quot; labels)))]
-    (if (&lt;= (count text) 79) text
-      (str (subs text 0 (max 0 (.lastIndexOf (subs text 0 66) &quot; &quot;))) &quot; ... QUERY PF&quot;))))</pre></details></article><article id='L236'><h2><a href='#L236'>pf-query</a></h2><small>Public · line 236</small><pre>(pf-query [e arg])</pre><p>Show exact bindings including OFF for an explicitly queried key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-query
-  &quot;Show exact bindings including OFF for an explicitly queried key.&quot;
-  [e arg]
-  (let [[_ raw] (re-matches #&quot;(?i)PF(?:\s+([0-9]{1,2}))?&quot; (s/trim arg))
-        n (some-&gt; raw parse-long) bindings (get-in e [:settings :pf])]
-    (check (or (nil? n) (&lt;= 1 n 24)) &quot;PF 1-24&quot;)
-    (mapv (fn [k] (str &quot;PF&quot; k &quot; = &quot; (get bindings k &quot;OFF&quot;)))
-          (if n [n] (range 1 25)))))</pre></details></article><article id='L207'><h2><a href='#L207'>pf-setting?</a></h2><small>Public · line 207</small><pre>(pf-setting? [arg])</pre><p>Identify every supported PF SET spelling.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-setting?
-  &quot;Identify every supported PF SET spelling.&quot;
-  [arg]
-  (boolean (re-find #&quot;(?i)^['\&quot;]?(?:PF|F)(?:\s|[0-9])&quot; (s/trim arg))))</pre></details></article><article id='L79'><h2><a href='#L79'>position</a></h2><small>Public · line 79</small><pre>(position [e n])</pre><p>Sets the current position.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} position
-  &quot;Sets the current position.&quot;
-  [e n] (assoc (dissoc e :page-top) :pos (min (inc (size e)) (max 0 n))))</pre></details></article><article id='L69'><h2><a href='#L69'>real!</a></h2><small>Public · line 69</small><pre>(real! [e])</pre><p>Request a real data line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} real!
-  &quot;Request a real data line.&quot;
-  [e] (check (&lt;= 1 (:pos e) (size e)) &quot;At file boundary&quot;))</pre></details></article><article id='L30'><h2><a href='#L30'>records</a></h2><small>Public · line 30</small><pre>(records [text])</pre><p>Decomposes the content into editor lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
-  &quot;Decomposes the content into editor lines.&quot;
-  [text]
-    (if (empty? text) [] (vec (s/split (s/replace text #&quot;\n\z&quot; &quot;&quot;) #&quot;\n&quot; -1))))</pre></details></article><article id='L213'><h2><a href='#L213'>set-pf</a></h2><small>Public · line 213</small><pre>(set-pf [e arg])</pre><p>Bind PF1 through PF24; OFF, NONE or an empty command clears a key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} set-pf
-  &quot;Bind PF1 through PF24; OFF, NONE or an empty command clears a key.&quot;
-  [e arg]
-  (let [[_ raw command] (re-matches #&quot;(?i)['\&quot;]?(?:PF|F)\s*([0-9]{1,2})['\&quot;]?(?:\s+(.*))?&quot; (s/trim arg))
-        n (some-&gt; raw parse-long)
-        cmd (s/trim (or command &quot;&quot;))]
-    (check (and n (&lt;= 1 n 24) (&lt;= (count cmd) 240) (not (re-find #&quot;[\r\n\x00]&quot; cmd))) &quot;SET PF1..PF24 command (or OFF)&quot;)
-    (-&gt; (if (or (empty? cmd) (#{&quot;OFF&quot; &quot;NONE&quot;} (s/upper-case cmd)))
-          (update-in e [:settings :pf] dissoc n) (assoc-in e [:settings :pf n] cmd))
-        (assoc :message (str &quot;PF&quot; n &quot; = &quot; (if (empty? cmd) &quot;OFF&quot; cmd))))))</pre></details></article><article id='L246'><h2><a href='#L246'>settings</a></h2><small>Public · line 246</small><pre>(settings [e arg])</pre><p>Processes the editor options.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} settings
-  &quot;Processes the editor options.&quot;
-  [e arg]
-  (let [[k v w] (s/split (s/upper-case arg) #&quot;\s+&quot; 3)]
-    (if (pf-setting? arg) (set-pf e arg)
-      (case (case k (&quot;LR&quot; &quot;LRE&quot; &quot;LREC&quot;) &quot;LRECL&quot; &quot;RECF&quot; &quot;RECFM&quot; k)
-      &quot;LRECL&quot; (let [n (number v)] (check (and (nil? w) (&lt;= 1 n 65535)) &quot;LRECL 1..65535&quot;)
-                (check (not (:ispf e)) &quot;Dataset attributes are fixed&quot;) (assoc e :lrecl n))
-      &quot;RECFM&quot; (do (check (and (nil? w) (not (:ispf e)) (#{&quot;F&quot; &quot;V&quot;} v)) &quot;Use F or V on CMS&quot;) (assoc e :recfm v))
-      &quot;INSERT&quot; (do (check (and (nil? w) (#{&quot;ON&quot; &quot;OFF&quot; &quot;TOGGLE&quot;} v)) &quot;SET INSERT ON|OFF|TOGGLE&quot;)
-                   (assoc e :ins? (case v &quot;ON&quot; true &quot;OFF&quot; false &quot;TOGGLE&quot; (not (:ins? e)))))
-      (&quot;PREFIX&quot; &quot;NUMBER&quot; &quot;WRAP&quot;) (do (check (#{&quot;ON&quot; &quot;OFF&quot;} v) &quot;Use ON or OFF&quot;)
-                                      (assoc-in e [:settings (keyword (s/lower-case k))] (= v &quot;ON&quot;)))
-      &quot;CASE&quot; (do (check (#{&quot;MIXED&quot; &quot;UPPER&quot;} v) &quot;CASE MIXED or UPPER&quot;)
-                 (update e :settings merge {:case v :respect (= w &quot;RESPECT&quot;)}))
-      &quot;POINT&quot; (do (real! e) (check (s/starts-with? v &quot;.&quot;) &quot;Use .name&quot;)
-                  (assoc-in e [:marks v] (:pos e)))
-      (fail 5 &quot;Unknown setting&quot;)))))</pre></details></article><article id='L59'><h2><a href='#L59'>size</a></h2><small>Public · line 59</small><pre>(size [e])</pre><p>Provides the number of lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} size
-  &quot;Provides the number of lines.&quot;
-  [e] (count (:lines e)))</pre></details></article><article id='L92'><h2><a href='#L92'>snapshot</a></h2><small>Public · line 92</small><pre>(snapshot [e])</pre><p>Secures lines, position, marks and line end for Undo.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} snapshot
-  &quot;Secures lines, position, marks and line end for Undo.&quot;
-  [e] (select-keys e [:lines :pos :marks :newline]))</pre></details></article><article id='L113'><h2><a href='#L113'>splice</a></h2><small>Public · line 113</small><pre>(splice [e at n rows])</pre><p>Replaces a continuous row range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} splice
-  &quot;Replaces a continuous row range.&quot;
-  [e at n rows]
-  (let [v (:lines e) end (+ at n) delta (- (count rows) n)]
-    (check (&lt;= 0 at end (count v)) &quot;Invalid range&quot;)
-    (-&gt; e (assoc :lines (into (into (into [] (subvec v 0 at)) rows) (subvec v end)))
-        (update :marks #(into {} (for [[k i] % :when (or (&lt;= i at) (&gt; i end) (= delta 0))]
-                                   [k (if (&gt; i end) (+ i delta) i)])))
-        (position (+ at (count rows) (if (empty? rows) 1 0))))))</pre></details></article><article id='L266'><h2><a href='#L266'>text-case</a></h2><small>Public · line 266</small><pre>(text-case [e x])</pre><p>Apply the uppercase or lowercase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text-case
-  &quot;Apply the uppercase or lowercase.&quot;
-  [e x] (if (= &quot;UPPER&quot; (get-in e [:settings :case])) (s/upper-case x) x))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/xedit_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-114.html'>esa390.subsystem3270</a> · <a href='unit-133.html'>esa390.xedit.core</a> · <a href='unit-136.html'>esa390.xedit.panel</a><article id='L23'><h2><a href='#L23'>cms-xedit</a></h2><small>Test · line 23</small><pre>(cms-xedit [])</pre><p>Edit and save a CMS member through XEDIT.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Edit and save a CMS member through XEDIT.&quot;} cms-xedit
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)
+               buf #(get-in @(:live h) [a :editor]) data #(x/contents (buf))
+               key! #(cp/editor-key! h a %)
+               type! (fn [at v] (cp/terminal! h a :move (- at (:cursor (cp/screen h a))))
+                       (cp/terminal! h a :text v))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
+           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
+           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
+           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
+           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;QQUIT&quot;)
+           (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (cmd (str &quot;WRITE &quot; m &quot; XEDIT A &quot; (slurp (str &quot;CMS/&quot; m &quot;.XEDIT&quot;)))))
+           (cmd (str &quot;WRITE BUILD EXEC A &quot; (slurp &quot;CMS/BUILD.EXEC&quot;)))
+           (cmd &quot;WRITE DEMO DATA A Alpha\nBeta\nGamma\nDelta&quot;)
+           (is (= 0 (:rc (cmd &quot;XEDIT DEMO DATA A&quot;))))
+           (is (re-find #&quot;Alpha&quot; ((t/display (cp/screen h a)) 2)))
+           (type! 161 &quot;CC&quot;) (key! :enter)
+           (is (= {1 &quot;CC&quot;} (:pending (buf))))
+           (type! 241 &quot;CC&quot;) (type! 401 &quot;A&quot;) (key! :enter)
+           (is (= &quot;Alpha\nBeta\nGamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (type! 161 &quot;DDDD&quot;) (type! 241 &quot;DDDD&quot;) (key! :enter)
+           (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;SET INSERT OFF&quot;) (type! 167 &quot;Theta&quot;) (key! :enter)
+           (is (= &quot;Theta\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;UNDO&quot;) (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
+           (xe &quot;REDO&quot;) (xe &quot;TOP&quot;) (xe &quot;/delta/&quot;) (is (= 2 (:pos (buf))))
+           (is (= 0 (:rc (key! 9))))
+           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta&quot; (data)))
+           (is (= 12 (:rc (key! 3))))
+           (xe &quot;TOP&quot;) (xe &quot;C/a/X/ * G&quot;)
+           (is (= &quot;ThetX\n2: DeltX\nXlphX\nBetX&quot; (data)))
+           (xe &quot;UNDO&quot;) (xe &quot;SAVE&quot;) (is (= (data) (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (xe &quot;X NEW DATA A&quot;) (xe &quot;I Sample&quot;) (xe &quot;FILE&quot;)
+           (is (= &quot;Sample&quot; (cmd &quot;TYPE NEW DATA A&quot;)))
+           (is (= &quot;DEMO DATA A&quot; (:id (buf))))
+           (xe &quot;QUIT&quot;) (is (not (cp/editing? h a)))
+           (is (= [&quot;5&quot;] (:output (cmd &quot;EXEC BUILD&quot;))))
+           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta\nAdded by REXX&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (cmd &quot;X DEMO DATA A&quot;) (xe &quot;I TEST&quot;) (cmd &quot;WRITE DEMO DATA A external&quot;)
+           (is (= 12 (:rc (xe &quot;FILE&quot;)))) (is (cp/editing? h a))
+           (is (= &quot;external&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
+           (xe &quot;QQUIT&quot;) (is (= -3 (:rc (xe &quot;TOP&quot;))))))))))</pre></details></article><article id='L76'><h2><a href='#L76'>panel-scrolling</a></h2><small>Test · line 76</small><pre>(panel-scrolling [])</pre><p>Scroll the editor panel across a multi-record buffer.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Scroll the editor panel across a multi-record buffer.&quot;} panel-scrolling
+  (let [e (x/init &quot;FILE DATA A&quot; (apply str (repeat 90 &quot;x&quot;)))
+        screen (p/render e)
+        pos #(assoc screen :cursor %)
+        apply-key #(first (p/receive e (p/edit-key (pos 168) %)))]
+    (is (= 1766 (:cursor (p/edit-key (pos 168) :home))))
+    (is (= (str &quot;x&quot; (apply str (repeat 72 &quot; &quot;)) (apply str (repeat 17 &quot;x&quot;)))
+           (x/current (apply-key :erase))))
+    (is (= &quot;abc&quot; (x/current (first (p/receive (x/init &quot;X D A&quot; &quot;abbc&quot;)
+                         (p/edit-key (assoc (p/render (x/init &quot;X D A&quot; &quot;abbc&quot;)) :cursor 168) :delete))))))
+    (is (= &quot;TOP&quot; (second (p/receive e (t/type-text (p/edit-key screen :home) &quot;TOP&quot;)))))
+    (is (= 24 (count (t/display screen))))))</pre></details></article><article id='L90'><h2><a href='#L90'>record-options</a></h2><small>Test · line 90</small><pre>(record-options [])</pre><p>Check CMS creation defaults, rejected options, overflow and disk round trips.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CMS creation defaults, rejected options, overflow and disk round trips.&quot;} record-options
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
+           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
+           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
+           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
+           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
+           (xe &quot;QQUIT&quot;)
+           (doseq [[name opts fmt n] [[&quot;VAR&quot; &quot; (recfm=v120&quot; &quot;V&quot; 120]
+                                      [&quot;FIX&quot; &quot; (RECFM F LRECL 132 NOPROF)&quot; &quot;F&quot; 132]
+                                      [&quot;PLAIN&quot; &quot;&quot; &quot;F&quot; 80]
+                                      [&quot;SHORT&quot; &quot; (LRECL=4 RECFM=V&quot; &quot;V&quot; 4]]]
+             (let [open (str &quot;XEDIT &quot; name &quot; DATA A&quot;)]
+               (cmd (str open opts))
+               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;QUERY RECFM&quot;))))
+               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;QUERY LRECL&quot;))))
+               (xe (str &quot;I &quot; (apply str (repeat n &quot;a&quot;))))
+               (is (zero? (:rc (xe &quot;FILE&quot;))))
+               (cmd open)
+               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;Q LRECL&quot;))))
+               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;Q RECFM&quot;))))
+               (xe (str &quot;I &quot; (apply str (repeat (inc n) &quot;b&quot;))))
+               (is (= 12 (:rc (xe &quot;SAVE&quot;))))
+               (xe &quot;QQUIT&quot;)))
+           (doseq [spec [&quot;VAR DATA A (RECFM=F80&quot; &quot;NEW DATA A (RECFM=V0&quot; &quot;NEW DATA A (RECFM=X&quot;
+                         &quot;NEW DATA A (LRECL 65536&quot; &quot;NEW DATA A (RECFM=F80 LRECL 40&quot;]]
+             (is (thrown? Exception (cmd (str &quot;XEDIT &quot; spec))))
+             (is (not (cp/editing? h a))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>records-and-prefix</a></h2><small>Test · line 9</small><pre>(records-and-prefix [])</pre><p>Preserve record boundaries during prefix editing.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve record boundaries during prefix editing.&quot;} records-and-prefix
+  (doseq [v [&quot;&quot; &quot;\n&quot; &quot;abc&quot; &quot;abc\n&quot; &quot;a\n\n&quot; &quot;  hi  \n\nend&quot;]]
+    (is (= v (x/contents (x/init &quot;A B A&quot; v)))))
+  (let [e (x/init &quot;X DATA A&quot; &quot;a\nb\nc\nd\ne&quot;)
+        run #(x/contents (p/prefix e %))]
+    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;DDDD&quot;] [3 &quot;DDDD&quot;]])))
+    (is (= &quot;a\nb\nc\nd\ne\nb\nc&quot; (run [[2 &quot;CCCC&quot;] [3 &quot;CCCC&quot;] [5 &quot;A&quot;]])))
+    (is (= &quot;b\nc\na\nd\ne&quot; (run [[2 &quot;MM&quot;] [3 &quot;MM&quot;] [1 &quot;B&quot;]])))
+    (is (= &quot;a\nc\ne&quot; (run [[2 &quot;D&quot;] [4 &quot;D&quot;]])))
+    (is (= &quot;a\nb\nb\nb\nc\nd\ne&quot; (run [[2 &quot;R2&quot;]])))
+    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;D2&quot;]])))
+    (is (thrown? Exception (run [[2 &quot;MM&quot;] [4 &quot;MM&quot;] [3 &quot;A&quot;]])))))</pre></details></article></html>

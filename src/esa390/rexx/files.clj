@@ -20,7 +20,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} number
-  "Checks a numeric file."
+  "Use the default for an omitted operand and parse decimal text otherwise."
   [x default] (if (s/blank? x) default (Integer/parseInt x)))
 
 
@@ -65,15 +65,21 @@
                       (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) "0"))))))
 
 
-(defn- positive [x]
+(defn- ^{:static true :edit "2026-12-24"} positive
+  "Reject zero before converting a one-based position to a storage offset."
+  [x]
   (p/check (and x (re-matches #"[0-9]+" x) (pos? (number x 0))) "Expected positive integer")
   (number x 0))
 
-(defn- token [text]
+
+(defn- ^{:static true :edit "2026-12-24"} token
+  "Separate the next option from the remaining text without folding its data."
+  [text]
   (let [[word tail] (s/split (s/triml (or text "")) #"\s+" 2)]
     [(s/upper-case word) tail]))
 
-(defn- options
+
+(defn- ^{:static true :edit "2026-12-24"} options
   "Parse operands separately from case-sensitive search and STRING data."
   [text initial]
   (loop [rest text opts initial]
@@ -103,7 +109,10 @@
           (recur (subs tail (inc end)) (assoc opts :search [k (subs tail 1 end)])))
         (throw (ex-info (str "Unknown EXECIO option " key) {}))))))
 
-(defn- parse-request [line]
+
+(defn- ^{:static true :edit "2026-12-24"} parse-request
+  "Check operand combinations before consuming input or modifying a file."
+  [line]
   (let [[head tail] (s/split line #"\(" 2)
         [_ amount op args] (re-matches #"EXECIO\s+(\*|\d+)\s+(DISKR|DISKW|CP|PRINT|PUNCH|CARD)(?:\s+(.+))?" (s/upper-case (s/trim head)))
         disk? (#{"DISKR" "DISKW"} op)
@@ -127,16 +136,25 @@
     (assoc opts :op op :write? write? :n n :id (when disk? (file-id (str fnm " " ft " " (or fm "A"))))
            :offset (when start (dec (positive start))))))
 
-(defn- columns [row bounds]
+
+(defn- ^{:static true :edit "2026-12-24"} columns
+  "Clip a half-open column range to the actual length of a short record."
+  [row bounds]
   (if-let [[a b] bounds] (subs row (min a (count row)) (min b (count row))) row))
 
-(defn- matches? [{:keys [search zone]} row]
+
+(defn- ^{:static true :edit "2026-12-24"} matches?
+  "Apply the search zone before testing a prefix, substring or exclusion."
+  [{:keys [search zone]} row]
   (let [[mode pattern] search part (columns row zone)]
     (case mode :find (s/starts-with? part pattern)
                :locate (s/includes? part pattern)
                :avoid (not (s/includes? part pattern)))))
 
-(defn- deliver! [{:keys [vars queue]} {:keys [skip stem var lifo fifo search]} data]
+
+(defn- ^{:static true :edit "2026-12-24"} deliver!
+  "Store the stem count at index zero. Stack searches put the position first."
+  [{:keys [vars queue]} {:keys [skip stem var lifo fifo search]} data]
   (cond skip nil
         stem (do (p/assign vars (str stem "0") (count data))
                  (doseq [[i row] (map-indexed vector data)]
@@ -145,7 +163,10 @@
         (or lifo (and search (not fifo))) (swap! queue #(into (vec (reverse data)) %))
         :else (swap! queue into data)))
 
-(defn- cp-response [{:keys [queue vars route-command]} {:keys [string]}]
+
+(defn- ^{:static true :edit "2026-12-24"} cp-response
+  "Consume one queued command only when STRING is absent and preserve the CP status."
+  [{:keys [queue vars route-command]} {:keys [string]}]
   (p/check route-command "No CP host")
   (let [cmd (or string (first @queue))]
     (p/check (not (s/blank? cmd)) "Missing CP command")
@@ -156,7 +177,10 @@
       [(or (:rc r) 0)
        (vec (mapcat #(s/split-lines (str %)) (cond (or (nil? v) (= :ok v)) [] (sequential? v) v :else [v])))])))
 
-(defn- read-records! [{:keys [positions read-file cards reader empty-records?] :as ctx}
+
+(defn- ^{:static true :edit "2026-12-24"} read-records!
+  "Advance by records consumed, including skipped rows up to a search hit."
+  [{:keys [positions read-file cards reader empty-records?] :as ctx}
                       {:keys [op id n offset search margins trunc finis] :as req}]
   (let [[rc rows] (case op
                     "CP" (cp-response ctx req)
@@ -179,7 +203,10 @@
     (when (= op "CARD") (swap! cards #(if finis [] (vec (drop used %)))))
     (cond (not= rc 0) rc (and search (nil? hit)) 3 (and n (< used n)) 2 :else 0)))
 
-(defn- write-records! [{:keys [vars queue read-file write-file attributes write-records publish]}
+
+(defn- ^{:static true :edit "2026-12-24"} write-records!
+  "Validate the entire output before publishing a job or replacing a file slice."
+  [{:keys [vars queue read-file write-file attributes write-records publish]}
                        {:keys [n id op offset stem var string recfm lrecl trunc margins]}]
   (let [stack? (not (or stem var string))
         size (or n (if stem (number (p/value vars (str stem "0")) 0) (count @queue)))
@@ -216,7 +243,8 @@
       (when stack? (swap! queue #(vec (drop cnt %)))))
     (if (< cnt size) 2 0)))
 
-(defn execio
+
+(defn ^{:static true :edit "2026-12-24"} execio
   "Run one validated REXX transfer. Zero-count CP still issues the command."
   [{:keys [positions cards] :as ctx} line]
   (let [{:keys [id n finis op write?] :as req} (parse-request line)

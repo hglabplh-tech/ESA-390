@@ -1,196 +1,85 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.jcl</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.jcl</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/jcl.clj</p><a href='unit-48.html'>esa390.dasd</a> · <a href='unit-123.html'>esa390.vsam</a> · <a href='unit-124.html'>esa390.vse</a><article id='L155'><h2><a href='#L155'>bind-file</a></h2><small>Private · line 155</small><pre>(bind-file [env spec])</pre><p>Linkes logical filenames and data carriers.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bind-file
-  &quot;Linkes logical filenames and data carriers.&quot;
-  [env spec]
-  (if-not (:name spec) spec
-    (let [{:keys [serial name status tracks lrecl track device]} spec
-          vols (:volumes env)
-          matches (when (and (nil? serial) (#{&quot;OLD&quot; &quot;SHR&quot; &quot;MOD&quot;} status))
-                    (for [[id vol] vols
-                          :when (and (= (:system env) (:system (d/label vol)))
-                                     (some #(= name (:name %)) (d/directory vol)))] id))
-          _ (check (&lt;= (count matches) 1) &quot;Ambiguous dataset, specify VOL=SER&quot; name)
-          wanted (or serial (first matches) (:default-volume env) (when (= 1 (count vols)) (ffirst vols)))
-          v (get vols (get (:devices env) wanted wanted))
-          _ (check (and v (= (:system env) (:system (d/label v)))) &quot;Wrong or missing volume&quot; wanted)
-          _ (when (and device (not= &quot;DISK&quot; device))
-              (check (= (get (:devices env) device device) (:serial (d/label v))) &quot;ASSGN mismatch&quot; device))
-          existing (some #(when (= name (:name %)) %) (d/directory v))
-          new? (or (= status &quot;NEW&quot;) (and (not existing) (#{&quot;MOD&quot; &quot;VSE&quot;} status)))]
-      (when (:vsam spec) (check (some #(= name (:name %)) (vsam/listcat v)) &quot;Expected VSAM cluster&quot; name))
-      (when (and existing (some #(= name (:name %)) (vsam/listcat v)))
-        (check (not= &quot;DELETE&quot; (:normal spec)) &quot;Use IDCAMS DELETE for VSAM&quot; name))
-      (when (= status &quot;VSE&quot;) (check (pos? track) &quot;VSE track must be positive&quot; track))
-      (when-not new?
-        (check (and existing (or (nil? lrecl) (= lrecl (:lrecl existing)))
-                    (or (nil? track) (= [track tracks] ((juxt :track :tracks) existing))))
-               &quot;Missing dataset or extent/DCB mismatch&quot; spec))
-      (when new? (d/create! v name {:track (or track -1) :tracks tracks :lrecl (or lrecl 80)}))
-      (assoc spec :volume v :created? new?))))</pre></details></article><article id='L24'><h2><a href='#L24'>cards</a></h2><small>Private · line 24</small><pre>(cards [source])</pre><p>Makes up the sequence of job cards.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cards
-  &quot;Makes up the sequence of job cards.&quot;
-  [source]
-  (loop [[line &amp; more] (s/split-lines source) out []]
-    (cond
-      (nil? line) out
-      (or (s/blank? line) (s/starts-with? line &quot;//*&quot;) (s/starts-with? line &quot;*&quot;))
-      (recur more out)
-      (re-matches #&quot;(?i)//\s+EXEC\s+(IDCAMS|VMWRITE)(?:,SIZE=AUTO)?\s*&quot; line)
-      (let [[data tail] (split-with #(not= &quot;/*&quot; (s/trim %)) more)]
-        (check (seq tail) &quot;Missing /*&quot; line)
-        (recur (next tail) (conj out [(str &quot;// EXEC &quot; (s/upper-case (second (re-find #&quot;(?i)EXEC\s+(\w+)&quot; line)))) (vec data)])))
-      (re-matches #&quot;(?i)//\S+\s+DD\s+\*\s*&quot; line)
-      (let [[data tail] (split-with #(not= &quot;/*&quot; (s/trim %)) more)]
-        (check (seq tail) &quot;Missing /*&quot; line)
-        (recur (next tail) (conj out [(s/upper-case (s/trim line)) (vec data)])))
-      (s/ends-with? (s/trimr line) &quot;,&quot;)
-      (do (check (re-matches #&quot;//\s+.+&quot; (or (first more) &quot;&quot;)) &quot;Missing continuation&quot; line)
-          (recur (cons (str (s/trimr line) (s/trim (subs (first more) 2))) (next more)) out))
-      :else (recur more (conj out [(s/upper-case (s/trim line)) nil])))))</pre></details></article><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [ok msg data])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [ok msg data] (when-not ok (throw (ex-info msg {:input data}))))</pre></details></article><article id='L202'><h2><a href='#L202'>copy!</a></h2><small>Private · line 202</small><pre>(copy! [{:keys [files]}])</pre><p>Applies the input sets to the output file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} copy!
-  &quot;Applies the input sets to the output file.&quot;
-  [{:keys [files]}]
-  (let [src (or (files &quot;SYSUT1&quot;) (files &quot;INFILE&quot;))
-        dst (or (files &quot;SYSUT2&quot;) (files &quot;OUTFILE&quot;))]
-    (check (or (nil? (files &quot;SYSIN&quot;)) (:dummy (files &quot;SYSIN&quot;))) &quot;Control cards unsupported&quot; &quot;SYSIN&quot;)
-    (output! dst (input src))))</pre></details></article><article id='L46'><h2><a href='#L46'>dd-spec</a></h2><small>Private · line 46</small><pre>(dd-spec [arg data])</pre><p>Analyses the file definition.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} dd-spec
-  &quot;Analyses the file definition.&quot;
-  [arg data]
-  (cond
-    data {:data data}
-    (= arg &quot;DUMMY&quot;) {:dummy true}
-    (= arg &quot;SYSOUT=*&quot;) {:spool true}
-    :else
-    (let [opts (reduce (fn [m item]
-                         (let [[_ k v] (re-matches #&quot;(DSN|DSNAME|VOL|VOLUME|DISP|UNIT|SPACE|DCB|RECFM|LRECL|BLKSIZE)=(.+)&quot; item)]
-                           (check (and k (not (contains? m k))) &quot;Invalid DD keyword&quot; item)
-                           (assoc m k v))) {} (s/split arg #&quot;,(?=[A-Z]+=)(?![^()]*\))&quot;))
-          ds (or (opts &quot;DSN&quot;) (opts &quot;DSNAME&quot;))
-          [_ status normal failure] (re-matches #&quot;\(?(NEW|OLD|SHR|MOD)(?:,(CATLG|KEEP|DELETE)(?:,(DELETE|KEEP))?)?\)?&quot;
-                                               (get opts &quot;DISP&quot; &quot;NEW&quot;))
-          serial (or (opts &quot;VOL&quot;) (opts &quot;VOLUME&quot;))
-          space (get opts &quot;SPACE&quot; &quot;(TRK,1)&quot;)
-          [_ unit n] (re-matches #&quot;\((TRK|CYL),\(?(\d+)(?:,0)?\)?\)&quot; space)
-          attrs (if-let [v (opts &quot;DCB&quot;)]
-                  (do (check (re-matches #&quot;\((?:(?:LRECL=\d+|RECFM=FB?|BLKSIZE=\d+),?)+\)&quot; v)
-                             &quot;Only fixed DCB supported&quot; v)
-                      (into {} (map #(s/split % #&quot;=&quot;) (fields (subs v 1 (dec (count v))))))) {})]
-      (check (and ds status unit (or (nil? serial) (re-matches #&quot;SER=[A-Z0-9]{1,6}&quot; serial))
-                  (#{&quot;FB&quot; &quot;F&quot;} (get opts &quot;RECFM&quot; &quot;FB&quot;))) &quot;Unsupported DD&quot; arg)
-      {:name ds :serial (when serial (subs serial 4)) :status status
-       :normal normal :failure failure :tracks (Math/multiplyExact (int (num n)) (int (if (= unit &quot;CYL&quot;) 15 1)))
-       :lrecl (some-&gt; (or (opts &quot;LRECL&quot;) (attrs &quot;LRECL&quot;)) num)})))</pre></details></article><article id='L94'><h2><a href='#L94'>dos</a></h2><small>Private · line 94</small><pre>(dos [rows])</pre><p>Processes the DOS/VSE card syntax.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} dos
-  &quot;Processes the DOS/VSE card syntax.&quot;
-  [rows]
-  (let [[_ job] (re-matches #&quot;//\s+JOB\s+([A-Z0-9@$#]{1,8})(?:[ ,].*)?&quot; (ffirst rows))]
-    (check job &quot;Expected DOS/VSE JOB&quot; (first rows))
-    (loop [rows (next rows) units {} files {} pending nil steps []]
-      (let [line (ffirst rows)]
-        (cond
-          (or (nil? line) (= line &quot;/&amp;&quot;))
-          (do (check (and (not pending) (empty? (next rows)) (empty? files)) &quot;Incomplete VSE job&quot; line)
-              {:job job :system :vse :steps steps})
-          :else
-          (let [[_ kind arg] (re-matches #&quot;//\s+(ASSGN|DLBL|EXTENT|EXEC)\s+(.+)&quot; line)
-                [id x t seqno start size :as parts] (fields (or arg &quot;&quot;))]
-            (check (or (nil? pending) (= kind &quot;EXTENT&quot;)) &quot;Expected EXTENT after DLBL&quot; line)
-            (case kind
-              &quot;ASSGN&quot; (do (check (and x (= 2 (count parts))) &quot;Bad ASSGN&quot; line)
-                          (recur (next rows) (assoc units id (s/replace x #&quot;^X'([0-9A-F]{3})'$&quot; &quot;$1&quot;)) files nil steps))
-              &quot;DLBL&quot; (let [[_ dd ds org len] (re-matches #&quot;([A-Z0-9@$#]{1,8}),'([^']+)'(?:,[0-9]*,(SD|VSAM))?(?:,LRECL=(\d+))?&quot; arg)]
-                       (check (and ds (not (files dd))) &quot;Expected DLBL name,'file',,SD&quot; line)
-                       (if (= org &quot;VSAM&quot;)
-                         (recur (next rows) units (assoc files dd {:name ds :status &quot;OLD&quot; :vsam true}) nil steps)
-                         (recur (next rows) units files [dd ds (when len (num len))] steps)))
-              &quot;EXTENT&quot; (let [[dd ds len] pending
-                             volume (if (s/blank? x) (units id) x)
-                             full (= 6 (count parts))]
-                         (check (and pending volume (or (&lt;= (count parts) 2)
-                                                        (and full (#{&quot;1&quot; &quot;&quot;} t) (#{&quot;0&quot; &quot;&quot;} seqno))))
-                                &quot;Expected sequential extent&quot; line)
-                         (recur (next rows) units
-                                (assoc files dd (cond-&gt; {:name ds :serial volume :unit id :device (units id)
-                                                        :status (if full &quot;VSE&quot; &quot;OLD&quot;)}
-                                                 len (assoc :lrecl len)
-                                                 full (assoc :track (num start) :tracks (num size))))
-                                nil steps))
-              &quot;EXEC&quot; (if-let [[_ target] (re-matches #&quot;LNKEDT(?:,PHASE=([A-Z0-9@$#]{1,8}))?&quot; arg)]
-                       (do (check (empty? files) &quot;Unexpected file bindings on LNKEDT&quot; line)
-                           (recur (next rows) units {} nil
-                                  (conj steps {:step (str &quot;STEP&quot; (inc (count steps))) :pgm &quot;LNKEDT&quot;
-                                               :link true :phase target})))
-                       (if-let [[_ language name phase cics] (re-matches #&quot;(ASSEMBLY|CC|FORTVS|COBOL|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?&quot; arg)]
-                       (do (check (or (= language &quot;ASSEMBLY&quot;) (and (nil? phase) (nil? cics))) &quot;Use CC followed by LNKEDT&quot; line)
-                           (check (empty? files) &quot;Unexpected file bindings on compile step&quot; line)
-                           (recur (next rows) units {} nil
-                                  (conj steps {:step (str &quot;STEP&quot; (inc (count steps))) :pgm language
-                                               :compile name :phase phase :cics (boolean cics)})))
-                       (let [[_ pgm] (re-matches #&quot;(?:PGM=)?([A-Z0-9@$#]+)(?:,SIZE=AUTO)?&quot; arg)]
-                       (check pgm &quot;Bad EXEC&quot; line)
-                       (recur (next rows) units {} nil
-                              (conj steps {:step (str &quot;STEP&quot; (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (assoc files &quot;SYSIN&quot; {:data data}) files)})))))
-              (throw (ex-info &quot;Unsupported VSE card&quot; {:card line})))))))))</pre></details></article><article id='L19'><h2><a href='#L19'>fields</a></h2><small>Private · line 19</small><pre>(fields [s])</pre><p>Decomposes the parameters of the control card.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} fields
-  &quot;Decomposes the parameters of the control card.&quot;
-  [s] (s/split s #&quot;,&quot; -1))</pre></details></article><article id='L185'><h2><a href='#L185'>input</a></h2><small>Public · line 185</small><pre>(input [{:keys [volume name data dummy]}])</pre><p>Read the assigned input sets.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} input
-  &quot;Read the assigned input sets.&quot;
-  [{:keys [volume name data dummy]}]
-  (cond dummy [] data (mapv #(d/encode % 80) data) volume (do (check (not-any? #(= name (:name %)) (vsam/listcat volume)) &quot;Use VSAM for input&quot; name)
-                         (d/records volume name))
-        :else (throw (ex-info &quot;Missing input DD&quot; {}))))</pre></details></article><article id='L75'><h2><a href='#L75'>mvs</a></h2><small>Private · line 75</small><pre>(mvs [rows])</pre><p>Processes the MVS card syntax.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mvs
-  &quot;Processes the MVS card syntax.&quot;
-  [rows]
-  (let [[_ job] (re-matches #&quot;//(\S+)\s+JOB(?:\s+.*)?&quot; (ffirst rows))]
-    (check job &quot;Expected MVS JOB&quot; (first rows))
-    {:job job :system :mvs
-     :steps (reduce (fn [steps [line data]]
-                      (let [[_ id kind arg] (re-matches #&quot;//(\S+)\s+(EXEC|DD)\s+(.+)&quot; line)]
-                        (case kind
-                       &quot;EXEC&quot; (let [[_ pgm] (re-matches #&quot;PGM=([A-Z0-9@$#]+)&quot; arg)]
-                                   (check pgm &quot;Expected EXEC PGM&quot; line)
-                                   (conj steps {:step id :pgm pgm :files {}}))
-                          &quot;DD&quot; (do (check (and (seq steps) (not (get-in (peek steps) [:files id])))
-                                          &quot;DD before EXEC or duplicate DD&quot; line)
-                                   (assoc-in steps [(dec (count steps)) :files id] (dd-spec arg data)))
-                          (throw (ex-info &quot;Unsupported MVS card&quot; {:card line})))))
-                    [] (rest rows))}))</pre></details></article><article id='L14'><h2><a href='#L14'>num</a></h2><small>Private · line 14</small><pre>(num [s])</pre><p>Read a numerical JCL operand.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} num
-  &quot;Read a numerical JCL operand.&quot;
-  [s] (Integer/parseInt s))</pre></details></article><article id='L193'><h2><a href='#L193'>output!</a></h2><small>Public · line 193</small><pre>(output! [{:keys [volume name spool dummy status]} rows])</pre><p>Write the records to the output target.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} output!
-  &quot;Write the records to the output target.&quot;
-  [{:keys [volume name spool dummy status]} rows]
-  (cond dummy {} spool {:spool (mapv #(String. ^bytes % &quot;Cp037&quot;) rows)}
-        volume (do (check (not-any? #(= name (:name %)) (vsam/listcat volume)) &quot;Use VSAM for output&quot; name)
-                   (d/store! volume name rows (= status &quot;MOD&quot;)) {:written (count rows)})
-        :else (throw (ex-info &quot;Missing output DD&quot; {}))))</pre></details></article><article id='L147'><h2><a href='#L147'>parse</a></h2><small>Public · line 147</small><pre>(parse [system source])</pre><p>Select the JCL syntax and create the execution plan.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse
-  &quot;Select the JCL syntax and create the execution plan.&quot;
-  [system source]
-  (let [rows (cards source)
-        job (case system :mvs (mvs rows) :vse (dos rows))]
-    (check (seq (:steps job)) &quot;Job has no EXEC&quot; source) job))</pre></details></article><article id='L239'><h2><a href='#L239'>run!</a></h2><small>Public · line 239</small><pre>(run! [env source])</pre><p>Binds the file assignments and performs the job steps in order.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run!
-  &quot;Binds the file assignments and performs the job steps in order.&quot;
-  [env source]
-  (let [job (parse (:system env) source)]
-    (doseq [[id v] (:volumes env)] (check (= id (:serial (d/label v))) &quot;Serial mismatch&quot; id))
-    (assoc job :results (mapv #(step! env %) (:steps job)))))</pre></details></article><article id='L218'><h2><a href='#L218'>step!</a></h2><small>Public · line 218</small><pre>(step! [env {:keys [pgm step files], :as spec}])</pre><p>Performs a single job step.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} step!
-  &quot;Performs a single job step.&quot;
-  [env {:keys [pgm step files] :as spec}]
-  (let [run (or (when (= pgm &quot;IDCAMS&quot;) (partial vsam/idcams env)) (get-in env [:programs pgm]) (programs pgm))
-        bound (atom {})]
-    (check run &quot;Unknown program&quot; pgm)
-    (let [result (try
-                   (doseq [[k f] files] (swap! bound assoc k (bind-file env f)))
-                   (let [r (run (assoc spec :files @bound :system (:system env)))]
-                     (check (map? r) &quot;Program must return a result map&quot; pgm)
-                     (merge {:step step :pgm pgm :rc 0} r))
-                   (catch Exception x
-                     (doseq [{:keys [created? volume name failure]} (vals @bound)
-                             :when (and created? (not= failure &quot;KEEP&quot;))]
-                       (d/delete! volume name))
-                     (throw (ex-info &quot;JCL step failed&quot; {:step step :pgm pgm} x))))]
-      (doseq [{:keys [normal volume name]} (vals @bound) :when (= normal &quot;DELETE&quot;)]
-        (d/delete! volume name))
-      result)))</pre></details></article><article id='L247'><h2><a href='#L247'>vse-program</a></h2><small>Public · line 247</small><pre>(vse-program [program opts])</pre><p>Determines the VSE program to be called.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} vse-program
-  &quot;Determines the VSE program to be called.&quot;
-  [program opts]
-  (fn [{:keys [system files]}]
-    (check (= system :vse) &quot;Requires DOS/VSE&quot; system)
-    (let [cpu (vse/run program files opts)]
-      {:cpu cpu :rc (bit-and 4095 (nth (:gpr cpu) 15))})))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ispf-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ispf-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/ispf_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-57.html'>esa390.es9000</a> · <a href='unit-87.html'>esa390.mvs.storage</a> · <a href='unit-88.html'>esa390.mvs.supervisor</a> · <a href='unit-105.html'>esa390.rexx.runtime</a> · <a href='unit-114.html'>esa390.subsystem3270</a><article id='L10'><h2><a href='#L10'>dispatch</a></h2><small>Test · line 10</small><pre>(dispatch [])</pre><p>Check dispatch under the tested MVS processor configurations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check dispatch under the tested MVS processor configurations.&quot;} dispatch
+  (doseq [n [1 2]]
+    (let [r (sup/execute (assets/text &quot;MVS/SHARED.ASSEMBLE&quot;) 1048576 println (constantly false) {:cpus n})]
+      (is (= 2 (:rc r)))
+      (is (= 1 (:frames r)))
+      (is (= n (:peak-cpus r)))))
+  (let [v (mem/load-image 1048576 [1 2 3]) updated (assoc v 4097 123)]
+    (is (= 0 (nth v 4097)))
+    (is (= 123 (nth updated 4097)))
+    (is (= 2 (.resident updated)))
+    (is (= {16 48} (mem/release (sorted-map 16 16 48 16) 32 16)))))</pre></details></article><article id='L23'><h2><a href='#L23'>user-session</a></h2><small>Test · line 23</small><pre>(user-session [])</pre><p>Exercise ISPF commands in a signed-in TSO session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise ISPF commands in a signed-in TSO session.&quot;} user-session
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;)
+             _ (cp/command! h main &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+             _ (cp/command! h main &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+             owner (accounts/login h &quot;MVSG&quot;)
+             _ (cp/command! h owner &quot;IPL 250&quot;)
+             pw (char-array &quot;Temporary12345&quot;)
+             _ (cp/tso! h &quot;MVSG&quot; :init owner &quot;ADMIN&quot; pw)
+             m (atom {:cp h :phase :running}) run #(es/issue! m % (fn [f] (f pw)))
+             replies (atom [&quot;3.4&quot; :pf3 :pf3 &quot;Harry&quot;])
+             seen (atom [])
+             driver (fn [view send _]
+                      (swap! seen conj (str (t/display (view))))
+                      (let [answer (first @replies)]
+                        (swap! replies next)
+                        (if (string? answer) (do (send :text answer) (send :press :enter))
+                          (send :press (or answer :clear)))))]
+         (run &quot;TSO MVSG ADMIN&quot;)
+         (binding [rx/*io* {:panel-driver (fn [view send _]
+                                            (is (= 5 (count (:graphics (view)))))
+                                            (send :press :pf3))}]
+           (is (.contains (run &quot;EXEC GRAPH&quot;) &quot;PF3&quot;)))
+         (let [batch (cp/command! h owner &quot;SPAWN PTHREAD 2&quot;)]
+           (is (= 2 (count (set (map :id batch)))))
+           (doseq [{:keys [id]} batch]
+             (loop [left 250]
+               (let [job (cp/command! h owner (str &quot;D JOB &quot; id))]
+                 (if (and (:active job) (pos? left))
+                   (do (Thread/sleep 20) (recur (dec left)))
+                   (is (= [0 1 3] ((juxt :rc :pthreads :tasks) job))))))))
+         (is (.contains (run &quot;PANELC HELLO AS COMPILE&quot;) &quot;COMPILE.STREAM RC=0&quot;))
+         (is (.startsWith (run &quot;TYPE COMPILE.STREAM&quot;) &quot;ESA3270 1&quot;))
+         (is (.contains (run &quot;PANELD COMPILE AS BACK&quot;) &quot;BACK.PANEL RC=0&quot;))
+         (is (thrown? Exception (run &quot;PANELD COMPILE AS BACK&quot;)))
+         (run &quot;ALLOC SHOW.EXEC V 132&quot;)
+         (run &quot;WRITE SHOW.EXEC /* REXX */&quot;)
+         (run &quot;APPEND SHOW.EXEC ADDRESS ISPEXEC 'DISPLAY PANEL(COMPILE)'&quot;)
+         (run &quot;APPEND SHOW.EXEC SAY NAME&quot;)
+         (run &quot;APPEND SHOW.EXEC EXIT RC&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Compiled&quot;) (send :press :enter))}]
+           (is (.contains (run &quot;EXEC SHOW&quot;) &quot;Compiled&quot;)))
+         (run &quot;ALLOC BAD.PANEL V 132&quot;)
+         (run &quot;WRITE BAD.PANEL BAD SYNTAX&quot;)
+         (let [old (run &quot;TYPE COMPILE.STREAM&quot;)]
+           (is (thrown? Exception (run &quot;PANELC BAD AS COMPILE&quot;)))
+           (is (= old (run &quot;TYPE COMPILE.STREAM&quot;))))
+         (run &quot;ALLOC TEST.DATA&quot;) (run &quot;WRITE TEST.DATA Hi there&quot;)
+         (run &quot;APPEND TEST.DATA Line 2&quot;)
+         (is (.contains (run &quot;BROWSE TEST.DATA&quot;) &quot;Hi there\nLine 2&quot;))
+         (run &quot;VSAM DEFINE SALES&quot;)
+         (run &quot;VSAM PUT SALES 0001Hello&quot;)
+         (is (.contains (run &quot;VSAM GET SALES 0001&quot;) &quot;0001Hello&quot;))
+         (run &quot;SPOOL PUN TO ADMIN&quot;)
+         (run &quot;PUNCH CARD1|CARD2&quot;)
+         (is (.contains (run &quot;READ RDR&quot;) &quot;CARD2&quot;))
+         (binding [rx/*io* {:panel-driver driver}]
+           (run &quot;ISPF&quot;)
+           (is (.contains (first @seen) &quot;Primary Option Menu&quot;))
+           (is (.contains (second @seen) &quot;TEST.DATA&quot;))
+           (let [r (run &quot;EXEC HELLO&quot;)]
+             (is (.contains r &quot;Hello Harry&quot;))
+             (is (.contains r &quot;MVSG&quot;))))
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Saved text&quot;) (send :press :pf12))}]
+           (run &quot;EDIT NEW.DATA&quot;)
+           (is (.contains (run &quot;BROWSE NEW.DATA&quot;) &quot;Saved text&quot;)))
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :press :pf3))}]
+           (is (.contains (run &quot;ASM PANELDEMO&quot;) &quot;:rc 0&quot;)))
+         (run &quot;ADDUSER DEV&quot;)
+         (run &quot;LOGOFF&quot;)
+         (run &quot;TSO MVSG DEV&quot;)
+         (is (not (.contains (run &quot;LISTDS&quot;) &quot;TEST.DATA&quot;)))
+         (is (thrown? Exception (run &quot;BROWSE TEST.DATA&quot;))))))))</pre></details></article></html>

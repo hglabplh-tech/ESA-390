@@ -35,3 +35,5 @@ directly to stderr. This avoids a PrettyFlush class-loader collision hiding
 the first error. If compilation fails, capture the complete log with
 `sh build.sh --offline > build.log 2>&1` and inspect the first exception
 and its Caused by lines. The original runtime archive is unchanged.
+
+[Documentation index](DOCUMENTATION.md) · [Build guide](BUILD.md)

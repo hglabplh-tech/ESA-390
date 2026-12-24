@@ -426,6 +426,7 @@
     (is (s/includes? (footer over) "Caps Lock/Alt+U OFF"))
     (is (= (last (t/display v)) (last (t/display over))))))
 
+
 (deftest ^{:doc "A stale panel must not close START SCREEN or alter the saved configuration."} stale-logon-screen
   (sandbox
    (fn [root]
@@ -447,6 +448,7 @@
          (finally
            (swap! db assoc :login-screen (:login-screen old))
            (es/stop! m)))))))
+
 
 (deftest ^{:doc "Page through a hundred virtual rows and verify prefix edits and redraws."} numbered-pages
   (let [e (x/init "FILE DATA A" nil)

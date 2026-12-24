@@ -1,215 +1,44 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/rexx_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-104.html'>esa390.rexx.runtime</a> · <a href='unit-113.html'>esa390.subsystem3270</a><article id='L219'><h2><a href='#L219'>all-octets</a></h2><small>Test · line 219</small><pre>(all-octets [])</pre><p>Round-trip the entire Cp037 byte range including distinct NEL and LF bytes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round-trip the entire Cp037 byte range including distinct NEL and LF bytes.&quot;} all-octets
-  (is (= [(apply str (map #(format &quot;%02X&quot; %) (range 256))) &quot;1525&quot;]
-         (:output (run-rx &quot;say c2x(xrange()); say c2x('1525'x)&quot;)))))</pre></details></article><article id='L187'><h2><a href='#L187'>builtins-81</a></h2><small>Test · line 187</small><pre>(builtins-81 [])</pre><p>Check IBM-style single-byte built-ins, omitted arguments and numeric settings.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check IBM-style single-byte built-ins, omitted arguments and numeric settings.&quot;} builtins-81
-  (doseq [[source expected]
-          [[&quot;abbrev('PRINT','PR',2)&quot; &quot;1&quot;] [&quot;centre('ABC',8,'-')&quot; &quot;--ABC---&quot;]
-           [&quot;center('The blue sky',7)&quot; &quot;e blue &quot;] [&quot;compare('AB','AB.', '.')&quot; &quot;0&quot;]
-           [&quot;copies('ab',3)&quot; &quot;ababab&quot;] [&quot;delstr('ABCD',2,2)&quot; &quot;AD&quot;]
-           [&quot;delword('one  two  three',2,1)&quot; &quot;one  three&quot;] [&quot;find('a b c','b c')&quot; &quot;2&quot;]
-           [&quot;index('ABCABC','BC',4)&quot; &quot;5&quot;] [&quot;insert('x','AB',4,3,'.')&quot; &quot;AB..x..&quot;]
-           [&quot;justify('The blue sky',9,'+')&quot; &quot;The++blue&quot;] [&quot;lastpos('ab','abcab')&quot; &quot;4&quot;]
-           [&quot;overlay('AB','12345',2,3,'!')&quot; &quot;1AB!5&quot;] [&quot;verify('abc1','abc')&quot; &quot;4&quot;]
-           [&quot;verify('abc1','bc','M',3)&quot; &quot;3&quot;] [&quot;wordindex(' a  xyz',2)&quot; &quot;5&quot;]
-           [&quot;wordlength(' a  xyz',2)&quot; &quot;3&quot;] [&quot;wordpos('a b','a b a b',2)&quot; &quot;3&quot;]
-           [&quot;c2x(xrange('FE'x,'01'x))&quot; &quot;FEFF0001&quot;] [&quot;length(xrange())&quot; &quot;256&quot;]
-           [&quot;c2x(bitand('F0'x,'CC'x))&quot; &quot;C0&quot;] [&quot;c2x(bitor('F0'x,'CC'x))&quot; &quot;FC&quot;]
-           [&quot;c2x(bitxor('F0'x,'CC'x))&quot; &quot;3C&quot;] [&quot;c2x(bitxor('00FF'x,,'FF'x))&quot; &quot;FF00&quot;]
-           [&quot;strip('..abc..',,'.')&quot; &quot;abc&quot;] [&quot;substr('abc',2,5,'-')&quot; &quot;bc---&quot;]
-           [&quot;translate('ABC','x','AB','!')&quot; &quot;x!C&quot;] [&quot;translate('ABC','xy','AA')&quot; &quot;xBC&quot;]
-           [&quot;subword(' one   two  three',1,2)&quot; &quot;one   two&quot;] [&quot;space('a b',2,'_')&quot; &quot;a__b&quot;]
-           [&quot;datatype('ABC','U') datatype('1.0','W') datatype('01','B')&quot; &quot;1 1 1&quot;]
-           [&quot;abs(-15) sign(-4) max(1,2,7) min(1,2,-5)&quot; &quot;15 -1 7 -5&quot;]
-           [&quot;trunc(-3.149,2)&quot; &quot;-3.14&quot;] [&quot;format(' - 12.73',,4)&quot; &quot;-12.7300&quot;] [&quot;format(12.345,4,2)&quot; &quot;  12.35&quot;]
-           [&quot;format('12345.73',,,2,2)&quot; &quot;1.234573E+04&quot;] [&quot;format('12345.73',,3,,0)&quot; &quot;1.235E+4&quot;]
-           [&quot;format('1234567e5',,3,0)&quot; &quot;123456700000.000&quot;]
-           [&quot;random(1,6,12345)=random(1,6,12345)&quot; &quot;1&quot;]
-           [&quot;digits() fuzz() form()&quot; &quot;9 0 SCIENTIFIC&quot;]
-           [&quot;d2x(-1,4) x2d('FF',2) c2x(d2c(-127,2)) c2d('A',1)&quot; &quot;FFFF -1 FF81 -63&quot;]
-           [&quot;b2x('') x2b('')&quot; &quot; &quot;]]]
-    (is (= [expected] (:output (run-rx (str &quot;say &quot; source)))) source))
-  (is (= [&quot;6 1 ENGINEERING&quot; &quot;0.333333&quot; &quot;3&quot; &quot;6&quot;]
-         (:output (run-rx &quot;numeric digits 6; numeric fuzz 1; numeric form engineering; parse numeric d f m; say d f m; say 1/3; say inner(); say digits(); exit; inner: procedure; numeric digits 3; return digits()&quot;))))
-  (doseq [bad [&quot;length()&quot; &quot;copies('a',1,2)&quot; &quot;copies('X',-1)&quot; &quot;random(4,3)&quot; &quot;word('a',0)&quot; &quot;strip('a','X')&quot; &quot;x2b('FF F')&quot;]]
-    (is (thrown? Exception (run-rx (str &quot;say &quot; bad))) bad)))</pre></details></article><article id='L92'><h2><a href='#L92'>cms-diagnose</a></h2><small>Test · line 92</small><pre>(cms-diagnose [])</pre><p>Exercise CMS diagnostic services from scripts.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CMS diagnostic services from scripts.&quot;} cms-diagnose
-  (sandbox
-   (fn [root]
-     (with-open [host (cp/open! root)]
-       (let [path (str root &quot;/data&quot;)]
-         (d/format! path :fba &quot;SCR001&quot; 128)
-         (cp/register! host &quot;SCR&quot; :fba path)
-         (cp/admin! host &quot;CREATE USER USER 64K&quot;)
-         (cp/admin! host &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
-         (let [tok (accounts/login host &quot;USER&quot;)
-               cmd #(cp/command! host tok %)
-               rx (fn [expr] (cmd (str &quot;WRITE VERIFY EXEC A /* REXX */\nsay &quot; expr))
-                    (first (:output (cmd &quot;EXEC VERIFY&quot;))))]
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
-           (is (= [&quot;USER USER RC 0 CC 0&quot; &quot;STORAGE 65536&quot; &quot;CPU 0000000000000000&quot;]
-                  (:output (cmd &quot;EXEC DIAGDEMO&quot;))))
-           (is (= &quot;USER&quot; (rx &quot;diag(08,'QUERY USERID')&quot;)))
-           (is (= &quot;        0 1     US&quot; (rx &quot;diagrc(8,'QUERY USERID',2)&quot;)))
-           (is (= &quot;        1 0     &quot; (rx &quot;diagrc(8,'query userid')&quot;)))
-           (is (= &quot;&quot; (rx &quot;diag(8,'SET SMSG ON',0)&quot;)))
-           (is (false? (cmd &quot;QUERY SMSG&quot;)))
-           (is (= &quot;8&quot; (rx &quot;strip(left(diagrc('008','FORCE USER MAIN'),9))&quot;)))
-           (is (= &quot;USER&quot; (rx &quot;strip(substr(diag(0),17,8))&quot;)))
-           (is (= &quot;32 64 6&quot; (rx &quot;length(diag('C')) length(diag(270)) length(diag('8C'))&quot;)))
-           (is (= &quot;USER&quot; (rx &quot;diag(8,?,'QUERY USERID')&quot;)))
-           (is (= &quot;13 02 03&quot; (rx &quot;length(diag(24,-1)) c2x(right(diag(210,191),1)) c2x(right(diag(24,777),1))&quot;)))
-           (cmd &quot;SMSG SYSLOG LOG 1&quot;)
-           (is (= &quot;4104&quot; (rx &quot;length(diag(14,'RNSB','00C'))&quot;)))
-           (is (= &quot;1&quot; (rx &quot;left(diag(14,'RNSB','00C'),1)&quot;)))
-           (is (= &quot;0&quot; (rx &quot;left(diag(14,'RSF','00C'),1)&quot;)))
-           (cmd &quot;SET EMSG TEXT&quot;)
-           (is (= &quot;Test&quot; (rx &quot;diag('5C','ABC Test',4)&quot;)))
-           (is (thrown? Exception (rx &quot;diag('FFF')&quot;)))
-           (is (thrown? Exception (rx &quot;diag(8,'QUERY USERID',-1)&quot;)))))))))</pre></details></article><article id='L223'><h2><a href='#L223'>cms-pools</a></h2><small>Test · line 223</small><pre>(cms-pools [])</pre><p>Share CMS variables between EXECs and restore only LASTING values after LOGOFF.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Share CMS variables between EXECs and restore only LASTING values after LOGOFF.&quot;} cms-pools
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [file (str root &quot;/data&quot;)]
-         (d/format! file :fba &quot;SCR001&quot; 128)
-         (cp/register! h &quot;SCR&quot; :fba file)
-         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
-         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
-           (cmd &quot;CMSFORMAT 191&quot;)
-           (cmd &quot;ACCESS 191 A&quot;)
-           (cmd &quot;WRITE INIT EXEC A /* REXX */
-x=value('k','one','GLOBAL')
-x=value('n','two','SESSION')
-x=value('k','three','LASTING demo')
-say userid()&quot;)
-           (cmd &quot;WRITE READV EXEC A /* REXX */
-say value('k',,'GLOBAL')
-say value('n',,'GLOBAL')
-say value('k',,'GLOBAL demo')&quot;)
-           (is (= [&quot;USER&quot;] (:output (cmd &quot;EXEC INIT&quot;))))
-           (is (= &quot;one&quot; (cmd &quot;GLOBALV GET K&quot;)))
-           (is (= [&quot;one&quot; &quot;two&quot; &quot;three&quot;] (:output (cmd &quot;EXEC READV&quot;))))
-           (cmd &quot;LOGOFF&quot;)
-           (is (= [&quot;&quot; &quot;&quot; &quot;three&quot;] (:output (cp/command! h (accounts/login h &quot;USER&quot;) &quot;EXEC READV&quot;))))))))))</pre></details></article><article id='L51'><h2><a href='#L51'>files-and-profile</a></h2><small>Test · line 51</small><pre>(files-and-profile [])</pre><p>Check REXX file operations and PROFILE execution.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check REXX file operations and PROFILE execution.&quot;} files-and-profile
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [file (str root &quot;/data&quot;)]
-         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
-         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
-           (is (= :rexx (:language (cmd &quot;QUERY PROFILE&quot;))))
-           (binding [rx/*io* {:input (constantly &quot;Glab&quot;)}]
-             (is (= &quot;Hello, Glab&quot; (second (:output (cmd &quot;HELLO.EXEC&quot;))))))
-           (is (some #(.contains % &quot;Hello, Glab&quot;) (t/display (cp/screen h a))))
-           (is (= [&quot;0001 Anna&quot; &quot;0002 Max&quot;] (:output (cmd &quot;EXEC RECORDS&quot;))))
-           (cmd &quot;WRITE IO EXEC A /* REXX */
-            f = 'USER DATA A'
-            call lineout f, '  ABC'
-            call lineout f, 'DEF'
-            call lineout f
-            say lines(f)
-            say linein(f)
-            say linein(f)
-            say lines(f)
-            call charout f, 'Z', 2
-            say charin(f,1,3)
-            say stream(f,'C','CLOSE')
-            address value 'CP'
-            'QUERY USERID'
-            exit rc&quot;)
-           (is (= [&quot;2&quot; &quot;  ABC&quot; &quot;DEF&quot; &quot;0&quot; &quot; ZA&quot; &quot;READY&quot; &quot;USER&quot;] (:output (cmd &quot;EXEC IO&quot;))))
-           (cmd &quot;WRITE PROFILE EXEC A /* REXX */\nsay 'STARTED'\naddress CMS 'SET SMSG ON'&quot;)
-           (cmd &quot;LOGOFF&quot;))
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
-           (is (= [&quot;STARTED&quot;] (:output (cmd &quot;QUERY PROFILE&quot;))))
-           (is (true? (cmd &quot;QUERY SMSG&quot;)))
-           (cmd &quot;WRITE PROFILE EXEC A &amp;TRACE OFF\n&amp;TYPE EXEC2 START\n&amp;EXIT 3&quot;)
-           (cmd &quot;LOGOFF&quot;))
-         (is (= {:language :exec2 :rc 3 :output [&quot;EXEC2 START&quot;]}
-                (cp/command! h (accounts/login h &quot;USER&quot;) &quot;QUERY PROFILE&quot;))))))))</pre></details></article><article id='L166'><h2><a href='#L166'>internal-routines</a></h2><small>Test · line 166</small><pre>(internal-routines [])</pre><p>Verify recursive calls resume the caller's expression, variables and loop.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify recursive calls resume the caller's expression, variables and loop.&quot;} internal-routines
-  (let [out #(:output (run-rx %))]
-    (is (= [&quot;120&quot; &quot;caller&quot;] (out &quot;n='caller'; say fact(5); say n; exit; fact: procedure; arg n; if n&lt;=1 then return 1; return n*fact(n-1)&quot;)))
-    (is (= [&quot;1 1 3&quot;] (out &quot;say probe(1,,3); exit; probe: procedure; return arg(1,'E') arg(2,'O') arg(3)&quot;)))
-    (is (= [&quot;3 6&quot;] (out &quot;k=0; say f(3) k; exit; f: procedure expose k; arg n; k=k+n; if n&gt;1 then call f n-1; return arg(1)&quot;)))
-    (is (= [&quot;1&quot; &quot;3&quot;] (out &quot;do i=1 to 3; if skip(i) then iterate; say i; end; exit; skip: procedure; arg i; return i=2&quot;)))
-    (is (= [&quot;hello&quot;] (out &quot;z.='hello'; call readz; exit; readz: procedure expose z.1; say z.1; return&quot;)))
-    (is (= [&quot;720&quot;] (out &quot;call fact 6; say result; exit; fact: procedure; arg n; if n=0 then return 1; call fact n-1; return result*n&quot;)))
-    (is (= [&quot;55&quot;] (out &quot;say fib(10); exit; fib: procedure; arg n; if n&lt;2 then return n; return fib(n-1)+fib(n-2)&quot;)))
-    (is (= [&quot;1 1&quot; &quot;2 3&quot; &quot;3 6&quot; &quot;4&quot;] (out &quot;do i=1 to 3; say i total(i); end; say i; exit; total: procedure; arg n; x=0; do i=1 to n; x=x+i; end; return x&quot;)))
-    (is (= [&quot;1 2&quot; &quot;2 3&quot;] (out &quot;do i=1 to 2; call inner i; say i result; end; exit; inner: procedure; arg i; address cp; return i+1&quot;)))
-    (is (= [&quot;CMS&quot; &quot;RESULT&quot; &quot;9&quot;] (out &quot;result=4; call change; say address(); say result; say x; exit; change:; address cp; x=9; return&quot;)))
-    (is (= [&quot;aB 2&quot;] (out &quot;say join('a','B'); exit; join: procedure; parse arg a,b; return a||b arg()&quot;)))
-    (is (= [&quot;6&quot; &quot;3&quot; &quot;2&quot; &quot;1&quot;] (out &quot;hits.0=0; say count(3); say hits.0; say hits.2; say hits.3; exit; count: procedure expose hits.; arg n; hits.0=hits.0+1; j=hits.0; hits.j=n; if n=1 then return 1; return n+count(n-1)&quot;)))
-    (is (= [&quot;a&quot; &quot;7 M b&quot;] (out &quot;j=1; z.1='a'; call test; say k m z.1; exit; test: procedure expose j k z.j; say z.j; k=7; m=3; z.j='b'; return&quot;)))
-    (is (= [&quot;Z.1&quot; &quot;a&quot;] (out &quot;j=1; z.1='a'; call test; say z.1; exit; test: procedure expose z.j j; say z.1; return&quot;)))
-    (is (= [&quot;X 3&quot;] (out &quot;names='x y'; x=1; call change; say x y; exit; change: procedure expose (names); drop x; y=3; return&quot;)))
-    (is (= 42 (:rc (run-rx &quot;say a(); exit 1; a: procedure; call b; return 0; b: procedure; exit 42&quot;))))
-    (is (thrown-with-msg? Exception #&quot;no data&quot; (run-rx &quot;say empty(); exit; empty: procedure; return&quot;)))
-    (is (thrown-with-msg? Exception #&quot;nesting limit&quot; (run-rx &quot;say recurse(); exit; recurse: procedure; return recurse()&quot;)))))</pre></details></article><article id='L139'><h2><a href='#L139'>nested-comments</a></h2><small>Test · line 139</small><pre>(nested-comments [])</pre><p>Distinguish nested comments from quoted comment markers.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Distinguish nested comments from quoted comment markers.&quot;} nested-comments
-  (is (= [&quot;AB&quot; &quot;/*fine*/&quot;] (:output (run-rx &quot;say 'A' || /* outer /* inner */ tail */ 'B'; say '/*fine*/'&quot;))))
-  (is (thrown? Exception (run-rx &quot;say 1 /* open&quot;)))
-  (is (thrown? Exception (run-rx &quot;if 2 then say 1&quot;))))</pre></details></article><article id='L14'><h2><a href='#L14'>parse-features</a></h2><small>Test · line 14</small><pre>(parse-features [])</pre><p>Exercise REXX templates with queued and external input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise REXX templates with queued and external input.&quot;} parse-features
-  (let [lines (atom [&quot;external&quot; &quot;stream&quot;])]
-    (binding [rx/*io* {:arguments [&quot;First last&quot; &quot;foo&quot;] :input #(let [v (first @lines)] (swap! lines next) v)}]
-      (let [r (run-rx &quot;parse upper arg first surname, second
-                       queue 'mIxEd'
-                       push 'before'
-                       parse pull a
-                       pull b
-                       parse external ext
-                       parse linein ln
-                       parse source os how file .
-                       parse version ver .
-                       parse numeric digits fuzz form
-                       sep = ':'
-                       parse value 'Name:Value' with x (sep) y
-                       parse caseless var x pre 'AM' post
-                       parse lower var y lowered
-                       tab. = 'missing'
-                       i = 3
-                       tab.i = first
-                       interpret \&quot;tab.4 = tab.i || '!'\&quot; 
-                       say tab.3 tab.4 tab.5
-                       say a b ext ln
-                       say os how file ver digits fuzz form
-                       say first surname second pre post lowered&quot;)]
-        (is (= [&quot;FIRST FIRST! missing&quot; &quot;before MIXED external stream&quot; &quot;CMS COMMAND INLINE REXX-ESA 9 0 SCIENTIFIC&quot;
-                &quot;FIRST LAST FOO N e value&quot;] (:output r))))))
-  (is (= [&quot;[abc][ def:4567:zzz ]&quot; &quot;[  abc  def][:45][67:zzz ]&quot; &quot;[  abc  def][4567:zzz ][:4567:zzz ]&quot;
-          &quot;[  abc  def][4567:zzz ][4567:zzz ]&quot; &quot;[  abc][  def:4567:zzz ][bc  def:4567:zzz ]&quot;
-          &quot;[  abc  def:4567:zzz ][  abc  def:4567:zzz ]&quot; &quot;[  abc  def:4567:zzz ][]&quot; &quot;[4567][zzz ]&quot;
-          &quot;[  a][bc  def:4567:zzz ][abc  def:4567:zzz ]&quot; &quot;A B C&quot; &quot;255 -1 15 FFFF&quot;]
-         (:output (run-rx (slurp &quot;CMS/TEMPLATE.EXEC&quot;)))))
-  (is (= [&quot;C1 A 193 A 00001111 FF 15&quot; &quot;CP&quot; &quot;CMS&quot;]
-         (:output (run-rx &quot;say c2x('A') x2c('C1') c2d('A') d2c(193) x2b('0F') b2x('11111111') x2d('1F',1) + 16
-                           address cp; say address(); address; say address()&quot;)))))</pre></details></article><article id='L128'><h2><a href='#L128'>regina-expressions</a></h2><small>Test · line 128</small><pre>(regina-expressions [])</pre><p>Compare expression results with Regina conventions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare expression results with Regina conventions.&quot;} regina-expressions
-  (is (= [&quot;ab a b ab&quot; &quot;C1 15&quot; &quot;64 5 1&quot; &quot;1 0 1 1 1&quot; &quot;1 0 1&quot;]
-         (:output (run-rx &quot;v='b'; say 'a'v 'a' v 'a'||v
-           say c2x('11000001'b) c2x('15'x)
-           say 2**3**2 11%2 11//2
-           say ('01'=1) ('01'==1) ('01'\\==1) (2&gt;&lt;1) ('b'&gt;&gt;'a')
-           say (1&amp;&amp;0) (1&amp;&amp;1) (^0)&quot;))))
-  (is (thrown? Exception (run-rx &quot;say 1 &amp; 2&quot;)))
-  (is (thrown? Exception (run-rx &quot;say 'unfinished&quot;))))</pre></details></article><article id='L9'><h2><a href='#L9'>run-rx</a></h2><small>Public · line 9</small><pre>(run-rx [src])</pre><p>Run REXX with the test adapter.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run-rx
-  &quot;Run REXX with the test adapter.&quot;
-  [src] (script/execute :rexx src [] identity))</pre></details></article><article id='L144'><h2><a href='#L144'>structured-control</a></h2><small>Test · line 144</small><pre>(structured-control [])</pre><p>Check block selection, delayed conditions and controlled repetition.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check block selection, delayed conditions and controlled repetition.&quot;} structured-control
-  (let [sample &quot;IF RC = 0 THEN DO
-    SAY 'File written successfully'
-    SAY 'Processing continues'
-END
-ELSE DO
-    SAY 'Error writing file'
-    SAY 'RC =' RC
-END&quot;
-        output #(:output (run-rx %))]
-    (is (= [&quot;File written successfully&quot; &quot;Processing continues&quot;] (output sample)))
-    (is (= [&quot;Error writing file&quot; &quot;RC = 8&quot;] (output (str &quot;rc=8\n&quot; sample))))
-    (is (= [&quot;2&quot; &quot;odd&quot; &quot;4&quot;] (output &quot;i=2; do while i&lt;5; if i=3 then do; say 'odd'; end; else do; say i; end; i=i+1; end&quot;)))
-    (is (= [&quot;5&quot; &quot;3&quot; &quot;1&quot;] (output &quot;do i=5 to 0 by -2 for 3 while i&gt;0; say i; end i&quot;)))
-    (is (= [&quot;1&quot; &quot;2&quot;] (output &quot;do i=1 for 2; say i; end&quot;)))
-    (is (= [&quot;1&quot;] (output &quot;x=0; do until x=1; x=x+1; end; say x&quot;)))
-    (is (= [&quot;ok&quot;] (output &quot;if 1; then; do; if 0 then say 'bad'; else say 'ok'; end; else do; say 'bad'; end&quot;)))
-    (is (= [&quot;1&quot; &quot;3&quot;] (output &quot;do i=1 to 5; if i=2 then iterate; if i=4 then leave; say i; end&quot;)))
-    (is (= [&quot;3&quot;] (output &quot;x=0; do 3; x=x+1; end; do while 0; say 'bad'; end; say x&quot;)))
-    (is (thrown? Exception (run-rx &quot;if 0 then do; say 'missing'&quot;)))
-    (is (thrown? Exception (run-rx &quot;do i=1 to 2; end j&quot;)))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.relocations</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.relocations</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/relocations.clj</p><a href='unit-12.html'>esa390.address-resolution</a> · <a href='unit-51.html'>esa390.directives</a> · <a href='unit-60.html'>esa390.expressions</a><article id='L36'><h2><a href='#L36'>be</a></h2><small>Public · line 36</small><pre>(be [n v])</pre><p>Breaks down a number into bytes, highest-ordered byte first.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} be
+  &quot;Breaks down a number into bytes, highest-ordered byte first.&quot;
+  [n v] (mapv #(bit-and 255 (bit-shift-right v (* 8 %))) (reverse (range n))))</pre></details></article><article id='L8'><h2><a href='#L8'>declare-names</a></h2><small>Public · line 8</small><pre>(declare-names [st {:keys [directive args]}])</pre><p>Registers external names. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} declare-names
+  &quot;Registers external names. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [directive args]}]
+  (d/check (seq args) &quot;Symbol fehlt&quot; directive)
+  (reduce (fn [a x]
+            (let [k (keyword (s/upper-case x))]
+              (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;OBJ-Symbol ungültig&quot; x)
+              (if (= directive :ENTRY) (update a :entries conj k)
+                  (assoc-in a [:externals k] directive)))) st args))</pre></details></article><article id='L41'><h2><a href='#L41'>patch</a></h2><small>Public · line 41</small><pre>(patch [st])</pre><p>Sets the address correction at the intended location. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} patch
+  &quot;Sets the address correction at the intended location. See docs/OBJECT-DECK.md.&quot;
+  [st]
+  (doseq [x (:entries st)] (d/check (= :code (get-in st [:domains x])) &quot;ENTRY fehlt&quot; x))
+  (doseq [x (keys (:externals st))] (d/check (not (contains? (:symbols st) x)) &quot;Extern und lokal&quot; x))
+  (reduce
+   (fn [a {:keys [expr offset width type] :as item}]
+     (let [[v terms] (expr/evaluate (assoc st :offset offset) expr)]
+       (when (= type :Q)
+         (d/check (= :DXD (get-in st [:externals (keyword (s/upper-case expr))])) &quot;Q requires DXD&quot; expr))
+       (d/check (&lt;= (- (bit-shift-left 1 (dec (* 8 width)))) v (dec (bit-shift-left 1 (* 8 width))))
+                &quot;Address overflow&quot; expr)
+       (reduce (fn [state [domain weight]]
+                 (d/check (or (= domain :code) (get-in st [:externals domain]))
+                          &quot;DSECT is not loadable&quot; expr)
+                 (update state :relocations into
+                         (repeat (abs weight) (assoc item :target domain :negative? (neg? weight)))))
+               (update a :bytes #(reduce-kv (fn [b i x] (assoc b (+ offset i) x)) % (be width v)))
+               (sort-by (comp str key) terms))))
+   st (:addresses st)))</pre></details></article><article id='L19'><h2><a href='#L19'>reserve</a></h2><small>Public · line 19</small><pre>(reserve [st spec])</pre><p>Reserve the required area. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reserve
+  &quot;Reserve the required area. See docs/OBJECT-DECK.md.&quot;
+  [st spec]
+  (let [{:keys [type length value]} spec
+        width (or length (d/widths type))
+        names (when value (d/split-fields value))]
+    (d/check (and (seq names) (&lt;= 1 width 4) (or (not= type :V) (= width 4)))
+             &quot;Ungültige Adresskonstante&quot; spec)
+    (let [n (*' width (count names) (:repeat spec))]
+      (d/check (&lt;= n 0xffffff) &quot;Adressfeld zu groß&quot; spec)
+      (reduce (fn [a [i x]]
+                (let [st1 (if (= type :V) (declare-names a {:directive :EXTRN :args [x]}) a)]
+                  (update st1 :addresses conj {:offset (+ (:offset st) (* i width))
+                                               :expr x :width width :type type})))
+              st (map-indexed vector (take (quot n width) (cycle names)))))))</pre></details></article></html>

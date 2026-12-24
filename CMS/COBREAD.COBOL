@@ -1,3 +1,4 @@
+000000* Read a name and quantity before calculating the total.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. COBREAD.
        DATA DIVISION.

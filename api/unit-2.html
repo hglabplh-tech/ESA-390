@@ -1,7 +1,7 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.languages</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.languages</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/languages.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-6.html'>cics.tables</a><article id='L74'><h2><a href='#L74'>-main</a></h2><small>Public · line 74</small><pre>(-main [path])</pre><p>Print translated source and its call table for COBOL or FORTRAN.</p><details><summary>Source</summary><pre>(defn -main
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.languages</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.languages</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/languages.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-6.html'>cics.tables</a><article id='L82'><h2><a href='#L82'>-main</a></h2><small>Public · line 82</small><pre>(-main [path])</pre><p>Print translated source and its call table for COBOL or FORTRAN.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} -main
   &quot;Print translated source and its call table for COBOL or FORTRAN.&quot;
   [path]
-  (prn ((if (re-find #&quot;(?i)\.(fortran|f|f77)$&quot; path) preprocess-fortran preprocess) (slurp path))))</pre></details></article><article id='L38'><h2><a href='#L38'>execute</a></h2><small>Public · line 38</small><pre>(execute [text])</pre><p>Run translated COBOL through the shared CICS bridge.</p><details><summary>Source</summary><pre>(defn execute
+  (prn ((if (re-find #&quot;(?i)\.(fortran|f|f77)$&quot; path) preprocess-fortran preprocess) (slurp path))))</pre></details></article><article id='L43'><h2><a href='#L43'>execute</a></h2><small>Public · line 43</small><pre>(execute [text])</pre><p>Run translated COBOL through the shared CICS bridge.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} execute
   &quot;Run translated COBOL through the shared CICS bridge.&quot;
   [text]
   (let [{:keys [source sites]} (preprocess text) deck (Cobol72/compile source)]
@@ -10,7 +10,7 @@
         (Cobol72/run deck (reify Cobol72$Devices
                             (input [_] nil)
                             (print [_ line] (emit line))
-                            (cics [_ i g p] (invoke sites service i g p))))))))</pre></details></article><article id='L61'><h2><a href='#L61'>execute-fortran</a></h2><small>Public · line 61</small><pre>(execute-fortran [text])</pre><p>Dispatch FORTRAN character fields through the same assembler services as COBOL and C.</p><details><summary>Source</summary><pre>(defn execute-fortran
+                            (cics [_ i g p] (invoke sites service i g p))))))))</pre></details></article><article id='L68'><h2><a href='#L68'>execute-fortran</a></h2><small>Public · line 68</small><pre>(execute-fortran [text])</pre><p>Dispatch FORTRAN character fields through the same assembler services as COBOL and C.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} execute-fortran
   &quot;Dispatch FORTRAN character fields through the same assembler services as COBOL and C.&quot;
   [text]
   (let [{:keys [source sites]} (preprocess-fortran text) deck (Fortran77/compile source)]
@@ -21,7 +21,7 @@
                               (read [_ _] nil)
                               (write [_ _ _] (throw (ex-info &quot;No file assignment in transaction&quot; {})))
                               (print [_ line] (emit line))
-                              (cics [_ i g p] (invoke sites service i g p))))))))</pre></details></article><article id='L24'><h2><a href='#L24'>invoke</a></h2><small>Private · line 24</small><pre>(invoke [sites service i getter setter])</pre><p>Validate guest fields before dispatch and preserve bytes beyond LENGTH.</p><details><summary>Source</summary><pre>(defn- invoke
+                              (cics [_ i g p] (invoke sites service i g p))))))))</pre></details></article><article id='L28'><h2><a href='#L28'>invoke</a></h2><small>Private · line 28</small><pre>(invoke [sites service i getter setter])</pre><p>Validate guest fields before dispatch and preserve bytes beyond LENGTH.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} invoke
   &quot;Validate guest fields before dispatch and preserve bytes beyond LENGTH.&quot;
   [sites service i getter setter]
   (let [{:keys [names length]} (check (get sites i) &quot;Unknown CICS site&quot;)
@@ -33,14 +33,14 @@
         rc (service i data (.getBytes key &quot;ISO-8859-1&quot;))]
     (when (and (zero? rc) (names &quot;INTO&quot;))
       (.accept setter (names &quot;INTO&quot;) (str (String. data &quot;ISO-8859-1&quot;) (subs buf length))))
-    (if-let [resp (names &quot;RESP&quot;)] (do (.accept setter resp (str rc)) 0) rc)))</pre></details></article><article id='L15'><h2><a href='#L15'>preprocess</a></h2><small>Public · line 15</small><pre>(preprocess [text])</pre><p>Remove sequence columns and translate commands outside quoted COBOL literals.</p><details><summary>Source</summary><pre>(defn preprocess
+    (if-let [resp (names &quot;RESP&quot;)] (do (.accept setter resp (str rc)) 0) rc)))</pre></details></article><article id='L18'><h2><a href='#L18'>preprocess</a></h2><small>Public · line 18</small><pre>(preprocess [text])</pre><p>Remove sequence columns and translate commands outside quoted COBOL literals.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} preprocess
   &quot;Remove sequence columns and translate commands outside quoted COBOL literals.&quot;
   [text]
   (let [sites (atom [])
         code (s/join &quot;\n&quot; (map s/triml (s/split-lines (Cobol72/normalize text))))
         src (s/replace code #&quot;(?is)'(?:''|[^'])*'|\&quot;(?:\&quot;\&quot;|[^\&quot;])*\&quot;|\bEXEC\s+CICS\s+(.*?)\s+END-EXEC\b&quot;
               (fn [[whole body]] (if body (translate sites body false) whole)))]
-    {:source src :sites @sites}))</pre></details></article><article id='L49'><h2><a href='#L49'>preprocess-fortran</a></h2><small>Public · line 49</small><pre>(preprocess-fortran [text])</pre><p>Translate one EXEC per logical card, retaining labels and splitting long statements.</p><details><summary>Source</summary><pre>(defn preprocess-fortran
+    {:source src :sites @sites}))</pre></details></article><article id='L55'><h2><a href='#L55'>preprocess-fortran</a></h2><small>Public · line 55</small><pre>(preprocess-fortran [text])</pre><p>Translate one EXEC per logical card, retaining labels and splitting long statements.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} preprocess-fortran
   &quot;Translate one EXEC per logical card, retaining labels and splitting long statements.&quot;
   [text]
   (let [sites (atom [])
@@ -50,7 +50,7 @@
                           stmt (if body (translate sites body true) code)]]
                 (str (format &quot;%5s &quot; label)
                      (s/join &quot;\n     +&quot; (map #(apply str %) (partition-all 66 stmt)))))]
-    {:source (s/join &quot;\n&quot; lines) :sites @sites}))</pre></details></article><article id='L5'><h2><a href='#L5'>translate</a></h2><small>Private · line 5</small><pre>(translate [sites body f77?])</pre><p>Bind named host variables separately from assembly operands.</p><details><summary>Source</summary><pre>(defn- translate
+    {:source (s/join &quot;\n&quot; lines) :sites @sites}))</pre></details></article><article id='L7'><h2><a href='#L7'>translate</a></h2><small>Private · line 7</small><pre>(translate [sites body f77?])</pre><p>Bind named host variables separately from assembly operands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} translate
   &quot;Bind named host variables separately from assembly operands.&quot;
   [sites body f77?]
   (let [names (atom {})

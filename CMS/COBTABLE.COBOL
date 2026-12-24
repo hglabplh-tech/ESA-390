@@ -1,3 +1,4 @@
+000000* Inspect the second occurrence and the named condition.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. COBTABLE.
        DATA DIVISION.
@@ -17,6 +18,7 @@
            MOVE 'XYZ' TO PART-NAME(IDX).
            ADD 34 TO QTY(IDX).
            DISPLAY TABLE-VIEW.
+      * A group move changes both subordinate fields at once.
            MOVE 'MNO56' TO ROW-ITEM(2).
            DISPLAY PART-NAME(2) QTY(2).
            IF WAIT-STATE DISPLAY 'WAIT'.

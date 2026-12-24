@@ -1,3 +1,4 @@
+000000* Commit the queue write before reading the message back.
        IDENTIFICATION DIVISION.
        PROGRAM-ID. CBTX.
        DATA DIVISION.

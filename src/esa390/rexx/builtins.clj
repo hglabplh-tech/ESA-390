@@ -1,7 +1,9 @@
+;; See REXX-BUILTINS.md for examples and guest conventions.
 (ns esa390.rexx.builtins
   "REXX/VM single-byte string, bit and numeric functions. See REXX-BUILTINS.md."
   (:require [clojure.string :as s] [esa390.rexx.parse :as p])
   (:import [java.math BigDecimal MathContext RoundingMode]))
+
 
 (def ^:private signatures
   "Required leading values and maximum argument slots. Omitted optionals remain nil."
@@ -22,56 +24,68 @@
               name (s/split names #" ")]
           [name bounds])))
 
-(defn validate!
+
+(defn ^{:static true :edit "2026-12-24"} validate!
   "Reject missing operands and unsupported extra arguments before dispatch."
   [f args]
   (when-let [[required limit] (signatures f)]
     (p/check (and (<= required (count args) limit) (every? some? (take required args)))
              (str "Incorrect arguments to " f))))
 
-(defn decimal
+
+(defn ^{:static true :edit "2026-12-24"} decimal
   "Accept surrounding blanks and whitespace separating a sign from its number."
   [x] (bigdec (s/replace-first (s/trim (str x)) #"^([+-]) +" "$1")))
 
-(defn integer
+
+(defn ^{:static true :edit "2026-12-24"} integer
   "Read a whole-number argument without silently discarding fractions."
   [x] (.intValueExact (decimal x)))
 
-(defn- size
+
+(defn- ^{:static true :edit "2026-12-24"} size
   "Validate a guest string length before allocation."
   [x] (let [n (integer x)] (p/check (<= 0 n 4194304) "Invalid REXX length") n))
 
-(defn- offset
+
+(defn- ^{:static true :edit "2026-12-24"} offset
   "Convert a positive REXX position to a zero-based offset."
   [x] (let [i (integer x)] (p/check (pos? i) "Position must be positive") (dec i)))
 
-(defn- pad
+
+(defn- ^{:static true :edit "2026-12-24"} pad
   "Validate a one-character fill argument."
   [x] (if x (do (p/check (= 1 (count x)) "Expected one pad character") x) " "))
 
-(defn- fill
+
+(defn- ^{:static true :edit "2026-12-24"} fill
   "Repeat a string within the guest output limit."
   [x n] (size (* n (count x))) (.repeat ^String x (int n)))
 
-(defn- fit
+
+(defn- ^{:static true :edit "2026-12-24"} fit
   "Right-pad or truncate to exactly n characters."
   [x n c] (str (subs x 0 (min n (count x))) (fill c (max 0 (- n (count x))))))
 
-(defn- option
+
+(defn- ^{:static true :edit "2026-12-24"} option
   "Read an option by its initial letter."
   [x default] (if x (first (s/upper-case x)) default))
 
-(defn- flag
+
+(defn- ^{:static true :edit "2026-12-24"} flag
   "Encode a REXX logical result."
   [x] (if x "1" "0"))
 
-(defn- spans
+
+(defn- ^{:static true :edit "2026-12-24"} spans
   "Locate blank-delimited words without losing their original spacing."
   [x]
   (let [m (re-matcher #"[^ ]+" x)]
     (loop [v []] (if (.find m) (recur (conj v [(.start m) (.end m)])) v))))
 
-(defn- word-range
+
+(defn- ^{:static true :edit "2026-12-24"} word-range
   "Extract or delete a range, preserving internal blanks and word positions."
   [f x y z]
   (let [v (spans x) i (offset y) n (if z (size z) (count v))
@@ -83,11 +97,13 @@
       "SUBWORD" (if (< i j) (subs x a (second (v (dec j)))) "")
       "DELWORD" (if (< i j) (str (subs x 0 a) (subs x (get-in v [j 0] (count x)))) x))))
 
-(defn- words
+
+(defn- ^{:static true :edit "2026-12-24"} words
   "Split on the CMS blank character."
   [x] (vec (re-seq #"[^ ]+" x)))
 
-(defn- word-position
+
+(defn- ^{:static true :edit "2026-12-24"} word-position
   "Find a contiguous word phrase starting at the requested word."
   [phrase text start]
   (let [a (words phrase) b (words text) n (count a)]
@@ -95,7 +111,8 @@
                (some #(when (= a (subvec b % (+ % n))) (inc %))
                      (range start (inc (- (count b) n))))) 0))))
 
-(defn- justify
+
+(defn- ^{:static true :edit "2026-12-24"} justify
   "Normalize and truncate first, then spread excess fill from left to right."
   [x n c]
   (let [v (words (fit (s/join " " (words x)) n " "))
@@ -104,15 +121,18 @@
       (apply str (first v) (map-indexed #(str (fill c (+ (quot extra gaps) (if (< %1 (rem extra gaps)) 1 0))) %2) (next v)))
       (fit (or (first v) "") n c))))
 
-(defn- octets
+
+(defn- ^{:static true :edit "2026-12-24"} octets
   "Return unsigned EBCDIC code points."
   [x] (mapv #(bit-and 255 %) (p/encode-bytes x)))
 
-(defn- decode
+
+(defn- ^{:static true :edit "2026-12-24"} decode
   "Decode an unsigned byte sequence in the guest code page."
   [xs] (p/decode-bytes (byte-array (map unchecked-byte xs))))
 
-(defn- bit-operation
+
+(defn- ^{:static true :edit "2026-12-24"} bit-operation
   "Operate on corresponding bytes and preserve unmatched bytes unless a pad was given."
   [f x y z]
   (let [a (octets x) b (octets (or y "")) c (when z (first (octets (pad z))))
@@ -121,7 +141,8 @@
                            (if (and l r) (op l r) (or l r))))
                  (range (max (count a) (count b)))))))
 
-(defn- translate
+
+(defn- ^{:static true :edit "2026-12-24"} translate
   "Use the first matching input-table entry or an implicit EBCDIC byte index."
   [x out in c]
   (if (and (nil? out) (nil? in)) (s/upper-case x)
@@ -129,7 +150,8 @@
       (apply str (map (fn [ch i] (if (nil? i) ch (get out i c)))
                       x (if in (map index x) (octets x)))))))
 
-(defn- datatype
+
+(defn- ^{:static true :edit "2026-12-24"} datatype
   "Classify single-byte data and recognize balanced shift-out/shift-in byte pairs."
   [x y digits]
   (let [n (try (decimal x) (catch NumberFormatException _ nil))]
@@ -148,13 +170,15 @@
               \X (re-matches #"(?i)(?:[a-f0-9]{1,2}(?: *[a-f0-9]{2})*)?" x)
               (throw (ex-info "Invalid DATATYPE option" {})))))))
 
-(defn- left-pad
+
+(defn- ^{:static true :edit "2026-12-24"} left-pad
   "Align an integer or exponent, rejecting undersized fields."
   [x n c]
   (p/check (<= (count x) n) "FORMAT field too narrow")
   (str (fill c (- n (count x))) x))
 
-(defn- formatted
+
+(defn- ^{:static true :edit "2026-12-24"} formatted
   "Format a rounded decimal with optional mantissa and exponent widths."
   [settings [x before after expp expt] truncate?]
   (let [{:keys [digits form]} settings
@@ -181,7 +205,8 @@
              (str "E" (if (neg? e) "-" "+")
                   (let [a (str (abs e))] (if places (left-pad a places "0") a))))))))
 
-(defn- random-value
+
+(defn- ^{:static true :edit "2026-12-24"} random-value
   "Generate a repeatable sequence local to one EXEC."
   [rng [x y z :as args]]
   (let [single (= 1 (count args))
@@ -190,7 +215,8 @@
     (when z (let [seed (integer z)] (p/check (<= 0 seed 999999999) "Invalid seed") (.setSeed rng seed)))
     (str (+ lo (.nextInt rng (inc (- hi lo)))))))
 
-(defn call
+
+(defn ^{:static true :edit "2026-12-24"} call
   "Dispatch the REXX/VM built-ins without invoking host commands."
   [{:keys [numeric rng source-lines userid vars]} f [x y z w v :as args]]
   (let [settings (if numeric @numeric {:digits 9 :fuzz 0 :form "SCIENTIFIC"})

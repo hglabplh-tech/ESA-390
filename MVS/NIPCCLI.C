@@ -1,6 +1,7 @@
 /* Job 2: open Job 1's named IPC resources, exchange binary data. */
 #include <mvsipc.h>
 int main(void) {
+    /* Wait for the server to publish the queue before exchanging data. */
     int sh,pipe,q=-2,ack=123,i;
     int *p;
     char data[4];

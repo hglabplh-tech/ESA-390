@@ -5,6 +5,7 @@ int main(void)
     int i;
     for (i = 0; i < 5; i++)
         sum += i;
+    /* This example returns the loop sum and ignores the EXEC status. */
     rexx("DIAGDEMO");
     return sum;
 }

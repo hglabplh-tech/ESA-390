@@ -5,6 +5,7 @@ int worker(int n) {
     return n;
 }
 int main(void) {
+    /* Check the process identifier before changing the worker state. */
     int pid, state, status, i;
     pid = mvs_spawn(worker, 0);
     if (pid <= 0 || mvs_suspend(pid)) return 1;

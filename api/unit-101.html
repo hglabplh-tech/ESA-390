@@ -1,79 +1,139 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.files</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.files</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/files.clj</p><a href='unit-103.html'>esa390.rexx.parse</a><article id='L68'><h2><a href='#L68'>execio</a></h2><small>Public · line 68</small><pre>(execio [{:keys [read-file write-file vars positions queue empty-records?]} line])</pre><p>Transfers records between guest file and REXX variables.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execio
-  &quot;Transfers records between guest file and REXX variables.&quot;
-  [{:keys [read-file write-file vars positions queue empty-records?]} line]
-  (let [[_ amount op fnm ft fm first-row options]
-        (re-matches #&quot;(?i)EXECIO\s+(\*|\d+)\s+(DISKR|DISKW)\s+(\S+)\s+(\S+)(?:\s+([A-Z]))?(?:\s+(\d+))?\s*(?:\(\s*([^)]*)\)?)?&quot; (s/trim line))
-        _ (p/check op &quot;Invalid EXECIO&quot;)
-        id (file-id (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;)))
-        opts (s/upper-case (or options &quot;&quot;))
-        stem (second (re-find #&quot;\bSTEM\s+([A-Z0-9_@$#.]+)&quot; opts))
-        read? (= &quot;DISKR&quot; (s/upper-case op)) rows (records read-file id)
-        i (dec (number first-row (if read? (inc (get @positions [:record id] 0)) (inc (count rows)))))
-        available (if read? (max 0 (- (count rows) i))
-                    (if stem (number (p/value vars (str stem &quot;0&quot;)) 0) (count @queue)))
-        requested (if (= amount &quot;*&quot;) available (number amount 0))
-        n (if (and stem (not read?)) requested (min requested available))]
-    (p/check (and (&lt;= 0 n 65536) (&lt;= 0 i)) &quot;EXECIO count or position&quot;)
-    (when (and read? (not empty-records?) (nil? (read-file id))) (throw (ex-info &quot;File not found&quot; {:file id})))
-    (if read?
-      (let [data (take n (drop i rows))]
-        (if stem (do (p/assign vars (str stem &quot;0&quot;) n)
-                     (doseq [[k x] (map-indexed vector data)] (p/assign vars (str stem (inc k)) x)))
-          (swap! queue into data))
-        (swap! positions assoc [:record id] (+ i n)))
-      (when (pos? n)
-        (let [data (if stem (map #(p/value vars (str stem (inc %))) (range n)) (take n @queue))]
-          (p/check (&lt;= i (count rows)) &quot;Bad EXECIO start record&quot;)
-          (write-file id (s/join &quot;\n&quot; (concat (take i rows) data (drop (+ i n) rows))))
-          (when-not stem (swap! queue #(vec (drop n %)))))))
-    (when (re-find #&quot;\bFINIS\b&quot; opts) (swap! positions dissoc [:record id] id))
-    (if (&lt; n requested) 2 0)))</pre></details></article><article id='L7'><h2><a href='#L7'>file-id</a></h2><small>Public · line 7</small><pre>(file-id [name])</pre><p>Normalizes the CMS file specification.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-id
-  &quot;Normalizes the CMS file specification.&quot;
-  [name]
-  (let [[fnm ft fm &amp; extra] (s/split (s/upper-case (s/trim name)) #&quot;[.\s]+&quot;)]
-    (p/check (and (nil? extra) (every? #(and % (re-matches #&quot;[A-Z0-9$#@]{1,8}&quot; %)) [fnm ft])
-                  (re-matches #&quot;[A-Z]&quot; (or fm &quot;A&quot;))) &quot;Expected CMS filename filetype [mode]&quot;)
-    (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;))))</pre></details></article><article id='L22'><h2><a href='#L22'>number</a></h2><small>Private · line 22</small><pre>(number [x default])</pre><p>Checks a numeric file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
-  &quot;Checks a numeric file.&quot;
-  [x default] (if (s/blank? x) default (Integer/parseInt x)))</pre></details></article><article id='L16'><h2><a href='#L16'>records</a></h2><small>Private · line 16</small><pre>(records [read id])</pre><p>Read the record sequence.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} records
-  &quot;Read the record sequence.&quot;
-  [read id]
-  (if-let [v (read id)] (vec (s/split v #&quot;\n&quot; -1)) []))</pre></details></article><article id='L27'><h2><a href='#L27'>stream</a></h2><small>Public · line 27</small><pre>(stream [{:keys [read-file write-file positions say pull]} op [name data start]])</pre><p>Processes the REXX stream operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stream
-  &quot;Processes the REXX stream operation.&quot;
-  [{:keys [read-file write-file positions say pull]} op [name data start]]
-  (if (s/blank? name)
-    (case op (&quot;LINEOUT&quot; &quot;CHAROUT&quot;) (do (say (or data &quot;&quot;)) &quot;0&quot;)
-          (&quot;LINEIN&quot; &quot;CHARIN&quot;) (pull false) (throw (ex-info &quot;Missing stream&quot; {})))
-    (let [id (file-id name) v (read-file id) lines (if v (vec (s/split v #&quot;\n&quot; -1)) [])
-          txt (or v &quot;&quot;) offset (get @positions id 0)
-          seek #(swap! positions assoc id %)
-          close #(swap! positions dissoc id)
-          linepos (fn [n] (min (count lines) (count (s/split (subs txt 0 (min n (count txt))) #&quot;\n&quot; -1))))
-          index (fn [n] (reduce + 0 (map #(inc (count %)) (take n lines))))]
-      (case op
-        &quot;STREAM&quot; (case (s/upper-case (or data &quot;S&quot;))
-                   &quot;C&quot; (case (s/upper-case start)
-                         (&quot;CLOSE&quot; &quot;RESET&quot; &quot;OPEN&quot; &quot;OPEN READ&quot; &quot;OPEN WRITE&quot;) (do (close) &quot;READY&quot;)
-                         &quot;OPEN WRITE REPLACE&quot; (do (write-file id &quot;&quot;) (close) &quot;READY&quot;)
-                         &quot;QUERY EXISTS&quot; (if v id &quot;&quot;)
-                         &quot;QUERY SIZE&quot; (str (count txt))
-                         &quot;ERROR&quot;)
-                   (if v &quot;READY&quot; &quot;UNKNOWN&quot;))
-        &quot;LINES&quot; (str (if (&gt; offset (count txt)) 0 (max 0 (- (count lines) (dec (linepos offset))))))
-        &quot;CHARS&quot; (str (max 0 (- (count txt) offset)))
-        &quot;LINEIN&quot; (let [pos (if (s/blank? data) offset (index (dec (number data 1))))
-                       end (or (s/index-of txt &quot;\n&quot; pos) (count txt))]
-                   (cond (= start &quot;0&quot;) (do (seek pos) &quot;&quot;)
-                         (or (nil? v) (&gt; pos (count txt))) &quot;&quot;
-                         :else (do (seek (inc end)) (subs txt pos end))))
-        &quot;CHARIN&quot; (let [pos (min (count txt) (dec (number data (inc offset))))
-                       n (number start 1) end (min (count txt) (+ n pos))]
-                   (seek end) (subs txt pos end))
-        &quot;LINEOUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
-                    (let [i (dec (number start (inc (count lines))))]
-                      (p/check (&lt;= 0 i (count lines)) &quot;Invalid record number&quot;)
-                      (write-file id (s/join &quot;\n&quot; (assoc lines i data))) &quot;0&quot;))
-        &quot;CHAROUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
-                    (let [pos (dec (number start (inc (count txt))))]
-                      (p/check (&lt;= 0 pos (count txt)) &quot;Invalid character position&quot;)
-                      (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) &quot;0&quot;))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.expression</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.expression</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/expression.clj</p><a href='unit-99.html'>esa390.rexx.builtins</a> · <a href='unit-102.html'>esa390.rexx.files</a> · <a href='unit-104.html'>esa390.rexx.parse</a> · <a href='unit-118.html'>esa390.tcpip</a><article id='L51'><h2><a href='#L51'>c2x</a></h2><small>Private · line 51</small><pre>(c2x [x])</pre><p>Outputs the Cp037 bytes as hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} c2x
+  &quot;Outputs the Cp037 bytes as hex digits.&quot;
+  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (p/encode-bytes x))))</pre></details></article><article id='L119'><h2><a href='#L119'>calc</a></h2><small>Private · line 119</small><pre>(calc [ctx op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
+  &quot;Calculates the result of the operator application.&quot;
+  [ctx op a b]
+  (let [{:keys [digits fuzz]} (if (:numeric ctx) @(:numeric ctx) {:digits 9 :fuzz 0})
+        precision (java.math.MathContext. digits java.math.RoundingMode/HALF_UP)
+        comparison (java.math.MathContext. (- digits fuzz) java.math.RoundingMode/HALF_UP)
+        n bi/decimal render #(.toPlainString (.stripTrailingZeros (.round (bigdec %) precision)))
+        cmp #(try (compare (.round (n a) comparison) (.round (n b) comparison)) (catch NumberFormatException _ (compare (s/trim a) (s/trim b))))]
+    (when (#{&quot;|&quot; &quot;&amp;&quot; &quot;&amp;&amp;&quot;} op) (p/check (every? #{&quot;0&quot; &quot;1&quot;} [a b]) &quot;Logical value expected&quot;))
+    (case op
+      &quot;**&quot; (let [k (num b)]
+             (p/check (&lt;= -999  k 999) &quot;Power exceeds local limits&quot;)
+             (render (.pow ^java.math.BigDecimal (n a) k precision)))
+      &quot;&amp;&amp;&quot; (truth (not= a b))
+      &quot;\\==&quot; (truth (not= a b))
+      &quot;&gt;&gt;&quot; (truth (pos? (compare a b))) &quot;&lt;&lt;&quot; (truth (neg? (compare a b)))
+      (&quot;&gt;&gt;=&quot; &quot;\\&lt;&lt;&quot;) (truth (not (neg? (compare a b))))
+      (&quot;&lt;&lt;=&quot; &quot;\\&gt;&gt;&quot;) (truth (not (pos? (compare a b))))
+      &quot;\\&gt;&quot; (truth (not (pos? (cmp)))) &quot;\\&lt;&quot; (truth (not (neg? (cmp))))
+      &quot;||&quot; (str a b) &quot; &quot; (str a &quot; &quot; b)
+      &quot;+&quot; (render (+ (n a) (n b))) &quot;-&quot; (render (- (n a) (n b))) &quot;*&quot; (render (* (n a) (n b)))
+      &quot;/&quot; (render (.divide (n a) (n b) precision)) &quot;%&quot; (str (quot (bigint a) (bigint b))) &quot;//&quot; (str (rem (bigint a) (bigint b)))
+      &quot;==&quot; (truth (= a b)) &quot;=&quot; (truth (zero? (cmp))) (&quot;&lt;&gt;&quot; &quot;&gt;&lt;&quot; &quot;\\=&quot;) (truth (not (zero? (cmp))))
+      &quot;&lt;&quot; (truth (neg? (cmp))) &quot;&gt;&quot; (truth (pos? (cmp))) &quot;&lt;=&quot; (truth (not (pos? (cmp)))) &quot;&gt;=&quot; (truth (not (neg? (cmp))))
+      &quot;|&quot; (truth (or (= a &quot;1&quot;) (= b &quot;1&quot;))) &quot;&amp;&quot; (truth (and (= a &quot;1&quot;) (= b &quot;1&quot;))))))</pre></details></article><article id='L69'><h2><a href='#L69'>call</a></h2><small>Public · line 69</small><pre>(call [{:keys [vars queue env arguments], :as ctx} f [x y z :as args]])</pre><p>Calls the selected built-in function.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} call
+  &quot;Calls the selected built-in function.&quot;
+  [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
+  (bi/validate! f args)
+  (case f
+      &quot;SOCKET&quot; (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) &quot;45 EOPNOTSUPP SOCKET unavailable&quot;)
+      (&quot;DIAG&quot; &quot;DIAGRC&quot;) (let [verbose (= &quot;?&quot; y)
+                               params (if verbose (into [x] (drop 2 args)) args)]
+                           (try ((p/check (:diag ctx) &quot;CMS session required&quot;) f params)
+                             (catch Exception e
+                               (when verbose ((:say ctx) (.getMessage e)))
+                               (throw e))))
+      &quot;X2D&quot; (convert x 16 10 y) &quot;D2X&quot; (d2x x y)
+      &quot;C2X&quot; (c2x x) &quot;X2C&quot; (x2c x)
+      &quot;X2B&quot; (convert x 16 2 nil) &quot;B2X&quot; (convert x 2 16 nil)
+      &quot;C2D&quot; (convert (c2x x) 16 10 (when y (* 2 (num y))))
+      &quot;D2C&quot; (x2c (d2x x (when y (* 2 (num y)))))
+      &quot;LENGTH&quot; (str (count x))
+      &quot;LOWER&quot; (s/lower-case x) &quot;UPPER&quot; (s/upper-case x)
+      &quot;REVERSE&quot; (s/reverse x)
+      &quot;ADDRESS&quot; @env &quot;QUEUED&quot; (str (count @queue))
+      &quot;OUTTRAP&quot; (let [trap (:trap ctx) prior (or @trap &quot;OFF&quot;)]
+                  (when x
+                    (let [stem (when-not (= &quot;OFF&quot; (s/upper-case x)) (p/stem-name x))]
+                      (when stem (p/collect! vars stem [] false))
+                      (reset! trap stem)))
+                  prior)
+      &quot;ARG&quot; (if-not x (str (count arguments))
+              (let [index (num x)
+                    _ (p/check (pos? index) &quot;ARG requires a positive index&quot;)
+                    value (get arguments (dec index))]
+                (case (some-&gt; y s/upper-case first)
+                  nil (or value &quot;&quot;)
+                  \E (truth (some? value))
+                  \O (truth (nil? value))
+                  (throw (ex-info &quot;ARG option must be E or O&quot; {})))))
+      &quot;VALUE&quot; (let [id (s/upper-case x)]
+                (if z ((p/check (:global-value ctx) &quot;CMS VALUE selector unavailable&quot;) id y z)
+                  (let [v (p/value vars id)] (when y (p/assign vars id y)) v)))
+      (&quot;LINEIN&quot; &quot;LINEOUT&quot; &quot;CHARIN&quot; &quot;CHAROUT&quot; &quot;LINES&quot; &quot;CHARS&quot; &quot;STREAM&quot;) (files/stream ctx f args)
+      (bi/call ctx f args)))</pre></details></article><article id='L28'><h2><a href='#L28'>convert</a></h2><small>Private · line 28</small><pre>(convert [x radix target n])</pre><p>Converts a REXX expression.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} convert
+  &quot;Converts a REXX expression.&quot;
+  [x radix target n]
+  (p/check (= &quot;1&quot; (bi/call {} &quot;DATATYPE&quot; [x (if (= radix 16) &quot;X&quot; &quot;B&quot;)])) &quot;Invalid digit grouping&quot;)
+  (let [digits (s/replace x #&quot;\s&quot; &quot;&quot;) _ (p/check (re-matches (if (= radix 16) #&quot;(?i)[0-9A-F]*&quot; #&quot;[01]*&quot;) digits) &quot;Invalid digits&quot;)
+        digits (width digits (when (= target 10) n))
+        v (BigInteger. (str &quot;0&quot; digits) radix)
+        bits (* (if (= radix 16) 4 1) (count digits))
+        signed (and n (= target 10) (pos? bits) (.testBit v (dec bits)))]
+    (cond (= target 10) (str (if signed (.subtract v (.shiftLeft BigInteger/ONE bits)) v))
+          :else (width (s/upper-case (.toString v target))
+                       (if (= target 2) bits (quot (+ bits 3) 4))))))</pre></details></article><article id='L42'><h2><a href='#L42'>d2x</a></h2><small>Private · line 42</small><pre>(d2x [x n])</pre><p>Converts a decimal number into hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} d2x
+  &quot;Converts a decimal number into hex digits.&quot;
+  [x n]
+  (let [v (.toBigIntegerExact (bi/decimal x))]
+    (p/check (or n (not (neg? v))) &quot;Negative D2X requires a width&quot;)
+    (when n (p/check (&lt;= 0 (num n) 65536) &quot;Bad width&quot;))
+    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L146'><h2><a href='#L146'>evaluate</a></h2><small>Public · line 146</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
+  &quot;Evaluates the expression with the variable stock.&quot;
+  [ctx tokens]
+  (let [ts (atom (seq tokens)) next-token #(first @ts)
+        pop-token #(let [x (first @ts)] (swap! ts next) x)]
+    (letfn [(args []
+              (pop-token)
+              (if (= &quot;)&quot; (next-token)) (do (pop-token) [])
+                (loop [a []]
+                  (let [v (when-not (#{&quot;,&quot; &quot;)&quot;} (next-token)) (expr 1))
+                        a (conj a v)]
+                    (case (pop-token) &quot;,&quot; (recur a) &quot;)&quot; a (throw (ex-info &quot;Bad function arguments&quot; {})))))))
+            (primary []
+              (let [x (p/check (pop-token) &quot;Missing expression&quot;)]
+                (cond (re-matches #&quot;(FIELD|MODIFIED)\.'[A-Z][A-Z0-9_]*'&quot; x)
+                      (let [id (s/replace x &quot;'&quot; &quot;&quot;)] (get @(:vars ctx) id id))
+                      (p/quoted? x) (p/unquote-text x)
+                      (= x &quot;(&quot;) (let [v (expr 1)] (p/check (= &quot;)&quot; (pop-token)) &quot;Missing )&quot;) v)
+                      (= x &quot;-&quot;) (calc ctx &quot;-&quot; &quot;0&quot; (primary))
+                      (= x &quot;+&quot;) (primary)
+                      (= x &quot;\\&quot;) (truth (= &quot;0&quot; (p/check (#{&quot;0&quot; &quot;1&quot;} (primary)) &quot;Logical value expected&quot;)))
+                      (and (p/variable? x) (= &quot;(&quot; (next-token)))
+                      (let [outer? (and (:subroutine ctx) (= x (:subroutine ctx)) (= (count @ts) (dec (count tokens))))
+                            actual (args)]
+                        (if (contains? (:labels ctx) x)
+                          ((:internal ctx) (dissoc ctx :subroutine) x actual (if outer? :call :function))
+                          (call ctx x actual)))
+                      (p/variable? x) (p/value (:vars ctx) x)
+                      (or (precedence x) (#{&quot;)&quot; &quot;,&quot;} x)) (throw (ex-info &quot;Operand expected&quot; {}))
+                      :else x)))
+            (expr [minimum]
+              (loop [x (primary)]
+                (let [op (next-token) explicit (precedence op)
+                      priority (or explicit (if (or (nil? op) (#{&quot;)&quot; &quot;,&quot;} op)) 0 4))]
+                  (if (&lt; priority minimum) x
+                    (do (when explicit (pop-token))
+                        (recur (calc ctx (if explicit op &quot; &quot;) x (expr (inc priority)))))))))]
+      (if-not (seq tokens) &quot;&quot;
+        (let [value (expr 1)] (p/check (nil? @ts) &quot;Extra expression tokens&quot;) value)))))</pre></details></article><article id='L9'><h2><a href='#L9'>num</a></h2><small>Private · line 9</small><pre>(num [v])</pre><p>Interprets the REXX value as a number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} num
+  &quot;Interprets the REXX value as a number.&quot;
+  [v] (Integer/parseInt (str v)))</pre></details></article><article id='L14'><h2><a href='#L14'>pad</a></h2><small>Private · line 14</small><pre>(pad [x n c])</pre><p>Fill the result to the desired width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pad
+  &quot;Fill the result to the desired width.&quot;
+  [x n c] (str (apply str (repeat (max 0 (- n (count x))) c)) x))</pre></details></article><article id='L64'><h2><a href='#L64'>truth</a></h2><small>Private · line 64</small><pre>(truth [b])</pre><p>Determines the logic REXX value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} truth
+  &quot;Determines the logic REXX value.&quot;
+  [b] (if b &quot;1&quot; &quot;0&quot;))</pre></details></article><article id='L19'><h2><a href='#L19'>width</a></h2><small>Private · line 19</small><pre>(width [s n])</pre><p>Adjusts the string to the requested result width.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} width
+  &quot;Adjusts the string to the requested result width.&quot;
+  [s n]
+  (if (nil? n) s
+    (let [n (num n) _ (p/check (&lt;= 0 n 65536) &quot;Invalid conversion width&quot;)
+          x (pad s n &quot;0&quot;)]
+      (subs x (- (count x) n)))))</pre></details></article><article id='L56'><h2><a href='#L56'>x2c</a></h2><small>Private · line 56</small><pre>(x2c [x])</pre><p>Decodes hex numbers as characters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} x2c
+  &quot;Decodes hex numbers as characters.&quot;
+  [x]
+  (p/check (= &quot;1&quot; (bi/call {} &quot;DATATYPE&quot; [x &quot;X&quot;])) &quot;Invalid hex grouping&quot;)
+  (let [v (s/replace x #&quot;\s&quot; &quot;&quot;)]
+    (p/decode-bytes (.parseHex (java.util.HexFormat/of) (if (odd? (count v)) (str &quot;0&quot; v) v)))))</pre></details></article></html>

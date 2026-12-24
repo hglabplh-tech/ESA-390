@@ -1,18 +1,66 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.formats</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.formats</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/formats.clj</p><article id='L473'><h2><a href='#L473'>check</a></h2><small>Public · line 473</small><pre>(check [kind value])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [kind value]
-  (if-let [ks (parts kind)]
-    (do (when-not (and (vector? value) (= (count ks) (count value)))
-          (throw (ex-info &quot;Adressfelder fehlen&quot; {:kind kind :value value})))
-        (mapv check ks value))
-    (let [[lo hi] (bounds kind)]
-      (when-not (and lo (integer? value) (&lt;= lo value hi))
-        (throw (ex-info &quot;Feld außerhalb des Wertebereichs&quot;
-                        {:kind kind :value value :bounds [lo hi]})))
-      value)))</pre></details></article><article id='L487'><h2><a href='#L487'>operands</a></h2><small>Public · line 487</small><pre>(operands [fmt xs])</pre><p>Checks the number, order and value ranges of the format operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operands
-  &quot;Checks the number, order and value ranges of the format operands.&quot;
-  [fmt xs]
-  (let [ks (columns fmt)]
-    (when-not (and ks (= (count ks) (count xs)))
-      (throw (ex-info &quot;Falsche Operandenzahl&quot; {:format fmt :expected ks :got xs})))
-    (mapv check ks xs)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.floating-point</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.floating-point</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/floating_point.clj</p><article id='L88'><h2><a href='#L88'>constant</a></h2><small>Public · line 88</small><pre>(constant [{:keys [type value length]}])</pre><p>Generates the floating point constant to be represented.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} constant
+  &quot;Generates the floating point constant to be represented.&quot;
+  [{:keys [type value length]}]
+  (when (and length (not= length (sizes type)))
+    (throw (ex-info &quot;Nur natürliche HFP-Länge unterstützt&quot; {:length length})))
+  (vec (mapcat #(encode type (s/trim %)) (s/split value #&quot;,&quot; -1))))</pre></details></article><article id='L62'><h2><a href='#L62'>decode</a></h2><small>Public · line 62</small><pre>(decode [bytes])</pre><p>IBM HFP bytes -&gt; exact BigDecimal. Also accepts Java byte[].</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode
+  &quot;IBM HFP bytes -&gt; exact BigDecimal. Also accepts Java byte[].&quot;
+  [bytes]
+  (let [v (mapv #(bit-and % 255) bytes)
+        n (count v)
+        bits ({4 24 8 56 16 112} n)]
+    (when-not bits (throw (ex-info &quot;4, 8 oder 16 Bytes erwartet&quot; {:length n})))
+    (let [head (first v) e (- (mod head 128) 64)
+          fraction (if (= n 16) (concat (subvec v 1 8) (subvec v 9)) (rest v))
+          m (reduce #(+ (*' %1 256) %2) 0N fraction)
+          shift (- (* 4 e) bits)
+          x (bigdec (if (&gt; head 127) (- m) m))]
+      (if (neg? shift) (.divide x (bigdec (power (- shift))))
+          (.multiply x (bigdec (power shift)))))))</pre></details></article><article id='L25'><h2><a href='#L25'>encode</a></h2><small>Public · line 25</small><pre>(encode [type value])</pre><p>Decimal text -&gt; normalized IBM HFP. No IEEE interrounding.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
+  &quot;Decimal text -&gt; normalized IBM HFP. No IEEE interrounding.&quot;
+  [type value]
+  (let [size (sizes type)
+        _ (when-not size (throw (ex-info &quot;HFP-Typ erwartet&quot; {:type type})))
+        [_ decimal mode] (re-matches #&quot;(?i)(.+?)(?:R([14567]))?&quot; (str value))
+        _ (when (and mode (not (#{:EH :DH :LH} type)))
+            (throw (ex-info &quot;Rounding requires H extension&quot; {:type type})))
+        x (bigdec decimal)
+        rounding (case mode
+                   &quot;4&quot; RoundingMode/HALF_EVEN
+                   &quot;5&quot; RoundingMode/DOWN
+                   &quot;6&quot; (if (neg? x) RoundingMode/DOWN RoundingMode/UP)
+                   &quot;7&quot; (if (neg? x) RoundingMode/UP RoundingMode/DOWN)
+                   RoundingMode/HALF_UP)
+        bits ({4 24 8 56 16 112} size)
+        sign (if (neg? x) 128 0)]
+    (if (zero? x) (vec (repeat size 0))
+      (do
+        (when (&gt; (Math/abs (long (- (.precision x) (.scale x)))) 85)
+          (throw (ex-info &quot;HFP-Bereich überschritten&quot; {:value value})))
+        (loop [f (.abs x) e 0]
+          (cond
+            (not (&lt;= -64 e 63)) (throw (ex-info &quot;HFP-Exponent außerhalb des Bereichs&quot; {:e e}))
+            (&gt;= f 1M) (recur (.divide f 16M) (inc e))
+            (&lt; f 0.0625M) (recur (.multiply f 16M) (dec e))
+            :else
+            (let [limit (power bits)
+                  n (-&gt; (.multiply f (bigdec limit)) (.setScale 0 rounding) .toBigIntegerExact)
+                  head (+ sign e 64)]
+              (cond
+                (= n limit) (recur 0.0625M (inc e))
+                (= size 16) (into (half-word head (.shiftRight n 56) 7)
+                                  (half-word (+ sign (mod (+ e 50) 128)) n 7))
+                :else (half-word head n (dec size))))))))))</pre></details></article><article id='L18'><h2><a href='#L18'>half-word</a></h2><small>Private · line 18</small><pre>(half-word [head n width])</pre><p>Processes the partial word of a floating point number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} half-word
+  &quot;Processes the partial word of a floating point number.&quot;
+  [head n width]
+  (into [head] (for [i (reverse (range width))]
+                 (bit-and 255 (.intValue (.shiftRight ^BigInteger n (* i 8)))))))</pre></details></article><article id='L13'><h2><a href='#L13'>power</a></h2><small>Private · line 13</small><pre>(power [n])</pre><p>Forms the required scaling factor.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} power
+  &quot;Forms the required scaling factor.&quot;
+  [n] (.shiftLeft BigInteger/ONE (int n)))</pre></details></article><article id='L78'><h2><a href='#L78'>read-number</a></h2><small>Public · line 78</small><pre>(read-number [memory address type])</pre><p>Interpreter hook. Return float, double or bigdecimal.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-number
+  &quot;Interpreter hook. Return float, double or bigdecimal.&quot;
+  [memory address type]
+  (let [n (sizes type)
+        _ (when-not (and n (&lt;= 0 address (- (count memory) n)))
+            (throw (ex-info &quot;Ungültiger HFP-Zugriff&quot; {:address address :type type})))
+        x (decode (map #(nth memory %) (range address (+ address n))))]
+    (case n 4 (float (.floatValue x)) 8 (double x) 16 x)))</pre></details></article></html>

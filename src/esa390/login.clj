@@ -24,7 +24,7 @@
       (update (assoc built :vm-login true) :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
 
 
-(defn session-panel
+(defn ^{:static true :edit "2026-12-24"} session-panel
   "Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible."
   [source]
   (if (nil? source)

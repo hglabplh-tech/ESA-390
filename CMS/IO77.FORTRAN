@@ -1,3 +1,4 @@
+C     Compare direct record access with sequential unformatted I/O.
       PROGRAM IO77
       INTEGER I,J,K
       OPEN(UNIT=10,FILE='DIRECT DATA A',ACCESS='DIRECT',

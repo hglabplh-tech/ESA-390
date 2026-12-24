@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.batch-languages</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.batch-languages</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/batch_languages.clj</p><a href='unit-48.html'>esa390.dasd</a> · <a href='unit-73.html'>esa390.jcl</a><article id='L41'><h2><a href='#L41'>batch</a></h2><small>Public · line 41</small><pre>(batch [image files cancelled?])</pre><p>Create a fresh run unit. No host files or CP commands are available.</p><details><summary>Source</summary><pre>(defn batch
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.batch-languages</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.batch-languages</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/batch_languages.clj</p><a href='unit-48.html'>esa390.dasd</a> · <a href='unit-74.html'>esa390.jcl</a><article id='L41'><h2><a href='#L41'>batch</a></h2><small>Public · line 41</small><pre>(batch [image files cancelled?])</pre><p>Create a fresh run unit. No host files or CP commands are available.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} batch
   &quot;Create a fresh run unit. No host files or CP commands are available.&quot;
   [image files cancelled?]
   (let [out (atom []) in (atom (when (files &quot;SYSIN&quot;) (rows (files &quot;SYSIN&quot;))))
@@ -18,7 +18,7 @@
                    id))
                (read [_ id] (source files id))
                (write [_ id text] (output! (files id) text out))))]
-    {:rc rc :spool @out}))</pre></details></article><article id='L64'><h2><a href='#L64'>cobol-jobs</a></h2><small>Public · line 64</small><pre>(cobol-jobs [cancelled?])</pre><p>Keep compiler results private to a single MVS job. Use step names for CALL targets.</p><details><summary>Source</summary><pre>(defn cobol-jobs
+    {:rc rc :spool @out}))</pre></details></article><article id='L64'><h2><a href='#L64'>cobol-jobs</a></h2><small>Public · line 64</small><pre>(cobol-jobs [cancelled?])</pre><p>Keep compiler results private to a single MVS job. Use step names for CALL targets.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} cobol-jobs
   &quot;Keep compiler results private to a single MVS job. Use step names for CALL targets.&quot;
   [cancelled?]
   (let [state (atom {})
@@ -29,12 +29,12 @@
     {&quot;COBOL&quot; build &quot;IGYCRCTL&quot; build
      &quot;COBRUN&quot; (fn [{:keys [files]}]
                 (required (:deck @state) &quot;COBOL step required&quot;)
-                (batch @state files cancelled?))}))</pre></details></article><article id='L24'><h2><a href='#L24'>compile-cobol</a></h2><small>Public · line 24</small><pre>(compile-cobol [text lookup])</pre><p>Expand COPY through authorized source members and validate the resulting deck.</p><details><summary>Source</summary><pre>(defn compile-cobol
+                (batch @state files cancelled?))}))</pre></details></article><article id='L24'><h2><a href='#L24'>compile-cobol</a></h2><small>Public · line 24</small><pre>(compile-cobol [text lookup])</pre><p>Expand COPY through authorized source members and validate the resulting deck.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} compile-cobol
   &quot;Expand COPY through authorized source members and validate the resulting deck.&quot;
   [text lookup]
-  (Cobol72/compile text (reify java.util.function.Function (apply [_ id] (lookup id)))))</pre></details></article><article id='L77'><h2><a href='#L77'>fortran</a></h2><small>Public · line 77</small><pre>(fortran [text])</pre><p>Compile a fixed-form input member into a validated guest deck.</p><details><summary>Source</summary><pre>(defn fortran
+  (Cobol72/compile text (reify java.util.function.Function (apply [_ id] (lookup id)))))</pre></details></article><article id='L78'><h2><a href='#L78'>fortran</a></h2><small>Public · line 78</small><pre>(fortran [text])</pre><p>Compile a fixed-form input member into a validated guest deck.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} fortran
   &quot;Compile a fixed-form input member into a validated guest deck.&quot;
-  [text] (Fortran77/compile text))</pre></details></article><article id='L102'><h2><a href='#L102'>fortran-jobs</a></h2><small>Public · line 102</small><pre>(fortran-jobs [cancelled?])</pre><p>Accumulate FORTRAN units in job order and link before each GO step.</p><details><summary>Source</summary><pre>(defn fortran-jobs
+  [text] (Fortran77/compile text))</pre></details></article><article id='L106'><h2><a href='#L106'>fortran-jobs</a></h2><small>Public · line 106</small><pre>(fortran-jobs [cancelled?])</pre><p>Accumulate FORTRAN units in job order and link before each GO step.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} fortran-jobs
   &quot;Accumulate FORTRAN units in job order and link before each GO step.&quot;
   [cancelled?]
   (let [units (atom [])]
@@ -42,9 +42,9 @@
                 (swap! units conj (fortran (source files &quot;SYSIN&quot;)))
                 {:rc 0 :spool [&quot;FORTRAN OBJECT&quot;]})
      &quot;FORTRUN&quot; (fn [{:keys [files]}]
-                 (run-fortran (link-fortran @units) files cancelled?))}))</pre></details></article><article id='L81'><h2><a href='#L81'>link-fortran</a></h2><small>Public · line 81</small><pre>(link-fortran [decks])</pre><p>Resolve program units and require a main program.</p><details><summary>Source</summary><pre>(defn link-fortran
+                 (run-fortran (link-fortran @units) files cancelled?))}))</pre></details></article><article id='L83'><h2><a href='#L83'>link-fortran</a></h2><small>Public · line 83</small><pre>(link-fortran [decks])</pre><p>Resolve program units and require a main program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} link-fortran
   &quot;Resolve program units and require a main program.&quot;
-  [decks] (Fortran77/link (vec decks)))</pre></details></article><article id='L30'><h2><a href='#L30'>output!</a></h2><small>Public · line 30</small><pre>(output! [dd text spool])</pre><p>Reject read-only bindings and oversized records before replacing the output.</p><details><summary>Source</summary><pre>(defn output!
+  [decks] (Fortran77/link (vec decks)))</pre></details></article><article id='L30'><h2><a href='#L30'>output!</a></h2><small>Public · line 30</small><pre>(output! [dd text spool])</pre><p>Reject read-only bindings and oversized records before replacing the output.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} output!
   &quot;Reject read-only bindings and oversized records before replacing the output.&quot;
   [dd text spool]
   (required (and dd (not (:vsam dd)) (not= &quot;SHR&quot; (:status dd))
@@ -52,12 +52,12 @@
   (let [n (or (:lrecl dd) (when (:volume dd) (:lrecl (d/info (:volume dd) (:name dd)))) 80)
         records (if (empty? text) [] (s/split text #&quot;\n&quot; -1))
         result (jcl/output! dd (mapv #(d/encode % n) records))]
-    (swap! spool into (:spool result))))</pre></details></article><article id='L7'><h2><a href='#L7'>required</a></h2><small>Public · line 7</small><pre>(required [v message])</pre><p>Reject missing assignments before any file is opened.</p><details><summary>Source</summary><pre>(defn required
+    (swap! spool into (:spool result))))</pre></details></article><article id='L7'><h2><a href='#L7'>required</a></h2><small>Public · line 7</small><pre>(required [v message])</pre><p>Reject missing assignments before any file is opened.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} required
   &quot;Reject missing assignments before any file is opened.&quot;
-  [v message] (or v (throw (ex-info message {}))))</pre></details></article><article id='L12'><h2><a href='#L12'>rows</a></h2><small>Public · line 12</small><pre>(rows [file])</pre><p>Decode fixed CP037 records through the existing DD or DLBL binding.</p><details><summary>Source</summary><pre>(defn rows
+  [v message] (or v (throw (ex-info message {}))))</pre></details></article><article id='L12'><h2><a href='#L12'>rows</a></h2><small>Public · line 12</small><pre>(rows [file])</pre><p>Decode fixed CP037 records through the existing DD or DLBL binding.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} rows
   &quot;Decode fixed CP037 records through the existing DD or DLBL binding.&quot;
   [file]
-  (mapv #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) (jcl/input (required file &quot;Missing input binding&quot;))))</pre></details></article><article id='L85'><h2><a href='#L85'>run-fortran</a></h2><small>Public · line 85</small><pre>(run-fortran [deck files cancelled?])</pre><p>Map units 5 and 6 to SYSIN and spool, and named files to step bindings.</p><details><summary>Source</summary><pre>(defn run-fortran
+  (mapv #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) (jcl/input (required file &quot;Missing input binding&quot;))))</pre></details></article><article id='L88'><h2><a href='#L88'>run-fortran</a></h2><small>Public · line 88</small><pre>(run-fortran [deck files cancelled?])</pre><p>Map units 5 and 6 to SYSIN and spool, and named files to step bindings.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} run-fortran
   &quot;Map units 5 and 6 to SYSIN and spool, and named files to step bindings.&quot;
   [deck files cancelled?]
   (let [out (atom []) in (atom (when (files &quot;SYSIN&quot;) (rows (files &quot;SYSIN&quot;))))
@@ -72,7 +72,7 @@
                               (when-not (or (:dummy dd) (:spool dd) (= &quot;NEW&quot; (:status dd)))
                                 (s/join &quot;\n&quot; (rows dd)))))
                (write [_ id text] (output! (binding-for id) text out))))]
-    {:rc rc :spool @out}))</pre></details></article><article id='L18'><h2><a href='#L18'>source</a></h2><small>Public · line 18</small><pre>(source [files id])</pre><p>Read all source cards for a named compiler input.</p><details><summary>Source</summary><pre>(defn source
+    {:rc rc :spool @out}))</pre></details></article><article id='L18'><h2><a href='#L18'>source</a></h2><small>Public · line 18</small><pre>(source [files id])</pre><p>Read all source cards for a named compiler input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} source
   &quot;Read all source cards for a named compiler input.&quot;
   [files id]
   (s/join &quot;\n&quot; (rows (required (files id) (str &quot;Missing input &quot; id)))))</pre></details></article></html>

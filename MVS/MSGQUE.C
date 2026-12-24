@@ -8,6 +8,7 @@ int sender(int q) {
     return 0;
 }
 int main(void) {
+    /* A one-message queue forces the producer to wait for a reader. */
     char buf[8];
     int q,pid,status;
     q=mvs_mq_create(1,8);

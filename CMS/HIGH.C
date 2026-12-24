@@ -19,6 +19,7 @@ int main(void)
     struct Pair pair;
     char line[80];
     int value;
+    /* Keep this block addressable in 24-bit mode. */
     low = malloc24(64);
     high = calloc(1024,sizeof(int));
     if (!low || !high) return 4;

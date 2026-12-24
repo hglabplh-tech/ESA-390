@@ -6,6 +6,7 @@ int main(void) {
     char *rows[32];
     int i, n, rc;
     rc = guest_command("CMS", "USERID", rows, 32);
+    /* Save the count before the next guest call replaces it. */
     n = return_count();
     printf("CMS RC=%d lines=%d\n", rc, n);
     for (i = 0; i < n; ++i) printf("%s\n", rows[i]);

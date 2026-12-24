@@ -1,3 +1,4 @@
+C     SYNCPOINT commits the message before the queue read.
       PROGRAM FTTX
       CHARACTER*32 MSG,BUF
       INTEGER IRC

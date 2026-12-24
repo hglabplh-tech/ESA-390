@@ -1,6 +1,7 @@
 /* Job 1: publish three named IPC objects and wait for Job 2. */
 #include <mvsipc.h>
 int main(void) {
+    /* Keep resources named until the client acknowledges the transfer. */
     int sh,pipe,q,ack,rc,n=0;
     int *p;
     char data[4], extra;

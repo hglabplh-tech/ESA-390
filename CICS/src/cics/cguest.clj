@@ -138,13 +138,14 @@
     (doseq [line (keep :code sites)] (println (str "/*\n" line "\n*/")))))
 
 
-(defn execute
+(defn ^{:static true :edit "2026-12-24"} execute
   "Run the C90 guest with the common transaction service."
   [source storage & [tx panel]]
   (let [{:keys [source sites]} (preprocess source) c (GuestC. source)]
     (execute-sites sites (or tx "CTRN") (fn [emit service] (.run c (Heap. 4096 storage) (cd/device {:emit emit :cics service :panel panel}))))))
 
-(defn translate!
+
+(defn ^{:static true :edit "2026-12-24"} translate!
   "Append a checked service descriptor or return a termination command."
   [body sites]
   (let [i (count @sites)]

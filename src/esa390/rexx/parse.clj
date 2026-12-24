@@ -20,14 +20,15 @@
   (let [q (str (first x))] (s/replace (subs x 1 (dec (count x))) (str q q) q)))
 
 
-(defn decode-bytes
+(defn ^{:static true :edit "2026-12-24"} decode-bytes
   "Preserve the distinction between Cp037 NEL (15) and LF (25) on Java runtimes."
   [^bytes data]
   (let [chars (.toCharArray (String. data "Cp037"))]
     (dotimes [i (alength data)] (when (= 21 (aget data i)) (aset-char chars i (char 133))))
     (String. chars)))
 
-(defn encode-bytes
+
+(defn ^{:static true :edit "2026-12-24"} encode-bytes
   "Encode NEL and LF reversibly, including values from bit functions."
   [^String text]
   (let [data (.getBytes text "Cp037")]
@@ -35,6 +36,7 @@
       (dotimes [i (alength data)]
         (case (int (.charAt text i)) 133 (aset-byte data i (byte 21)) 10 (aset-byte data i (byte 37)) nil)))
     data))
+
 
 (defn- ^{:static true :edit "2026-12-20"} byte-literal
   "Decodes X and B constants before expression evaluation and PARSE in the CMS character set."

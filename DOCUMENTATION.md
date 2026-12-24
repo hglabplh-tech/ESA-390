@@ -1,8 +1,10 @@
 # ESA/390 documentation
 
+[Command arguments and REXX returns](ARGUMENTS.md)
+
 [0.80.1 guide](RELEASE-0.80.1.md) · [COBOL jobs](RELEASE-0.77.0.md) · [COBOL CICS](RELEASE-0.78.0.md) · [FORTRAN jobs](RELEASE-0.79.0.md) · [FORTRAN CICS](RELEASE-0.80.0.md)
 
-The full 0.80.1 archive includes the [API index](api/index.html), [Clojure functions](api/functions.html) and [Java classes](api/java/index.html). For source-only patches use the build below.
+The full 0.81.2 archive includes the [API index](api/index.html), [Clojure functions](api/functions.html) and [Java classes](api/java/index.html). For source-only patches use the build below.
 [COBOL COPY and CALL](COBOL-CALL.md) · [Release 0.76.0](RELEASE-0.76.0.md)
 
 [COBOL numeric storage](COBOL-NUMERIC.md) · [Release 0.75.0](RELEASE-0.75.0.md)

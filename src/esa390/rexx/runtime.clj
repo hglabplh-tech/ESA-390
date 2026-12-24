@@ -121,19 +121,21 @@
       (issue ctx env (evaluate tokens) nil))))
 
 
-(defn- parts
+(defn- ^{:static true :edit "2026-12-24"} parts
   "Split at a top-level keyword, leaving parenthesized expressions intact."
   [tokens keywords]
   (loop [[x & more :as xs] tokens depth 0 out []]
     (if (or (nil? x) (and (zero? depth) (keywords x))) [out xs]
       (recur more (+ depth (case x "(" 1 ")" -1 0)) (conj out x)))))
 
-(defn- prepend
+
+(defn- ^{:static true :edit "2026-12-24"} prepend
   "Return inline tokens to the clause stream without retokenizing literals."
   [tokens clauses]
   (if (seq tokens) (cons (vec tokens) clauses) clauses))
 
-(defn- instruction
+
+(defn- ^{:static true :edit "2026-12-24"} instruction
   "Consume exactly one instruction, binding ELSE to the nearest unmatched IF."
   [lines]
   (let [[op a & more :as ts] (p/check (first lines) "Missing instruction")
@@ -159,12 +161,14 @@
       (#{"ELSE" "END" "THEN"} op) (throw (ex-info "Unexpected control keyword" {:keyword op}))
       :else (let [[item tail] (parts ts #{"ELSE"})] [item (prepend tail rest-lines)]))))
 
-(defn- logical?
+
+(defn- ^{:static true :edit "2026-12-24"} logical?
   "Require a REXX logical value."
   [evalx tokens]
   (= "1" (p/check (#{"0" "1"} (evalx tokens)) "Logical expression required")))
 
-(defn- loop-state
+
+(defn- ^{:static true :edit "2026-12-24"} loop-state
   "Evaluate the initializer and loop bounds once, in source order."
   [evalx vars header]
   (let [[id eq & init] header
@@ -186,7 +190,8 @@
     {:id (when controlled id) :limit (get options "TO") :step (get options "BY" 1M)
      :remaining (get options "FOR") :kind kind :condition condition}))
 
-(defn- advance-loop
+
+(defn- ^{:static true :edit "2026-12-24"} advance-loop
   "Test UNTIL after the body, then increment and test TO, FOR and WHILE before entry."
   [evalx vars insert {:keys [body header state] :as node}]
   (let [{:keys [id limit step remaining kind condition] :as frame}
@@ -198,7 +203,8 @@
                  (or (not= kind "WHILE") (logical? evalx condition)))
         (insert (conj body (assoc node :state (cond-> frame remaining (update :remaining dec)))))))))
 
-(defn- control!
+
+(defn- ^{:static true :edit "2026-12-24"} control!
   "Schedule the selected branch or resume a loop on the VM instruction queue."
   [{:keys [vars pending] :as ctx} insert node]
   (let [evalx #(e/evaluate ctx %)]
@@ -211,7 +217,8 @@
 
 (declare perform)
 
-(defn- exposure
+
+(defn- ^{:static true :edit "2026-12-24"} exposure
   "Resolve names left to right in the new scope, including indirect lists and stem tails."
   [caller local names]
   (let [expose! (fn [id]
@@ -235,7 +242,8 @@
           (recur tail (into (conj out key) (map expose! ids))))
         :else (recur more (conj out (expose! id)))))))
 
-(defn- restore-exposed!
+
+(defn- ^{:static true :edit "2026-12-24"} restore-exposed!
   "Propagate assignments and drops to the immediate caller as a private scope unwinds."
   [caller local names]
   (when (seq names)
@@ -244,7 +252,8 @@
       (swap! caller (fn [m] (into (apply dissoc m (filter shared? (keys m)))
                                   (filter #(shared? (key %)) @local)))))))
 
-(defn- entry
+
+(defn- ^{:static true :edit "2026-12-24"} entry
   "Skip consecutive labels and retain any instruction on the label line."
   [lines]
   (loop [[line & more] lines]
@@ -252,7 +261,8 @@
       (let [[_ tag & tail :as tokens] (if (string? line) (p/tokens line) line)]
         (if (= tag ":") (recur (prepend tail more)) (cons tokens more))))))
 
-(defn- invoke-internal
+
+(defn- ^{:static true :edit "2026-12-24"} invoke-internal
   "Save the caller in its suspended invocation. Each frame owns its arguments, continuation,
   loop state, ADDRESS settings and return slot. The external data queue stays shared."
   [{:keys [vars labels depth budget] :as ctx} name args mode]

@@ -1,4 +1,6 @@
-# ESA/390 0.81.1
+# ESA/390 0.81.2
+
+[C90 arguments and REXX return values](ARGUMENTS.md)
 
 [EXECIO record I/O and spool examples](EXECIO.md)
 [C90 guest command interface](C-COMMANDS.md)

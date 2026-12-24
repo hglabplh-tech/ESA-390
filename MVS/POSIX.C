@@ -22,6 +22,7 @@ void *worker(void *data) {
     return data;
 }
 int main(void) {
+    /* Keep both argument objects alive until the workers have joined. */
     pthread_t a, b;
     int x = 1, y = 2, i, count = 0;
     void *first, *second;

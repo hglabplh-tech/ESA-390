@@ -130,7 +130,7 @@ public final class GuestC {
                + " memmove memcmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
-               + " sscanf perror cics_call panel rexx rexx_stem return_count pthread_create"
+               + " sscanf perror cics_call panel rexx rexx_stem guest_command system return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
@@ -948,20 +948,28 @@ public final class GuestC {
         }
       case "return_count":
         return word(returned);
+      case "system":
+      case "guest_command":
       case "panel":
       case "rexx_stem":
       case "rexx":
         {
           returned = 0;
           if (taskId != 0) return word(8); // Interactive or nested EXEC services belong to the foreground.
-          boolean script = id.equals("rexx_stem"), discard = id.equals("rexx");
+          boolean command = id.equals("guest_command"), system = id.equals("system");
+          boolean script = id.equals("rexx_stem") || command, discard = id.equals("rexx") || system;
+          if (system && a.length == 1 && x == 0)
+            return word(device.invoke("available", "", "")[0].equals("0") ? 1 : 0);
           if (a.length != (script ? 4 : discard ? 1 : 3)) return word(22);
           int dst = script ? z : y, cap = script ? a[3] : z;
           if (cap < 0 || cap > 4096) return word(22);
           if (cap > 0) heap.read(dst, 4 * cap);
           long started = System.nanoTime();
           String[] result =
-              device.invoke(script ? "rexx" : id, heap.string(x), script ? heap.string(y) : "");
+              system ? device.invoke("command", "COMMAND", heap.string(x))
+                  : device.invoke(command ? "command" : script ? "rexx" : id,
+                                  heap.string(x), script ? heap.string(y) : "");
+          if (system || (command && cap == 0)) return word(Integer.parseInt(result[0]));
           // A person filling in a form must not exhaust the interpreter time budget.
           if (id.equals("panel")) deadline += System.nanoTime() - started;
           if (result.length - 1 > cap) return word(34);

@@ -327,7 +327,7 @@
           [existing lease true])
         (do
           (swap! (:live cp) assoc tok {:uid u :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
-                                    :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
+                                    :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :execio-cards (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
           [tok lease false])))))
 (declare startup!)
 
@@ -535,6 +535,18 @@
   [cp uid line]
   (let [db @(:state cp) [next-db result] (spool/execute db uid line)]
     (when-not (identical? db next-db) (commit! cp next-db)) result))
+
+
+(defn- publish-records!
+  "Publish one C or REXX spool file with the active device routing."
+  [cp tok name rows]
+  (locking cp
+    (let [db @(:state cp) uid (:uid (session cp tok))
+          q (if (= name "PUNCH") :punch :printer)
+          {:keys [to class hold copies]} (get-in db [:users uid :spool-options q])
+          [updated _] (spool/add db uid (or to uid) (if to :reader q)
+                                 rows (or class "A") (boolean hold) (or copies 1))]
+      (commit! cp updated))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} broadcast!
@@ -846,6 +858,13 @@
                    (if (re-find #"^\s*/\*" source) :rexx :exec2))
         external rx/*io*
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
+            :cards (:execio-cards (session cp tok))
+            :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
+            :publish #(publish-records! cp tok %1 %2)
+            :attributes (fn [id] (let [m (stored-member cp tok id)]
+                                   (when (map? m) (select-keys m [:recfm :lrecl]))))
+            :write-records (fn [id text attrs]
+                             (locking cp (cms-command cp tok (str "WRITE " id) {:editor-data text :attrs attrs})))
             :filedd #(cli/filedd (session cp tok) %)
             :diag (fn [f args]
                     (locking cp
@@ -1967,6 +1986,11 @@
                (when-let [echo (:echo rx/*io*)] (echo line)))]
     (cd/device
      {:emit emit
+      :guest-command (fn [env line]
+                       (case env
+                         "COMMAND" (command! cp tok line)
+                         ("CMS" "CP") (command! cp tok (str env " " line))
+                         (cmd/unknown "CMS environment" env #{})))
       :exec #(run-script cp tok "REXX" % nil)
       :panel (fn [id]
                (let [[source compiled?] (locking cp
@@ -1980,14 +2004,7 @@
                      value (or line (when-let [read-input (:input rx/*io*)] (read-input)))]
                  (cd/raw (if value (str value "\n") ""))))
       :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
-      :publish (fn [name rows]
-                 (locking cp
-                   (let [db @(:state cp) uid (:uid (session cp tok))
-                         q (if (= name "PUNCH") :punch :printer)
-                         {:keys [to class hold copies]} (get-in db [:users uid :spool-options q])
-                         [updated _] (spool/add db uid (or to uid) (if to :reader q)
-                                                rows (or class "A") (boolean hold) (or copies 1))]
-                     (commit! cp updated))))
+      :publish #(publish-records! cp tok %1 %2)
       :resolve
       (fn [name mode data]
         (locking cp

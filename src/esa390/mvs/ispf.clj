@@ -199,7 +199,7 @@
   (let [emit #(swap! out conj %) spool (:spool ctx) input (:input rx/*io*)
         member (fn [id suffix] (with-volume #(s/join "\n" (d/lines % (dataset (str id suffix))))))]
     (cd/device
-     {:emit emit :mvs true :named-ipc (:named-ipc ctx)
+     {:emit emit :mvs true :guest-command (:guest-command ctx) :named-ipc (:named-ipc ctx)
       :panel (bound-fn [id] (cd/show-panel (ps/encode (with-volume #(panel-definition % id))) show! true))
       :exec (bound-fn [id]
               (cd/local-exec (member id ".EXEC") emit
@@ -460,7 +460,11 @@
                               (run tail))
                 ("PANELC" "PANELD") (panel-convert! ctx op id args)
                 "CC" (compile-c! ctx id args)
-                "CRUN" (do (check (nil? args) "CRUN load-member") (crun! (assoc ctx :spool spool) id))
+                "CRUN" (do (check (nil? args) "CRUN load-member") (crun! (assoc ctx :spool spool
+                              :guest-command (fn [env line]
+                                               (check (#{"MVS" "TSO" "CP" "COMMAND"} env) "Unknown TSO environment")
+                                               (binding [*exec-depth* (inc *exec-depth*)]
+                                                 (host env line nil)))) id))
                 "ALLOC" (allocate! ctx tail)
                 "ATTRIB" (let [[_ fmt n] (check (re-matches #"(?i)RECFM\(([FV])B?\)\s+LRECL\((\d+)\)" (or args ""))
                                                "ATTRIB key RECFM(F) LRECL(80)")]

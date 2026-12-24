@@ -1,54 +1,67 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vtoc</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vtoc</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vtoc.clj</p><a href='unit-27.html'>esa390.classic</a> · <a href='unit-67.html'>esa390.host-io</a><article id='L34'><h2><a href='#L34'>catalog</a></h2><small>Public · line 34</small><pre>(catalog [disk])</pre><p>Read the data carrier entries.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} catalog
-  &quot;Read the data carrier entries.&quot;
-  [disk]
-  (let [label (:data (first (filter #(= &quot;VOL1&quot; (text (:key %))) (track disk 0))))
-        start (trk label 11) id (label 15)
-        f4 (:data (first (filter #(= id (:id %)) (track disk start))))]
-    (when-not (= 244 (first f4)) (throw (ex-info &quot;No format 4 DSCB&quot; {})))
-    (let [{lo :first hi :last} (extent f4 61)]
-      (when-not (&lt;= 0 lo start hi (dec (* 15 (d/units disk)))) (throw (ex-info &quot;Invalid VTOC extent&quot; {})))
-      {:serial (text (subvec label 4 10)) :vtoc [lo hi]
-       :dscbs (vec (for [t (range lo (inc hi)) {:keys [id key data]} (track disk t)
-                         :when (and (= 44 (count key)) (= 96 (count data)) (pos? (first data)))]
-                     (cond-&gt; {:track t :id id :format (- (first data) 240) :key key :data data}
-                       (= (first data) 241)
-                       (assoc :name (text key) :blksize (u16 data 42) :lrecl (u16 data 44)
-                              :recfm (data 40) :extents (mapv #(extent data %) (take (min (data 15) 3) [61 71 81]))))))})))</pre></details></article><article id='L57'><h2><a href='#L57'>create!</a></h2><small>Public · line 57</small><pre>(create! [path serial cylinders specs])</pre><p>Creates the file entry in the VTOC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
-  &quot;Creates the file entry in the VTOC.&quot;
-  [path serial cylinders specs]
-  ;; Rebuild only into a new file, using the original Hercules allocation utility.
-  (when-not (and (re-matches #&quot;[A-Z0-9]{1,6}&quot; serial) (&lt;= 1 cylinders 65535)
-                 (integer? cylinders) (= (count specs) (count (set (map :name specs)))))
-    (throw (ex-info &quot;Bad volume or duplicate name&quot; {})))
-  (let [dst (.toPath (.getAbsoluteFile (io/file path)))
-        dir (java.nio.file.Files/createTempDirectory (.getParent dst) &quot;vtoc-&quot;
-                                                     (make-array java.nio.file.attribute.FileAttribute 0))
-        file #(.toFile (.resolve dir ^String %))]
-    (try
-      (when (.exists (.toFile dst)) (throw (ex-info &quot;Destination exists&quot; {})))
-      (hio/write-text! (file &quot;layout&quot;) (str serial &quot; 3390 &quot; cylinders &quot;\nSYSVTOC VTOC TRK 1\n&quot;
-             (apply str (for [{:keys [name tracks lrecl]} specs]
-              (do (when-not (and (re-matches #&quot;[A-Z@$#][A-Z0-9@$#-]{0,7}(\.[A-Z@$#][A-Z0-9@$#-]{0,7})*&quot; name)
-                                 (&lt;= (count name) 44) (integer? tracks) (pos? tracks)
-                                 (integer? lrecl) (&lt;= 1 lrecl 32760))
-                    (throw (ex-info &quot;Invalid allocation&quot; {:name name})))
-                  (str name &quot; EMPTY TRK &quot; tracks &quot; 0 0 PS FB &quot; lrecl &quot; &quot; lrecl &quot;\n&quot;))))))
-      (let [r (shell/sh &quot;dasdload&quot; &quot;layout&quot; &quot;pack&quot; &quot;0&quot; :dir (.toFile dir))]
-        (when-not (zero? (:exit r)) (throw (ex-info &quot;dasdload failed&quot; r))))
-      (with-open [d (d/mount (file &quot;pack&quot;) :ckd false)]
-        (when-not (= (set (map :name specs)) (set (map :name (datasets d))))
-          (throw (ex-info &quot;Directory verification failed&quot; {}))))
-      (hio/call! (fn [] (java.nio.file.Files/move (.toPath (file &quot;pack&quot;)) dst (make-array java.nio.file.CopyOption 0))))
-      (finally (doseq [f (reverse (file-seq (.toFile dir)))] (io/delete-file f true))))))</pre></details></article><article id='L52'><h2><a href='#L52'>datasets</a></h2><small>Public · line 52</small><pre>(datasets [disk])</pre><p>Lists the defined files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} datasets
-  &quot;Lists the defined files.&quot;
-  [disk] (filterv :name (:dscbs (catalog disk))))</pre></details></article><article id='L29'><h2><a href='#L29'>extent</a></h2><small>Private · line 29</small><pre>(extent [b p])</pre><p>Determines the limits of the file area.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} extent
-  &quot;Determines the limits of the file area.&quot;
-  [b p] {:first (trk b (+ p 2)) :last (trk b (+ p 6))})</pre></details></article><article id='L19'><h2><a href='#L19'>text</a></h2><small>Private · line 19</small><pre>(text [b])</pre><p>Decodes the character field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
-  &quot;Decodes the character field.&quot;
-  [b] (s/trim (String. (byte-array (map unchecked-byte b)) &quot;Cp037&quot;)))</pre></details></article><article id='L24'><h2><a href='#L24'>track</a></h2><small>Private · line 24</small><pre>(track [disk t])</pre><p>Read the mentioned track.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} track
-  &quot;Read the mentioned track.&quot;
-  [disk t] (rest (d/records disk (quot t 15) (mod t 15))))</pre></details></article><article id='L14'><h2><a href='#L14'>trk</a></h2><small>Private · line 14</small><pre>(trk [b p])</pre><p>Calculates the track number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} trk
-  &quot;Calculates the track number.&quot;
-  [b p] (+ (* 15 (u16 b p)) (u16 b (+ p 2))))</pre></details></article><article id='L9'><h2><a href='#L9'>u16</a></h2><small>Private · line 9</small><pre>(u16 [b p])</pre><p>Read a half-word as an unsigned integer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} u16
-  &quot;Read a half-word as an unsigned integer.&quot;
-  [b p] (+ (* 256 (b p)) (b (inc p))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/supervisor.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-23.html'>esa390.cdevices</a> · <a href='unit-28.html'>esa390.cms</a> · <a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-67.html'>esa390.host-io</a> · <a href='unit-86.html'>esa390.mvs.storage</a> · <a href='unit-123.html'>esa390.vsam</a> · <a href='unit-124.html'>esa390.vse</a><article id='L63'><h2><a href='#L63'>assemble</a></h2><small>Public · line 63</small><pre>(assemble [source storage])</pre><p>Also binds the deck before execution when direct source call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Also binds the deck before execution when direct source call.&quot;
+  [source storage]
+  (link-edit [(object-deck &quot;VSEPGM&quot; source)] storage))</pre></details></article><article id='L15'><h2><a href='#L15'>check</a></h2><small>Public · line 15</small><pre>(check [v m])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v m] (when-not v (throw (ex-info m {}))) v)</pre></details></article><article id='L56'><h2><a href='#L56'>link-edit</a></h2><small>Public · line 56</small><pre>(link-edit [decks storage])</pre><p>Ties the collected decks and checks the entry before cataloguing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link-edit
+  &quot;Ties the collected decks and checks the entry before cataloguing.&quot;
+  [decks storage]
+  (check (seq decks) &quot;LNKEDT requires object decks&quot;)
+  (module/validate (module/link decks storage) storage))</pre></details></article><article id='L48'><h2><a href='#L48'>object-deck</a></h2><small>Public · line 48</small><pre>(object-deck [member source])</pre><p>Translates a VSE source into an unbound deck for the current job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-deck
+  &quot;Translates a VSE source into an unbound deck for the current job.&quot;
+  [member source]
+  (let [image (asm/assemble source {:copies {&quot;VSE&quot; (hio/read-text (io/resource &quot;esa390/vse/VSE.mac&quot;))
+                                            &quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
+    (module/object-file member image)))</pre></details></article><article id='L69'><h2><a href='#L69'>phase</a></h2><small>Public · line 69</small><pre>(phase [source storage &amp; [scripts]])</pre><p>Prepare the guest call phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} phase
+  &quot;Prepare the guest call phase.&quot;
+  [source storage &amp; [scripts]]
+  (let [{:keys [instructions bytes locations entry mnemonics] :as image}
+        (if (map? source) source (assemble source storage))
+        instructions (mapv (fn [ir m] (if m (with-meta ir {:mnemonic m}) ir)) instructions mnemonics)]
+    (check (&lt;= (count bytes) storage) &quot;Installed phase requires more storage&quot;)
+    (fn [{:keys [files]}]
+      (let [bindings (zipmap (iterate inc 1) (sort (keys (dissoc files &quot;SYSIN&quot;))))
+            handles (atom {}) messages (atom [])]
+        (try
+          (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
+            (swap! handles assoc idx (vs/open volume name)))
+          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
+                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
+                          0 (fn [c _] (case (cms/reg c 3)
+                                         1 (record-io bindings :read c)
+                                         2 (record-io bindings :append c)
+                                         (rc c 16)))
+                          203 (c90/rexx-service
+                               (fn [id] (check (get scripts id) &quot;REXX member not linked&quot;))
+                               (fn [line] (when (&lt; (count @messages) 4000) (swap! messages conj line))))
+                          240 (fn [c _] (record-io bindings :read c))
+                          241 (fn [c _] (record-io bindings :append c))
+                          242 printer
+                          247 (fn [c ir] (vs/service @handles c ir))}
+                cpu (base/run (if (:binary? image) image instructions) files
+                       {:max-steps 100000 :services handlers
+                        :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
+                              :memory (space/load-image storage bytes)
+                              :program-locations (conj locations (count bytes))}})]
+            (check (= :eoj (:termination cpu)) &quot;Phase ended without EOJ&quot;)
+            {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})
+          (finally (doseq [h (vals @handles)] (.close ^java.lang.AutoCloseable h))))))))</pre></details></article><article id='L37'><h2><a href='#L37'>printer</a></h2><small>Private · line 37</small><pre>(printer [cpu _])</pre><p>Decodes a print line from the guest buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} printer
+  &quot;Decodes a print line from the guest buffer.&quot;
+  [cpu _]
+  (let [n (cms/reg cpu 2)]
+    (if (and (&lt;= 1 n 132) (&lt; (count (:output cpu)) 4000))
+      (let [data (cms/storage cpu (cms/reg cpu 1) n)]
+        (-&gt; cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) &quot;Cp037&quot;)))
+            (rc 0)))
+      (rc cpu 16))))</pre></details></article><article id='L20'><h2><a href='#L20'>rc</a></h2><small>Private · line 20</small><pre>(rc [cpu n])</pre><p>Sets the return code in R15.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
+  &quot;Sets the return code in R15.&quot;
+  [cpu n] (assoc-in cpu [:gpr 15] n))</pre></details></article><article id='L25'><h2><a href='#L25'>record-io</a></h2><small>Private · line 25</small><pre>(record-io [bindings op cpu])</pre><p>Checks DD binding and buffer length before set transfer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-io
+  &quot;Checks DD binding and buffer length before set transfer.&quot;
+  [bindings op cpu]
+  (let [id (cms/reg cpu 4) dd (bindings id) file (get-in cpu [:devices dd])]
+    (if (and (:volume file) (not (:vsam file))
+             (not-any? #(= (:name file) (:name %)) (vs/listcat (:volume file))))
+      (let [n (:lrecl (d/info (:volume file) (:name file)))]
+        (if (&lt; (cms/reg cpu 2) n) (rc cpu 16)
+          ((base/record-service op dd) cpu nil)))
+      (rc cpu 12))))</pre></details></article></html>

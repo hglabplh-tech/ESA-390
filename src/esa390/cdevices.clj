@@ -131,9 +131,27 @@
          (unchecked-int (cc/number-of (cc/read-b cpu addr 4)))))))
 
 
+(def ^:dynamic *command-depth* 0)
+
+(defn- command-result
+  "Return the guest status followed by console lines. Never invoke a host shell."
+  [route environment line]
+  (try
+    (check (and route (< *command-depth* 8)) "Command environment unavailable or nesting limit")
+    (check (and (not (s/blank? line)) (not (re-find #"[\r\n]" line))) "Expected one guest command")
+    (let [r (binding [*command-depth* (inc *command-depth*)] (route environment line))
+          result (if (and (map? r) (contains? r :rc))
+                   (or (:error r) (:output r) (get-in r [:response :output]) (:response r)
+                       (:lines r) (:message r) (:text r) (:result r)) r)
+          rows (cond (or (nil? result) (= :ok result)) []
+                     (sequential? result) result :else [result])]
+      (into [(or (:rc r) 0)] (mapcat #(if (= "" %) [""] (s/split-lines (str %))) rows)))
+    (catch Exception e [(or (:rc (ex-data e)) 8) (or (.getMessage e) "Command failed")])))
+
+
 (defn ^{:static true :edit "2026-12-21"} device
   "Bind standard streams and spool names to a guest. Delegate private filenames to its resolver."
-  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc]}]
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command]}]
   (reify Streams$Device
     (namedIpc [_] named-ipc)
     (openTcp [_ endpoint] (TcpConnection/open endpoint))
@@ -144,9 +162,11 @@
     (invoke [_ op member stem]
       (try
         (let [id (s/upper-case member)]
-          (when-not (= op "system") (check (re-matches #"[A-Z0-9@$#]{1,8}" id) "Invalid member"))
+          (when-not (#{"system" "available"} op) (check (re-matches #"[A-Z0-9@$#]{1,8}" id) "Invalid member"))
           (into-array String (map str (case op
                                         "system" [(if mvs 0 8)]
+                                        "available" [(if guest-command 0 8)]
+                                        "command" (command-result guest-command id stem)
                                         "panel" (into [0] ((check panel "Panel unavailable") id))
                                         "rexx" (strings ((check exec "EXEC unavailable") id) stem)))))
         (catch Exception _ (into-array String ["8"]))))

@@ -11,6 +11,7 @@ void freemain(void *ptr);
 /* Caller supplies pointer slots. Strings live until program exit. */
 int panel(const char *name, char **values, int capacity);
 int rexx_stem(const char *name, const char *stem, char **values, int capacity);
+int guest_command(const char *env, const char *line, char **rows, int capacity);
 int return_count(void);
 int rexx(const char *name);
 int svc(int code, int r0, int r1);

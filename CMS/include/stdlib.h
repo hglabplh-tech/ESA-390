@@ -11,5 +11,6 @@ void *realloc(void *old, size_t size);
 void free(void *ptr);
 int abs(int n);
 int atoi(const char *text);
+int system(const char *line);
 void exit(int rc);
 #endif

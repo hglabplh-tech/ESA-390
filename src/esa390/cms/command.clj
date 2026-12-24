@@ -132,7 +132,7 @@
 (defn ^{:static true :edit "2026-12-21"} filedd
   "Expand an EXECIO DD operand against the session's current FILEDEF table."
   [me line]
-  (if-let [[_ head dd rest] (re-matches #"(?i)(EXECIO\s+(?:\*|\d+)\s+DISK[RW]\s+)(\S+)(\s*(?:\d+\s*)?(?:\(.*)?)" (s/trim line))]
+  (if-let [[_ head dd rest] (re-matches #"(?i)(EXECIO\s+(?:\*|\d+)\s+DISK[RW]\s+)(\S+)(\s*(?:\d+(?:\s+[FV](?:\s+\d+)?)?\s*)?(?:\(.*)?)" (s/trim line))]
     (str head (check (get-in me [:cms-options :dd (s/upper-case dd)]) "Undefined FILEDEF") rest)
     line))
 

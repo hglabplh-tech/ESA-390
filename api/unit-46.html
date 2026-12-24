@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cp</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cp</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cp.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-17.html'>esa390.auth</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-23.html'>esa390.cdevices</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-28.html'>esa390.cms</a> · <a href='unit-29.html'>esa390.cms.command</a> · <a href='unit-30.html'>esa390.cms.decode</a> · <a href='unit-31.html'>esa390.cms.disks</a> · <a href='unit-33.html'>esa390.cms.het</a> · <a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-37.html'>esa390.cmsfs</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-55.html'>esa390.eprop</a> · <a href='unit-67.html'>esa390.host-io</a> · <a href='unit-70.html'>esa390.interpreter</a> · <a href='unit-73.html'>esa390.jcl</a> · <a href='unit-78.html'>esa390.login</a> · <a href='unit-83.html'>esa390.mvs.command</a> · <a href='unit-84.html'>esa390.mvs.ispf</a> · <a href='unit-85.html'>esa390.mvs.station</a> · <a href='unit-86.html'>esa390.mvs.storage</a> · <a href='unit-88.html'>esa390.mvs.tso</a> · <a href='unit-90.html'>esa390.panel-stream</a> · <a href='unit-98.html'>esa390.rexx.diag</a> · <a href='unit-101.html'>esa390.rexx.panel</a> · <a href='unit-102.html'>esa390.rexx.parse</a> · <a href='unit-103.html'>esa390.rexx.runtime</a> · <a href='unit-104.html'>esa390.rights</a> · <a href='unit-108.html'>esa390.spool</a> · <a href='unit-109.html'>esa390.state</a> · <a href='unit-112.html'>esa390.subsystem3270</a> · <a href='unit-113.html'>esa390.svc</a> · <a href='unit-114.html'>esa390.syslog</a> · <a href='unit-116.html'>esa390.tcpip</a> · <a href='unit-126.html'>esa390.vse.station</a> · <a href='unit-131.html'>esa390.xedit.core</a> · <a href='unit-132.html'>esa390.xedit.filelist</a> · <a href='unit-133.html'>esa390.xedit.host</a> · <a href='unit-134.html'>esa390.xedit.panel</a><article id='L98'><h2><a href='#L98'>active</a></h2><small>Private · line 98</small><pre>(active [cp])</pre><p>Checks the availability of the running CP instance.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} active
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cp</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cp</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cp.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-17.html'>esa390.auth</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-23.html'>esa390.cdevices</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-28.html'>esa390.cms</a> · <a href='unit-29.html'>esa390.cms.command</a> · <a href='unit-30.html'>esa390.cms.decode</a> · <a href='unit-31.html'>esa390.cms.disks</a> · <a href='unit-33.html'>esa390.cms.het</a> · <a href='unit-34.html'>esa390.cms.module</a> · <a href='unit-36.html'>esa390.cms.script</a> · <a href='unit-37.html'>esa390.cmsfs</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-55.html'>esa390.eprop</a> · <a href='unit-67.html'>esa390.host-io</a> · <a href='unit-70.html'>esa390.interpreter</a> · <a href='unit-73.html'>esa390.jcl</a> · <a href='unit-78.html'>esa390.login</a> · <a href='unit-83.html'>esa390.mvs.command</a> · <a href='unit-84.html'>esa390.mvs.ispf</a> · <a href='unit-85.html'>esa390.mvs.station</a> · <a href='unit-86.html'>esa390.mvs.storage</a> · <a href='unit-88.html'>esa390.mvs.tso</a> · <a href='unit-90.html'>esa390.panel-stream</a> · <a href='unit-99.html'>esa390.rexx.diag</a> · <a href='unit-102.html'>esa390.rexx.panel</a> · <a href='unit-103.html'>esa390.rexx.parse</a> · <a href='unit-104.html'>esa390.rexx.runtime</a> · <a href='unit-105.html'>esa390.rights</a> · <a href='unit-109.html'>esa390.spool</a> · <a href='unit-110.html'>esa390.state</a> · <a href='unit-113.html'>esa390.subsystem3270</a> · <a href='unit-114.html'>esa390.svc</a> · <a href='unit-115.html'>esa390.syslog</a> · <a href='unit-117.html'>esa390.tcpip</a> · <a href='unit-127.html'>esa390.vse.station</a> · <a href='unit-132.html'>esa390.xedit.core</a> · <a href='unit-133.html'>esa390.xedit.filelist</a> · <a href='unit-134.html'>esa390.xedit.host</a> · <a href='unit-135.html'>esa390.xedit.panel</a><article id='L98'><h2><a href='#L98'>active</a></h2><small>Private · line 98</small><pre>(active [cp])</pre><p>Checks the availability of the running CP instance.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} active
   &quot;Checks the availability of the running CP instance.&quot;
   [cp] (ensure! (and (.isOpen ^HostIO (:channel cp)) (not @(:closing (:runtime cp)))) &quot;CP closed&quot;))</pre></details></article><article id='L179'><h2><a href='#L179'>admin!</a></h2><small>Public · line 179</small><pre>(admin! [cp line])</pre><p>Checks the management operands and changes the CP configuration.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} admin!
   &quot;Checks the management operands and changes the CP configuration.&quot;
@@ -90,7 +90,7 @@
               (commit! cp (update-in db [:users u :disks] dissoc (dev a)))))
         (throw (ex-info &quot;Unknown administrator command&quot; {})))))))</pre></details></article><article id='L139'><h2><a href='#L139'>arity!</a></h2><small>Private · line 139</small><pre>(arity! [args n])</pre><p>Check the number of command arguments.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} arity!
   &quot;Check the number of command arguments.&quot;
-  [args n] (ensure! (= n (count args)) &quot;Wrong command operands&quot;))</pre></details></article><article id='L1182'><h2><a href='#L1182'>assemble-file!</a></h2><small>Private · line 1182</small><pre>(assemble-file! [cp tok line])</pre><p>Read the CMS source file and write the selected outputs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} assemble-file!
+  [args n] (ensure! (= n (count args)) &quot;Wrong command operands&quot;))</pre></details></article><article id='L1217'><h2><a href='#L1217'>assemble-file!</a></h2><small>Private · line 1217</small><pre>(assemble-file! [cp tok line])</pre><p>Read the CMS source file and write the selected outputs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} assemble-file!
   &quot;Read the CMS source file and write the selected outputs.&quot;
   [cp tok line]
   (let [[_ source mode option out dest] (re-matches
@@ -107,12 +107,12 @@
         data (mapv #(if (= % &quot;IR&quot;) (module/ir-file image deck) deck) types)]
     (doseq [[file value] (map vector files data)]
       (cms-command cp tok (str &quot;WRITE &quot; file) value))
-    {:rc 0 :output files :cards (count (module/cards deck))}))</pre></details></article><article id='L2059'><h2><a href='#L2059'>assemble-program</a></h2><small>Public · line 2059</small><pre>(assemble-program [source])</pre><p>Translates the selected source text into an executable guest program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble-program
+    {:rc 0 :output files :cards (count (module/cards deck))}))</pre></details></article><article id='L2094'><h2><a href='#L2094'>assemble-program</a></h2><small>Public · line 2094</small><pre>(assemble-program [source])</pre><p>Translates the selected source text into an executable guest program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble-program
   &quot;Translates the selected source text into an executable guest program.&quot;
   [source]
   (let [image (asm/assemble source {:copies {&quot;PANEL&quot; (hio/read-text (io/resource &quot;esa390/PANEL.mac&quot;))}})]
     (ensure! (and (nil? (:sections image)) (seq (:instructions image))) &quot;Single executable section required&quot;)
-    image))</pre></details></article><article id='L1643'><h2><a href='#L1643'>assert-writable!</a></h2><small>Private · line 1643</small><pre>(assert-writable! [cp tok id])</pre><p>Revalidate the current mapping before a composite file operation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} assert-writable!
+    image))</pre></details></article><article id='L1678'><h2><a href='#L1678'>assert-writable!</a></h2><small>Private · line 1678</small><pre>(assert-writable! [cp tok id])</pre><p>Revalidate the current mapping before a composite file operation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} assert-writable!
   &quot;Revalidate the current mapping before a composite file operation.&quot;
   [cp tok id]
   (let [mode (last (s/split id #&quot; &quot;))
@@ -155,7 +155,7 @@
     (doseq [recipient recipients :let [port (:display-port recipient) receive (when port @port)] :when receive]
       (receive notice))
     (log/record! cp actor &quot;INFO&quot; (str &quot;MSG ALL &quot; (count recipients)))
-    {:delivered (count recipients)}))</pre></details></article><article id='L1925'><h2><a href='#L1925'>c-driver</a></h2><small>Private · line 1925</small><pre>(c-driver [cp tok output])</pre><p>Restrict C streams to the session's current disk mappings, tape, console and spool queues.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} c-driver
+    {:delivered (count recipients)}))</pre></details></article><article id='L1960'><h2><a href='#L1960'>c-driver</a></h2><small>Private · line 1960</small><pre>(c-driver [cp tok output])</pre><p>Restrict C streams to the session's current disk mappings, tape, console and spool queues.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} c-driver
   &quot;Restrict C streams to the session's current disk mappings, tape, console and spool queues.&quot;
   [cp tok output]
   (let [emit (fn [line]
@@ -221,7 +221,7 @@
   (let [me (session cp tok)]
     (when (and (= (:xmap me) (get-in me [:modes &quot;A&quot;])) (get-in me [:xmacros name]))
       (ensure! (= (second (:xmap me)) (mapping cp tok &quot;191&quot;)) &quot;Mapping changed&quot;)
-      (get-in me [:xmacros name]))))</pre></details></article><article id='L2081'><h2><a href='#L2081'>cics-directory!</a></h2><small>Public · line 2081</small><pre>(cics-directory! [cp tok op tx phase &amp; [value]])</pre><p>Maintain the installed DOS/VSE directory under its authenticated owner. Validate references before publication.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} cics-directory!
+      (get-in me [:xmacros name]))))</pre></details></article><article id='L2116'><h2><a href='#L2116'>cics-directory!</a></h2><small>Public · line 2116</small><pre>(cics-directory! [cp tok op tx phase &amp; [value]])</pre><p>Maintain the installed DOS/VSE directory under its authenticated owner. Validate references before publication.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} cics-directory!
   &quot;Maintain the installed DOS/VSE directory under its authenticated owner. Validate references before publication.&quot;
   [cp tok op tx phase &amp; [value]]
   (locking cp
@@ -273,7 +273,7 @@
                 (when (and value (not= value &quot;NONE&quot;)) (ensure! (maps value) &quot;Missing mapset&quot;))
                 (save (assoc catalog :transactions (assoc directory tx name)
                              :links (cond (nil? value) links (= value &quot;NONE&quot;) (dissoc links tx) :else (assoc links tx value)))))))
-        (throw (ex-info &quot;Unknown transaction command&quot; {}))))))</pre></details></article><article id='L1426'><h2><a href='#L1426'>cms-cics!</a></h2><small>Private · line 1426</small><pre>(cms-cics! [cp tok line])</pre><p>Submit C or start a registered transaction. Never hold the CP lock during interactive input.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} cms-cics!
+        (throw (ex-info &quot;Unknown transaction command&quot; {}))))))</pre></details></article><article id='L1461'><h2><a href='#L1461'>cms-cics!</a></h2><small>Private · line 1461</small><pre>(cms-cics! [cp tok line])</pre><p>Submit C or start a registered transaction. Never hold the CP lock during interactive input.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} cms-cics!
   &quot;Submit C or start a registered transaction. Never hold the CP lock during interactive input.&quot;
   [cp tok line]
   (let [[matched action member dest] (re-matches #&quot;CICS(?:\s+(RUN|START)\s+([A-Z0-9@$#]{1,8}))?(?:\s+TO\s+([A-Z0-9@$#]{1,8}))?&quot; (s/upper-case (s/trim line)))
@@ -332,7 +332,7 @@
       (&quot;WRITE&quot; &quot;TYPE&quot; &quot;ERASE&quot;)
       (do (when (= op &quot;WRITE&quot;) (ensure! text &quot;Missing text&quot;))
           (fs/operate (resolve-mode c) ({&quot;WRITE&quot; :write &quot;TYPE&quot; (if (= payload :stored) :stored :read) &quot;ERASE&quot; :erase} op)
-                      (str a &quot; &quot; b) text)))))</pre></details></article><article id='L1451'><h2><a href='#L1451'>cms-ispf!</a></h2><small>Private · line 1451</small><pre>(cms-ispf! [cp tok])</pre><p>Run the CMS ISPF menu on the current terminal with private CMS file callbacks.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cms-ispf!
+                      (str a &quot; &quot; b) text)))))</pre></details></article><article id='L1486'><h2><a href='#L1486'>cms-ispf!</a></h2><small>Private · line 1486</small><pre>(cms-ispf! [cp tok])</pre><p>Run the CMS ISPF menu on the current terminal with private CMS file callbacks.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cms-ispf!
   &quot;Run the CMS ISPF menu on the current terminal with private CMS file callbacks.&quot;
   [cp tok]
   (ispf/menu!
@@ -366,7 +366,7 @@
         {:keys [key values]} (term/panel-result panel (panel-dialog! cp tok panel fields))]
     (rparse/assign vars &quot;AID&quot; (s/upper-case (name key)))
     (doseq [f (filter :input fields)] (rparse/assign vars (:id f) (get values (:id f) &quot;&quot;)))
-    {:rc (if (= key :enter) 0 8)}))</pre></details></article><article id='L1651'><h2><a href='#L1651'>cms-line!</a></h2><small>Private · line 1651</small><pre>(cms-line! [cp tok line vars &amp; [fallback]])</pre><p>Bind the CMS parser to the current session and device layer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} cms-line!
+    {:rc (if (= key :enter) 0 8)}))</pre></details></article><article id='L1686'><h2><a href='#L1686'>cms-line!</a></h2><small>Private · line 1686</small><pre>(cms-line! [cp tok line vars &amp; [fallback]])</pre><p>Bind the CMS parser to the current session and device layer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} cms-line!
   &quot;Bind the CMS parser to the current session and device layer.&quot;
   [cp tok line vars &amp; [fallback]]
   (let [me (session cp tok)
@@ -416,18 +416,18 @@
                                                    (file-mode cp tok op &quot;EXEC&quot;) (file-mode cp tok op &quot;MODULE&quot;)))))}]
     (if (#{&quot;MOVEFILE&quot; &quot;SORT&quot; &quot;COPYAPP&quot; &quot;APPEND&quot; &quot;CREATE&quot;} (first (cmd/split-line line)))
       (locking cp (cli/execute! dispatch line))
-      (cli/execute! dispatch line))))</pre></details></article><article id='L1024'><h2><a href='#L1024'>cms-read</a></h2><small>Private · line 1024</small><pre>(cms-read [cp tok name type])</pre><p>Read the specified CMS file in the session context.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cms-read
+      (cli/execute! dispatch line))))</pre></details></article><article id='L1059'><h2><a href='#L1059'>cms-read</a></h2><small>Private · line 1059</small><pre>(cms-read [cp tok name type])</pre><p>Read the specified CMS file in the session context.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cms-read
   &quot;Read the specified CMS file in the session context.&quot;
   [cp tok name type]
   (let [mode (ensure! (file-mode cp tok name type) (str &quot;Missing &quot; name &quot; &quot; type))]
-    (cms-command cp tok (str &quot;TYPE &quot; name &quot; &quot; type &quot; &quot; mode))))</pre></details></article><article id='L1250'><h2><a href='#L1250'>cms-run</a></h2><small>Private · line 1250</small><pre>(cms-run [cp tok filename args])</pre><p>Starts a CMS program in the current session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cms-run
+    (cms-command cp tok (str &quot;TYPE &quot; name &quot; &quot; type &quot; &quot; mode))))</pre></details></article><article id='L1285'><h2><a href='#L1285'>cms-run</a></h2><small>Private · line 1285</small><pre>(cms-run [cp tok filename args])</pre><p>Starts a CMS program in the current session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cms-run
   &quot;Starts a CMS program in the current session.&quot;
   [cp tok filename args]
   (let [name (name! (s/upper-case (or filename &quot;&quot;)))
         type (locking cp (if (get-in (session cp tok) [:resident [name &quot;EXEC&quot;]]) &quot;EXEC&quot; (some #(when (file-mode cp tok name %) %) [&quot;EXEC&quot; &quot;MODULE&quot; &quot;TEXT&quot;])))]
     (if (or (= type &quot;EXEC&quot;) (nil? type)) (run-script cp tok &quot;EXEC&quot; name args)
       (do (locking cp (loader! cp tok (str (if (= type &quot;TEXT&quot;) &quot;LOAD &quot; &quot;LOADMOD &quot;) name)))
-          (start-loaded cp tok &quot;*&quot; args)))))</pre></details></article><article id='L1098'><h2><a href='#L1098'>cobol-compile!</a></h2><small>Private · line 1098</small><pre>(cobol-compile! [cp tok arg args])</pre><p>Compile a CMS COBOL member into a validated interpreter TEXT deck.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cobol-compile!
+          (start-loaded cp tok &quot;*&quot; args)))))</pre></details></article><article id='L1133'><h2><a href='#L1133'>cobol-compile!</a></h2><small>Private · line 1133</small><pre>(cobol-compile! [cp tok arg args])</pre><p>Compile a CMS COBOL member into a validated interpreter TEXT deck.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cobol-compile!
   &quot;Compile a CMS COBOL member into a validated interpreter TEXT deck.&quot;
   [cp tok arg args]
   (let [name (name! (s/upper-case (or arg &quot;&quot;)))
@@ -445,7 +445,7 @@
                                     (when m (cms-command cp tok (str &quot;TYPE &quot; n &quot; COPY &quot; m)))))))]
     (assert-writable! cp tok id)
     (cms-command cp tok (str &quot;WRITE &quot; id) deck)
-    {:rc 0 :output [id]}))</pre></details></article><article id='L1119'><h2><a href='#L1119'>cobol-run!</a></h2><small>Private · line 1119</small><pre>(cobol-run! [cp tok deck])</pre><p>Run one COBOL deck with fresh working storage and the current CMS console.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cobol-run!
+    {:rc 0 :output [id]}))</pre></details></article><article id='L1154'><h2><a href='#L1154'>cobol-run!</a></h2><small>Private · line 1154</small><pre>(cobol-run! [cp tok deck])</pre><p>Run one COBOL deck with fresh working storage and the current CMS console.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} cobol-run!
   &quot;Run one COBOL deck with fresh working storage and the current CMS console.&quot;
   [cp tok deck]
   (let [output (atom []) size (atom 0)
@@ -486,7 +486,7 @@
       {:rc (Cobol72/run deck devices) :response @output}
       (finally (locking cp
                  (when (get @(:live cp) tok)
-                   (swap! (:live cp) assoc-in [tok :busy] false)))))))</pre></details></article><article id='L1738'><h2><a href='#L1738'>command!</a></h2><small>Public · line 1738</small><pre>(command! [cp tok line])</pre><p>Logs the command status without parameters. Guest errors remain visible to the caller.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
+                   (swap! (:live cp) assoc-in [tok :busy] false)))))))</pre></details></article><article id='L1773'><h2><a href='#L1773'>command!</a></h2><small>Public · line 1773</small><pre>(command! [cp tok line])</pre><p>Logs the command status without parameters. Guest errors remain visible to the caller.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
   &quot;Logs the command status without parameters. Guest errors remain visible to the caller.&quot;
   [cp tok line]
   (let [uid (:uid (get @(:live cp) tok))
@@ -599,9 +599,9 @@
       (and (= :smsg kind) (= &quot;EPROP&quot; dest)) (eprop-request! cp tok actor body)
       (and (= &quot;OPERATOR&quot; dest) (rights/allowed? db actor &quot;MSG OPERATOR&quot; [] &quot;DIRECT&quot;))
       (operator-message! cp tok actor body)
-      :else (send! cp actor kind dest body))))</pre></details></article><article id='L1260'><h2><a href='#L1260'>editing?</a></h2><small>Public · line 1260</small><pre>(editing? [cp tok])</pre><p>Checks for an active XEDIT buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} editing?
+      :else (send! cp actor kind dest body))))</pre></details></article><article id='L1295'><h2><a href='#L1295'>editing?</a></h2><small>Public · line 1295</small><pre>(editing? [cp tok])</pre><p>Checks for an active XEDIT buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} editing?
   &quot;Checks for an active XEDIT buffer.&quot;
-  [cp tok] (boolean (:editor (session cp tok))))</pre></details></article><article id='L1265'><h2><a href='#L1265'>editor-host</a></h2><small>Private · line 1265</small><pre>(editor-host [cp tok])</pre><p>Provides the file functions for XEDIT.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} editor-host
+  [cp tok] (boolean (:editor (session cp tok))))</pre></details></article><article id='L1300'><h2><a href='#L1300'>editor-host</a></h2><small>Private · line 1300</small><pre>(editor-host [cp tok])</pre><p>Provides the file functions for XEDIT.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} editor-host
   &quot;Provides the file functions for XEDIT.&quot;
   [cp tok]
   (let [getbuf #(locking cp (:editor (session cp tok)))
@@ -645,7 +645,7 @@
                   (when (and (getbuf) (seq (:output result)))
                     (putbuf (assoc (getbuf) :message (last (:output result)))))
                   (merge (xh/reply (getbuf) (:rc result)) (select-keys result [:output :variables])))
-                (when-not optional (xe/fail 1 (str &quot;Unknown command or macro &quot; name))))))}))</pre></details></article><article id='L1320'><h2><a href='#L1320'>editor-key!</a></h2><small>Public · line 1320</small><pre>(editor-key! [cp tok key])</pre><p>Processes a button; FILELIST launches arbitrary CMS programs outside the CP monitor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} editor-key!
+                (when-not optional (xe/fail 1 (str &quot;Unknown command or macro &quot; name))))))}))</pre></details></article><article id='L1355'><h2><a href='#L1355'>editor-key!</a></h2><small>Public · line 1355</small><pre>(editor-key! [cp tok key])</pre><p>Processes a button; FILELIST launches arbitrary CMS programs outside the CP monitor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} editor-key!
   &quot;Processes a button; FILELIST launches arbitrary CMS programs outside the CP monitor.&quot;
   [cp tok key]
   (let [{:keys [getbuf putbuf] :as host} (editor-host cp tok)]
@@ -706,10 +706,10 @@
     (when (get-in @(:live cp) [tok :accept?])
       (swap! (:live cp) update-in [tok :smsg] conj
              {:from &quot;EPROP&quot; :to actor :type :smsg :text (pr-str result) :time (System/currentTimeMillis)}))
-    (select-keys result [:rc :exec])))</pre></details></article><article id='L2067'><h2><a href='#L2067'>execute!</a></h2><small>Public · line 2067</small><pre>(execute! [cp tok source])</pre><p>Carry out the prepared guest program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute!
+    (select-keys result [:rc :exec])))</pre></details></article><article id='L2102'><h2><a href='#L2102'>execute!</a></h2><small>Public · line 2102</small><pre>(execute! [cp tok source])</pre><p>Carry out the prepared guest program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute!
   &quot;Carry out the prepared guest program.&quot;
   [cp tok source]
-  (let [a (assemble-program source)] (run! cp tok (:instructions a) a)))</pre></details></article><article id='L1017'><h2><a href='#L1017'>file-mode</a></h2><small>Private · line 1017</small><pre>(file-mode [cp tok name type])</pre><p>Determines the CMS disk letter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} file-mode
+  (let [a (assemble-program source)] (run! cp tok (:instructions a) a)))</pre></details></article><article id='L1052'><h2><a href='#L1052'>file-mode</a></h2><small>Private · line 1052</small><pre>(file-mode [cp tok name type])</pre><p>Determines the CMS disk letter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} file-mode
   &quot;Determines the CMS disk letter.&quot;
   [cp tok name type]
   (some #(when (some #{(str name &quot; &quot; type &quot; &quot; %)} (cms-command cp tok (str &quot;FILELIST &quot; %))) %)
@@ -717,7 +717,7 @@
   &quot;Checks CMS patterns with star and percent as placeholders for any or individual characters.&quot;
   [pattern]
   (ensure! (re-matches #&quot;[A-Z0-9@$#*%]+&quot; pattern) &quot;Invalid CMS file pattern&quot;)
-  (re-pattern (apply str (map #(case % \* &quot;.*&quot; \% &quot;.&quot; (java.util.regex.Pattern/quote (str %))) pattern))))</pre></details></article><article id='L1377'><h2><a href='#L1377'>files!</a></h2><small>Private · line 1377</small><pre>(files! [cp tok line])</pre><p>Resolves CMS disk aliases, retains transfer encoding and prevents replacement on COPY and RENAME.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} files!
+  (re-pattern (apply str (map #(case % \* &quot;.*&quot; \% &quot;.&quot; (java.util.regex.Pattern/quote (str %))) pattern))))</pre></details></article><article id='L1412'><h2><a href='#L1412'>files!</a></h2><small>Private · line 1412</small><pre>(files! [cp tok line])</pre><p>Resolves CMS disk aliases, retains transfer encoding and prevents replacement on COPY and RENAME.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} files!
   &quot;Resolves CMS disk aliases, retains transfer encoding and prevents replacement on COPY and RENAME.&quot;
   [cp tok line]
   (locking cp
@@ -760,7 +760,7 @@
                       [m body] (s/split (or tail &quot;&quot;) #&quot;\s+&quot; 2)
                       explicit (and body (re-matches #&quot;(?i)[A-Z]1?&quot; m))]
                   (ensure! (seq tail) &quot;WRITE name type [mode] text&quot;)
-                  (cms-command cp tok (str &quot;WRITE &quot; (id n ft (when explicit m))) (if explicit body tail)))))))</pre></details></article><article id='L1053'><h2><a href='#L1053'>fortran-compile!</a></h2><small>Private · line 1053</small><pre>(fortran-compile! [cp tok arg args])</pre><p>Compile a CMS FORTRAN member into the local guest TEXT representation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} fortran-compile!
+                  (cms-command cp tok (str &quot;WRITE &quot; (id n ft (when explicit m))) (if explicit body tail)))))))</pre></details></article><article id='L1088'><h2><a href='#L1088'>fortran-compile!</a></h2><small>Private · line 1088</small><pre>(fortran-compile! [cp tok arg args])</pre><p>Compile a CMS FORTRAN member into the local guest TEXT representation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} fortran-compile!
   &quot;Compile a CMS FORTRAN member into the local guest TEXT representation.&quot;
   [cp tok arg args]
   (let [name (name! (s/upper-case (or arg &quot;&quot;)))
@@ -771,7 +771,7 @@
         deck (Fortran77/compile source)]
     (assert-writable! cp tok id)
     (cms-command cp tok (str &quot;WRITE &quot; id) deck)
-    {:rc 0 :output [id]}))</pre></details></article><article id='L1067'><h2><a href='#L1067'>fortran-run!</a></h2><small>Private · line 1067</small><pre>(fortran-run! [cp tok deck])</pre><p>Bind the interpreter to CMS disk mappings, keyboard and console for this run.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} fortran-run!
+    {:rc 0 :output [id]}))</pre></details></article><article id='L1102'><h2><a href='#L1102'>fortran-run!</a></h2><small>Private · line 1102</small><pre>(fortran-run! [cp tok deck])</pre><p>Bind the interpreter to CMS disk mappings, keyboard and console for this run.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} fortran-run!
   &quot;Bind the interpreter to CMS disk mappings, keyboard and console for this run.&quot;
   [cp tok deck]
   (let [output (atom []) size (atom 0)
@@ -801,13 +801,26 @@
                  (when (get @(:live cp) tok)
                    (swap! (:live cp) assoc-in [tok :busy] false)))))))</pre></details></article><article id='L270'><h2><a href='#L270'>fresh</a></h2><small>Private · line 270</small><pre>(fresh [n])</pre><p>Initializes the fleeting state of a new session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} fresh
   &quot;Initializes the fleeting state of a new session.&quot;
-  [n] (assoc (vm/initial-state) :memory (byte-array n)))</pre></details></article><article id='L1031'><h2><a href='#L1031'>import-text!</a></h2><small>Public · line 1031</small><pre>(import-text! [cp tok name data])</pre><p>Transfers text to the guest file system.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} import-text!
+  [n] (assoc (vm/initial-state) :memory (byte-array n)))</pre></details></article><article id='L813'><h2><a href='#L813'>global-value!</a></h2><small>Private · line 813</small><pre>(global-value! [cp tok name value selector])</pre><p>Access CMS VALUE selectors through the session's GLOBALV table and disk permissions.</p><details><summary>Source</summary><pre>(defn- global-value!
+  &quot;Access CMS VALUE selectors through the session's GLOBALV table and disk permissions.&quot;
+  [cp tok name value selector]
+  (locking cp
+    (let [[pool group extra] (s/split (s/upper-case (s/trim selector)) #&quot;\s+&quot;)
+          _ (ensure! (and (not extra) (#{&quot;GLOBAL&quot; &quot;LASTING&quot; &quot;SESSION&quot;} pool)) &quot;Invalid VALUE selector&quot;)
+          key (if (or (nil? group) (= group &quot;UNNAMED&quot;)) name [group name])
+          old (get-in (session cp tok) [:cms-options :values key] &quot;&quot;)]
+      (when (some? value)
+        (when (not= pool &quot;GLOBAL&quot;)
+          (let [data (assoc (pool-data cp tok pool) key value)]
+            (cms-command cp tok (str &quot;WRITE &quot; pool &quot; GLOBALV A&quot;) (str &quot;ESA390-GLOBALV-1 &quot; (pr-str data)))))
+        (swap! (:live cp) assoc-in [tok :cms-options :values key] value))
+      old)))</pre></details></article><article id='L1066'><h2><a href='#L1066'>import-text!</a></h2><small>Public · line 1066</small><pre>(import-text! [cp tok name data])</pre><p>Transfers text to the guest file system.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} import-text!
   &quot;Transfers text to the guest file system.&quot;
   [cp tok name data]
   (locking cp
     (let [file (module/text-file data) cards (module/cards file)]
       (cms-command cp tok (str &quot;WRITE &quot; (name! (s/upper-case name)) &quot; TEXT A&quot;) file)
-      {:rc 0 :cards (count cards)})))</pre></details></article><article id='L1912'><h2><a href='#L1912'>install-terminal</a></h2><small>Public · line 1912</small><pre>(install-terminal [cpu host tok])</pre><p>Connects the virtual terminal to the guest’s SVC table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install-terminal
+      {:rc 0 :cards (count cards)})))</pre></details></article><article id='L1947'><h2><a href='#L1947'>install-terminal</a></h2><small>Public · line 1947</small><pre>(install-terminal [cpu host tok])</pre><p>Connects the virtual terminal to the guest’s SVC table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install-terminal
   &quot;Connects the virtual terminal to the guest’s SVC table.&quot;
   [cpu host tok]
   (-&gt; (term/install cpu host #(screen host tok) (fn [&amp; args] (apply terminal! host tok args)))
@@ -817,7 +830,7 @@
                          (let [n (cms/reg state 0) p (cms/reg state 1)]
                            (ensure! (&lt;= 2 n 65535) &quot;Invalid printer record length&quot;)
                            (print-stream! host tok (cms/storage state p n))
-                           (assoc-in state [:gpr 15] 0))))))</pre></details></article><article id='L1360'><h2><a href='#L1360'>interactive!</a></h2><small>Public · line 1360</small><pre>(interactive! [cp tok line])</pre><p>Open FILELIST at the interactive CMS terminal; programmatic FILELIST still returns rows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} interactive!
+                           (assoc-in state [:gpr 15] 0))))))</pre></details></article><article id='L1395'><h2><a href='#L1395'>interactive!</a></h2><small>Public · line 1395</small><pre>(interactive! [cp tok line])</pre><p>Open FILELIST at the interactive CMS terminal; programmatic FILELIST still returns rows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} interactive!
   &quot;Open FILELIST at the interactive CMS terminal; programmatic FILELIST still returns rows.&quot;
   [cp tok line]
   (let [[_ spec] (re-matches #&quot;(?i)\s*(?:CMS\s+)?(?:FILELIST|FL|FLST|FILE\s+LIST)(?:\s+(.*?))?\s*&quot; line)]
@@ -831,7 +844,7 @@
         (if (editing? cp tok) (s/join &quot;\n&quot; (term/display (screen cp tok))) (:message r)))
       :else
       (let [r (command! cp tok line)]
-        (if (editing? cp tok) (s/join &quot;\n&quot; (term/display (screen cp tok))) r)))))</pre></details></article><article id='L1767'><h2><a href='#L1767'>io!</a></h2><small>Public · line 1767</small><pre>(io! [cp tok a op &amp; args])</pre><p>Performs the requested device access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} io!
+        (if (editing? cp tok) (s/join &quot;\n&quot; (term/display (screen cp tok))) r)))))</pre></details></article><article id='L1802'><h2><a href='#L1802'>io!</a></h2><small>Public · line 1802</small><pre>(io! [cp tok a op &amp; args])</pre><p>Performs the requested device access.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} io!
   &quot;Performs the requested device access.&quot;
   [cp tok a op &amp; args]
   (locking cp
@@ -852,7 +865,7 @@
             (if write? (disk/record! d (+ start n) h r k data)
                 (ensure! (some #(when (= r (:id %)) %) (disk/records d (+ start n) h))
                          &quot;Record not found&quot;)))
-          (throw (ex-info &quot;Invalid disk operation&quot; {})))))))</pre></details></article><article id='L1791'><h2><a href='#L1791'>job!</a></h2><small>Public · line 1791</small><pre>(job! [cp tok a system source &amp; [programs]])</pre><p>Starts a job with the assigned devices.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} job!
+          (throw (ex-info &quot;Invalid disk operation&quot; {})))))))</pre></details></article><article id='L1826'><h2><a href='#L1826'>job!</a></h2><small>Public · line 1826</small><pre>(job! [cp tok a system source &amp; [programs]])</pre><p>Starts a job with the assigned devices.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} job!
   &quot;Starts a job with the assigned devices.&quot;
   [cp tok a system source &amp; [programs]]
   (locking cp
@@ -869,7 +882,7 @@
                                                                  (boolean hold) (or copies 1))]
                                         [db (conj ids (:id desc))])) [db []] jobs)]
           (when (seq ids) (commit! cp next-db))
-          (assoc report :printer-ids ids))))))</pre></details></article><article id='L2073'><h2><a href='#L2073'>launch!</a></h2><small>Public · line 2073</small><pre>(launch! [cp tok source])</pre><p>Starts the guest order with the desired configuration.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} launch!
+          (assoc report :printer-ids ids))))))</pre></details></article><article id='L2108'><h2><a href='#L2108'>launch!</a></h2><small>Public · line 2108</small><pre>(launch! [cp tok source])</pre><p>Starts the guest order with the desired configuration.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} launch!
   &quot;Starts the guest order with the desired configuration.&quot;
   [cp tok source]
   (let [a (assemble-program source)]
@@ -879,7 +892,7 @@
   [arg]
   (let [m (s/upper-case (or arg &quot;*&quot;))]
     (ensure! (re-matches #&quot;(?:[A-Z]1?|\*)&quot; m) &quot;Expected disk A, A1, B, B1, C, C1, P, P1 or *&quot;)
-    (subs m 0 1)))</pre></details></article><article id='L1823'><h2><a href='#L1823'>load!</a></h2><small>Public · line 1823</small><pre>(load! [cp tok offset data])</pre><p>Loads the program into the guest memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
+    (subs m 0 1)))</pre></details></article><article id='L1858'><h2><a href='#L1858'>load!</a></h2><small>Public · line 1858</small><pre>(load! [cp tok offset data])</pre><p>Loads the program into the guest memory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
   &quot;Loads the program into the guest memory.&quot;
   [cp tok offset data]
   (locking cp
@@ -900,7 +913,7 @@
                           :let [[name type] (s/split id #&quot; &quot;)] :when (= &quot;XEDIT&quot; type)]
                       [name (cms-command cp tok (str &quot;TYPE &quot; id))])))]
     (swap! (:live cp) update tok assoc :xmacros sources :xmap mapping)
-    (keys sources)))</pre></details></article><article id='L1202'><h2><a href='#L1202'>loader!</a></h2><small>Private · line 1202</small><pre>(loader! [cp tok line])</pre><p>Processes the CMS loading commands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} loader!
+    (keys sources)))</pre></details></article><article id='L1237'><h2><a href='#L1237'>loader!</a></h2><small>Private · line 1237</small><pre>(loader! [cp tok line])</pre><p>Processes the CMS loading commands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} loader!
   &quot;Processes the CMS loading commands.&quot;
   [cp tok line]
   (let [[op a &amp; opts] (s/split (s/upper-case (s/trim line)) #&quot;\s+&quot;)
@@ -945,7 +958,7 @@
             target (name! (or a (:name image))) mode (or (first opts) &quot;A&quot;)]
         (ensure! (and (&lt;= (count opts) 1) (re-matches #&quot;[A-Z]&quot; mode)) &quot;GENMOD [name [mode]]&quot;)
         (cms-command cp tok (str &quot;WRITE &quot; target &quot; MODULE &quot; mode) (module/encode image))
-        {:name target :type :module :mode mode :size (count (:bytes image)) :rc 0}))))</pre></details></article><article id='L905'><h2><a href='#L905'>local-batch!</a></h2><small>Private · line 905</small><pre>(local-batch! [cp tok op arg])</pre><p>Start a local batch order.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} local-batch!
+        {:name target :type :module :mode mode :size (count (:bytes image)) :rc 0}))))</pre></details></article><article id='L940'><h2><a href='#L940'>local-batch!</a></h2><small>Private · line 940</small><pre>(local-batch! [cp tok op arg])</pre><p>Start a local batch order.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} local-batch!
   &quot;Start a local batch order.&quot;
   [cp tok op arg]
   (let [db @(:state cp) uid (:uid (session cp tok)) u (user db uid)
@@ -961,7 +974,7 @@
                                            ([_] (throw (ex-info &quot;Submit assembler source from CMS&quot; {})))
                                            ([n ft] (ensure! (get-in u [:c-library [n ft]]) (str &quot;Missing VSE member &quot; n &quot; &quot; ft)))))]
     (commit! cp next-db)
-    (receive-vse! cp tok (str (:reader-id r)))))</pre></details></article><article id='L1628'><h2><a href='#L1628'>locked-command!</a></h2><small>Private · line 1628</small><pre>(locked-command! [cp tok line])</pre><p>Only explicit or positively identified CP commands reach the CP processor.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} locked-command!
+    (receive-vse! cp tok (str (:reader-id r)))))</pre></details></article><article id='L1663'><h2><a href='#L1663'>locked-command!</a></h2><small>Private · line 1663</small><pre>(locked-command! [cp tok line])</pre><p>Only explicit or positively identified CP commands reach the CP processor.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} locked-command!
   &quot;Only explicit or positively identified CP commands reach the CP processor.&quot;
   [cp tok line]
   (locking cp
@@ -1010,7 +1023,7 @@
             (if resumed?
               (swap! (:live cp) update tok assoc :disconnected? true :lease nil :console-address nil)
               (swap! (:live cp) dissoc tok))))
-        (throw e)))))</pre></details></article><article id='L1759'><h2><a href='#L1759'>mapping</a></h2><small>Private · line 1759</small><pre>(mapping [cp tok a])</pre><p>Resolves the virtual assignment to the disk image.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mapping
+        (throw e)))))</pre></details></article><article id='L1794'><h2><a href='#L1794'>mapping</a></h2><small>Private · line 1794</small><pre>(mapping [cp tok a])</pre><p>Resolves the virtual assignment to the disk image.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mapping
   &quot;Resolves the virtual assignment to the disk image.&quot;
   [cp tok a]
   (let [u (:uid (session cp tok)) db @(:state cp)
@@ -1022,14 +1035,14 @@
     (ensure! (= :cms (:system (session cp tok))) &quot;CMS login required&quot;)
     (let [state (het/mount path)]
       (swap! (:live cp) assoc-in [tok :tape] state)
-      (second (het/command state &quot;TAPE STATUS&quot; nil)))))</pre></details></article><article id='L924'><h2><a href='#L924'>mvs-target</a></h2><small>Private · line 924</small><pre>(mvs-target [cp uid target])</pre><p>Checks sender permission before accessing the remote guest.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mvs-target
+      (second (het/command state &quot;TAPE STATUS&quot; nil)))))</pre></details></article><article id='L959'><h2><a href='#L959'>mvs-target</a></h2><small>Private · line 959</small><pre>(mvs-target [cp uid target])</pre><p>Checks sender permission before accessing the remote guest.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mvs-target
   &quot;Checks sender permission before accessing the remote guest.&quot;
   [cp uid target]
   (let [spec (user @(:state cp) target)]
     (ensure! (= uid (get-in spec [:mvs :sender])) &quot;Unauthorized MVS sender&quot;)
     [(:mvs-state (session cp (ensure! (online cp target) &quot;MVS offline&quot;))) spec]))</pre></details></article><article id='L21'><h2><a href='#L21'>name!</a></h2><small>Private · line 21</small><pre>(name! [x])</pre><p>Checks the name before inclusion in the list.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} name!
   &quot;Checks the name before inclusion in the list.&quot;
-  [x] (ensure! (and x (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; x)) &quot;Invalid ID&quot;) x)</pre></details></article><article id='L1040'><h2><a href='#L1040'>new-load</a></h2><small>Private · line 1040</small><pre>(new-load [cp tok name image])</pre><p>Prepare the loading of a new module.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} new-load
+  [x] (ensure! (and x (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; x)) &quot;Invalid ID&quot;) x)</pre></details></article><article id='L1075'><h2><a href='#L1075'>new-load</a></h2><small>Private · line 1075</small><pre>(new-load [cp tok name image])</pre><p>Prepare the loading of a new module.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} new-load
   &quot;Prepare the loading of a new module.&quot;
   [cp tok name image]
   (let [me (session cp tok) n (count (get-in me [:cpu :memory]))
@@ -1111,7 +1124,7 @@
       (ensure! (terminal :read) &quot;No AID received&quot;)
       (finally (locking cp
                  (when (get @(:live cp) tok)
-                   (swap! (:live cp) assoc-in [tok :terminal] old)))))))</pre></details></article><article id='L1870'><h2><a href='#L1870'>panel-service</a></h2><small>Private · line 1870</small><pre>(panel-service [host tok state ir])</pre><p>Ties panel operations to the registered session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} panel-service
+                   (swap! (:live cp) assoc-in [tok :terminal] old)))))))</pre></details></article><article id='L1905'><h2><a href='#L1905'>panel-service</a></h2><small>Private · line 1905</small><pre>(panel-service [host tok state ir])</pre><p>Ties panel operations to the registered session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} panel-service
   &quot;Ties panel operations to the registered session.&quot;
   [host tok state ir]
   (let [load? (= 247 (nth ir 3))
@@ -1143,10 +1156,22 @@
       (user db u)
       (ensure! (not= u &quot;SYSLOG&quot;) &quot;Service account&quot;)
       (ensure! (not (online cp u)) &quot;Log off before changing password&quot;)
-      (commit! cp (assoc-in db [:users u :credential] (auth/credential chars))))))</pre></details></article><article id='L1837'><h2><a href='#L1837'>peek-memory</a></h2><small>Public · line 1837</small><pre>(peek-memory [cp tok offset n])</pre><p>Read the requested memory area for inspection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} peek-memory
+      (commit! cp (assoc-in db [:users u :credential] (auth/credential chars))))))</pre></details></article><article id='L1872'><h2><a href='#L1872'>peek-memory</a></h2><small>Public · line 1872</small><pre>(peek-memory [cp tok offset n])</pre><p>Read the requested memory area for inspection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} peek-memory
   &quot;Read the requested memory area for inspection.&quot;
   [cp tok offset n]
-  (locking cp (cms/storage (:cpu (session cp tok)) offset n)))</pre></details></article><article id='L1897'><h2><a href='#L1897'>print-stream!</a></h2><small>Public · line 1897</small><pre>(print-stream! [host tok record])</pre><p>Apply a 3270 write to the session printer buffer. Commit one non-display-safe text page to PRT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} print-stream!
+  (locking cp (cms/storage (:cpu (session cp tok)) offset n)))</pre></details></article><article id='L799'><h2><a href='#L799'>pool-data</a></h2><small>Private · line 799</small><pre>(pool-data [cp tok pool])</pre><p>Read only this emulator's GLOBALV format and refuse unrelated files.</p><details><summary>Source</summary><pre>(defn- pool-data
+  &quot;Read only this emulator's GLOBALV format and refuse unrelated files.&quot;
+  [cp tok pool]
+  (let [id (str pool &quot; GLOBALV A&quot;)]
+    (if (seq (cms-command cp tok (str &quot;FILELIST &quot; id)))
+      (let [text (cms-command cp tok (str &quot;TYPE &quot; id))
+            _ (ensure! (s/starts-with? text &quot;ESA390-GLOBALV-1 &quot;) &quot;Unrecognized GLOBALV file&quot;)
+            data (edn/read-string (subs text (count &quot;ESA390-GLOBALV-1 &quot;)))]
+        (ensure! (and (map? data) (every? string? (vals data))
+                      (every? #(or (string? %) (and (vector? %) (= 2 (count %)) (every? string? %))) (keys data)))
+                 &quot;Invalid GLOBALV table&quot;)
+        data)
+      {})))</pre></details></article><article id='L1932'><h2><a href='#L1932'>print-stream!</a></h2><small>Public · line 1932</small><pre>(print-stream! [host tok record])</pre><p>Apply a 3270 write to the session printer buffer. Commit one non-display-safe text page to PRT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} print-stream!
   &quot;Apply a 3270 write to the session printer buffer. Commit one non-display-safe text page to PRT.&quot;
   [host tok record]
   (locking host
@@ -1158,7 +1183,7 @@
                                    (or class &quot;A&quot;) (boolean hold) (or copies 1))]
       (commit! host updated)
       (swap! (:live host) assoc-in [tok :printer] page)
-      job)))</pre></details></article><article id='L1475'><h2><a href='#L1475'>process-command!</a></h2><small>Private · line 1475</small><pre>(process-command! [cp tok line])</pre><p>Checks the active session and forwards the command to the responsible CP or guest service.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} process-command!
+      job)))</pre></details></article><article id='L1510'><h2><a href='#L1510'>process-command!</a></h2><small>Private · line 1510</small><pre>(process-command! [cp tok line])</pre><p>Checks the active session and forwards the command to the responsible CP or guest service.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} process-command!
   &quot;Checks the active session and forwards the command to the responsible CP or guest service.&quot;
   [cp tok line]
   (let [[cmd arg args] (s/split (s/trim line) #&quot;\s+&quot; 3)
@@ -1315,7 +1340,7 @@
                         (format &quot;%-8s - %s&quot; uid (if disconnected? &quot;DSC&quot; (format &quot;%04X&quot; console-address))))
                       (sort-by :uid (vals @(:live cp))))]
     ;; Preserve one entry per guest for callers while fitting four entries per console row.
-    (with-meta entries {:console-text (s/join &quot;\n&quot; (map #(s/join &quot;, &quot; %) (partition-all 4 entries)))})))</pre></details></article><article id='L877'><h2><a href='#L877'>receive-vse!</a></h2><small>Private · line 877</small><pre>(receive-vse! [cp tok arg])</pre><p>Takes a VSE return from the virtual reader.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} receive-vse!
+    (with-meta entries {:console-text (s/join &quot;\n&quot; (map #(s/join &quot;, &quot; %) (partition-all 4 entries)))})))</pre></details></article><article id='L912'><h2><a href='#L912'>receive-vse!</a></h2><small>Private · line 912</small><pre>(receive-vse! [cp tok arg])</pre><p>Takes a VSE return from the virtual reader.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} receive-vse!
   &quot;Takes a VSE return from the virtual reader.&quot;
   [cp tok arg]
   (let [uid (:uid (session cp tok))
@@ -1354,7 +1379,7 @@
                                     (do (ensure! (= type &quot;EXEC&quot;) &quot;Macro not found&quot;)
                                         (script-source cp tok name)))]
                      (swap! (:live cp) assoc-in [tok :resident k] [fm src])
-                     {:rc 0 :name name :type type :mode fm})))))</pre></details></article><article id='L1704'><h2><a href='#L1704'>route!</a></h2><small>Private · line 1704</small><pre>(route! [cp tok line &amp; [vars]])</pre><p>Select a guest first. CP fallback accepts only known host verbs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} route!
+                     {:rc 0 :name name :type type :mode fm})))))</pre></details></article><article id='L1739'><h2><a href='#L1739'>route!</a></h2><small>Private · line 1739</small><pre>(route! [cp tok line &amp; [vars]])</pre><p>Select a guest first. CP fallback accepts only known host verbs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} route!
   &quot;Select a guest first. CP fallback accepts only known host verbs.&quot;
   [cp tok line &amp; [vars]]
   (let [me (session cp tok) system (:system me)
@@ -1385,7 +1410,7 @@
                               (and (#{&quot;Q&quot; &quot;QUERY&quot;} raw) (not (cli/queries a)))
                               (and (= raw &quot;SET&quot;) (#{&quot;PRIVILEGE&quot; &quot;LOGIN&quot;} a))))
           (host)
-          (cms-line! cp tok line vars fallback))))))</pre></details></article><article id='L1988'><h2><a href='#L1988'>run!</a></h2><small>Public · line 1988</small><pre>(run! [cp tok ir &amp; [image]])</pre><p>Runs the IR with the devices of the registered VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run!
+          (cms-line! cp tok line vars fallback))))))</pre></details></article><article id='L2023'><h2><a href='#L2023'>run!</a></h2><small>Public · line 2023</small><pre>(run! [cp tok ir &amp; [image]])</pre><p>Runs the IR with the devices of the registered VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run!
   &quot;Runs the IR with the devices of the registered VM.&quot;
   [cp tok ir &amp; [image]]
   (let [cpu (locking cp
@@ -1445,7 +1470,7 @@
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) &quot;ERROR&quot; (str &quot;GUEST &quot; (.getSimpleName (class e))))
         (throw e))
-      (finally (locking cp (when (get @(:live cp) tok) (swap! (:live cp) assoc-in [tok :busy] false)))))))</pre></details></article><article id='L799'><h2><a href='#L799'>run-script</a></h2><small>Private · line 799</small><pre>(run-script [cp tok op filename args &amp; [exact-id]])</pre><p>Link the script interpreter to the guest commands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} run-script
+      (finally (locking cp (when (get @(:live cp) tok) (swap! (:live cp) assoc-in [tok :busy] false)))))))</pre></details></article><article id='L829'><h2><a href='#L829'>run-script</a></h2><small>Private · line 829</small><pre>(run-script [cp tok op filename args &amp; [exact-id]])</pre><p>Link the script interpreter to the guest commands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} run-script
   &quot;Link the script interpreter to the guest commands.&quot;
   [cp tok op filename args &amp; [exact-id]]
   (ensure! (&lt; *script-level* 8) &quot;CMS script nesting limit&quot;)
@@ -1489,7 +1514,8 @@
                                  :else (cms-line! cp tok line vars))))
             :panel-io #(panel-dialog! cp tok %1 %2)
             :xedit #(xedit! cp tok %1 %2)
-            :source-id (str &quot;CMS COMMAND &quot; name (if macro? &quot; XEDIT &quot; &quot; EXEC &quot;) fm)
+            :global-value #(global-value! cp tok %1 %2 %3)
+            :userid (:uid (session cp tok)) :source-id (str &quot;CMS COMMAND &quot; name (if macro? &quot; XEDIT &quot; &quot; EXEC &quot;) fm)
             :arguments (if args [args] [])
             :input (or (:input external)
                        (fn [] (if (javax.swing.SwingUtilities/isEventDispatchThread)
@@ -1538,7 +1564,7 @@
       (= kind :note) (commit! cp (update-in db [:notes dest] (fnil conj []) m))
       :else (do (ensure! target &quot;Recipient offline&quot;)
           (ensure! (or (= kind :msg) (:accept? (session cp target))) &quot;SMSG disabled&quot;)
-          (swap! (:live cp) update-in [target kind] conj m) :ok))))</pre></details></article><article id='L932'><h2><a href='#L932'>service!</a></h2><small>Private · line 932</small><pre>(service! [cp tok line])</pre><p>Distributes user input within the locked CP context.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} service!
+          (swap! (:live cp) update-in [target kind] conj m) :ok))))</pre></details></article><article id='L967'><h2><a href='#L967'>service!</a></h2><small>Private · line 967</small><pre>(service! [cp tok line])</pre><p>Distributes user input within the locked CP context.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} service!
   &quot;Distributes user input within the locked CP context.&quot;
   [cp tok line]
   (locking cp
@@ -1647,7 +1673,7 @@
   &quot;Processes the spool order of the session.&quot;
   [cp uid line]
   (let [db @(:state cp) [next-db result] (spool/execute db uid line)]
-    (when-not (identical? db next-db) (commit! cp next-db)) result))</pre></details></article><article id='L1163'><h2><a href='#L1163'>start-loaded</a></h2><small>Private · line 1163</small><pre>(start-loaded [cp tok label args])</pre><p>Start the previously loaded program entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} start-loaded
+    (when-not (identical? db next-db) (commit! cp next-db)) result))</pre></details></article><article id='L1198'><h2><a href='#L1198'>start-loaded</a></h2><small>Private · line 1198</small><pre>(start-loaded [cp tok label args])</pre><p>Start the previously loaded program entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} start-loaded
   &quot;Start the previously loaded program entry.&quot;
   [cp tok label args]
   (let [loaded (ensure! (:loaded (session cp tok)) &quot;LOAD or LOADMOD first&quot;)]
@@ -1663,7 +1689,7 @@
                    (ensure! (get (:symbols loaded) label) &quot;Unknown entry point&quot;))
             image (assoc loaded :entry addr :args args)
             result (run! cp tok nil image)]
-        (assoc result :rc (get-in result [:gpr 15]))))))</pre></details></article><article id='L862'><h2><a href='#L862'>startup!</a></h2><small>Private · line 862</small><pre>(startup! [cp tok])</pre><p>Performs start processing including PROFILE EXEC.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} startup!
+        (assoc result :rc (get-in result [:gpr 15]))))))</pre></details></article><article id='L893'><h2><a href='#L893'>startup!</a></h2><small>Private · line 893</small><pre>(startup! [cp tok])</pre><p>Performs start processing including PROFILE EXEC.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} startup!
   &quot;Performs start processing including PROFILE EXEC.&quot;
   [cp tok]
   (let [uid (:uid (session cp tok))]
@@ -1672,6 +1698,10 @@
                        (get-in @(:state cp) [:users uid :disks addr]))]
       (try (locking cp (cms-command cp tok (str &quot;ACCESS &quot; addr &quot; &quot; mode))) (catch Exception _ nil)))
     (when (= :cms (:system (session cp tok)))
+     (when (get-in (session cp tok) [:modes &quot;A&quot;])
+       (try (let [lasting (pool-data cp tok &quot;LASTING&quot;)]
+              (swap! (:live cp) assoc-in [tok :cms-options :values] lasting))
+            (catch Exception _ (log/record! cp uid &quot;ERROR&quot; &quot;GLOBALV READ&quot;))))
      (let [status (try (select-keys (run-script cp tok &quot;EXEC&quot; &quot;PROFILE&quot; nil) [:rc :language :output])
                       (catch Exception e {:rc 16 :error (.getMessage e)}))]
       (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :profile] status))))
@@ -1679,12 +1709,12 @@
   &quot;Read a CMS file entry from disk assignment.&quot;
   [cp tok id]
   (ensure! (re-matches #&quot;[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]&quot; id) &quot;Invalid CMS file ID&quot;)
-  (locking cp (cms-command cp tok (str &quot;TYPE &quot; id) :stored)))</pre></details></article><article id='L2051'><h2><a href='#L2051'>submit!</a></h2><small>Public · line 2051</small><pre>(submit! [cp tok ir])</pre><p>Submits an execution to the VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit!
+  (locking cp (cms-command cp tok (str &quot;TYPE &quot; id) :stored)))</pre></details></article><article id='L2086'><h2><a href='#L2086'>submit!</a></h2><small>Public · line 2086</small><pre>(submit! [cp tok ir])</pre><p>Submits an execution to the VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit!
   &quot;Submits an execution to the VM.&quot;
   [cp tok ir]
   (locking cp (session cp tok)
     (.submit ^java.util.concurrent.ExecutorService (:pool cp)
-             ^java.util.concurrent.Callable (fn [] (run! cp tok ir)))))</pre></details></article><article id='L1811'><h2><a href='#L1811'>submit-reader!</a></h2><small>Public · line 1811</small><pre>(submit-reader! [cp tok a system])</pre><p>Passes the order to the virtual reader.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit-reader!
+             ^java.util.concurrent.Callable (fn [] (run! cp tok ir)))))</pre></details></article><article id='L1846'><h2><a href='#L1846'>submit-reader!</a></h2><small>Public · line 1846</small><pre>(submit-reader! [cp tok a system])</pre><p>Passes the order to the virtual reader.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit-reader!
   &quot;Passes the order to the virtual reader.&quot;
   [cp tok a system]
   (locking cp
@@ -1693,7 +1723,7 @@
       (ensure! file &quot;Reader empty or held&quot;)
       (let [report (job! cp tok a system (s/join &quot;\n&quot; (:lines file)))]
         (spool! cp uid &quot;READ RDR&quot;)
-        (select-keys report [:job :system :printer-ids])))))</pre></details></article><article id='L889'><h2><a href='#L889'>submit-vse!</a></h2><small>Private · line 889</small><pre>(submit-vse! [cp tok operands])</pre><p>Passes the selected CMS file to the VSE batch station.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} submit-vse!
+        (select-keys report [:job :system :printer-ids])))))</pre></details></article><article id='L924'><h2><a href='#L924'>submit-vse!</a></h2><small>Private · line 924</small><pre>(submit-vse! [cp tok operands])</pre><p>Passes the selected CMS file to the VSE batch station.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} submit-vse!
   &quot;Passes the selected CMS file to the VSE batch station.&quot;
   [cp tok operands]
   (let [[_ file type mode target] (re-matches #&quot;(?i)([A-Z0-9@$#]{1,8})(?:\s+(JCL)(?:\s+([A-Z]))?)?\s+TO\s+([A-Z0-9@$#]{1,8})&quot; operands)
@@ -1735,7 +1765,7 @@
       (when (and (:filelist result) (:directory (:editor (session cp tok))))
         (swap! (:live cp) assoc-in [tok :editor] (:filelist result)))
       (.notifyAll cp)
-      (if (= action :read) (:reply t) result))))</pre></details></article><article id='L2162'><h2><a href='#L2162'>tso!</a></h2><small>Public · line 2162</small><pre>(tso! [cp guest action token line chars])</pre><p>Binds a TSO request to the current guest, only their CP console can create the first account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tso!
+      (if (= action :read) (:reply t) result))))</pre></details></article><article id='L2197'><h2><a href='#L2197'>tso!</a></h2><small>Public · line 2197</small><pre>(tso! [cp guest action token line chars])</pre><p>Binds a TSO request to the current guest, only their CP console can create the first account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tso!
   &quot;Binds a TSO request to the current guest, only their CP console can create the first account.&quot;
   [cp guest action token line chars]
   (locking cp
@@ -1772,7 +1802,7 @@
           (tso/access! mvs-state profiles
                        #(commit! cp (assoc-in db [:mvs-accounts guest] %))
                        #(mvs/command! mvs-state (:pool cp) spec (str &quot;S &quot; %))
-                       action token (s/upper-case (s/trim line)) chars))))))</pre></details></article><article id='L2136'><h2><a href='#L2136'>tso-mail!</a></h2><small>Private · line 2136</small><pre>(tso-mail! [cp guest token request])</pre><p>Access only the mailbox of the validated TSO profile inside this guest.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} tso-mail!
+                       action token (s/upper-case (s/trim line)) chars))))))</pre></details></article><article id='L2171'><h2><a href='#L2171'>tso-mail!</a></h2><small>Private · line 2171</small><pre>(tso-mail! [cp guest token request])</pre><p>Access only the mailbox of the validated TSO profile inside this guest.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} tso-mail!
   &quot;Access only the mailbox of the validated TSO profile inside this guest.&quot;
   [cp guest token request]
   (locking cp
@@ -1804,7 +1834,7 @@
                        [u (update spec :disks
                                   #(into {} (remove (fn [[_ m]] (= [owner address] (:source m))) %)))])))))</pre></details></article><article id='L129'><h2><a href='#L129'>user</a></h2><small>Private · line 129</small><pre>(user [db u])</pre><p>Finds the user definition in the persistent directory.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} user
   &quot;Finds the user definition in the persistent directory.&quot;
-  [db u] (ensure! (get-in db [:users u]) &quot;Unknown user&quot;))</pre></details></article><article id='L1843'><h2><a href='#L1843'>virtual-io</a></h2><small>Private · line 1843</small><pre>(virtual-io [cp tok state ir])</pre><p>Assigns a virtual device to the guest access.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} virtual-io
+  [db u] (ensure! (get-in db [:users u]) &quot;Unknown user&quot;))</pre></details></article><article id='L1878'><h2><a href='#L1878'>virtual-io</a></h2><small>Private · line 1878</small><pre>(virtual-io [cp tok state ir])</pre><p>Assigns a virtual device to the guest access.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} virtual-io
   &quot;Assigns a virtual device to the guest access.&quot;
   [cp tok state ir]
   ;; Private guest ABI. No host paths or CP session tokens in guest registers.
@@ -1832,7 +1862,7 @@
   &quot;Writes a member under examination of the disk mode.&quot;
   [cp tok id text]
   (ensure! (re-matches #&quot;[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]&quot; id) &quot;Invalid CMS file ID&quot;)
-  (locking cp (cms-command cp tok (str &quot;WRITE &quot; id) {:transfer text})))</pre></details></article><article id='L1312'><h2><a href='#L1312'>xedit!</a></h2><small>Public · line 1312</small><pre>(xedit! [cp tok line vars])</pre><p>Opens or controls the current XEDIT session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} xedit!
+  (locking cp (cms-command cp tok (str &quot;WRITE &quot; id) {:transfer text})))</pre></details></article><article id='L1347'><h2><a href='#L1347'>xedit!</a></h2><small>Public · line 1347</small><pre>(xedit! [cp tok line vars])</pre><p>Opens or controls the current XEDIT session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} xedit!
   &quot;Opens or controls the current XEDIT session.&quot;
   [cp tok line vars]
   (if (locking cp (:directory (:editor (session cp tok))))

@@ -1,66 +1,84 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.sections</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.sections</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/sections.clj</p><a href='unit-51.html'>esa390.directives</a> · <a href='unit-96.html'>esa390.relocations</a><article id='L57'><h2><a href='#L57'>assemble</a></h2><small>Public · line 57</small><pre>(assemble [parts build])</pre><p>Link the results of the individual assembler sections.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
-  &quot;Link the results of the individual assembler sections.&quot;
-  [parts build]
-  (let [names (set (keep :name parts))
-        raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)
-        exported (reduce (fn [m p]
-                           (reduce (fn [a [sym dom]]
-                                     (if (and (= dom :code) (not= sym (:section p))
-                                              (not (.startsWith (name sym) &quot;@@LIT&quot;)))
-                                       (do (d/check (not (contains? a sym)) &quot;Duplicate symbol&quot; sym)
-                                           (assoc a sym [(:section p) (get-in p [:symbols sym])]))
-                                       a)) m (:domains p))) {} raw)
-        sections (mapv #(dissoc (rel/patch (assoc % :exports exported)) :exports) raw)
-        target (first (:args (:end (first parts))))
-        owners (if (and target (not (re-matches #&quot;\d+&quot; target)))
-                 (filter #(contains? (:symbols %) (keyword (s/upper-case target))) sections)
-                 [(first sections)])
-        _ (d/check (= 1 (count owners)) &quot;Ambiguous or missing entry&quot; target)
-        owner (first owners)
-        entry (cond (nil? target) 0 (re-matches #&quot;\d+&quot; target) (Long/parseLong target)
-                    :else (get-in owner [:symbols (keyword (s/upper-case target))]))]
-    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes owner))))) &quot;Invalid END address&quot; target)
-    (cond-&gt; (assoc (first sections) :entry entry :entry-section (:section owner)
-                   :ended (boolean (:end (first parts))))
-      (&gt; (count parts) 1) (assoc :sections sections))))</pre></details></article><article id='L7'><h2><a href='#L7'>counters</a></h2><small>Private · line 7</small><pre>(counters [rows])</pre><p>Manages the counters of the sections.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} counters
-  &quot;Manages the counters of the sections.&quot;
-  [rows]
-  (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
-        [order groups _]
-        (reduce (fn [[order groups k] r]
-                  (if (= :LOCTR (:directive r))
-                    (let [n (:label r)]
-                      (d/check n &quot;LOCTR requires a name&quot; r)
-                      (if (contains? groups n) [order groups n]
-                        [(conj order n) (assoc groups n [(d/parse n :DS &quot;0D&quot;)]) n]))
-                    [order (update groups k conj r) k]))
-                [[main] {main []} main] rows)]
-    (mapcat groups order)))</pre></details></article><article id='L43'><h2><a href='#L43'>dummy</a></h2><small>Public · line 43</small><pre>(dummy [st {:keys [label args directive]}])</pre><p>Calculates the field offsets of the DSECT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dummy
-  &quot;Calculates the field offsets of the DSECT.&quot;
-  [st {:keys [label args directive]}]
-  (d/check (and label (not (contains? (:externals st) label))) &quot;Duplicate or missing dummy name&quot; label)
-  (let [[length alignment]
-        (reduce (fn [[size a] x]
-                  (let [{:keys [align repeat length type]} (d/data-spec x)]
-                    [(+ size (mod (- size) align) (* repeat (or length (d/widths type 1)))) (max a align)]))
-                [0 1] args)]
-    (d/check (&lt;= 0 length 0xffffff) &quot;Invalid external dummy length&quot; args)
-    (-&gt; st (assoc-in [:externals label] directive)
-        (assoc-in [:dummy-info label] {:length length :alignment alignment}))))</pre></details></article><article id='L23'><h2><a href='#L23'>split</a></h2><small>Public · line 23</small><pre>(split [rows])</pre><p>Separates the source text at section changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split
-  &quot;Separates the source text at section changes.&quot;
-  [rows]
-  (let [[order groups _ end]
-        (reduce (fn [[order groups k end] r]
-                  (d/check (nil? end) &quot;Input after END&quot; r)
-                  (cond
-                    (= :END (:directive r)) [order groups k r]
-                    (#{:CSECT :RSECT :START} (:directive r))
-                    (let [n (or (:label r) :DEFAULT)]
-                      (cond
-                        (contains? groups n) [order groups n]
-                        (nil? k) [[n] {n (conj (get groups nil []) r)} n]
-                        :else [(conj order n) (assoc groups n [r]) n]))
-                    :else [order (update groups k (fnil conj []) r) k]))
-                [[] {} nil nil] rows)
-        names (if (seq order) order [nil])]
-    (mapv (fn [n] {:name n :rows (vec (counters (groups n))) :end end}) names)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rights-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rights-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/rights_test.clj</p><a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-105.html'>esa390.rights</a><article id='L62'><h2><a href='#L62'>disk-scope</a></h2><small>Test · line 62</small><pre>(disk-scope [])</pre><p>Check both endpoints of a delegated disk link.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check both endpoints of a delegated disk link.&quot;} disk-scope
+  (let [db (rights/change {:users {&quot;DEV&quot; {} &quot;A&quot; {} &quot;B&quot; {}}}
+                          &quot;GRANT&quot; &quot;DEV&quot; [&quot;LINK&quot; &quot;DISK&quot; &quot;A&quot; &quot;B&quot; &quot;VIA&quot; &quot;DIRECT&quot;])]
+    (is (= &quot;LINK DISK&quot; (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;DIRECT&quot;)))
+    (is (thrown? Exception (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 C 192 R&quot; &quot;DIRECT&quot;)))
+    (is (thrown? Exception (rights/authorize! db &quot;DEV&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;MSG&quot;)))))</pre></details></article><article id='L8'><h2><a href='#L8'>live-grants</a></h2><small>Test · line 8</small><pre>(live-grants [])</pre><p>Apply and revoke permissions during active sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Apply and revoke permissions during active sessions.&quot;} live-grants
+  (sandbox
+   (fn [root]
+     (let [pw (char-array &quot;temporary-passphrase&quot;)]
+       (with-open [host (cp/open! root)]
+         (doseq [uid [&quot;DEV&quot; &quot;TEST&quot; &quot;BATCH&quot;]] (cp/admin! host (str &quot;CREATE USER &quot; uid &quot; 1M&quot;)))
+         (doseq [uid [&quot;MAIN&quot; &quot;DEV&quot; &quot;TEST&quot; &quot;BATCH&quot;]] (cp/password! host uid pw))
+         (let [m (cp/logon! host &quot;MAIN&quot; pw) d (cp/logon! host &quot;DEV&quot; pw)
+               t (cp/logon! host &quot;TEST&quot; pw) b (cp/logon! host &quot;BATCH&quot; pw)
+               main #(cp/command! host m (str &quot;CP MSG OPERATOR &quot; %))
+               dev #(cp/command! host d %)]
+           (is (thrown? Exception (dev &quot;MSG OPERATOR QUERY USERS&quot;)))
+           (is (= 0 (:rc (main &quot;GRANT DEV MSG OPERATOR&quot;))))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USERS&quot;))))
+           (is (= 0 (:rc (main &quot;GRANT DEV QUERY USERS VIA MSG&quot;))))
+           (is (= 0 (:rc (dev &quot;CP MSG OPERATOR QUERY USERS&quot;))))
+           (is (= &quot;OPERATOR&quot; (:from (first (dev &quot;RECEIVE MSG&quot;)))))
+           (is (thrown? Exception (dev &quot;ADMIN QUERY USERS&quot;)))
+           (is (thrown? Exception (dev &quot;CP QUERY USERS&quot;)))
+           (is (= 0 (:rc (main &quot;GRANT DEV FORCE USER TEST VIA MSG&quot;))))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR FORCE BATCH&quot;))))
+           (is (thrown? Exception (dev &quot;FORCE TEST&quot;)))
+           (is (= &quot;TEST&quot; (get-in (dev &quot;MSG OPERATOR FORCE USER TEST&quot;) [:result :forced])))
+           (is (not (get @(:live host) t)))
+           (is (= &quot;BATCH&quot; (cp/command! host b &quot;QUERY USERID&quot;)))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR GRANT DEV ALL&quot;))))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR SET PRIVILEGE DEV OPERATOR&quot;))))
+           (is (= 0 (:rc (main &quot;GRANT DEV PASSWORD TEST VIA MSG&quot;))))
+           (is (thrown? Exception (cp/set-password! host d &quot;TEST&quot; pw)))
+           (is (= :ok (cp/set-password! host d &quot;TEST&quot; pw &quot;MSG&quot;)))
+           (is (thrown? Exception (cp/set-password! host d &quot;MAIN&quot; pw &quot;MSG&quot;)))
+           (is (= 0 (:rc (main &quot;GRANT DEV SYSLOG ALL&quot;))))
+           (is (= &quot;SYSLOG&quot; (:from (dev &quot;SMSG SYSLOG ALL 3&quot;))))
+           (is (= 0 (:rc (main &quot;REVOKE DEV SYSLOG ALL&quot;))))
+           (is (thrown? Exception (dev &quot;SMSG SYSLOG ALL&quot;)))
+           (is (= 0 (:rc (main &quot;REVOKE DEV QUERY USERS VIA MSG&quot;))))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USERS&quot;))))
+           (is (= 0 (:rc (main &quot;GRANT DEV QUERY USER BATCH VIA DIRECT&quot;))))
+           (is (= 8 (:rc (main &quot;GRANT DEV UNKNOWN ACTION&quot;))))
+           (is (= 8 (:rc (main &quot;GRANT SYSLOG ALL&quot;))))
+           (is (false? (:full (dev &quot;QUERY RIGHTS&quot;))))))
+       (with-open [host (cp/open! root)]
+         (let [m (cp/logon! host &quot;MAIN&quot; pw) d (cp/logon! host &quot;DEV&quot; pw)
+               dev #(cp/command! host d %)]
+           (is (= 1048576 (:storage (dev &quot;QUERY USER BATCH&quot;))))
+           (is (thrown? Exception (dev &quot;QUERY USER MAIN&quot;)))
+           (is (= 8 (:rc (dev &quot;MSG OPERATOR QUERY USER BATCH&quot;))))
+           (is (true? (:full (cp/command! host m &quot;GRANT DEV ALL&quot;))))
+           (is (some #{&quot;SYSLOG&quot;} (dev &quot;QUERY USERS&quot;)))
+           (is (false? (:full (cp/command! host m &quot;REVOKE DEV ALL&quot;))))
+           (is (empty? (:grants (dev &quot;QUERY RIGHTS&quot;))))
+           (is (thrown? Exception (dev &quot;QUERY USERS&quot;)))))))))</pre></details></article><article id='L70'><h2><a href='#L70'>operator-service-with-and-without-screen</a></h2><small>Test · line 70</small><pre>(operator-service-with-and-without-screen [])</pre><p>Verify operator replies with and without a connected screen.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify operator replies with and without a connected screen.&quot;} operator-service-with-and-without-screen
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/admin! host &quot;CREATE USER DEV 1M&quot;)
+             _ (doseq [id [&quot;MAIN&quot; &quot;DEV&quot; &quot;OPERATOR&quot;]] (cp/password! host id pw))
+             main (cp/logon! host &quot;MAIN&quot; pw)
+             dev (cp/logon! host &quot;DEV&quot; pw)
+             command #(cp/command! host main %)
+             screen (atom [])]
+         (is (= {:rc 0 :result &quot;OPERATOR&quot;} (command &quot;MSG OPERATOR QUERY USERID&quot;)))
+         (is (= :ok (:result (command &quot;CP MSG OPERATOR CREATE USER DEMO 1M&quot;))))
+         (is (get-in @(:state host) [:users &quot;DEMO&quot;]))
+         (is (= 8 (:rc (command &quot;MSG OPERATOR CREATE USER DEMO 1M&quot;))))
+         (is (= 3 (count (command &quot;RECEIVE MSG&quot;))))
+         (let [op (cp/logon! host &quot;OPERATOR&quot; pw)]
+           (cp/attach-display! host op (fn [m] (swap! screen conj m) :ok))
+           (is (= &quot;DEV&quot; (get-in (command &quot;MSG OPERATOR FORCE USER DEV&quot;) [:result :forced])))
+           (is (nil? (get @(:live host) dev)))
+           (is (empty? @screen))
+           (let [again (cp/logon! host &quot;DEV&quot; pw)]
+             (cp/command! host again &quot;MSG OPERATOR DROP USER DEMO&quot;)
+             (is (get-in @(:state host) [:users &quot;DEMO&quot;]))
+             (is (= &quot;DROP USER DEMO&quot; (:text (first (cp/command! host op &quot;RECEIVE MSG&quot;))))))
+           (cp/command! host op &quot;LOGOFF&quot;)
+           (is (= :ok (:result (command &quot;MSG OPERATOR DROP USER DEMO&quot;))))
+           (is (nil? (get-in @(:state host) [:users &quot;DEMO&quot;])))))))))</pre></details></article></html>

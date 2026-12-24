@@ -807,3 +807,52 @@
           (is (zero? (run "int main(void){return mvs_mq_unlink(\"wake\");}" (cd/device {:mvs true :named-ipc namespace :emit println}))))
           (is (= 0 (deref result 5000 :timeout))))
         (finally (future-cancel result))))))
+
+
+(deftest ^{:doc "Check foreground C command status, data and routing."} guest-command-c
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/cross"))
+           pw (char-array "temporary-passphrase")]
+       (with-open [host (cp/open! home)]
+         (doseq [id ["MAIN" "VSE" "MVSG"]]
+           (when-not (= id "MAIN") (cp/admin! host (str "CREATE USER " id " 1M")))
+           (cp/password! host id pw))
+         (cp/admin! host "INSTALL VSE VSE 150 VSE001 8 MAIN")
+         (cp/admin! host "INSTALL MVS MVSG 250 MVS001 4 MAIN")
+         (let [token (cp/logon! host "MAIN" pw)
+               cms #(cp/command! host token %)
+               vse-id (cp/logon! host "VSE" pw)
+               vse #(cp/command! host vse-id %)
+               owner (cp/logon! host "MVSG" pw)
+               mvs #(cp/command! host owner %)
+               m (atom {:cp host :phase :running})
+               tso #(es/issue! m % (fn [f] (f pw)))]
+           (cms "WRITE CCMD C A int main(void){char *v[8];int rc;int n;
+rc=guest_command(\"CMS\",\"USERID\",v,8);
+n=return_count();printf(\"%d %d %s\\n\",rc,n,v[0]);
+rc=guest_command(\"CP\",\"QUERY USERID\",v,8);
+printf(\"%d %s\\n\",rc,v[0]);
+rc=system(\"CMS USERID\");printf(\"%d\\n\",rc);
+rc=guest_command(\"CMS\",\"BADVERB\",v,8);
+printf(\"%d\\n\",rc);return 0;}")
+           (cms (str "WRITE DEMO C A " (slurp "CMS/CMDDEMO.C")))
+           (cms "CC DEMO A")
+           (is (= ["CMS RC=0 lines=1" "MAIN" "CP RC=0 lines=1" "MAIN"] (:response (cms "CRUN DEMO A"))))
+           (cms "CC CCMD A")
+           (is (= ["0 1 MAIN" "0 MAIN" "0" "-3"] (:response (cms "CRUN CCMD A"))))
+           (mvs "IPL 250")
+           (cp/tso! host "MVSG" :init owner "ADMIN" pw)
+           (tso "TSO MVSG ADMIN")
+           (tso "ALLOC CCMD.C")
+           (tso "WRITE CCMD.C int main(void){char *v[4];int rc;")
+           (tso "APPEND CCMD.C rc=guest_command(\"MVS\",\"USERID\",v,4);")
+           (tso "APPEND CCMD.C printf(\"M=%d %s\\n\",rc,v[0]);")
+           (tso "APPEND CCMD.C rc=guest_command(\"CP\",\"QUERY USERID\",v,4);")
+           (tso "APPEND CCMD.C printf(\"C=%d %s\\n\",rc,v[0]);")
+           (tso "APPEND CCMD.C rc=guest_command(\"CP\",\"MSG MAIN TEST\",v,4);")
+           (tso "APPEND CCMD.C printf(\"DENY=%d\\n\",rc);return 0;}")
+           (tso "CC CCMD.C CCMD.ASM")
+           (let [result (tso "CRUN CCMD.ASM")]
+             (doseq [expected ["M=0 ADMIN" "C=0 MVSG" "DENY=8"]]
+               (is (s/includes? result expected) result)))))))))

@@ -76,7 +76,17 @@
             (recur)))))))
 
 
+(defn ^{:static true :edit "2026-12-24"} utf8-console
+  "Bind host text streams for the command loop. Leave the protected password reader alone."
+  [run]
+  (binding [*in* (java.io.BufferedReader.
+                    (java.io.InputStreamReader. System/in (.newDecoder java.nio.charset.StandardCharsets/UTF_8)))
+            *out* (java.io.PrintWriter.
+                    (java.io.OutputStreamWriter. System/out java.nio.charset.StandardCharsets/UTF_8) true)]
+    (try (run) (finally (flush)))))
+
+
 (defn ^{:static true :edit "2026-12-20"} -main
   "Start the text console with the command line arguments."
   [& args]
-  (binding [rx/*io* {:echo rx/print-line}] (apply run-console args)))
+  (binding [rx/*io* {:echo rx/print-line}] (utf8-console #(apply run-console args))))

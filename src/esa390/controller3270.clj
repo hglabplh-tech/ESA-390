@@ -54,7 +54,9 @@
             (let [screen (model)]
               (if (= screen last-screen) (.writeInt out 0)
                 (let [payload (byte-array (map unchecked-byte (stream screen)))
-                      graphics (.getBytes (pr-str (:graphics screen)) "UTF-8")]
+                      graphics (.getBytes (pr-str (if (= "Cp037" (t/encoding))
+                                                   (:graphics screen)
+                                                   {:esa390/page (t/encoding) :graphics (:graphics screen)})) "UTF-8")]
                   (.writeInt out (alength payload)) (.write out payload)
                   (.writeBoolean out (boolean (:ins? screen)))
                   (.writeInt out (alength graphics)) (.write out graphics)))
@@ -165,7 +167,13 @@
       (let [screen (t/write-stream (t/blank) (.readNBytes in n))
             insert (.readBoolean in) length (.readInt in)]
         (when-not (<= 0 length 1048576) (throw (java.io.IOException. "Invalid graphics size")))
-        (assoc screen :ins? insert :graphics (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8")))))))
+        (let [data (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8"))
+              page (when (map? data) (:esa390/page data))]
+          (if page
+            (do (when-not (#{"Cp273" "Cp1141" "Cp1047"} page)
+                  (throw (java.io.IOException. "Unknown terminal code page")))
+                (assoc screen :ins? insert :graphics (:graphics data) :display-page page))
+            (assoc screen :ins? insert :graphics data)))))))
 
 
 (defn ^{:static true :edit "2026-12-22"} foreground-event?
@@ -178,8 +186,8 @@
   "Convert a desktop keyboard event to a 3270 packet, leaving system shortcuts untouched."
   [^KeyEvent e]
   (let [code (.getKeyCode e) c (.getKeyChar e)
-        alt (.isAltDown e) shift (.isShiftDown e)]
-    (when-not (or (.isMetaDown e) (.isControlDown e))
+        alt (t/shortcut-alt? e) shift (.isShiftDown e)]
+    (when-not (or (.isMetaDown e) (and (.isControlDown e) (not (t/layout-text? e))))
       (cond
         (= (.getID e) KeyEvent/KEY_PRESSED)
         (when (or (and (not alt) (or (#{8 9 10 20 27 33 34 35 36 37 38 39 40 127 155} code)

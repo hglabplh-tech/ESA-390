@@ -1,7 +1,7 @@
 ;; subsystem3270.clj — 3270 screen buffers, fields and AID keys.
 ;; MAINTENANCE.md
 (ns esa390.subsystem3270
-  "3278 model 2 presentation space, CP037."
+  "3278 model 2 presentation space with boot-time EBCDIC selection."
   (:require [esa390.attributes3270 :as xa] [esa390.cms :as cms] [esa390.svc :as svc] [clojure.string :as s]))
 
 
@@ -127,19 +127,57 @@
         (dissoc t :sa)))))
 
 
+(defn ^{:static true :edit "2026-12-24"} layout-text?
+  "Respect the OS layout. Some JVMs deliver AltGr as Ctrl+Alt or Option as Alt.
+   Match the completed character, never the number printed on the physical key."
+  [^java.awt.event.KeyEvent e]
+  (and (= java.awt.event.KeyEvent/KEY_TYPED (.getID e))
+       (or (.isAltGraphDown e)
+           (and (.isAltDown e)
+                (or (contains? (set "[]{}|@~\\€") (.getKeyChar e))
+                    (and (s/starts-with? (System/getProperty "os.name" "") "Mac")
+                         (>= (int (.getKeyChar e)) 128)))))))
+
+
+(defn ^{:static true :edit "2026-12-24"} shortcut-alt?
+  "Keep Alt shortcuts separate from printable AltGr and macOS Option input."
+  [^java.awt.event.KeyEvent e]
+  (and (.isAltDown e) (not (.isAltGraphDown e))
+       (not (layout-text? e))))
+
+
+(def ^:dynamic *stream-page*
+  "Override only while decoding a stored panel. Live fields use the active page."
+  nil)
+
+
+(defn ^{:static true :edit "2026-12-24"} encoding
+  "Resolve the current field encoding without changing the terminal's cell width."
+  ^String [] (or *stream-page* (esa390.CodePage/name)))
+
+
 (defn ^{:static true :edit "2026-12-20"} ebcdic
-  "Converts characters with Cp037 to signless EBCDIC bytes."
-  [s] (mapv #(bit-and % 255) (.getBytes ^String s "Cp037")))
+  "Converts characters with the active code page to signless EBCDIC bytes."
+  [s] (mapv #(bit-and % 255) (.getBytes ^String s (encoding))))
+
+
+(defn ^{:static true :edit "2026-12-24"} check-input
+  "Reject unsupported input before inserting it into a command or an editor draft."
+  [^String s]
+  (when-not (.canEncode (.newEncoder (java.nio.charset.Charset/forName (encoding))) s)
+    (throw (ex-info (str "Input outside " (encoding)) {})))
+  s)
 
 
 (defn ^{:static true :edit "2026-12-20"} type-text
   "Takes over keyboard text while observing field protection."
   [t s]
   (check (not (:locked? t)))
+  (check-input s)
   (reduce (fn [t b]
             (let [p (:cursor t) [field attr] (owner (:fields t) p)
                   b (if (#{1 2} (get (style t p) 227))
-                      (first (ebcdic (s/upper-case (String. (byte-array [(unchecked-byte b)]) "Cp037")))) b)]
+                      (first (ebcdic (s/upper-case (String. (byte-array [(unchecked-byte b)]) (encoding))))) b)]
               (check (and (editable? t p) (or (not (bit-test (or attr 0) 4)) (<= 240 b 249))))
               (let [result (cond-> (-> t (assoc-in [:cells p] b) (assoc :cursor (wrap (inc p))))
                              field (assoc-in [:fields field] (bit-set attr 0)))]
@@ -148,7 +186,7 @@
 
 
 (defn ^{:static true :edit "2026-12-22"} masked-byte
-  "Mask occupied hidden cells with CP037 asterisks without changing host input."
+  "Mask occupied hidden cells with EBCDIC asterisks without changing host input."
   [t i b]
   (if (= 12 (bit-and 12 (attribute t i))) (if (zero? b) 0 0x5c) b))
 
@@ -159,7 +197,7 @@
   (let [a (byte-array (map-indexed (fn [i b]
                                     (unchecked-byte (if (< b 64) 64 (masked-byte t i b))))
                                    (:cells t)))]
-    (mapv #(String. a (* % 80) 80 "Cp037") (range 24))))
+    (mapv #(String. a (* % 80) 80 ^String (or (:display-page t) (encoding))) (range 24))))
 
 
 (def ^{:static true :edit "2026-12-20"} aids
@@ -316,4 +354,4 @@
   (let [{:keys [key cursor fields]} (parse-reply bytes)]
     {:key key :cursor cursor
      :values (into {} (for [[id p] (:inputs panel) :when (contains? fields p)]
-                        [id (String. (byte-array (map unchecked-byte (fields p))) "Cp037")]))}))
+                        [id (String. (byte-array (map unchecked-byte (fields p))) (encoding))]))}))

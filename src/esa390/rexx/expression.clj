@@ -49,7 +49,7 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} c2x
-  "Outputs the Cp037 bytes as hex digits."
+  "Outputs the active EBCDIC bytes as hex digits."
   [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (p/encode-bytes x))))
 
 

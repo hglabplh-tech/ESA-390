@@ -12,14 +12,14 @@
 
 (defn ^{:static true :edit "2026-12-20"} decode-text
   "Decodes the characters of the panel stream."
-  [bs] (String. (byte-array (map unchecked-byte bs)) "Cp037"))
+  [bs] (String. (byte-array (map unchecked-byte bs)) (t/encoding)))
 
 
 (defn ^{:static true :edit "2026-12-20"} printable
   "Check the displayability of the signs."
   [v]
   (let [bs (t/ebcdic v)]
-    (check (and (= v (decode-text bs)) (every? #(>= % 64) bs)) "Invalid CP037 text") v))
+    (check (and (= v (decode-text bs)) (every? #(>= % 64) bs)) (str "Invalid text for " (t/encoding))) v))
 
 
 (defn ^{:static true :edit "2026-12-20"} field
@@ -115,7 +115,7 @@
   "Serializes fields and key assignments as STREAM."
   [{:keys [fields bindings]}]
   (check (seq fields) "Empty panel")
-  (s/join "\n" (concat ["ESA3270 1"]
+  (s/join "\n" (concat [(if (= "Cp037" (t/encoding)) "ESA3270 1" (str "ESA3270 2 " (t/encoding)))]
                        (for [bs (partition-all 32 (:stream (build fields)))]
                          (str "DATA " (apply str (map #(format "%02X" %) bs))))
                        (keep-indexed (fn [i f] (when (:id f) (str "ID " i " " (:id f)))) fields)
@@ -179,7 +179,8 @@
   [text]
   (try
     (let [lines (s/split-lines text)
-          raw? (not= "ESA3270 1" (first lines))
+          page (second (re-matches #"ESA3270 2 (Cp273|Cp1141|Cp1047)" (or (first lines) "")))
+          raw? (and (nil? page) (not= "ESA3270 1" (first lines)))
           records (if raw? [(str "DATA " (s/replace text #"\s+" ""))] (next lines))
           {:keys [ids bindings bytes]}
           (reduce (fn [m line]
@@ -195,10 +196,12 @@
                         "KEY" (update m :bindings bind-key (str a " " b))
                         (throw (ex-info "Bad record" {})))))
                   {:bytes [] :bindings (sorted-map) :ids {}} records)
-          panel {:fields (decode-bytes bytes ids) :bindings bindings}
+          stored (or page "Cp037")]
+      (binding [t/*stream-page* stored]
+        (let [panel {:fields (decode-bytes bytes ids) :bindings bindings}
           checked (parse-source (source panel))]
       (check (= bytes (:stream (build (:fields checked)))) "Cannot reconstruct fields")
-      checked)
+      checked)))
     (catch Exception e (throw (ex-info (str "Invalid STREAM " (.getMessage e)) {} e)))))
 
 

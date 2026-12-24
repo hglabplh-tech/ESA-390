@@ -14,12 +14,12 @@
 
 (defn ^{:static true :edit "2026-12-21"} raw
   "Encode one-byte guest stream characters."
-  [^String text] (.getBytes text "ISO-8859-1"))
+  [^String text] (.getBytes text (esa390.CodePage/cText)))
 
 
 (defn ^{:static true :edit "2026-12-21"} text
   "Decode stream characters without invoking the platform charset."
-  [^bytes data] (String. data "ISO-8859-1"))
+  [^bytes data] (String. data (esa390.CodePage/cText)))
 
 
 (defn ^{:static true :edit "2026-12-21"} lines

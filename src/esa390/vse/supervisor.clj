@@ -40,7 +40,7 @@
   (let [n (cms/reg cpu 2)]
     (if (and (<= 1 n 132) (< (count (:output cpu)) 4000))
       (let [data (cms/storage cpu (cms/reg cpu 1) n)]
-        (-> cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) "Cp037")))
+        (-> cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) (esa390.CodePage/name))))
             (rc 0)))
       (rc cpu 16))))
 

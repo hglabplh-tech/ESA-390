@@ -989,9 +989,9 @@ public final class Fortran77 {
         case "INDEX":
           return show(first).indexOf(show(a.get(1))) + 1;
         case "CHAR":
-          return new String(new byte[] {(byte) x}, java.nio.charset.Charset.forName("Cp037"));
+          return new String(new byte[] {(byte) x}, java.nio.charset.Charset.forName(esa390.CodePage.name()));
         case "ICHAR":
-          return show(first).getBytes(java.nio.charset.Charset.forName("Cp037"))[0] & 255;
+          return show(first).getBytes(java.nio.charset.Charset.forName(esa390.CodePage.name()))[0] & 255;
         case "INT":
         case "IFIX":
         case "IDINT":

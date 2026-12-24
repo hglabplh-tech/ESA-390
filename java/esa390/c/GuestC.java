@@ -1254,7 +1254,7 @@ public final class GuestC {
         {
           byte[] b = heap.read(x, z);
           Arrays.fill(b, (byte) 0);
-          byte[] src = heap.string(y).getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+          byte[] src = heap.string(y).getBytes(esa390.CodePage.cText());
           System.arraycopy(src, 0, b, 0, Math.min(z, src.length));
           heap.write(x, b);
           break;

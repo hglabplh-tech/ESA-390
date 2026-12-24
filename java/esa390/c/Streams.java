@@ -1,7 +1,6 @@
 // See C-DEVICES.md for guest stream names and record conversions.
 package esa390.c;
 
-import static java.nio.charset.StandardCharsets.ISO_8859_1;
 
 import java.util.*;
 import java.util.regex.*;
@@ -256,7 +255,7 @@ public final class Streams {
    * @return encoded bytes
    */
   private static byte[] bytes(String s) {
-    return s.getBytes(ISO_8859_1);
+    return s.getBytes(esa390.CodePage.cText());
   }
 
   /** Format integer, string, pointer and character conversions with bounded width. */
@@ -521,7 +520,7 @@ public final class Streams {
                 out.write(b[0]);if(b[0]==10)break;
               }
               if(out.size()==0)return 0;
-              heap.string(x,new String(out.toByteArray(),ISO_8859_1));return x;
+              heap.string(x,new String(out.toByteArray(),esa390.CodePage.cText()));return x;
             }
             int start = f.pos;
             while (f.pos < f.size && f.pos - start < a[1] - 1) if (f.take(1)[0] == 10) break;
@@ -529,7 +528,7 @@ public final class Streams {
               f.eof = true;
               return 0;
             }
-            heap.string(x, new String(f.data, start, f.pos - start, ISO_8859_1));
+            heap.string(x, new String(f.data, start, f.pos - start, esa390.CodePage.cText()));
             return x;
           }
         case "putchar":
@@ -550,7 +549,7 @@ public final class Streams {
             return scan(
                 f,
                 new String(
-                    f.data, Math.min(f.size, f.pos), Math.max(0, f.size - f.pos), ISO_8859_1),
+                    f.data, Math.min(f.size, f.pos), Math.max(0, f.size - f.pos), esa390.CodePage.cText()),
                 a,
                 op.equals("scanf") ? 0 : 1);
           }

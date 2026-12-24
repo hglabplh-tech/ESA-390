@@ -58,7 +58,7 @@
             (reset! (:archive runtime) false)
             (throw (ex-info "Workers still active, backup cancelled" {})))
           (store/finish! runtime @state)
-          (finally (.close ^HostIO channel)))))))
+          (finally (esa390.CodePage/close) (.close ^HostIO channel)))))))
 
 
 (def ^{:static true :edit "2026-12-20"} defaults
@@ -91,6 +91,7 @@
               host (->CP file (atom data) (atom {}) ch lock
                          (java.util.concurrent.Executors/newFixedThreadPool 4) (store/start! root))]
           (log/record! host nil "INFO" "CP-START")
+          (esa390.CodePage/open (get data :codepage "037"))
           host))
       (catch Exception e (.close ch) (throw e)))))
 
@@ -510,7 +511,11 @@
       ("WRITE" "TYPE" "ERASE")
       (do (when (= op "WRITE") (ensure! text "Missing text"))
           (fs/operate (resolve-mode c) ({"WRITE" :write "TYPE" (if (= payload :stored) :stored :read) "ERASE" :erase} op)
-                      (str a " " b) text)))))
+                      (str a " " b)
+                      ;; Keep binary envelopes and compiled modules in their original format.
+                      (if (and (= op "WRITE") (string? text)
+                               (not (re-find #"^ESA(?:BIN|TEXT|MOD|IR)1 " text)))
+                        {:guest-text text} text))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} stored-member
@@ -1026,14 +1031,27 @@
         "Z" (let [flag (if (= upper "SMSG") (s/upper-case (or rest "")) (when-not rest upper))]
               (ensure! (#{"ON" "OFF"} flag) "Z SMSG ON|OFF")
               (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok)
-        "SET" (if (= upper "EMSG")
+        "SET" (if (= upper "CODEPAGE")
+                (do
+                  (ensure! (or (rights/main-delegated? db uid) (rights/privileged? db uid))
+                           "CP authorization required for SET CODEPAGE")
+                  (let [page (esa390.CodePage/validate rest)]
+                    (commit! cp (assoc db :codepage page))
+                    (str "CODEPAGE CP" page (if (= page (esa390.CodePage/id)) " ACTIVE" " SAVED - RESTART REQUIRED"))))
+                (if (= upper "EMSG")
                 (let [v (s/upper-case (or rest ""))]
                   (ensure! (#{"ON" "OFF" "CODE" "TEXT"} v) "SET EMSG ON|OFF|CODE|TEXT")
                   (reset! (:emsg me) v) :ok)
                 (if (= upper "PRIVILEGE") (operator! cp uid line) (let [flag (s/upper-case (or rest ""))]
                 (ensure! (and (= upper "SMSG") (#{"ON" "OFF"} flag)) "SET SMSG ON|OFF")
-                (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok)))
+                (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok))))
         "QUERY" (case upper
+                  "CODEPAGE" (if (= "LIST" (some-> rest s/upper-case))
+                               (esa390.CodePage/supported)
+                               (do (ensure! (nil? rest) "QUERY CODEPAGE [LIST]")
+                                 (let [active (esa390.CodePage/id) next-page (get db :codepage "037")]
+                                   (str "CODEPAGE CP" active " ACTIVE"
+                                        (when (not= active next-page) (str " - NEXT START CP" next-page))))))
                   "EMSG" @(:emsg me)
                   "LANGUAGE" @(:language me)
                   "IO" (hio/status)
@@ -1356,7 +1374,8 @@
                           (when (some #{id} (cms-command cp tok (str "FILELIST " m)))
                             (cms-command cp tok (str "TYPE " id)))))
      :attributes (fn [id] (let [v (stored-member cp tok id)]
-                            (when (map? v) (select-keys v [:lrecl :recfm]))))
+                            (when (map? v) (cond-> (select-keys v [:lrecl :recfm])
+                                            (= "UTF-8" (:cpfs-codepage v)) (assoc :storage-encoding "UTF-8")))))
      :write-records (fn [id text attrs]
                       (cms-command cp tok (str "WRITE " id) {:editor-data text :attrs attrs}))
      :writefile #(cms-command cp tok (str "WRITE " %1) %2)
@@ -1436,6 +1455,43 @@
         (if (editing? cp tok) (s/join "\n" (term/display (screen cp tok))) r)))))
 
 
+(defn- ^{:static true :edit "2026-12-24"} iconv-page
+  "Resolve IBM codeset names without changing the booted terminal page."
+  [code]
+  (if (#{"UTF8" "UTF-8"} code)
+    "UTF-8"
+    (do (ensure! (re-matches #"(?:IBM-|CP)?(?:037|37|273|1047|1141)" code)
+                 (str "Unsupported ICONV codeset " code))
+        (str "Cp" (esa390.CodePage/validate (s/replace code #"^IBM-" ""))))))
+
+
+(defn- ^{:static true :edit "2026-12-24"} iconv!
+  "Convert a complete CMS text member before publishing a new variable-record file.
+   The caller holds the CP lock across the destination check and write."
+  [cp tok operands issue]
+  (let [[a b c d e f & opts] operands
+        usage "ICONV fn ft fm fn2 ft2 fm2 (FROMCODE source TOCODE target"
+        options (s/join " " opts)]
+    (ensure! (and f (re-matches #"[A-Z]" c) (re-matches #"[A-Z]" f)
+                  (not-any? #{"=" "*"} operands)
+                  (re-matches #"\(\s*(?:(?:FROMCODE|TOCODE)\s+[A-Z0-9-]+\s*)+\)?" options)) usage)
+    (let [pairs (partition 2 (s/split (s/trim (s/replace options #"[()]" "")) #"\s+"))
+          codes (into {} (map vec pairs))
+          src (str a " " b " " c) dst (str d " " e " " f)]
+      (ensure! (and (codes "FROMCODE") (codes "TOCODE")) usage)
+      (let [from (iconv-page (codes "FROMCODE")) to (iconv-page (codes "TOCODE"))
+            raw (stored-member cp tok src)]
+        (ensure! (not (some #{dst} (issue (str "FILELIST " f)))) "Target exists")
+        (ensure! (or (string? raw) (= from (:cpfs-codepage raw))) "FROMCODE differs from stored encoding")
+        (let [text (fs/member-text raw)]
+          (ensure! (not (s/starts-with? text "ESABIN1 ")) "ICONV requires text")
+          ;; Legacy untagged members contain logical text, without original bytes.
+          (when (string? raw) (fs/transcode text from))
+          (write-member! cp tok dst (assoc (fs/encoded-member text to) :recfm "V"
+                                          :lrecl (reduce max 1 (map count (s/split text #"\n" -1)))))
+          (str "Converted to " dst))))))
+
+
 (defn- ^{:static true :edit "2026-12-21"} files!
   "Resolves CMS disk aliases, retains transfer encoding and prevents replacement on COPY and RENAME."
   [cp tok line]
@@ -1456,6 +1512,7 @@
         ("QUERY" "Q") (s/join "\n" (cons "MODE  ADDRESS  ACCESS  VOLUME"
                           (for [[m [addr disk]] (sort modes)]
                             (format "%s%s1    %-7s  %-6s  %s" (if (= default m) "*" " ") m addr (if (contains? (:read-modes me) m) "R" (:mode disk)) (:volume disk)))))
+        "ICONV" (iconv! cp tok operands issue)
         ("COPY" "COPYFILE" "RENAME" "REN")
         (do (ensure! (<= 5 (count operands) 6) "COPYFILE name type A newname newtype B")
             (let [sm (mode fm) dm (mode (or tm sm)) src (id n ft sm)
@@ -1632,7 +1689,7 @@
                       (if-let [driver (:panel-driver rx/*io*)]
                         (do (signin/ask! driver p nil) "Preview closed") "Panel validated"))))
       (and (= :cms (:system (session cp tok)))
-           (or (#{"CD" "DISK" "PWD" "COPY" "COPYFILE" "REN" "RENAME" "STATE" "DELETE" "TYPE" "ERASE" "WRITE"} op)
+           (or (#{"CD" "DISK" "PWD" "ICONV" "COPY" "COPYFILE" "REN" "RENAME" "STATE" "DELETE" "TYPE" "ERASE" "WRITE"} op)
                (and (#{"QUERY" "Q"} op) (#{"DISKS" "ACCESSED"} (some-> arg s/upper-case)))))
       (files! cp tok line)
       (#{"EXECLOAD" "EXECDROP" "EXECLIST"} op) (resident! cp tok line)

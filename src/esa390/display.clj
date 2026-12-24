@@ -93,11 +93,11 @@
          (.addKeyListener panel
            (proxy [KeyAdapter] []
              (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
-                                      (not (.isAltDown e))
+                                      (not (t/shortcut-alt? e))
                                       (not (Character/isISOControl (.getKeyChar e))))
                              (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
              (keyPressed [e]
-               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
+               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (t/shortcut-alt? e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
                  (cond
                    (and (= mode :command) (cp/editing? host tok)
                         (or (= k 10) (= k 27) (and (number? k) (<= 112 k 123))))
@@ -116,7 +116,7 @@
                    (try (submit host tok) (refresh) (catch Exception _ (edit :reset)))
                    (and (= mode :command) (= k 27)) (edit :reset)
                    (= mode :guest)
-                   (cond (and (.isAltDown e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
+                   (cond (and (t/shortcut-alt? e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
                          (= k 10) (edit :press :enter)
                          (= k 27) (edit :press :clear)
                          (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
@@ -152,16 +152,16 @@
     (.addKeyListener view
       (proxy [KeyAdapter] []
         (keyTyped [e] (let [c (.getKeyChar e)]
-                        (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
+                        (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (t/shortcut-alt? e))
                           (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
         (keyPressed [e]
-          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (.isAltDown e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
+          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (t/shortcut-alt? e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
             (cond (and (:ispf-editor (screen)) (#{8 9 20 35 36 37 38 39 40 127 155 :toggle-prefix} k))
                   (edit :stroke k nil (.isShiftDown e))
                   (= k 9) (edit :tab)
                   (= k 8) (edit :backspace)
                   (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                  (and (.isAltDown e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
+                  (and (t/shortcut-alt? e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
                   (= k 10) (edit :press :enter)
                   (= k 27) (edit :press :clear)
                   (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))

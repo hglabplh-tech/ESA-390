@@ -49,6 +49,7 @@
                                [value (first more)])
               next-options
               (cond
+                (#{"UTF8" "UTF-8"} token) (assoc result :storage-encoding "UTF-8")
                 (#{"NOPROF" "NOPROFILE"} token) (assoc result :noprof true)
                 (#{"W" "WI" "WID" "WIDT" "WIDTH"} (or key token))
                 (let [n (when (re-matches #"[0-9]+" (or value "")) (parse-long value))]
@@ -73,7 +74,7 @@
         ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
     (x/check (not-any? #(= id (:id %)) ring) "Already open. Use NEXTFILE")
     (let [content (readfile id)
-          _ (x/check (or (nil? content) (empty? attrs)) "RECFM and LRECL require a new file. Use SET for existing files.")
+          _ (x/check (or (nil? content) (empty? attrs)) "UTF8, RECFM and LRECL creation options require a new file.")
           e (merge (x/init id content) attrs (select-keys opts [:width]) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
       (when (:width e)
         (x/check (every? #(<= (count %) (:width e)) (:lines e)) "WIDTH too small for existing records"))
@@ -102,7 +103,7 @@
     (when (not= (readfile id) (when (= id (:id e)) (:original e)))
       (x/fail 12 "File changed on disk or target exists. Save under a new name."))
     (when-let [msg (x/overflow e)] (x/fail 12 msg))
-    (if-let [f (:write-records host)] (f id data (select-keys e [:lrecl :recfm])) (writefile id data))
+    (if-let [f (:write-records host)] (f id data (select-keys e [:lrecl :recfm :storage-encoding])) (writefile id data))
     (when (s/ends-with? id " XEDIT A") ((:reload host)))
     (if quit (close! host e)
       (putbuf (assoc e :id id :original data :alter 0 :message (str id " saved"))))))

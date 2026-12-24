@@ -30,7 +30,7 @@
            (-> ok (cc/put-r 0 (quot (mod ms 86400000) 10)) (cc/put-r 1 (quot ms 86400000))))
       13 (throw (ex-info (str "ABEND " n) {:code n}))
       35 (do (check (and (<= 1 n 126) (>= p 0)) "WTO address or length")
-             ((:wto cpu) (String. (byte-array (map unchecked-byte (cc/read-b cpu p n))) "Cp037")) ok)
+             ((:wto cpu) (String. (byte-array (map unchecked-byte (cc/read-b cpu p n))) (esa390.CodePage/name))) ok)
       180 (let [idx (.indexOf (:entries cpu) p)]
             (if (neg? idx) (cc/put-r cpu 15 22) (assoc ok :attach idx :pthread true)))
       181 (cond (= p (:tid cpu)) (cc/put-r cpu 15 35)

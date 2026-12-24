@@ -5,10 +5,10 @@
 
 
 (defn- ^{:static true :edit "2026-12-20"} binary
-  "Transfers binary fields through the Cp037 character space of the REXX runtime without loss."
+  "Transfers binary fields through the active EBCDIC character space of the REXX runtime without loss."
   [n width]
   (String. (byte-array (for [i (reverse (range width))]
-                         (unchecked-byte (unsigned-bit-shift-right (long n) (* 8 i))))) "Cp037"))
+                         (unchecked-byte (unsigned-bit-shift-right (long n) (* 8 i))))) (esa390.CodePage/name)))
 
 
 (defn- ^{:static true :edit "2026-12-20"} render

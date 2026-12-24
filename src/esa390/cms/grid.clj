@@ -35,7 +35,7 @@
                 v (apply str part)
                 screen (-> (t/blank) (t/write-stream (:stream panel)) (t/type-text v) (t/press :enter))
                 result (get-in (t/panel-result panel (:reply screen)) [:values :cmd])]]
-      (if (= result v) result (throw (ex-info "Input cannot round-trip through CP037" {}))))))
+      (if (= result v) result (throw (ex-info (str "Input cannot round-trip through " (t/encoding)) {}))))))
 
 
 (defn ^{:static true :edit "2026-12-20"} edit-line
@@ -44,7 +44,7 @@
   (let [a (subs line 0 pos) b (subs line pos)
         recall (fn [n] (let [v (get history n "")] (assoc state :index n :line v :pos (count v))))]
     (case key
-      :text (assoc state :line (str a text b) :pos (+ pos (count text)) :scroll 0)
+      :text (assoc state :line (str a (t/check-input text) b) :pos (+ pos (count text)) :scroll 0)
       8 (if (zero? pos) state (assoc state :line (str (subs a 0 (dec pos)) b) :pos (dec pos)))
       127 (assoc state :line (str a (apply str (next b))))
       37 (assoc state :pos (max 0 (dec pos)))
@@ -170,10 +170,10 @@
       (proxy [KeyAdapter] []
         (keyTyped [e]
           (let [c (.getKeyChar e)]
-            (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (.isAltDown e))
+            (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (t/shortcut-alt? e))
               (try (handle :text (str c) false false) (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
         (keyPressed [e]
-          (try (handle (.getKeyCode e) nil (.isShiftDown e) (.isAltDown e))
+          (try (handle (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e))
                (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
     {:visible visible :view view :model model :handle handle :request request
      :start (fn [] (when tok (reset! detach (cp/attach-display! cp tok receive))) (.start timer) (.requestFocusInWindow view))

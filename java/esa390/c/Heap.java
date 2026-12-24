@@ -1,7 +1,6 @@
 // See C-DEVICES.md for address spaces, ownership and allocation limits.
 package esa390.c;
 
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** Checked big-endian C objects. Addresses are guest offsets, never JVM pointers. */
@@ -197,7 +196,7 @@ public final class Heap {
     synchronized (b) {
       while (j < b.length && b[j] != 0 && j - i <= 1048576) j++;
       if (j >= b.length || b[j] != 0) throw new IllegalArgumentException("Unterminated C string");
-      return new String(b, i, j - i, StandardCharsets.ISO_8859_1);
+      return new String(b, i, j - i, esa390.CodePage.cText());
     }
   }
 
@@ -208,7 +207,7 @@ public final class Heap {
    * @param s text
    */
   synchronized void string(int p, String s) {
-    write(p, (s + '\0').getBytes(StandardCharsets.ISO_8859_1));
+    write(p, (s + '\0').getBytes(esa390.CodePage.cText()));
   }
 
   /**

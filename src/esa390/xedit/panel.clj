@@ -215,7 +215,7 @@
                       typed (= k :text)
                       row (str (subs old 0 (min at (count old)))
                                (when typed (apply str (repeat (- at (count old)) " ")))
-                               (when typed (x/text-case e text))
+                               (when typed (t/check-input (x/text-case e text)))
                                (subs old (min (count old) (+ at (if (and typed (:ins? v)) 0 1)))))
                       f (+ (* r 80) 6)]
                   (-> v (assoc-in [:draft i] row)

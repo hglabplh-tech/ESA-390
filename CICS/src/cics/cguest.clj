@@ -90,7 +90,7 @@
 (defn- ^{:static true :edit "2026-12-21"} encode
   "Convert a fixed-length guest character buffer to unsigned EBCDIC octets."
   [data]
-  (mapv #(bit-and 255 %) (.getBytes (String. ^bytes data "ISO-8859-1") "Cp037")))
+  (mapv #(bit-and 255 %) (.getBytes (String. ^bytes data (esa390.CodePage/cText)) "Cp037")))
 
 
 (defn ^{:static true :edit "2026-12-21"} validate!
@@ -112,7 +112,7 @@
                   (let [{:keys [length key? send? input?]} (get sites i)]
                     (check (and (:boundary @state) (= length (alength ^bytes data))
                                 (= (if key? 4 0) (alength ^bytes key))) "Invalid CICS buffers")
-                    (if send? (do (emit (String. ^bytes data "ISO-8859-1")) 0)
+                    (if send? (do (emit (String. ^bytes data (esa390.CodePage/cText))) 0)
                       (let [cpu (cond-> @state
                                   (pos? length) (cc/write-b CGBUF (encode data))
                                   key? (cc/write-b CGKEY (encode key)))
@@ -121,7 +121,7 @@
                         (check (:boundary end) (str "CICS task stopped RC " rc))
                         (when (and input? (zero? rc))
                           (let [raw (byte-array (map unchecked-byte (cc/read-b end CGBUF length)))]
-                            (System/arraycopy (.getBytes (String. raw "Cp037") "ISO-8859-1") 0 data 0 length)))
+                            (System/arraycopy (.getBytes (String. raw "Cp037") (esa390.CodePage/cText)) 0 data 0 length)))
                         rc))))]
     (check (:boundary @state) "CICS task rejected")
     (let [rc (runner emit service)

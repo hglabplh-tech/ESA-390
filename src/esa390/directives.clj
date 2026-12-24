@@ -71,8 +71,8 @@
 (defn- ^{:static true :edit "2026-12-20"} chars-data
   "Coded character constants."
   [{:keys [value length]}]
-  (let [cs (java.nio.charset.Charset/forName "Cp037")
-        _ (check (.canEncode (.newEncoder cs) ^String value) "Kein Cp037-Zeichen" value)
+  (let [cs (java.nio.charset.Charset/forName (esa390.CodePage/name))
+        _ (check (.canEncode (.newEncoder cs) ^String value) "Character outside the active EBCDIC page" value)
         bs (mapv #(bit-and 255 %) (.getBytes ^String value cs))]
     (vec (take (or length (count bs)) (concat bs (repeat 64))))))
 

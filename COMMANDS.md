@@ -1,5 +1,7 @@
 # ESA/390 0.65.0 command reference
 
+[CP code pages and UTF-8 file storage](CODEPAGE.md)
+
 [Full-screen FILELIST and CP user commands](FILELIST.md)
 
 [CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
@@ -100,3 +102,10 @@ DEV can now issue `MSG OPERATOR QUERY USERS`. MAIN can revoke the operation usin
 - [Maintenance](MAINTENANCE.md), [source index](SOURCES.md)
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## CMS ICONV
+
+    ICONV fn ft fm outfn outft outfm (FROMCODE IBM-037 TOCODE IBM-1047
+
+Creates a new variable-record text file. Specify both file IDs in full.
+See [code pages](CODEPAGE.md#convert-an-existing-cms-text-file) for aliases and limits.

@@ -43,7 +43,7 @@
        "QUERY IO   |   SMSG SYSLOG LOG 50   |   READ RDR L   |   QUERY RIGHTS   |   LOGON\n"
        "EXEC HETUNZIP A  |  NOTE [user]  |  EXECLOAD name EXEC A  |  EXECLIST  |  EXECDROP name\n"
        "TAPE MOUNT path  |  TAPE READ [name type mode]  |  TAPE FSF / FSR / REWIND / STATUS / UNLOAD\n"
-       "UPLOAD / DOWNLOAD name type mode [AUTO|TEXT|TEXT273|ASCII|BINARY|DECK|RAW] path\n"
+       "UPLOAD / DOWNLOAD name type mode [AUTO|UTF8|UTF-8|TEXT|TEXT273|ASCII|BINARY|DECK|RAW] path\n"
        "ASSEMBLE name (TEXT|TXT|IR|BOTH  |  LOAD name (IR START  |  GENMOD name\n"
        "VSEDEMO  |  SUBMIT COPYJOB JCL A TO VSE  |  RECEIVE VSE  |  QUERY VTOC VSE\n"
        "EXEC CLIENT  |  PANEL CLIENT  |  PANELDEMO  |  EXEC RXPANEL   |   REXX COUNT 5   |   CP MSG OPERATOR QUERY NAMES"))
@@ -563,11 +563,11 @@
     (swap! m assoc :image (str image))
     (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (when-let [host (:cp @m)] (.close host))) "CP-shutdown"))
     (if (or (some #{"--text"} args) (java.awt.GraphicsEnvironment/isHeadless))
-      (try (println help-text)
+      (console/utf8-console (fn [] (try (println help-text)
            (loop [] (print "==> ") (flush)
              (when-let [line (read-line)]
                (when-not (and (nil? (:transaction @m)) (= "EXIT" (s/upper-case line)))
                  (try (let [r (binding [rx/*io* {:echo rx/print-line :input read-line}] (issue! m line console/secret))] (println (rx/summary r))) (catch Exception e (println (.getMessage e))))
                  (recur))))
-           (finally (stop! m) (shutdown-agents)))
+           (finally (stop! m) (shutdown-agents)))))
       (SwingUtilities/invokeLater #(desktop! m))))))

@@ -1,4 +1,4 @@
-/* TCPIP.md — run against an operator-enabled echo server. */
+/* TCPIP.md - run against an operator-enabled echo server. */
 #include <stdio.h>
 #include <string.h>
 int main(void) {

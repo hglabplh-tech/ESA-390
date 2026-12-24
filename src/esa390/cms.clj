@@ -60,7 +60,7 @@
 (defn- ^{:static true :edit "2026-12-20"} text
   "Decodes bytes with the CMS character set."
   [cpu bs]
-  (String. (byte-array (map unchecked-byte bs)) ^String (get cpu :cms-charset "Cp037")))
+  (String. (byte-array (map unchecked-byte bs)) ^String (get cpu :cms-charset (esa390.CodePage/name))))
 
 
 (defn ^{:static true :edit "2026-12-20"} tokens

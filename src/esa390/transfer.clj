@@ -51,11 +51,13 @@
                      :else "BINARY") mode)]
     [mode
      (case mode
-       ("TEXT" "TEXT273" "ASCII" "ASCII273")
+       ("UTF8" "UTF-8" "TEXT" "TEXT273" "ASCII" "ASCII273")
        (let [s (check text "Expected UTF-8. Choose BINARY for other encodings")
-             cp (if (s/ends-with? mode "273") "Cp273" "Cp037")]
+             cp (cond (#{"UTF8" "UTF-8"} mode) "UTF-8"
+                      (s/ends-with? mode "273") "Cp273"
+                      :else "Cp037")]
          (when (s/starts-with? mode "ASCII") (fs/transcode s "US-ASCII"))
-         (fs/encoded-member s cp))
+         (fs/encoded-member (if (= cp "UTF-8") (fs/guest-text s) s) cp))
        "BINARY" (str "ESABIN1 " (.encodeToString (Base64/getEncoder) bs))
        "DECK" (do (check (s/includes? id " TEXT ") "DECK requires CMS file type TEXT")
                   (let [deck (module/text-file bs)] (module/cards deck) deck)))]))
@@ -70,9 +72,9 @@
                    (s/starts-with? data "ESATEXT1 ") "DECK" :else "TEXT")
         mode (if (= mode "AUTO") kind mode)]
     [mode (case mode
-            ("TEXT" "TEXT273") (fs/transcode data "UTF-8")
+            ("UTF8" "UTF-8" "TEXT" "TEXT273") (fs/transcode data "UTF-8")
             ("ASCII" "ASCII273") (fs/transcode data "US-ASCII")
-            "RAW" (do (check (map? member) "RAW requires EBCDIC storage") (fs/member-bytes member))
+            "RAW" (do (check (map? member) "RAW requires tagged storage") (fs/member-bytes member))
             (do (check (= kind mode) (str "Stored format is " kind ". Try AUTO"))
                 (.decode (Base64/getDecoder) ^String (subs data (inc (.indexOf ^String data " "))))))]))
 
@@ -101,7 +103,7 @@
   [host tok op id path mode replace?]
   (check (and host tok) "LOGIN required")
   (check (#{"UPLOAD" "DOWNLOAD"} op) "Expected UPLOAD or DOWNLOAD")
-  (check (#{"AUTO" "TEXT" "TEXT273" "ASCII" "ASCII273" "BINARY" "DECK" "RAW"} mode) "Invalid mode")
+  (check (#{"AUTO" "UTF8" "UTF-8" "TEXT" "TEXT273" "ASCII" "ASCII273" "BINARY" "DECK" "RAW"} mode) "Invalid mode")
   (let [id (file-id id) file (local path) upload (= op "UPLOAD")
         _ (check (not (and upload (= mode "RAW"))) "RAW is download only")
         _ (when (and replace? (not upload)) (check false "REPLACE applies only to uploads"))
@@ -124,8 +126,8 @@
 (defn ^{:static true :edit "2026-12-20"} command!
   "Decompose the transfer command and start the transmission."
   [host tok line]
-  (let [[_ op id mode replace path] (re-matches #"(?i)^\s*(UPLOAD|DOWNLOAD)\s+(\S+\s+\S+\s+\S+)\s+(?:(AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW)\s+)?(?:(REPLACE)\s+)?(.+)$" line)]
-    (check path "UPLOAD or DOWNLOAD name type mode [AUTO|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW] [REPLACE] path")
+  (let [[_ op id mode replace path] (re-matches #"(?i)^\s*(UPLOAD|DOWNLOAD)\s+(\S+\s+\S+\s+\S+)\s+(?:(AUTO|UTF8|UTF-8|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW)\s+)?(?:(REPLACE)\s+)?(.+)$" line)]
+    (check path "UPLOAD or DOWNLOAD name type mode [AUTO|UTF8|UTF-8|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW] [REPLACE] path")
     (transfer! host tok (s/upper-case op) id
                (or (second (re-matches #"\"(.*)\"" path)) path)
                (s/upper-case (or mode "AUTO")) (boolean replace))))
@@ -153,7 +155,7 @@
     (when (or (not up) (= JFileChooser/APPROVE_OPTION (.showOpenDialog chooser parent)))
       (let [member (if up (JTextField. (suggest (.getSelectedFile chooser)) 24)
                        (JComboBox. (into-array String ids)))
-            kind (JComboBox. (into-array String (if up ["AUTO" "TEXT" "TEXT273" "ASCII" "ASCII273" "BINARY" "DECK"] ["AUTO" "TEXT" "ASCII" "BINARY" "DECK" "RAW"])))
+            kind (JComboBox. (into-array String (if up ["AUTO" "UTF8" "TEXT" "TEXT273" "ASCII" "ASCII273" "BINARY" "DECK"] ["AUTO" "UTF8" "TEXT" "ASCII" "BINARY" "DECK" "RAW"])))
             form (doto (JPanel. (GridLayout. 0 1 4 4))
                    (.add (JLabel. "CMS filename   filetype   mode")) (.add member)
                    (.add (JLabel. "Transfer format")) (.add kind))]

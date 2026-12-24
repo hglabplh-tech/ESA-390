@@ -28,7 +28,7 @@
 (defn ^{:static true :edit "2026-12-20"} encoded-member
   "Creates the saved representation of a CMS file."
   [s charset]
-  (check (#{"Cp037" "Cp273"} charset) "Invalid host encoding")
+  (check (#{"Cp037" "Cp273" "Cp1141" "Cp1047" "UTF-8"} charset) "Invalid host encoding")
   {:cpfs-codepage charset
    :payload (.encodeToString (java.util.Base64/getEncoder) (transcode s charset))})
 
@@ -44,18 +44,40 @@
   [member]
   (if (map? member)
     (let [charset (:cpfs-codepage member)]
-      (check (#{"Cp037" "Cp273"} charset) "Invalid CPFS encoding")
-      (String. ^bytes (member-bytes member) ^String charset))
+      (check (#{"Cp037" "Cp273" "Cp1141" "Cp1047" "UTF-8"} charset) "Invalid CPFS encoding")
+      (if (= charset "UTF-8")
+        (str (.decode (.newDecoder java.nio.charset.StandardCharsets/UTF_8)
+                      (ByteBuffer/wrap (member-bytes member))))
+        (String. ^bytes (member-bytes member) ^String charset)))
     member))
+
+
+(defn ^{:static true :edit "2026-12-24"} guest-text
+  "Round-trip through actual EBCDIC bytes before exposing UTF-8 data to CMS.
+   Reject lossy conversions before opening a buffer or committing a disk generation."
+  [text]
+  (let [page (esa390.CodePage/name)]
+    (String. ^bytes (transcode text page) ^String page)))
+
+
+(defn- ^{:static true :edit "2026-12-24"} save-text
+  "Keep storage encoding independent of the current single-byte terminal page."
+  [text charset]
+  (encoded-member (if (= charset "UTF-8") (guest-text text) text) charset))
 
 
 (defn- ^{:static true :edit "2026-12-20"} replacement
   "Replaces a file entry while maintaining its assignment."
   [old v]
   (cond (and (map? v) (contains? v :transfer)) (:transfer v)
+        (and (map? v) (contains? v :guest-text))
+        (merge (when (map? old) old)
+               (save-text (:guest-text v) (or (:cpfs-codepage old) (esa390.CodePage/name))))
         (and (map? v) (:editor-data v))
-        (merge (encoded-member (:editor-data v) (or (:cpfs-codepage old) "Cp037")) (:attrs v))
-        (and (map? old) (string? v)) (merge old (encoded-member v (:cpfs-codepage old)))
+        (let [attrs (:attrs v)
+              charset (or (:cpfs-codepage old) (:storage-encoding attrs) (esa390.CodePage/name))]
+          (merge (save-text (:editor-data v) charset) (select-keys attrs [:recfm :lrecl])))
+        (and (map? old) (string? v)) (merge old (save-text v (:cpfs-codepage old)))
         :else v))
 
 
@@ -113,7 +135,10 @@
           (case op
             :list (vec (sort (keys fs)))
             (:read :stored) (let [member (or (fs filename) (throw (ex-info "File not found" {})))]
-                              (if (= op :read) (member-text member) member))
+                              (if (= op :stored) member
+                                (let [text (member-text member)]
+                                  (if (and (map? member) (not= (esa390.CodePage/name) (:cpfs-codepage member)))
+                                    (guest-text text) text))))
             :rename (do (check (and (fs filename) (not (fs text))
                                     (re-matches #"[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}" text)) "Invalid rename, missing source or existing target")
                         (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)

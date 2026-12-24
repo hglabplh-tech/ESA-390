@@ -1,4 +1,10 @@
-# ESA/390 0.81.2
+# ESA/390 0.81.3
+
+[CP code pages and UTF-8 file storage](CODEPAGE.md)
+
+[Teaching labs](LESSONS.md)
+
+Code page update based on the 0.81.2 Teaching Edition. Start with LESSONS.md.
 
 [C90 arguments and REXX return values](ARGUMENTS.md)
 

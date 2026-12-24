@@ -1,4 +1,6 @@
 # XEDIT for ESA/390 0.66.1
+
+[CP code pages and UTF-8 file storage](CODEPAGE.md)
 Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
 [Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
 

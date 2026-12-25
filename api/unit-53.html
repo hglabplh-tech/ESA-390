@@ -1,53 +1,95 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.desktop-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.desktop-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/desktop_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-82.html'>esa390.login</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L19'><h2><a href='#L19'>desktop</a></h2><small>Test · line 19</small><pre>(desktop [])</pre><p>Check desktop session startup and lifecycle.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check desktop session startup and lifecycle.&quot;} desktop
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
-         (c &quot;MSG OPERATOR INSTALL CMS MAIN ABC&quot;)
-         (c &quot;ACCESS 191 A&quot;)
-         (c &quot;LOGINPANEL NEW SITE A1&quot;)
-         (cp/xedit! h main &quot;QUIT&quot; nil)
-         (is (= 0 (:rc (c &quot;MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1&quot;))))
-         (is (= (login/template) (:login-screen @(:state h))))
-         (c &quot;MSG OPERATOR CREATE USER DEV 1M&quot;)
-         (c &quot;MSG OPERATOR INSTALL CMS DEV ABC&quot;)
-         (let [tok (accounts/login h &quot;DEV&quot;)
-               run #(cp/command! h tok %) xe #(cp/xedit! h tok % nil)
-               stroke #(cp/terminal! h tok :stroke %1 %2 false)
-               press #(cp/editor-key! h tok %)]
-           (is (thrown? Exception (run &quot;MSG OPERATOR SET LOGIN SCREEN TO DEFAULT&quot;)))
-           (run &quot;CD B1&quot;)
-           (run &quot;WRITE DEMO DATA Hello there&quot;)
-           (run &quot;COPYFILE DEMO DATA B = = C1&quot;)
-           (run &quot;RENAME DEMO DATA C TEST = C&quot;)
-           (is (= &quot;Hello there&quot; (run &quot;TYPE TEST DATA C1&quot;)))
-           (run &quot;COPYFILE FILELIST EXEC P = = B&quot;)
-           (is (thrown? Exception (run &quot;RENAME FILELIST EXEC P1 BAD = P&quot;)))
-           (run &quot;WRITE C XEDIT A /* REXX */\nsay 'CUSTOM C'\nexit 0&quot;)
-           (run &quot;XEDIT NEW DATA&quot;)
-           (is (= [&quot;CUSTOM C&quot;] (:output (xe &quot;C&quot;))))
-           (is (= 167 (:cursor (cp/screen h tok))))
-           (is (:ins? (cp/screen h tok)))
-           (stroke :text &quot;abc&quot;) (stroke 37 nil)
-           (stroke 155 nil) (is (not (:ins? (cp/screen h tok))))
-           (stroke 155 nil) (is (:ins? (cp/screen h tok)))
-           (stroke :text &quot;X&quot;)
-           (stroke 40 nil) (stroke 40 nil) (stroke :text &quot;end&quot;)
-           (press 6)
-           (is (= &quot;abXc\n\n   end&quot; (run &quot;TYPE NEW DATA B1&quot;)))
-           (press 4)
-           (is (= 1766 (:cursor (cp/screen h tok))))
-           (press 2)
-           (is (= 167 (:cursor (cp/screen h tok))))
-           (xe &quot;PFX 1 CC 2 CC 3 I&quot;)
-           (xe &quot;FILE&quot;)
-           (is (= &quot;abXc\n\n   end\nabXc\n\n&quot; (run &quot;TYPE NEW DATA B1&quot;))))))
-     (with-open [h (cp/open! root)]
-       (is (= (login/template) (:login-screen @(:state h))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>signon</a></h2><small>Test · line 9</small><pre>(signon [])</pre><p>Drive the sign-on screen using simulated input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive the sign-on screen using simulated input.&quot;} signon
-  (let [driver (fn [screen send _]
-                 (send :text &quot;Temporary12345&quot;)
-                 (is (not (.contains (str (t/display (screen))) &quot;Temporary&quot;)))
-                 (send :press :enter))]
-    (is (= {:user &quot;MAIN&quot; :pass &quot;Temporary12345&quot;} (login/ask! driver (login/panel nil) &quot;MAIN&quot;)))
-    (is (thrown? Exception (login/panel &quot;FIELD USER 2 2 8 CURSOR\nFIELD PASS 4 2 54 -&quot;)))
-    (is (= (apply str (repeat 90 &quot;A&quot;)) (grid/enter-line (apply str (repeat 90 &quot;A&quot;)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.dasd-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.dasd-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/dasd_test.clj</p><a href='unit-52.html'>esa390.dasd</a> · <a href='unit-78.html'>esa390.jcl</a> · <a href='unit-97.html'>esa390.parser</a> · <a href='unit-131.html'>esa390.vse</a><article id='L19'><h2><a href='#L19'>geometry</a></h2><small>Test · line 19</small><pre>(geometry [])</pre><p>Verify disk geometry and physical addressing.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify disk geometry and physical addressing.&quot;} geometry
+  (images
+   (fn [m v]
+     (is (thrown? java.nio.file.FileAlreadyExistsException (d/format! m :vse &quot;OTHER&quot; 1)))
+     (with-open [a (d/mount m)]
+       (is (thrown? Exception (d/mount m)))
+       (is (= :mvs (:system (d/label a))))
+       (is (= 1 (:track (d/create! a &quot;A.DATA&quot; {:tracks 2 :lrecl 80}))))
+       (is (thrown? Exception (d/create! a &quot;A.DATA&quot; {})))
+       (is (thrown? Exception (d/create! a &quot;B&quot; {:track 2})))
+       (is (thrown? Exception (d/create! a &quot;B&quot; {:track 29 :tracks 2})))
+       (is (thrown? Exception (d/create! a &quot;B&quot; {:track 0})))
+       (d/write-lines! a &quot;A.DATA&quot; (map str (range 820)))
+       (is (= &quot;819&quot; (last (d/lines a &quot;A.DATA&quot;))))
+       (is (thrown? Exception (d/store! a &quot;A.DATA&quot; [(byte-array 79)] false)))
+       (is (thrown? Exception (d/store! a &quot;A.DATA&quot; (repeat 820 (byte-array 80)) true)))
+       (is (= 820 (:count (d/info a &quot;A.DATA&quot;)))))
+     (with-open [a (d/mount m)]
+       (is (= &quot;819&quot; (last (d/lines a &quot;A.DATA&quot;))))
+       (d/delete! a &quot;A.DATA&quot;)
+       (is (empty? (d/directory a)))
+       (is (= 1 (:track (d/create! a &quot;B&quot; {}))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>images</a></h2><small>Public · line 9</small><pre>(images [f])</pre><p>Prepares temporary disk images.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} images
+  &quot;Prepares temporary disk images.&quot;
+  [f]
+  (let [dir (Files/createTempDirectory &quot;esatest&quot; (make-array java.nio.file.attribute.FileAttribute 0))
+        m (str (.resolve dir &quot;m.img&quot;)) v (str (.resolve dir &quot;v.img&quot;))]
+    (try (d/format! m :mvs &quot;MVS001&quot; 2) (d/format! v :vse &quot;VSE001&quot; 2)
+         (f m v)
+         (finally (doseq [x [m v (str dir)]] (Files/deleteIfExists (.toPath (java.io.File. x))))))))</pre></details></article><article id='L43'><h2><a href='#L43'>jobs</a></h2><small>Test · line 43</small><pre>(jobs [])</pre><p>Run jobs against temporary volume images.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run jobs against temporary volume images.&quot;} jobs
+  (images
+   (fn [m v]
+     (with-open [a (d/mount m) b (d/mount v)]
+       (let [me {:system :mvs :volumes {&quot;MVS001&quot; a}}
+             ve {:system :vse :volumes {&quot;VSE001&quot; b}}
+             ir (p/parse-source (slurp &quot;examples/record.asm&quot;))
+             opts {:cpu {:memory (vec (repeat 512 0))}
+                   :services {240 (vse/record-service :read &quot;INFILE&quot;)
+                              241 (vse/record-service :append &quot;OUTFILE&quot;)}}
+             asm (j/vse-program ir opts)]
+         (is (= [0 0] (mapv :rc (:results (j/run! me (slurp &quot;examples/mvs.jcl&quot;))))))
+         (is (= [&quot;Hello from MVS&quot; &quot;Grüße aus Horb&quot;] (d/lines a &quot;DEMO.INPUT&quot;)))
+         (is (thrown? Exception (j/run! me (slurp &quot;examples/mvs.jcl&quot;))))
+         (is (thrown? Exception (j/run! me &quot;//BAD JOB\n//S EXEC PGM=IEBGENER\n//SYSUT2 DD DSN=BAD,DISP=(NEW,CATLG,DELETE)&quot;)))
+         (is (= [&quot;DEMO.INPUT&quot;] (mapv :name (d/directory a))))
+         (d/create! b &quot;DEMO.INPUT&quot; {:track 2})
+         (d/copy! a &quot;DEMO.INPUT&quot; b &quot;DEMO.INPUT&quot;)
+         (is (= 2 (count (get-in (j/run! ve (slurp &quot;examples/vse.jcl&quot;)) [:results 1 :spool]))))
+         (is (= (d/lines a &quot;DEMO.INPUT&quot;) (d/lines b &quot;DEMO.OUTPUT&quot;)))
+         (is (thrown? Exception (j/run! ve &quot;// JOB FAIL\n// DLBL AA,'AA'\n// EXTENT SYS001,VSE001,1,0,3,1\n// EXEC VMALLOC\n/&amp;&quot;)))
+         (is (= :eoj (get-in (j/run! (assoc ve :programs {&quot;ASMCOPY&quot; asm}) (slurp &quot;examples/record.jcl&quot;))
+                              [:results 0 :cpu :termination])))
+         (is (= [&quot;Hello from MVS&quot;] (d/lines b &quot;DEMO.ASM&quot;)))
+         (is (thrown? Exception (vse/run (p/parse-source &quot;SVC 99&quot;) {} {})))
+         (is (thrown? Exception (j/run! (assoc me :system :vse)
+                             &quot;// JOB WRONG\n// DLBL A,'ABC'\n// EXTENT SYS001,MVS001,1,0,4,1\n// EXEC VMALLOC\n/&amp;&quot;)))))
+     (with-open [b (d/mount v)]
+       (is (= [&quot;Hello from MVS&quot;] (d/lines b &quot;DEMO.ASM&quot;)))))))</pre></details></article><article id='L76'><h2><a href='#L76'>vsam-job</a></h2><small>Test · line 76</small><pre>(vsam-job [])</pre><p>Process a VSAM dataset through a guest job.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Process a VSAM dataset through a guest job.&quot;} vsam-job
+  (images
+   (fn [m v]
+     (with-open [a (d/mount m) b (d/mount v)]
+       (let [env {:system :mvs :volumes {&quot;MVS001&quot; a}
+                  :programs {&quot;CLIENTS&quot; (vs/program (slurp &quot;examples/vsam.asm&quot;) {1 &quot;CLIENTS&quot;})}}
+             job (clojure.string/replace (slurp &quot;examples/vsam.jcl&quot;) &quot;VSAM01&quot; &quot;MVS001&quot;)]
+         (is (= [0 0] (mapv :rc (:results (j/run! env job)))))
+         (is (= 5 (count (vs/listcat a))))
+         (is (thrown? esa390.dasd.Vsam$Feedback (vs/delete! a &quot;DEMO.CAT&quot;)))
+         (j/run! env &quot;//LOAD JOB A\n//LOAD EXEC PGM=IDCAMS\n//INPUT DD *\n0003THREE\n0002TWO\n/*\n//OUTPUT DD DSN=DEMO.CLIENTS,DISP=OLD\n//SYSIN DD *\n REPRO INFILE(INPUT) OUTFILE(OUTPUT)\n/*&quot;)
+         (is (= [0 0] (mapv :rc (:results (j/run! {:system :vse :volumes {&quot;VSE001&quot; b}
+                     :programs {&quot;ORDER&quot; (vs/program (slurp &quot;examples/order.asm&quot;) {1 &quot;ORDERS&quot;})}}
+                     (slurp &quot;examples/vsam.vse&quot;))))))
+         (with-open [h (vs/open b &quot;DOS.ORDERS&quot;)]
+           (is (= &quot;ORDER007&quot; (vs/text (vs/fetch h 7))))
+           (vs/put! h 9 &quot;TEST&quot;) (vs/update! h 9 &quot;UPDATED&quot;)
+           (is (= &quot;UPDATED&quot; (vs/text (vs/fetch h 9)))))
+         (with-open [h (vs/open a &quot;DEMO.LOG&quot;)]
+           (is (= 0 (:address (vs/put! h 0 &quot;FIRST&quot;))))
+           (is (= 5 (:address (vs/put! h 0 &quot;SECOND&quot;))))
+           (is (thrown? esa390.dasd.Vsam$Feedback (vs/update! h 5 &quot;BAD&quot;))))
+         (with-open [h (vs/open a &quot;DEMO.PAGES&quot;)]
+           (vs/put! h 4096 (repeat 4096 255))
+           (is (= 255 (last (:data (vs/fetch h 4096)))))
+           (is (thrown? esa390.dasd.Vsam$Feedback (vs/fetch h 1))))
+         (with-open [h (vs/open a &quot;DEMO.SLOTS&quot;)]
+           (is (thrown? esa390.dasd.Vsam$Feedback (vs/put! h 0 (repeat 80 0))))
+           (vs/put! h 41 (repeat 80 1))
+           (is (= 41 (:address (vs/next! h))))
+           (vs/erase! h 41) (is (empty? (vs/scan h))))))
+     (with-open [a (d/mount m) h (vs/open a &quot;DEMO.CLIENTS&quot;)]
+       (is (= &quot;0001HARRY GLAB&quot; (.trim (vs/text (vs/fetch h &quot;0001&quot;)))))
+       (is (thrown? esa390.dasd.Vsam$Feedback (vs/put! h 0 (:data (vs/fetch h &quot;0001&quot;)))))
+       (vs/point! h &quot;0002&quot;)
+       (is (= [&quot;0002TWO&quot; &quot;0003THREE&quot;] (repeatedly 2 #(.trim (vs/text (vs/next! h))))))
+       (is (thrown? esa390.dasd.Vsam$Feedback (vs/next! h)))
+       (vs/erase! h &quot;0002&quot;)
+       (is (thrown? esa390.dasd.Vsam$Feedback (vs/fetch h &quot;0002&quot;)))))))</pre></details></article></html>

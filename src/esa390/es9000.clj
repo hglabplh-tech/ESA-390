@@ -367,11 +367,13 @@
                                (reset! busy false)
                                (.setEnabled input true)
                                (if (= :clear-screen reply) (.setText output "")
-                                (append (str "\n==> " (if (:tso @m) line (commands/safe-password-line line)) "\n" (cond (:language reply) (str "RC " (:rc reply))
+                                (if-let [status (first (rx/program-lines reply false))]
+                                 (append status)
+                                 (append (str "\n==> " (if (:tso @m) line (commands/safe-password-line line)) "\n" (cond
                                                              (and (:grid @m) (re-find #"^(LIST\s+FILES?|LISTFILES?|FILELIST)(?:\s|$)" cmd) (vector? reply))
                                                              (if (seq reply) (s/join "\n" reply) "No files")
                                                              (and (:grid @m) tok (get-in @(:live cp) [tok :editor])) ""
-                                                             :else (rx/summary reply)))))
+                                                             :else (rx/summary reply))))))
                                (.setText header (if-let [t (:tso @m)] (str "TSO  " (:guest t) "  " (:id t)) (str (if guest? "  SESSION   " "  OPERATOR   ") uid "   "
                                                     (if transaction "CICS" (s/upper-case (name (or system phase)))))))
                                (.setVisible buttons (and (not (:tso @m)) (nil? transaction) (not (#{:vse :mvs} system))))

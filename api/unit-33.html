@@ -1,44 +1,84 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.disks</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.disks</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/disks.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-29.html'>esa390.classic</a> · <a href='unit-39.html'>esa390.cmsfs</a> · <a href='unit-127.html'>esa390.vm-version</a><article id='L13'><h2><a href='#L13'>allocate</a></h2><small>Private · line 13</small><pre>(allocate [db root uid addr])</pre><p>Reuse the assigned FBA volume or format a new image.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} allocate
-  &quot;Reuse the assigned FBA volume or format a new image.&quot;
-  [db root uid addr]
-  (let [m (get-in db [:users uid :disks addr])]
-    (if m
-      (do (check (and (= [uid addr] (:source m)) (= &quot;RW&quot; (:mode m))
-                      (= :fba (get-in db [:volumes (:volume m) :kind]))) &quot;Existing address is not a private FBA disk&quot;)
-          (fs/operate (merge (get-in db [:volumes (:volume m)]) m) :list nil nil) db)
-      (let [id (first (remove (:volumes db) (map #(format &quot;D%05d&quot; %) (range 1 100000))))
-            path (str (io/file root (str uid &quot;-&quot; addr &quot;-&quot; id &quot;.fba&quot;)))
-            vol {:kind :fba :path path :vm-version ver/current :units 2048}
-            m {:source [uid addr] :mode &quot;RW&quot; :volume id :start 2 :length 2046}]
-        (disk/format! path :fba id 2048)
-        (fs/operate (merge vol m) :init nil nil)
-        (-&gt; db (assoc-in [:volumes id] vol) (assoc-in [:users uid :disks addr] m))))))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L39'><h2><a href='#L39'>install</a></h2><small>Public · line 39</small><pre>(install [db root uid layout])</pre><p>Set up the requested CMS disks and program links.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
-  &quot;Set up the requested CMS disks and program links.&quot;
-  [db root uid layout]
-  (check (and (get-in db [:users uid]) (not (#{:mvs :vse} (get-in db [:users uid :system])))
-              (#{&quot;AB&quot; &quot;ABC&quot;} layout)) &quot;INSTALL CMS user AB or ABC&quot;)
-  (let [db (allocate db root &quot;MAIN&quot; &quot;193&quot;)
-        db (reduce #(allocate %1 root uid %2) db
-                   (if (or (= uid &quot;SYSLOG&quot;) (= uid &quot;MAIN&quot;) (= layout &quot;ABC&quot;)) [&quot;191&quot; &quot;192&quot; &quot;193&quot;] [&quot;191&quot; &quot;192&quot;]))
-        m (get-in db [:users &quot;MAIN&quot; :disks &quot;193&quot;])
-        disk (merge (get-in db [:volumes (:volume m)]) m)
-        existing (set (fs/operate disk :list nil nil))
-        linked (reduce link-programs db (keys (:users db)))]
-    (doseq [member [&quot;GRAPH.EXEC&quot; &quot;DIAGDEMO.EXEC&quot; &quot;DIAGALL.EXEC&quot; &quot;ISPFDEMO.EXEC&quot; &quot;KEYSET.XEDIT&quot; &quot;NOTE.EXEC&quot; &quot;HETUNZIP.EXEC&quot; &quot;FILELIST.EXEC&quot; &quot;FLINIT.XEDIT&quot; &quot;FLACT.XEDIT&quot; &quot;XEDIT.EXEC&quot; &quot;PROFILE.XEDIT&quot; &quot;STAMP.XEDIT&quot; &quot;HELLO.EXEC&quot; &quot;RXPANEL.EXEC&quot;]
-            :let [id (s/replace member &quot;.&quot; &quot; &quot;)] :when (not (existing id))]
-      (fs/operate disk :write id (assets/text (str &quot;CMS/&quot; member))))
-    (when (= uid &quot;EPROP&quot;)
-      (let [a (get-in db [:users uid :disks &quot;191&quot;])
-            own (merge (get-in db [:volumes (:volume a)]) a)
-            present (set (fs/operate own :list nil nil))]
-        (doseq [member [&quot;ONLINE&quot; &quot;OFFUSER&quot;] :let [id (str member &quot; EXEC&quot;)] :when (not (present id))]
-          (fs/operate own :write id (assets/text (str &quot;CMS/&quot; member &quot;.EXEC&quot;))))))
-    (-&gt; linked (assoc-in [:users uid :system] :cms) (assoc-in [:users uid :protected] true))))</pre></details></article><article id='L30'><h2><a href='#L30'>link-programs</a></h2><small>Private · line 30</small><pre>(link-programs [db uid])</pre><p>Linkes MAIN 193 as a read-only program volume 195.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} link-programs
-  &quot;Linkes MAIN 193 as a read-only program volume 195.&quot;
-  [db uid]
-  (let [m (get-in db [:users &quot;MAIN&quot; :disks &quot;193&quot;]) current (get-in db [:users uid :disks &quot;195&quot;])]
-    (if (or (= uid &quot;SYSLOG&quot;) (= uid &quot;MAIN&quot;) (#{:mvs :vse} (get-in db [:users uid :system]))) db
-      (do (check (or (nil? current) (= [&quot;MAIN&quot; &quot;193&quot;] (:source current))) (str uid &quot; has another 195 disk&quot;))
-          (assoc-in db [:users uid :disks &quot;195&quot;] (assoc m :mode &quot;R&quot;))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.decode</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.decode</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/decode.clj</p><a href='unit-25.html'>esa390.cc</a> · <a href='unit-67.html'>esa390.formats</a> · <a href='unit-75.html'>esa390.interpreter</a> · <a href='unit-94.html'>esa390.object-deck</a><article id='L70'><h2><a href='#L70'>decode</a></h2><small>Public · line 70</small><pre>(decode [[op b :as bytes]])</pre><p>Reconstructs an executable IR line from the machine command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode
+  &quot;Reconstructs an executable IR line from the machine command.&quot;
+  [[op b :as bytes]]
+  (or (when (and op b (= (count bytes) (size op)))
+        (some (fn [[m opcode]]
+                (let [fmt (f/formats m)
+                      ir (into [m fmt opcode] (operands fmt bytes))]
+                  (when (= bytes (d/encode ir)) ir)))
+              (mapcat lookup [[:two (+ (* 256 op) b)] [:half (+ (* 16 op) (mod b 16))]
+                              [:last (+ (* 256 op) (last bytes))] [:one op]])))
+      (throw (ex-info &quot;Invalid machine instruction&quot; {:bytes bytes}))))</pre></details></article><article id='L90'><h2><a href='#L90'>execute</a></h2><small>Public · line 90</small><pre>(execute [guest {:keys [entry bytes ir]}])</pre><p>Starts at the module entry and executes decoded instructions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Starts at the module entry and executes decoded instructions.&quot;
+  [guest {:keys [entry bytes ir]}]
+  (let [limit (count bytes) end (+ limit (mod limit 2))
+        address #(when (and (integer? %) (even? %) (&lt;= 0 % end)) %)
+        fetch (fn [state a]
+                (when-not (and (address a) (&lt; a limit))
+                  (throw (ex-info &quot;Instruction outside loaded image&quot; {:address a})))
+                (let [n (size (first (cc/read-b state a 1)))]
+                  (when (&gt; (+ a n) limit) (throw (ex-info &quot;Truncated instruction&quot; {:address a})))
+                  (let [raw (cc/read-b state a n) cached (get ir a)]
+                    (if (and cached (= raw (d/encode cached))) cached (decode raw)))))]
+    (loop [c (-&gt; guest (assoc :pc entry :locations (range (inc end)) :address-index (index-by address))
+                 (cc/put-r 14 end) (cc/put-r 15 entry))]
+      (let [a (:pc c)]
+        (cond
+          (or (:halted? c) (= a end)) (-&gt; c (assoc :halted? true)
+                                          (dissoc :locations :address-index :esa390.interpreter/program))
+          (&gt;= (:steps c) 100000) (throw (ex-info &quot;START instruction limit&quot; {:pc a}))
+          :else (let [ir (fetch c a) next (+ a (count (d/encode ir)))]
+                  (swap! (:psw c) assoc :ia a)
+                  (recur (vm/execute (assoc c :next-pc next
+                                          :esa390.interpreter/program (index-by #(fetch c %))) ir))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>family</a></h2><small>Private · line 9</small><pre>(family [fmt])</pre><p>Groups formats by location of the opcode fields.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} family
+  &quot;Groups formats by location of the opcode fields.&quot;
+  [fmt]
+  (case fmt
+    (:RI :RI-mask :RI-rel :RI-branch :RIL :RIL-branch) :half
+    (:RXE :RXF :RSE :RSL) :last
+    (:E :S :S-none :RRE :RRE-single :RRF1 :RRF2 :RRF3 :SSE) :two
+    :one))</pre></details></article><article id='L83'><h2><a href='#L83'>index-by</a></h2><small>Private · line 83</small><pre>(index-by [f])</pre><p>Creates the association for fast decoder access.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} index-by
+  &quot;Creates the association for fast decoder access.&quot;
+  [f]
+  (reify clojure.lang.ILookup
+    (valAt [_ k] (f k)) (valAt [_ k default] (or (f k) default))))</pre></details></article><article id='L24'><h2><a href='#L24'>operands</a></h2><small>Private · line 24</small><pre>(operands [fmt [_ pair u v w z :as bs]])</pre><p>Decomposes the machine bytes into registers and address fields.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} operands
+  &quot;Decomposes the machine bytes into registers and address fields.&quot;
+  [fmt [_ pair u v w z :as bs]]
+  (let [hi #(quot % 16) lo #(mod % 16)
+        a (hi pair) b (lo pair)
+        db (fn [x y] [(+ (* 256 (lo x)) y) (hi x)])
+        ext (fn [x y middle] [(+ (* 256 (lo x)) y) middle (hi x)])
+        first-addr #(ext u v %)
+        disp #(db u v)
+        second-addr #(db w z)
+        imm #(cc/number-of (subvec bs 2))]
+    (case fmt
+      (:E :S-none) []
+      :I [pair]
+      (:RR :RR-mask) [a b]
+      :RR-single [a]
+      :RRE [(hi v) (lo v)]
+      :RRE-single [(hi v)]
+      :RRF1 [(hi u) (hi v) (lo v)]
+      :RRF2 [(hi v) (hi u) (lo v)]
+      :RRF3 [(hi v) (hi u) (lo v) (lo u)]
+      (:RX :RX-mask :RXE) [a (first-addr b)]
+      :RXF [(hi w) a (first-addr b)]
+      (:RS :RS2 :RSE) [a b (disp)]
+      :RS-shift [a (disp)]
+      :RSL [(first-addr (inc a))]
+      :RSI [a b (unchecked-short (imm))]
+      (:RI :RI-rel :RI-branch) [a (unchecked-short (imm))]
+      :RI-mask [a (imm)]
+      (:RIL :RIL-branch) [a (unchecked-int (imm))]
+      :SI [(disp) pair]
+      :S [(disp)]
+      :SSE [(disp) (second-addr)]
+      :SS [(first-addr (inc pair)) (second-addr)]
+      :SS-src [(disp) (ext w z (inc pair))]
+      :SS2 [(first-addr (inc a)) (ext w z (inc b))]
+      :SS3 [(first-addr (inc a)) (second-addr) b]
+      :SS4 [(first-addr a) (second-addr) b]
+      :SS5 [a (disp) b (second-addr)])))</pre></details></article><article id='L65'><h2><a href='#L65'>size</a></h2><small>Public · line 65</small><pre>(size [op])</pre><p>Determines the length 2, 4 or 6 from the first byte.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} size
+  &quot;Determines the length 2, 4 or 6 from the first byte.&quot;
+  [op] (cond (&lt; op 64) 2 (&lt; op 192) 4 :else 6))</pre></details></article></html>

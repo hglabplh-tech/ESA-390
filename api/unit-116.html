@@ -1,73 +1,23 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.stream-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.stream-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/stream_test.clj</p><a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-94.html'>esa390.panel-stream</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L85'><h2><a href='#L85'>color-names</a></h2><small>Test · line 85</small><pre>(color-names [])</pre><p>Map named colors to their terminal attribute values.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Map named colors to their terminal attribute values.&quot;} color-names
-  (doseq [[name k v] [[&quot;Blue&quot; 66 241] [&quot;YELLOW&quot; 66 246] [&quot;Pink&quot; 66 243]
-                      [&quot;Ext-Olive&quot; 225 100] [&quot;EXT-PINK&quot; 225 218]]]
-    (let [field (ps/field &quot;OUTPUT&quot; (str &quot;F 4 5 10 COLOR(&quot; name &quot;) BGCOLOR(ext-olive) OK&quot;))]
-      (is (= {k v 226 100} (:xa field)))))
-  (is (thrown? Exception (ps/field &quot;FIELD&quot; &quot;A 1 1 4 COLOR(OLIVE)&quot;)))
-  (is (thrown? Exception (ps/field &quot;FIELD&quot; &quot;A 1 1 4 COLOR(EXT-UNKNOWN)&quot;))))</pre></details></article><article id='L24'><h2><a href='#L24'>cross-language</a></h2><small>Test · line 24</small><pre>(cross-language [])</pre><p>Exercise the panel interface across guest languages.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise the panel interface across guest languages.&quot;} cross-language
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/state_test.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-79.html'>esa390.lab</a> · <a href='unit-115.html'>esa390.state</a><article id='L9'><h2><a href='#L9'>cold-boot</a></h2><small>Test · line 9</small><pre>(cold-boot [])</pre><p>Restart the system from persisted state.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Restart the system from persisted state.&quot;} cold-boot
   (sandbox
    (fn [root]
-     (let [dir (lab/create! (str root &quot;/lab&quot;))]
-       (with-open [host (cp/open! dir)]
-         (cp/password! host &quot;MAIN&quot; (char-array &quot;TempUser1234&quot;))
-         (let [tok (cp/logon! host &quot;MAIN&quot; (char-array &quot;TempUser1234&quot;))
-               cmd #(cp/command! host tok %)]
-           (is (= &quot;CLIENT STREAM A&quot; (cmd &quot;PANELC CLIENT A&quot;)))
-           (is (thrown? Exception (cmd &quot;PANELD CLIENT A&quot;)))
-           (is (= &quot;CLONE PANEL A&quot; (cmd &quot;PANELD CLIENT A AS CLONE A&quot;)))
-           (cmd &quot;PANELC CLONE&quot;)
-           (is (= (cmd &quot;TYPE CLIENT STREAM A&quot;) (cmd &quot;TYPE CLONE STREAM A&quot;)))
-           (doseq [[key expected] [[:enter &quot;SEARCH&quot;] [:pa1 &quot;CANCEL&quot;] [:pf5 &quot;REFRESH&quot;]]]
-             (binding [rx/*io* {:panel-driver (fn [screen term _]
-                                                (is (s/includes? ((t/display (screen)) 9) &quot;Enter customer details&quot;))
-                                                (term :text &quot;456&quot;) (term :tab) (term :text &quot;Glab&quot;) (term :press key))}]
-               (let [r (cmd &quot;EXEC CLIENT&quot;)]
-                 (is (= 0 (:rc r)))
-                 (is (= expected (get-in r [:variables &quot;PANEL.COMMAND&quot;])))
-                 (when (= key :enter) (is (= &quot;Input: 456 Glab&quot; (second (:output r))))))))
-           (cmd &quot;WRITE CHECK EXEC A /* REXX */\naddress panel\n'compile CLIENT A AS TEST A'\n'decode TEST A'\n'display TEST A'\nexit rc&quot;)
-           (binding [rx/*io* {:panel-driver (fn [_ term _] (term :press :pf3))}]
-             (is (= &quot;EXIT&quot; (get-in (cmd &quot;EXEC CHECK&quot;) [:variables &quot;PANEL.COMMAND&quot;]))))
-           (is (= (cmd &quot;TYPE TEST PANEL A&quot;) (cmd &quot;TYPE CLONE PANEL A&quot;)))
-           (let [job (cp/launch! host tok (cmd &quot;TYPE CLIENT ASSEMBLE A&quot;))]
-             (loop [i 100]
-               (when (and (pos? i) (not (.isDone job)) (not (s/includes? ((t/display (cp/screen host tok)) 1) &quot;Customer directory&quot;)))
-                 (Thread/sleep 10) (recur (dec i))))
-             (is (s/includes? ((t/display (cp/screen host tok)) 1) &quot;Customer directory&quot;))
-             (cp/terminal! host tok :press :pf3)
-             (let [result (.get job 3 java.util.concurrent.TimeUnit/SECONDS)]
-               (is (= 3 (get-in result [:gpr 5])))
-               (is (= 4 (get-in result [:gpr 0])))
-               (is (= 0 (get-in result [:gpr 15])))))))))))</pre></details></article><article id='L61'><h2><a href='#L61'>extended-attributes</a></h2><small>Test · line 61</small><pre>(extended-attributes [])</pre><p>Decode extended 3270 field attributes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Decode extended 3270 field attributes.&quot;} extended-attributes
-  (let [model (ps/parse-source (slurp &quot;CMS/COLORS.PANEL&quot;))
-        stream (ps/encode model)
-        screen (t/write-stream (t/blank) (:stream (ps/build (:fields model))))
-        p (:cursor screen)]
-    (is (= stream (ps/encode (ps/decode stream))))
-    (is (= 244 (get (t/style screen p) 65)))
-    (is (= 255 (get (t/style screen p) 66)))
-    (is (thrown? Exception (t/press screen :enter)))
-    (is (:reply (t/press screen :pf3)))
-    (is (= &quot;ABC&quot; (get-in (t/panel-result (ps/build (:fields model))
-                           (:reply (t/press (t/type-text screen &quot;abc&quot;) :enter))) [:values &quot;NAME&quot;]))))
-  (doseq [idx (range 256)]
-    (let [source (str &quot;OUTPUT SAMPLE 4 2 10 COLOR(&quot; idx &quot;),BGCOLOR(&quot; (- 255 idx) &quot;) Text&quot;)
-          stream (ps/encode (ps/parse-source source))]
-      (is (= stream (ps/encode (ps/parse-source (ps/source (ps/decode stream))))))))
-  (doseq [flag [&quot;COLOR(256)&quot; &quot;BGCOLOR(-1)&quot; &quot;HILITE(BLINK),REVERSE&quot; &quot;COLOR(1),COLOR(RED)&quot;]]
-    (is (thrown? Exception (ps/parse-source (str &quot;FIELD X 1 1 8 &quot; flag)))))
-  (let [a (t/write-stream (t/blank) [245 195 41 2 192 64 66 242 40 65 241 193 40 0 0 194])
-        b (t/write-stream a [241 194 17 64 64 44 1 66 244])]
-    (is (= {66 242 65 241} (t/style a 1)))
-    (is (= {66 244} (t/style b 2)))))</pre></details></article><article id='L10'><h2><a href='#L10'>reversibility</a></h2><small>Test · line 10</small><pre>(reversibility [])</pre><p>Round-trip panel source through the 3270 stream codec.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round-trip panel source through the 3270 stream codec.&quot;} reversibility
-  (doseq [text [(slurp &quot;CMS/CLIENT.PANEL&quot;)
-                &quot;FIELD PIN 1 1 5 HIDDEN,CURSOR\nOUTPUT MSG 24 33 15 - OK\nKEY PA3 BACK\nKEY PF24 EDIT FILE&quot;
-                &quot;OUTPUT MESSAGE 10 5 12 -   status  \nTEXT 24 76 Hello\nFIELD VALUE 1 5 4 NUMERIC 1234&quot;]]
-    (let [stream (ps/encode (ps/parse-source text)) de (ps/decode stream)
-          hex (apply str (map second (re-seq #&quot;DATA ([A-F0-9]+)&quot; stream)))]
-      (is (= stream (ps/encode (ps/parse-source (ps/source de)))))
-      (is (= (:stream (ps/build (:fields de))) (:stream (ps/build (:fields (ps/decode hex))))))
-      (is (thrown? Exception (ps/decode (subs hex 0 (- (count hex) 2)))))))
-  (doseq [text [&quot;TEXT 1 1 hello\nTEXT 1 4 hi&quot; &quot;FIELD N 2 3 5 NUMERIC abc&quot;
-                &quot;TEXT 1 1 OK\nKEY PF25 EXIT&quot; &quot;OUTPUT MSG 2 3 5 CURSOR&quot; &quot;FIELD A 1 1 2 -\nFIELD A 2 1 2 -&quot;]]
-    (is (thrown? Exception (ps/parse-source text)))))</pre></details></article></html>
+     (let [dir (lab/create! (str root &quot;/data&quot;)) dest (str root &quot;/moved&quot;)
+           saved (with-open [h (cp/open! dir)]
+                   (reset! (:archive (:runtime h)) true)
+                   (let [tok (accounts/login h &quot;MAIN&quot;) reg (r/disk-region h (str dir &quot;/cics.img&quot;))
+                         rt (:runtime h) n (.get (:counter rt))]
+                     (cp/command! h tok &quot;WRITE MINE DATA A hello&quot;)
+                     (store/tick! rt :running)
+                     (is (&gt; @(:saved rt) n))
+                     (is (= 0 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
+                     (r/snapshot reg)))]
+       (is (.isFile (io/file dir &quot;shutdown.zip&quot;)))
+       (is (.renameTo (io/file dir) (io/file dest)))
+       (with-open [h (cp/open! dest)]
+         (let [tok (cp/logon! h &quot;MAIN&quot; (char-array &quot;Temporary test fixture&quot;))
+               actual (r/snapshot (r/disk-region h (str dest &quot;/cics.img&quot;)))
+               resource-keys [:file :cwa :ts :td :journal]]
+           (is (= &quot;hello&quot; (cp/command! h tok &quot;TYPE MINE DATA A&quot;)))
+           (is (= (select-keys saved resource-keys) (select-keys actual resource-keys)))
+           (is (empty? (:locks actual)))
+           (is (empty? (:tasks actual)))))))))</pre></details></article></html>

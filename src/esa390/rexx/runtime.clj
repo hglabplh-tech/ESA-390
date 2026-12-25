@@ -394,6 +394,18 @@
   [x] (println x) (flush))
 
 
-(defn ^{:static true :edit "2026-12-20"} summary
+(defn ^{:static true :edit "2026-12-25"} program-lines
+  "Return guest output and signed status. Live consoles already echo each line.
+   A terminal repaint needs the captured lines again after clearing its buffer."
+  [r replay?]
+  (when (and (map? r) (or (:language r) (:gpr r)
+                          (and (contains? r :response) (contains? r :rc))))
+    (let [out (if (:language r) (:output r) (:response r))
+          rc (or (:rc r) (get-in r [:gpr 15]))]
+      (conj (if (and replay? (sequential? out)) (vec (filter string? out)) [])
+            (str "RC " rc)))))
+
+
+(defn ^{:static true :edit "2026-12-25"} summary
   "Summarizes the result of execution."
-  [r] (or (:console-text (meta r)) (if (:language r) (str "RC " (:rc r)) r)))
+  [r] (or (:console-text (meta r)) (first (program-lines r false)) r))

@@ -1,169 +1,54 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.windows-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.windows-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/windows_test.clj</p><a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L60'><h2><a href='#L60'>cms-grid</a></h2><small>Test · line 60</small><pre>(cms-grid [])</pre><p>Exercise CMS field editing on the terminal grid.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CMS field editing on the terminal grid.&quot;} cms-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue #(es/issue! %1 %2 (fn [f] (f (char-array &quot;temporary-passphrase&quot;))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (issue m line))
-         (let [g (es/guest-machine m)
-               _ (issue g &quot;LOGIN MAIN&quot;)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               rows #(es/edt! (fn [] (t/display ((:model v)))))
-               wait-for (fn [pred] (loop [n 300] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Before&quot;)))
-             (es/edt! (:start v))
-             (is (.contains (first (rows)) &quot;READY&quot;))
-             (reset! (:visible v) false)
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Hidden&quot;)))
-             (reset! (:visible v) true)
-             (key! :text &quot;A&quot;)
-             (let [before ((:model v))]
-               (issue g &quot;CP MSG MAIN MessageOne&quot;)
-               (issue g &quot;MSG MAIN MessageTwo&quot;)
-               (is (.contains (str (rows)) &quot;MessageOne&quot;))
-               (key! :text &quot;Z&quot;)
-               (key! 10 nil)
-               (is (.contains (str (rows)) &quot;MessageTwo&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v))))
-               (let [log (slurp (str root &quot;/data/SYSLOG.LOG&quot;))]
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN DELIVERED&quot;))
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN OFFLINE&quot;))
-                 (is (not (.contains log &quot;MessageOne&quot;)))))
-             (key! 8 nil)
-             (send! &quot;LIST FILES C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (str (rows)) &quot;FILELIST EXEC C&quot;))
-             (send! &quot;EXEC RXPANEL&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (when @(:request v)
-               (is (.contains (str (rows)) &quot;CMS Directory&quot;))
-               (key! :text &quot;Harry&quot;)
-               (let [before ((:model v))]
-                 (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Hold&quot;)
-                 (is (.contains (str (rows)) &quot;Hold&quot;))
-                 (key! 10 nil)
-                 (is (= before ((:model v)))))
-               (key! 9 nil) (key! :text &quot;1234&quot;) (key! 10 nil)
-               (is (wait-for #(not @(:busy p))))
-               (is (.contains (str (rows)) &quot;Harry&quot;))
-               (is (.contains (str (rows)) &quot;1234&quot;)))
-             (send! &quot;FILE LIST C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (first (rows)) &quot;FILE LIST C&quot;))
-             (let [before ((:model v))]
-               (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Interrupted&quot;)
-               (is (.contains (str (rows)) &quot;Interrupted&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v)))))
-             (key! 114 nil)
-             (is (wait-for #(.contains (first (rows)) &quot;READY&quot;)))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L130'><h2><a href='#L130'>filelist-grid</a></h2><small>Test · line 130</small><pre>(filelist-grid [])</pre><p>Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.&quot;} filelist-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)
-               _ (es/issue! g &quot;LOGIN MAIN&quot; secret)
-               host (:cp @g) tok (:tok @g)
-               other (cp/logon! host &quot;OPERATOR&quot; (char-array &quot;temporary-passphrase&quot;))
-               c #(cp/command! host tok %)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               b #(get-in @(:live host) [tok :editor])
-               barrier! #(.get (.submit (:worker @g) ^java.util.concurrent.Callable (fn [] true)) 5 java.util.concurrent.TimeUnit/SECONDS)
-               wait-for (fn [pred] (loop [n 500] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (es/edt! (:start v))
-             (doseq [i (range 1 24)] (c (format &quot;WRITE G%03d DATA B row%d&quot; i i)))
-             (c &quot;WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0&quot;)
-             (send! &quot;FILELIST G* DATA B&quot;)
-             (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
-             (key! 34 nil) (is (= 20 (:pos (b))))
-             (key! 33 nil) (is (= 1 (:pos (b))))
-             (is (= 23 (count (c &quot;FILELIST G* DATA B&quot;))))
-             (key! 116 nil) (barrier!)
-             (is (wait-for #(= &quot;G001 DATA B&quot; (:id (b)))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(= &quot;G* DATA B&quot; (:directory (b)))))
-             (key! 118 nil) (barrier!)
-             (is (wait-for #(= 22 (count (:lines (b))))))
-             (is (empty? (c &quot;FILELIST G001 DATA B&quot;)))
-             (is (= &quot;row2&quot; (c &quot;TYPE G002 DATA B&quot;)))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (send! &quot;FILELIST PROMPT EXEC B&quot;)
-             (is (wait-for #(and (= &quot;PROMPT EXEC B&quot; (:directory (b))) (not @(:busy p)))))
-             (send! &quot;EXEC&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (is (wait-for #(clojure.string/includes? (str (es/edt! (fn [] (t/display ((:model v)))))) &quot;Enter text&quot;)))
-             ;; The CP monitor must not be held across the program's input wait.
-             (let [probe (future (cp/command! host other &quot;QUERY USERID&quot;))]
-               (is (= &quot;OPERATOR&quot; (deref probe 2000 :blocked)))
-               (future-cancel probe))
-             (send! &quot;HELLO&quot;) (barrier!)
-             (is (wait-for #(and (nil? @(:request v)) (= [&quot;Enter text&quot; &quot;HELLO&quot;] (:last-output (b))))))
-             (is (= &quot;PROMPT EXEC B&quot; (:directory (b))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L41'><h2><a href='#L41'>login-dialog-dispatch</a></h2><small>Test · line 41</small><pre>(login-dialog-dispatch [])</pre><p>Select the correct login dialog for a new window.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Select the correct login dialog for a new window.&quot;} login-dialog-dispatch
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)]
-           (try
-             (binding [esa390.rexx.runtime/*io* {:login (fn [auth] (auth &quot;MAIN&quot; (char-array &quot;temporary-passphrase&quot;)))}]
-               (is (= &quot;MAIN  CMS READY&quot; (es/issue! g &quot;LOGON&quot; secret))))
-             (is (= &quot;MAIN&quot; (:uid @g)))
-             (is (nil? (:tok @m)))
-             (es/issue! m &quot;SYSTEM RESET&quot; secret)
-             (is (thrown? Exception (es/issue! g &quot;QUERY USERID&quot; secret)))
-             (finally (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>parallel-guests</a></h2><small>Test · line 8</small><pre>(parallel-guests [])</pre><p>Keep concurrent guest execution isolated.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Keep concurrent guest execution isolated.&quot;} parallel-guests
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue (fn [session line] (es/issue! session line (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (issue m line))
-         (let [a (es/guest-machine m) b (es/guest-machine m)
-               send-job (fn [g line] (.submit (:worker @g) ^java.util.concurrent.Callable
-                                             (fn [] [(Thread/currentThread) (issue g line)])))]
-           (try
-             (let [x (send-job a &quot;LOGON MAIN&quot;) y (send-job b &quot;LOGIN OPERATOR&quot;)]
-               (is (not= (first (.get x)) (first (.get y))))
-               (is (nil? (:tok @m)))
-               (is (= 2 (count @(:live (:cp @m)))))
-               (is (thrown? Exception (issue a &quot;POWER OFF&quot;)))
-               (is (identical? (:cp @a) (:cp @b)))
-               (is (not= (:tok @a) (:tok @b)))
-               (let [p (es/edt! #(es/console-panel a nil))]
-                 (es/edt! #((:submit p) &quot;QUERY USERID&quot;))
-                 (.get (send-job a &quot;STATUS&quot;))
-                 (is (.contains (es/edt! #(.getText (:output p))) &quot;MAIN&quot;)))
-           (let [received (atom nil)]
-             (cp/attach-display! (:cp @a) (:tok @a) (fn [msg] (reset! received msg) :ok))
-               (issue b &quot;MSG MAIN Test&quot;)
-               (is (= &quot;Test&quot; (:text @received))))
-               (es/disconnect! b)
-               (is (= &quot;MAIN&quot; (issue a &quot;QUERY USERID&quot;)))
-               (is (= :running (:phase @m))))
-             (finally (es/disconnect! a) (es/disconnect! b))))
-         (finally (es/stop! m)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vtoc</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vtoc</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vtoc.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-72.html'>esa390.host-io</a><article id='L34'><h2><a href='#L34'>catalog</a></h2><small>Public · line 34</small><pre>(catalog [disk])</pre><p>Read the data carrier entries.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} catalog
+  &quot;Read the data carrier entries.&quot;
+  [disk]
+  (let [label (:data (first (filter #(= &quot;VOL1&quot; (text (:key %))) (track disk 0))))
+        start (trk label 11) id (label 15)
+        f4 (:data (first (filter #(= id (:id %)) (track disk start))))]
+    (when-not (= 244 (first f4)) (throw (ex-info &quot;No format 4 DSCB&quot; {})))
+    (let [{lo :first hi :last} (extent f4 61)]
+      (when-not (&lt;= 0 lo start hi (dec (* 15 (d/units disk)))) (throw (ex-info &quot;Invalid VTOC extent&quot; {})))
+      {:serial (text (subvec label 4 10)) :vtoc [lo hi]
+       :dscbs (vec (for [t (range lo (inc hi)) {:keys [id key data]} (track disk t)
+                         :when (and (= 44 (count key)) (= 96 (count data)) (pos? (first data)))]
+                     (cond-&gt; {:track t :id id :format (- (first data) 240) :key key :data data}
+                       (= (first data) 241)
+                       (assoc :name (text key) :blksize (u16 data 42) :lrecl (u16 data 44)
+                              :recfm (data 40) :extents (mapv #(extent data %) (take (min (data 15) 3) [61 71 81]))))))})))</pre></details></article><article id='L57'><h2><a href='#L57'>create!</a></h2><small>Public · line 57</small><pre>(create! [path serial cylinders specs])</pre><p>Creates the file entry in the VTOC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Creates the file entry in the VTOC.&quot;
+  [path serial cylinders specs]
+  ;; Rebuild only into a new file, using the original Hercules allocation utility.
+  (when-not (and (re-matches #&quot;[A-Z0-9]{1,6}&quot; serial) (&lt;= 1 cylinders 65535)
+                 (integer? cylinders) (= (count specs) (count (set (map :name specs)))))
+    (throw (ex-info &quot;Bad volume or duplicate name&quot; {})))
+  (let [dst (.toPath (.getAbsoluteFile (io/file path)))
+        dir (java.nio.file.Files/createTempDirectory (.getParent dst) &quot;vtoc-&quot;
+                                                     (make-array java.nio.file.attribute.FileAttribute 0))
+        file #(.toFile (.resolve dir ^String %))]
+    (try
+      (when (.exists (.toFile dst)) (throw (ex-info &quot;Destination exists&quot; {})))
+      (hio/write-text! (file &quot;layout&quot;) (str serial &quot; 3390 &quot; cylinders &quot;\nSYSVTOC VTOC TRK 1\n&quot;
+             (apply str (for [{:keys [name tracks lrecl]} specs]
+              (do (when-not (and (re-matches #&quot;[A-Z@$#][A-Z0-9@$#-]{0,7}(\.[A-Z@$#][A-Z0-9@$#-]{0,7})*&quot; name)
+                                 (&lt;= (count name) 44) (integer? tracks) (pos? tracks)
+                                 (integer? lrecl) (&lt;= 1 lrecl 32760))
+                    (throw (ex-info &quot;Invalid allocation&quot; {:name name})))
+                  (str name &quot; EMPTY TRK &quot; tracks &quot; 0 0 PS FB &quot; lrecl &quot; &quot; lrecl &quot;\n&quot;))))))
+      (let [r (shell/sh &quot;dasdload&quot; &quot;layout&quot; &quot;pack&quot; &quot;0&quot; :dir (.toFile dir))]
+        (when-not (zero? (:exit r)) (throw (ex-info &quot;dasdload failed&quot; r))))
+      (with-open [d (d/mount (file &quot;pack&quot;) :ckd false)]
+        (when-not (= (set (map :name specs)) (set (map :name (datasets d))))
+          (throw (ex-info &quot;Directory verification failed&quot; {}))))
+      (hio/call! (fn [] (java.nio.file.Files/move (.toPath (file &quot;pack&quot;)) dst (make-array java.nio.file.CopyOption 0))))
+      (finally (doseq [f (reverse (file-seq (.toFile dir)))] (io/delete-file f true))))))</pre></details></article><article id='L52'><h2><a href='#L52'>datasets</a></h2><small>Public · line 52</small><pre>(datasets [disk])</pre><p>Lists the defined files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} datasets
+  &quot;Lists the defined files.&quot;
+  [disk] (filterv :name (:dscbs (catalog disk))))</pre></details></article><article id='L29'><h2><a href='#L29'>extent</a></h2><small>Private · line 29</small><pre>(extent [b p])</pre><p>Determines the limits of the file area.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} extent
+  &quot;Determines the limits of the file area.&quot;
+  [b p] {:first (trk b (+ p 2)) :last (trk b (+ p 6))})</pre></details></article><article id='L19'><h2><a href='#L19'>text</a></h2><small>Private · line 19</small><pre>(text [b])</pre><p>Decodes the character field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes the character field.&quot;
+  [b] (s/trim (String. (byte-array (map unchecked-byte b)) &quot;Cp037&quot;)))</pre></details></article><article id='L24'><h2><a href='#L24'>track</a></h2><small>Private · line 24</small><pre>(track [disk t])</pre><p>Read the mentioned track.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} track
+  &quot;Read the mentioned track.&quot;
+  [disk t] (rest (d/records disk (quot t 15) (mod t 15))))</pre></details></article><article id='L14'><h2><a href='#L14'>trk</a></h2><small>Private · line 14</small><pre>(trk [b p])</pre><p>Calculates the track number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} trk
+  &quot;Calculates the track number.&quot;
+  [b p] (+ (* 15 (u16 b p)) (u16 b (+ p 2))))</pre></details></article><article id='L9'><h2><a href='#L9'>u16</a></h2><small>Private · line 9</small><pre>(u16 [b p])</pre><p>Read a half-word as an unsigned integer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} u16
+  &quot;Read a half-word as an unsigned integer.&quot;
+  [b p] (+ (* 256 (b p)) (b (inc p))))</pre></details></article></html>

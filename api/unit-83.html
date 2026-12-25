@@ -1,57 +1,66 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.machine</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.machine</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/machine.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-93.html'>esa390.object-deck</a><article id='L68'><h2><a href='#L68'>hercules</a></h2><small>Public · line 68</small><pre>(hercules [cpu ir])</pre><p>Runs the prepared machine state via Hercules.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} hercules
-  &quot;Runs the prepared machine state via Hercules.&quot;
-  [cpu ir] (transfer cpu ir nil))</pre></details></article><article id='L10'><h2><a href='#L10'>hex</a></h2><small>Private · line 10</small><pre>(hex [val])</pre><p>Formats bytes as two-digit hex values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hex
-  &quot;Formats bytes as two-digit hex values.&quot;
-  [val] (Long/parseLong val 16))</pre></details></article><article id='L59'><h2><a href='#L59'>run-image</a></h2><small>Public · line 59</small><pre>(run-image [cpu start end])</pre><p>Run a complete memory image on a fresh CPU up to a byte-address breakpoint.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run-image
-  &quot;Run a complete memory image on a fresh CPU up to a byte-address breakpoint.&quot;
-  [cpu start end]
-  (when-not (and (every? #(and (integer? %) (even? %) (&lt;= 0 % (count (:memory cpu)))) [start end])
-                 (not= start end))
-    (throw (ex-info &quot;Invalid image entry or breakpoint&quot; {})))
-  (transfer cpu nil [start end]))</pre></details></article><article id='L73'><h2><a href='#L73'>step</a></h2><small>Public · line 73</small><pre>(step [cpu ir])</pre><p>Delegate the instruction to the configured machine adapter and report missing support as an interruption.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} step
-  &quot;Delegate the instruction to the configured machine adapter and report missing support as an interruption.&quot;
-  [cpu ir]
-  (if-let [handler (or (:machine-handler cpu) (when (:hercules cpu) hercules))]
-    (or (handler cpu ir) (throw (ex-info &quot;Machine returned no state&quot; {:ir ir})))
-    (throw (ex-info &quot;Instruction requires :machine-handler or :hercules&quot; {:ir ir :interrupt :operation}))))</pre></details></article><article id='L15'><h2><a href='#L15'>transfer</a></h2><small>Private · line 15</small><pre>(transfer [cpu ir image-range])</pre><p>Transfers the data to the machine adapter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} transfer
-  &quot;Transfers the data to the machine adapter.&quot;
-  [cpu ir image-range]
-  (let [p (psw/snapshot cpu)
-        code (when ir (deck/encode ir))
-        n (count (:memory cpu))
-        start (or (first image-range) (max 65536 (* 4096 (quot (+ n 4095) 4096))))
-        end (or (second image-range) (+ start (count code)))
-        {:keys [command modules] :or {command &quot;hercules&quot;}} (:hercules cpu)]
-    (when (or (&gt;= n 0xffffff) (&gt;= end 0xffffff) (pos? (:dat p))
-              (#{:DIDBR :DIEBR :TBDR :TBEDR :TCDB :TCEB :TCXB :THDER :THDR} (first ir)))
-      (throw (ex-info &quot;Requires a resident machine with full state&quot; {:ir ir})))
-    (let [dir (.toFile (Files/createTempDirectory &quot;esa-step&quot; (make-array java.nio.file.attribute.FileAttribute 0)))
-          file #(io/file dir %) log (file &quot;result&quot;) out (file &quot;output&quot;)]
-      (try
-        (hio/call! (fn [] (Files/write (.toPath (file &quot;input&quot;)) (deck/raw (concat (:memory cpu) (repeat (- start n) 0) code))
-                     (make-array java.nio.file.OpenOption 0))))
-        (hio/write-text! (file &quot;cpu.cnf&quot;) &quot;ARCHMODE ESA/390\nMAINSIZE 16\nNUMCPU 1\n000C 3505 dummy eof\n&quot;)
-        (hio/write-text! (file &quot;hercules.rc&quot;)
-              (str &quot;loadcore input 0\n&quot;
-                   (apply str (map-indexed #(format &quot;gpr %d=%08X\n&quot; %1 (bit-and %2 0xffffffff)) (:gpr cpu)))
-                   (format &quot;psw am=%d ia=%X cmwp=%d cc=%d\nb %X\nstart\npause 1\npsw\ngpr\nsavecore output 0 %X\nquit\n&quot;
-                           (if (zero? (:amode31 p)) 24 31) start (+ 8 (:problem p)) (:cc p) end (max 1 (dec n)))))
-        (let [args (concat [command &quot;-d&quot;] (when modules [&quot;-p&quot; modules]) [&quot;-f&quot; &quot;cpu.cnf&quot;])
-              proc (-&gt; (ProcessBuilder. ^java.util.List (vec args)) (.directory dir)
-                       (.redirectErrorStream true) (.redirectOutput log) (.start))]
-          (.close (.getOutputStream proc))
-          (try
-            (dotimes [_ 100]
-              (when (and (.isAlive proc) (not (and (.exists out) (= (.length out) (max 2 n)))))
-                (Thread/sleep 50)))
-            (finally (when (.isAlive proc) (.destroyForcibly proc)) (.waitFor proc)))
-          (let [txt (hio/read-text log)
-                after (second (str/split txt #&quot;Resuming SCRIPT file processing&quot; 2))
-                [_ hi lo] (re-find #&quot;PSW=([0-9A-Fa-f]{8}) ([0-9A-Fa-f]{8})&quot; (or after &quot;&quot;))
-                regs (mapv #(unchecked-int (hex (second %))) (take 16 (re-seq #&quot;GR\d\d=([0-9A-Fa-f]{8})&quot; (or after &quot;&quot;))))]
-            (when-not (and lo (= end (bit-and 0x7fffffff (hex lo))) (= 16 (count regs))
-                           (= (.length out) (max 2 n)) (not (re-find #&quot;(?i)program interrupt|invalid format|invalid operand&quot; (first (str/split txt #&quot;savecore output&quot;)))))
-              (throw (ex-info &quot;Hercules step failed or facility unavailable&quot; {:ir ir :log (subs txt (max 0 (- (count txt) 2400)))})))
-            (-&gt; cpu (assoc :gpr regs :memory (mapv #(bit-and 255 %) (take n (hio/call! (fn [] (Files/readAllBytes (.toPath out)))))))
-                (psw/set-cc! (bit-and 3 (bit-shift-right (hex hi) 12))))))
-        (finally (doseq [f (.listFiles dir)] (.delete f)) (.delete dir))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.login</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.login</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/login.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-44.html'>esa390.commands</a> · <a href='unit-95.html'>esa390.panel-stream</a> · <a href='unit-118.html'>esa390.subsystem3270</a><article id='L66'><h2><a href='#L66'>anonymous</a></h2><small>Public · line 66</small><pre>(anonymous [line])</pre><p>Handle a single public CP query without creating a VM or calling a privileged dispatcher.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} anonymous
+  &quot;Handle a single public CP query without creating a VM or calling a privileged dispatcher.&quot;
+  [line]
+  (let [cmd (s/replace (s/upper-case (s/trim line)) #&quot;^CP\s+&quot; &quot;&quot;)]
+    (case cmd
+      (&quot;&quot; &quot;LOGIN&quot; &quot;LOGON&quot; &quot;LOGOFF&quot;) nil
+      &quot;HELP&quot; &quot;QUERY SYSTEM   QUERY TIME   QUERY USERID   LOGON&quot;
+      (&quot;Q SYSTEM&quot; &quot;QUERY SYSTEM&quot;) &quot;ES9000 VM/CP&quot;
+      (&quot;Q TIME&quot; &quot;QUERY TIME&quot;) (str (java.time.LocalTime/now))
+      (&quot;Q USERID&quot; &quot;QUERY USERID&quot;) &quot;NOT LOGGED ON&quot;
+      (if (commands/cp-line? cmd) &quot;RC 8 AUTHENTICATION REQUIRED&quot; &quot;RC -3 UNKNOWN CP COMMAND&quot;))))</pre></details></article><article id='L40'><h2><a href='#L40'>ask!</a></h2><small>Public · line 40</small><pre>(ask! [driver panel preset])</pre><p>Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} ask!
+  &quot;Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.&quot;
+  [driver panel preset]
+  (let [state (atom (t/write-stream (t/blank) (:stream panel)))
+        input (fn [action &amp; args] (apply swap! state (case action :text t/type-text :move t/move
+                                                       :backspace t/backspace :press t/press :tab t/tab) args))]
+    (try
+      (when preset (input :text preset) (when (&lt; (count preset) 8) (input :tab)))
+      (driver #(deref state) input nil)
+      (when-let [reply (:reply @state)]
+        (let [r (t/panel-result panel reply)]
+          (when (= :enter (:key r)) (:values r))))
+      (finally (reset! state nil)))))</pre></details></article><article id='L79'><h2><a href='#L79'>credentials!</a></h2><small>Public · line 79</small><pre>(credentials! [driver panel preset])</pre><p>Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} credentials!
+  &quot;Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.&quot;
+  [driver panel preset]
+  (loop [message nil preset preset]
+    (if message
+      (let [screen (t/build-panel [{:row 2 :col 2 :width 76 :text message}
+                                   {:row 23 :col 2 :width 76 :id :line :input true :cursor true}])
+            v (ask! driver screen nil)]
+        (recur (when v (anonymous (get v :line &quot;&quot;))) nil))
+      (when-let [v (ask! driver panel preset)]
+        (if (and (:vm-login panel) (s/blank? (:user v)) (empty? (:pass v)))
+          (recur &quot;&quot; nil) v)))))</pre></details></article><article id='L12'><h2><a href='#L12'>panel</a></h2><small>Public · line 12</small><pre>(panel [source])</pre><p>Accepts only two input fields and rejects executable bindings or password transformations.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} panel
+  &quot;Accepts only two input fields and rejects executable bindings or password transformations.&quot;
+  [source]
+  (let [{:keys [fields bindings]} (ps/parse-source (or source (template)))
+        inputs (into {} (for [f fields :when (:input f)] [(:id f) f]))
+        u (inputs &quot;USER&quot;) p (inputs &quot;PASS&quot;)]
+    (ps/check (and (empty? bindings) (= #{&quot;USER&quot; &quot;PASS&quot;} (set (keys inputs)))
+                   (= 8 (:width u)) (:cursor u) (not (:hidden u)) (:hidden p)
+                   (&lt;= 12 (:width p) 54) (not (get (:xa p) 227))
+                   (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
+              &quot;Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN&quot;)
+    (let [built (ps/build fields)]
+      (update (assoc built :vm-login true) :inputs #(hash-map :user (% &quot;USER&quot;) :pass (% &quot;PASS&quot;))))))</pre></details></article><article id='L55'><h2><a href='#L55'>password!</a></h2><small>Public · line 55</small><pre>(password! [driver f])</pre><p>Collects a non-display credential through a 3270 field, then clears the temporary array.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} password!
+  &quot;Collects a non-display credential through a 3270 field, then clears the temporary array.&quot;
+  [driver f]
+  (let [panel (t/build-panel [{:row 8 :col 12 :width 40 :text &quot;ES9000   /   Password&quot;}
+                              {:row 11 :col 12 :width 54 :id :pass :cursor true :input true :hidden true :xa {194 15}}
+                              {:row 16 :col 12 :width 46 :text &quot;ENTER Confirm    ESC Cancel&quot;}])]
+    (when-let [values (ask! driver panel nil)]
+      (let [chars (.toCharArray (get values :pass &quot;&quot;))]
+        (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))</pre></details></article><article id='L27'><h2><a href='#L27'>session-panel</a></h2><small>Public · line 27</small><pre>(session-panel [source])</pre><p>Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} session-panel
+  &quot;Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible.&quot;
+  [source]
+  (if (nil? source)
+    (panel nil)
+    (try
+      (panel source)
+      (catch Exception e
+        (binding [*out* *err*]
+          (println &quot;3270: saved login panel rejected. Using VMLOGIN.PANEL.&quot; (.getName (class e))))
+        (panel nil)))))</pre></details></article><article id='L7'><h2><a href='#L7'>template</a></h2><small>Public · line 7</small><pre>(template [])</pre><p>Reads the editable teaching-system login definition packaged with the VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} template
+  &quot;Reads the editable teaching-system login definition packaged with the VM.&quot;
+  [] (assets/text &quot;CMS/VMLOGIN.PANEL&quot;))</pre></details></article></html>

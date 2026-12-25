@@ -1,7 +1,7 @@
 ;; display.clj — Graphical 3270 session.
 ;; MAINTENANCE.md
 (ns esa390.display
-  (:require [esa390.app-icon :as icon] [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
+  (:require [esa390.rexx.runtime :as rx] [esa390.app-icon :as icon] [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel SwingUtilities Timer]
            [java.awt Font Color Dimension RenderingHints]
            [java.awt.event KeyAdapter KeyEvent ActionListener WindowAdapter]))
@@ -62,7 +62,7 @@
     (when (re-find #"(?i)^(DEFINE|LOGOFF|ADMIN)\b" line) (throw (ex-info "Use console" {})))
     (let [result (try (if (s/blank? line) "" (cp/interactive! host tok line))
                       (catch Exception e (.getMessage e)))
-          lines (if (:language result) (conj (:output result) (str "RC " (:rc result))) [(str result)])]
+          lines (or (rx/program-lines result true) [(str (rx/summary result))])]
       (when-not (cp/editing? host tok)
        (cp/terminal! host tok :reset)
       (swap! (:live host) assoc-in [tok :say-lines] [])

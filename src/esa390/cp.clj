@@ -1749,7 +1749,8 @@
       (#{"LOAD" "LOADMOD" "MODUL" "MODULE" "GENMOD" "ASSEMBLE"} op)
       (let [result (locking cp (loader! cp tok line))]
         (if (and (#{"LOAD" "LOADMOD"} op) (re-find #"(?i)\(.*?\bSTART\)?$" line))
-          (start-loaded cp tok "*" nil) result))
+          (start-loaded cp tok "*" nil)
+          (vary-meta result assoc :console-text (str "RC " (:rc result)))))
       (and (= op "START") (not (#{"PRT" "PRINTER" "PUN" "PUNCH" "RDR" "READER"} (s/upper-case (or arg "")))))
       (start-loaded cp tok (some-> arg s/upper-case) args)
       (= op "RUN") (cms-run cp tok arg args)

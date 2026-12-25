@@ -1,67 +1,120 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/supervisor.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-25.html'>esa390.cdevices</a> · <a href='unit-30.html'>esa390.cms</a> · <a href='unit-36.html'>esa390.cms.module</a> · <a href='unit-51.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-90.html'>esa390.mvs.storage</a> · <a href='unit-129.html'>esa390.vsam</a> · <a href='unit-130.html'>esa390.vse</a><article id='L63'><h2><a href='#L63'>assemble</a></h2><small>Public · line 63</small><pre>(assemble [source storage])</pre><p>Also binds the deck before execution when direct source call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
-  &quot;Also binds the deck before execution when direct source call.&quot;
-  [source storage]
-  (link-edit [(object-deck &quot;VSEPGM&quot; source)] storage))</pre></details></article><article id='L15'><h2><a href='#L15'>check</a></h2><small>Public · line 15</small><pre>(check [v m])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [v m] (when-not v (throw (ex-info m {}))) v)</pre></details></article><article id='L56'><h2><a href='#L56'>link-edit</a></h2><small>Public · line 56</small><pre>(link-edit [decks storage])</pre><p>Ties the collected decks and checks the entry before cataloguing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link-edit
-  &quot;Ties the collected decks and checks the entry before cataloguing.&quot;
-  [decks storage]
-  (check (seq decks) &quot;LNKEDT requires object decks&quot;)
-  (module/validate (module/link decks storage) storage))</pre></details></article><article id='L48'><h2><a href='#L48'>object-deck</a></h2><small>Public · line 48</small><pre>(object-deck [member source])</pre><p>Translates a VSE source into an unbound deck for the current job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-deck
-  &quot;Translates a VSE source into an unbound deck for the current job.&quot;
-  [member source]
-  (let [image (asm/assemble source {:copies {&quot;VSE&quot; (hio/read-text (io/resource &quot;esa390/vse/VSE.mac&quot;))
-                                            &quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
-    (module/object-file member image)))</pre></details></article><article id='L69'><h2><a href='#L69'>phase</a></h2><small>Public · line 69</small><pre>(phase [source storage &amp; [scripts]])</pre><p>Prepare the guest call phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} phase
-  &quot;Prepare the guest call phase.&quot;
-  [source storage &amp; [scripts]]
-  (let [{:keys [instructions bytes locations entry mnemonics] :as image}
-        (if (map? source) source (assemble source storage))
-        instructions (mapv (fn [ir m] (if m (with-meta ir {:mnemonic m}) ir)) instructions mnemonics)]
-    (check (&lt;= (count bytes) storage) &quot;Installed phase requires more storage&quot;)
-    (fn [{:keys [files]}]
-      (let [bindings (zipmap (iterate inc 1) (sort (keys (dissoc files &quot;SYSIN&quot;))))
-            handles (atom {}) messages (atom [])]
-        (try
-          (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
-            (swap! handles assoc idx (vs/open volume name)))
-          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
-                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
-                          0 (fn [c _] (case (cms/reg c 3)
-                                         1 (record-io bindings :read c)
-                                         2 (record-io bindings :append c)
-                                         (rc c 16)))
-                          203 (c90/rexx-service
-                               (fn [id] (check (get scripts id) &quot;REXX member not linked&quot;))
-                               (fn [line] (when (&lt; (count @messages) 4000) (swap! messages conj line))))
-                          240 (fn [c _] (record-io bindings :read c))
-                          241 (fn [c _] (record-io bindings :append c))
-                          242 printer
-                          247 (fn [c ir] (vs/service @handles c ir))}
-                cpu (base/run (if (:binary? image) image instructions) files
-                       {:max-steps 100000 :services handlers
-                        :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
-                              :memory (space/load-image storage bytes)
-                              :program-locations (conj locations (count bytes))}})]
-            (check (= :eoj (:termination cpu)) &quot;Phase ended without EOJ&quot;)
-            {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})
-          (finally (doseq [h (vals @handles)] (.close ^java.lang.AutoCloseable h))))))))</pre></details></article><article id='L37'><h2><a href='#L37'>printer</a></h2><small>Private · line 37</small><pre>(printer [cpu _])</pre><p>Decodes a print line from the guest buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} printer
-  &quot;Decodes a print line from the guest buffer.&quot;
-  [cpu _]
-  (let [n (cms/reg cpu 2)]
-    (if (and (&lt;= 1 n 132) (&lt; (count (:output cpu)) 4000))
-      (let [data (cms/storage cpu (cms/reg cpu 1) n)]
-        (-&gt; cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) (esa390.CodePage/name))))
-            (rc 0)))
-      (rc cpu 16))))</pre></details></article><article id='L20'><h2><a href='#L20'>rc</a></h2><small>Private · line 20</small><pre>(rc [cpu n])</pre><p>Sets the return code in R15.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
-  &quot;Sets the return code in R15.&quot;
-  [cpu n] (assoc-in cpu [:gpr 15] n))</pre></details></article><article id='L25'><h2><a href='#L25'>record-io</a></h2><small>Private · line 25</small><pre>(record-io [bindings op cpu])</pre><p>Checks DD binding and buffer length before set transfer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-io
-  &quot;Checks DD binding and buffer length before set transfer.&quot;
-  [bindings op cpu]
-  (let [id (cms/reg cpu 4) dd (bindings id) file (get-in cpu [:devices dd])]
-    (if (and (:volume file) (not (:vsam file))
-             (not-any? #(= (:name file) (:name %)) (vs/listcat (:volume file))))
-      (let [n (:lrecl (d/info (:volume file) (:name file)))]
-        (if (&lt; (cms/reg cpu 2) n) (rc cpu 16)
-          ((base/record-service op dd) cpu nil)))
-      (rc cpu 12))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.station</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.station</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/station.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-114.html'>esa390.spool</a> · <a href='unit-128.html'>esa390.vm-version</a> · <a href='unit-130.html'>esa390.vsam</a> · <a href='unit-133.html'>esa390.vse.batch</a> · <a href='unit-135.html'>esa390.vse.supervisor</a><article id='L53'><h2><a href='#L53'>attach</a></h2><small>Public · line 53</small><pre>(attach [db uid address sender])</pre><p>Connects an existing volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} attach
+  &quot;Connects an existing volume.&quot;
+  [db uid address sender]
+  (let [u (get-in db [:users uid]) disk (get-in u [:disks address])
+        id (:volume disk) volume (get-in db [:volumes id])]
+    (check (and (not= &quot;OPERATOR&quot; (:role u)) (not (:vse u)) (not= uid sender)
+                (get-in db [:users sender]) (= :jcl (:kind volume))
+                (= [uid address] (:source disk)) (= &quot;RW&quot; (:mode disk)))
+           &quot;Expected an owned RW JCL volume and a separate submitter&quot;)
+    (with-open [v (d/mount (:path volume))]
+      (let [{:keys [system serial]} (d/label v)]
+        (check (= :vse system) &quot;Expected a VSE volume&quot;)
+        (update-in db [:users uid] assoc :system :vse
+                   :vse {:address address :serial serial :volume id :senders #{sender}})))))</pre></details></article><article id='L82'><h2><a href='#L82'>cards</a></h2><small>Private · line 82</small><pre>(cards [rows])</pre><p>Creates the job cards from the CMS file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cards
+  &quot;Creates the job cards from the CMS file.&quot;
+  [rows]
+  (vec (mapcat #(if (empty? %) [&quot;&quot;] (map (partial apply str) (partition-all 80 %))) rows)))</pre></details></article><article id='L69'><h2><a href='#L69'>directory</a></h2><small>Public · line 69</small><pre>(directory [db actor target kind])</pre><p>Determines the station directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} directory
+  &quot;Determines the station directory.&quot;
+  [db actor target kind]
+  (let [{:keys [volume serial senders]} (get-in db [:users target :vse])]
+    (check (and serial (or (= actor target) (contains? senders actor))) &quot;No VSE directory access&quot;)
+    (vec (mapcat (fn [{:keys [serial path]}]
+                   (with-open [v (d/mount path false)]
+                     (let [rows (case kind &quot;VTOC&quot; (d/directory v) &quot;LISTCAT&quot; (vs/listcat v))]
+                       (map #(assoc % :volume serial) rows))))
+                 (cons {:serial serial :path (get-in db [:volumes (or volume serial) :path])}
+                       (vals (extra-volumes db target)))))))</pre></details></article><article id='L41'><h2><a href='#L41'>extra-volumes</a></h2><small>Private · line 41</small><pre>(extra-volumes [db target])</pre><p>Resolve only the configured and still owned, writable DOS VSAM devices.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} extra-volumes
+  &quot;Resolve only the configured and still owned, writable DOS VSAM devices.&quot;
+  [db target]
+  (let [u (get-in db [:users target])]
+    (into (sorted-map)
+          (for [[addr serial] (get-in u [:vse :vsam-volumes])
+                :let [m (get-in u [:disks addr]) v (get-in db [:volumes serial])]]
+            (do (check (and (= [target addr] (:source m)) (= serial (:volume m)) (= &quot;RW&quot; (:mode m)) (:vsam v))
+                       &quot;VSAM device mapping changed&quot;)
+                [addr {:serial serial :path (:path v)}])))))</pre></details></article><article id='L9'><h2><a href='#L9'>install</a></h2><small>Public · line 9</small><pre>(install [db root [uid addr serial cyl sender :as args]])</pre><p>Install the VSE station on the selected volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
+  &quot;Install the VSE station on the selected volume.&quot;
+  [db root [uid addr serial cyl sender :as args]]
+  (let [u (get-in db [:users uid]) n (parse-long (or cyl &quot;&quot;))
+        path (str (io/file root (str serial &quot;.vse&quot;)))]
+    (check (and (= 5 (count args)) u (not (:vse u)) (not= &quot;OPERATOR&quot; (:role u))
+                (not= sender uid) (get-in db [:users sender])
+                (re-matches #&quot;[0-9A-F]{3}&quot; addr) (not (get-in u [:disks addr]))
+                (re-matches #&quot;[A-Z0-9]{1,6}&quot; serial) (not (get-in db [:volumes serial]))
+                n (&lt;= 1 n 1024)) &quot;INSTALL VSE user addr serial cylinders sender requires a free disk and separate user&quot;)
+    (d/format! path :vse serial n)
+    (-&gt; db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1})
+        (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode &quot;RW&quot; :source [uid addr]})
+        (update-in [:users uid] assoc :system :vse :vse {:address addr :serial serial :senders #{sender}}))))</pre></details></article><article id='L25'><h2><a href='#L25'>install-vsam</a></h2><small>Public · line 25</small><pre>(install-vsam [db root [uid addr serial cylinders catalog :as args]])</pre><p>Provision an additional private DOS VSAM pack on an unused VSE virtual device.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} install-vsam
+  &quot;Provision an additional private DOS VSAM pack on an unused VSE virtual device.&quot;
+  [db root [uid addr serial cylinders catalog :as args]]
+  (let [u (get-in db [:users uid]) n (parse-long (or cylinders &quot;&quot;))
+        path (str (io/file root (str serial &quot;.vsam&quot;)))]
+    (check (and (= 5 (count args)) (:vse u) (= :vse (:system u))
+                (re-matches #&quot;[0-9A-F]{3}&quot; (or addr &quot;&quot;)) (not (get-in u [:disks addr]))
+                (re-matches #&quot;[A-Z0-9]{1,6}&quot; (or serial &quot;&quot;)) (not (get-in db [:volumes serial]))
+                (&lt; (count (get-in u [:vse :vsam-volumes])) 16)
+                n (&lt;= 1 n 1024)) &quot;INSTALL VSAM userid address serial cylinders catalog&quot;)
+    (vs/format-vse! path serial n catalog)
+    (-&gt; db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1 :vsam true})
+        (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode &quot;RW&quot; :source [uid addr]})
+        (assoc-in [:users uid :vse :vsam-volumes addr] serial))))</pre></details></article><article id='L114'><h2><a href='#L114'>receive</a></h2><small>Public · line 114</small><pre>(receive [db uid arg save!])</pre><p>Assigns the reader output to the recipient and transmits the selected records.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} receive
+  &quot;Assigns the reader output to the recipient and transmits the selected records.&quot;
+  [db uid arg save!]
+  (let [[selector &amp; dest] (s/split (s/upper-case (or arg &quot;&quot;)) #&quot;\s+&quot;)
+        id (when (re-matches #&quot;\d+&quot; selector) (parse-long selector))
+        f (first (sort-by :id (filter #(and (= uid (:owner %)) (= :reader (:queue %))
+                                            (:vse-result %) (not (:held? %))
+                                            (or (nil? id) (= id (:id %)))) (vals (:spool db)))))
+        args (if (or id (empty? selector) (= selector &quot;NEXT&quot;)) dest (cons selector dest))
+        target (when (seq args) (s/join &quot; &quot; args))
+        text (if-let [widths (:record-widths f)]
+               (let [v (apply str (:lines f))]
+                 (s/join &quot;\n&quot; (map #(subs v %1 %2) (reductions + 0 widths) (rest (reductions + 0 widths)))))
+               (s/join &quot;\n&quot; (:lines f)))]
+    (check (not (get-in db [:users uid :drained :reader])) &quot;Reader drained&quot;)
+    (check f &quot;No matching VSE result&quot;)
+    (when target
+      (check (re-matches #&quot;[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]&quot; target) &quot;RECEIVE VSE [reader-id] [name type mode]&quot;)
+      (save! target text))
+    [(update db :spool dissoc (:id f)) (or target text)]))</pre></details></article><article id='L136'><h2><a href='#L136'>start-cics!</a></h2><small>Public · line 136</small><pre>(start-cics! [db uid target tx display])</pre><p>Dispatch an installed C transaction from a permitted CMS terminal without exposing the VSE owner token.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} start-cics!
+  &quot;Dispatch an installed C transaction from a permitted CMS terminal without exposing the VSE owner token.&quot;
+  [db uid target tx display]
+  (let [user (get-in db [:users target])
+        {:keys [serial address volume senders]} (:vse user)
+        disk (get-in user [:disks address])
+        {:keys [transactions programs disabled links maps]} (:cics user)
+        mapset (get links tx)]
+    (check (and (= :vse (:system user)) (contains? senders uid) (= (or volume serial) (:volume disk))
+                (= [target address] (:source disk)) (= &quot;RW&quot; (:mode disk)))
+           &quot;DOS/VSE CICS unavailable or submitter not authorized&quot;)
+    (check (and (get transactions tx) (not (contains? disabled tx))) &quot;Transaction unknown or disabled&quot;)
+    (let [text (check (get programs (get transactions tx)) &quot;Use the signed-in CICS console for assembler phases&quot;)
+          values (when mapset (display (check (get maps mapset) &quot;Missing CICS mapset&quot;)))
+          panel (fn [id] (check (and values (or (= id mapset) (= id &quot;ENTRY&quot;))) &quot;Mapset unavailable&quot;) values)
+          result (cg/execute text (:storage user) tx panel)]
+      {:rc (:rc result) :output (:spool result) :vse target :transaction tx})))</pre></details></article><article id='L88'><h2><a href='#L88'>submit</a></h2><small>Public · line 88</small><pre>(submit [db uid target text phase])</pre><p>Checks sender sharing and submits the job deck to the assigned partition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit
+  &quot;Checks sender sharing and submits the job deck to the assigned partition.&quot;
+  [db uid target text phase]
+  (let [user (get-in db [:users target]) {:keys [serial address senders]} (:vse user)
+        id-vol (or (get-in user [:vse :volume]) serial)
+        disk (get-in user [:disks address])
+        _ (check (and (or (= uid target) (contains? senders uid)) (= id-vol (:volume disk)) (= &quot;RW&quot; (:mode disk))
+                      (= [target address] (:source disk))) &quot;VSE service unavailable or submitter not authorized&quot;)
+        _ (check (not (get-in user [:drained :reader])) &quot;VSE reader drained&quot;)
+        [staged in] (spool/add db uid target :reader (s/split-lines text) &quot;J&quot; false 1)
+        id (:id in)
+        result (batch/execute (assoc user :vsam-mounts (extra-volumes db target)) (get-in db [:volumes id-vol :path])
+                              (s/join &quot;\n&quot; (get-in staged [:spool id :lines])) phase)
+        rows (vec (take 10001 (cards (:lines result))))
+        overflow (&gt; (count rows) 10000)
+        [out meta] (spool/add (update staged :spool dissoc id) target uid :reader
+                              (cond overflow [&quot;VSE output exceeds 10000 cards. RC=16&quot;] (empty? rows) [&quot;&quot;] :else rows) &quot;V&quot; false 1)
+        status (cond-&gt; (assoc (select-keys result [:job :rc :target]) :job-id id :reader-id (:id meta) :vse target)
+                 overflow (assoc :rc 16 :target nil))]
+    [(cond-&gt; (assoc-in out [:spool (:id meta) :vse-result] status)
+       (:c-library result) (assoc-in [:users target :c-library] (:c-library result))
+       (:library result) (assoc-in [:users target :phases] (:library result))
+       (and (:job result) (zero? (:rc result))) (assoc-in [:users target :decks (:job result)] text)
+       (not overflow) (assoc-in [:spool (:id meta) :record-widths] (mapv count (:lines result)))) status]))</pre></details></article></html>

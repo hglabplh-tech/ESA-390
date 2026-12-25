@@ -52,7 +52,7 @@
                                                 (str "WRITE " name (case (s/upper-case op) "IMPORTASM" " ASSEMBLE A " "IMPORTXEDIT" " XEDIT A " " EXEC A ") (hio/read-text file))))))
                   "RUNASM" (when @current
                              (let [tok (@sessions @current)]
-                               (prn (cp/execute! host tok (hio/read-text (second (s/split line #"\s+" 2)))))))
+                               (println (rx/summary (cp/execute! host tok (hio/read-text (second (s/split line #"\s+" 2))))))))
                   "PANEL" (when @current
                             (let [tok (@sessions @current)
                                   source (hio/read-text (or (second (s/split line #"\s+" 2)) "examples/panel.asm"))

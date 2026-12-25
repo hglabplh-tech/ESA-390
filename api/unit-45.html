@@ -1,76 +1,43 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.console</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.console</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/console.clj</p><a href='unit-29.html'>esa390.classic</a> · <a href='unit-43.html'>esa390.commands</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-56.html'>esa390.display</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-124.html'>esa390.transfer</a><article id='L89'><h2><a href='#L89'>-main</a></h2><small>Public · line 89</small><pre>(-main [&amp; args])</pre><p>Start the text console with the command line arguments.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
-  &quot;Start the text console with the command line arguments.&quot;
-  [&amp; args]
-  (binding [rx/*io* {:echo rx/print-line}] (utf8-console #(apply run-console args))))</pre></details></article><article id='L16'><h2><a href='#L16'>run-console</a></h2><small>Private · line 16</small><pre>(run-console [&amp; [dir]])</pre><p>Read and process CP commands until the end of the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} run-console
-  &quot;Read and process CP commands until the end of the session.&quot;
-  [&amp; [dir]]
-  (with-open [host (cp/open! (or dir &quot;cp-home&quot;))]
-    (let [sessions (atom {}) current (atom nil)]
-      (println &quot;Local operator. FORMAT REGISTER LOGON SWITCH OPERATOR EXIT&quot;)
-      (loop []
-        (print (str (or @current &quot;CP&quot;) &quot;&gt; &quot;)) (flush)
-        (when-let [line (read-line)]
-          (when-not (= &quot;EXIT&quot; (s/upper-case (s/trim line)))
-            (try
-              (let [[op a b c path] (s/split (s/trim line) #&quot;\s+&quot; 5)
-                    uid (s/upper-case (or a &quot;&quot;))
-                    kind (keyword (s/lower-case (or b &quot;&quot;)))
-                    pwd (commands/password-request line)]
-                (if pwd
-                  (let [{:keys [userid route qualified]} pwd]
-                    (when-not userid (throw (ex-info &quot;Usage: PASSWORD userid (enter the password in the separate protected prompt)&quot; {})))
-                    (if-let [tok (@sessions @current)]
-                      (secret #(cp/set-password! host tok userid % route))
-                      (do (when qualified (throw (ex-info &quot;Use PASSWORD userid at the trusted operator console&quot; {})))
-                          (secret #(cp/password! host userid %)))))
-                  (case (s/upper-case op)
-                  &quot;&quot; nil
-                  (&quot;LOGIN&quot; &quot;LOGON&quot;) (when-let [token (secret #(cp/logon! host uid %))]
-                            (swap! sessions assoc uid token) (reset! current uid))
-                  (&quot;UPLOAD&quot; &quot;DOWNLOAD&quot;) (println (transfer/command! host (@sessions @current) line))
-                  &quot;IMPORTTEXT&quot; (when @current
-                             (let [[_ name file] (s/split line #&quot;\s+&quot; 3)]
-                               (prn (cp/import-text! host (@sessions @current) name
-                                     (hio/call! (fn [] (java.nio.file.Files/readAllBytes (.toPath (clojure.java.io/file file)))))))))
-                  (&quot;IMPORTASM&quot; &quot;IMPORTEXEC&quot; &quot;IMPORTXEDIT&quot;) (when @current
-                             (let [[_ name file] (s/split line #&quot;\s+&quot; 3)]
-                               (when-not (re-matches #&quot;(?i)[a-z0-9@$#]{1,8}&quot; name)
-                                 (throw (ex-info &quot;Invalid CMS name&quot; {})))
-                               (prn (cp/command! host (@sessions @current)
-                                                (str &quot;WRITE &quot; name (case (s/upper-case op) &quot;IMPORTASM&quot; &quot; ASSEMBLE A &quot; &quot;IMPORTXEDIT&quot; &quot; XEDIT A &quot; &quot; EXEC A &quot;) (hio/read-text file))))))
-                  &quot;RUNASM&quot; (when @current
-                             (let [tok (@sessions @current)]
-                               (prn (cp/execute! host tok (hio/read-text (second (s/split line #&quot;\s+&quot; 2)))))))
-                  &quot;PANEL&quot; (when @current
-                            (let [tok (@sessions @current)
-                                  source (hio/read-text (or (second (s/split line #&quot;\s+&quot; 2)) &quot;examples/panel.asm&quot;))
-                                  task (cp/launch! host tok source)]
-                              (display/open! host tok :guest)
-                              (future (try (println &quot;Panel returned&quot; (.get task))
-                                           (catch Exception e (println &quot;Panel stopped&quot; (.getMessage e)))))))
-                  &quot;SCREEN&quot; (when @current (display/open! host (@sessions @current) (if (= uid &quot;GUEST&quot;) :guest :command)))
-                  &quot;OPERATOR&quot; (reset! current nil)
-                  &quot;SWITCH&quot; (if (@sessions uid) (reset! current uid) (println &quot;Not online&quot;))
-
-                  (if-let [u @current]
-                    (do (println (rx/summary (cp/interactive! host (@sessions u) line)))
-                        (when (= &quot;LOGOFF&quot; (s/upper-case op))
-                          (swap! sessions dissoc u) (reset! current nil)))
-                    (case (s/upper-case op)
-                      &quot;FORMAT&quot; (disk/format! path kind uid (Integer/parseInt c))
-                      &quot;REGISTER&quot; (cp/register! host uid kind (last (s/split (s/trim line) #&quot;\s+&quot; 4)))
-                      (prn (cp/admin! host line)))))))
-              (catch Exception e (println &quot;Error:&quot; (.getMessage e))))
-            (recur)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>secret</a></h2><small>Public · line 8</small><pre>(secret [f])</pre><p>Relays the hidden input to the test function.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} secret
-  &quot;Relays the hidden input to the test function.&quot;
-  [f]
-  (let [console (or (System/console) (throw (ex-info &quot;A real terminal is required&quot; {})))
-        chars (.readPassword console &quot;Password: &quot; (object-array 0))]
-    (when chars (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0)))))))</pre></details></article><article id='L79'><h2><a href='#L79'>utf8-console</a></h2><small>Public · line 79</small><pre>(utf8-console [run])</pre><p>Bind host text streams for the command loop. Leave the protected password reader alone.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} utf8-console
-  &quot;Bind host text streams for the command loop. Leave the protected password reader alone.&quot;
-  [run]
-  (binding [*in* (java.io.BufferedReader.
-                    (java.io.InputStreamReader. System/in (.newDecoder java.nio.charset.StandardCharsets/UTF_8)))
-            *out* (java.io.PrintWriter.
-                    (java.io.OutputStreamWriter. System/out java.nio.charset.StandardCharsets/UTF_8) true)]
-    (try (run) (finally (flush)))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.conditions</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.conditions</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/conditions.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-64.html'>esa390.expressions</a><article id='L53'><h2><a href='#L53'>branch</a></h2><small>Public · line 53</small><pre>(branch [arg jump fallback])</pre><p>Evaluate the jump condition and determine the continuation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} branch
+  &quot;Evaluate the jump condition and determine the continuation.&quot;
+  [arg jump fallback]
+  (if-let [[_ x targets] (re-matches #&quot;\((.+)\)\s*(\..+)&quot; arg)]
+    (let [i (dec (expr/absolute x)) names (s/split targets #&quot;\s*,\s*&quot;)]
+      (if-let [dest (get names i)] (jump dest) fallback))
+    (jump arg)))</pre></details></article><article id='L24'><h2><a href='#L24'>term</a></h2><small>Private · line 24</small><pre>(term [x])</pre><p>Evaluates a single condition term.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} term
+  &quot;Evaluates a single condition term.&quot;
+  [x]
+  (let [v (s/trim x)]
+    (if (re-matches #&quot;'(?:[^']|'')*'&quot; v)
+      (s/replace (subs v 1 (dec (count v))) &quot;''&quot; &quot;'&quot;)
+      (expr/absolute v))))</pre></details></article><article id='L33'><h2><a href='#L33'>test-value</a></h2><small>Public · line 33</small><pre>(test-value [text])</pre><p>Determines the truth value of the assembly condition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} test-value
+  &quot;Determines the truth value of the assembly condition.&quot;
+  [text]
+  (let [x (s/trim text)
+        _ (check (&lt; 0 (count x) 2048) &quot;Invalid condition size&quot; x)
+        [op l r] (some (fn [k] (when-let [[a b] (top x (str &quot; &quot; k &quot; &quot;))] [k a b]))
+                       [&quot;OR&quot; &quot;XOR&quot; &quot;AND&quot; &quot;EQ&quot; &quot;NE&quot; &quot;LT&quot; &quot;LE&quot; &quot;GT&quot; &quot;GE&quot;])]
+    (case op
+      &quot;OR&quot; (or (test-value l) (test-value r))
+      &quot;AND&quot; (and (test-value l) (test-value r))
+      &quot;XOR&quot; (not= (test-value l) (test-value r))
+      nil (cond (re-find #&quot;(?i)^NOT\s+&quot; x) (not (test-value (subs x 4)))
+                (and (s/starts-with? x &quot;(&quot;) (s/ends-with? x &quot;)&quot;))
+                (test-value (subs x 1 (dec (count x))))
+                :else (not (zero? (expr/absolute x))))
+      (let [n (compare (term l) (term r))]
+        (case op &quot;EQ&quot; (zero? n) &quot;NE&quot; (not (zero? n)) &quot;LT&quot; (neg? n)
+              &quot;GT&quot; (pos? n) &quot;LE&quot; (&lt;= n 0) &quot;GE&quot; (&gt;= n 0))))))</pre></details></article><article id='L8'><h2><a href='#L8'>top</a></h2><small>Private · line 8</small><pre>(top [x op])</pre><p>Determines the operator outside of nested expressions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} top
+  &quot;Determines the operator outside of nested expressions.&quot;
+  [x op]
+  (loop [i 0 depth 0 q false]
+    (when (&lt; i (count x))
+      (let [c (nth x i)]
+        (cond
+          (= c \') (recur (inc i) depth (not q))
+          q (recur (inc i) depth q)
+          (= c \() (recur (inc i) (inc depth) q)
+          (= c \)) (recur (inc i) (dec depth) q)
+          (and (zero? depth) (.regionMatches ^String x true i op 0 (count op)))
+          [(subs x 0 i) (subs x (+ i (count op)))]
+          :else (recur (inc i) depth q))))))</pre></details></article></html>

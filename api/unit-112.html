@@ -1,66 +1,146 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.sections</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.sections</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/sections.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-101.html'>esa390.relocations</a><article id='L57'><h2><a href='#L57'>assemble</a></h2><small>Public · line 57</small><pre>(assemble [parts build])</pre><p>Link the results of the individual assembler sections.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
-  &quot;Link the results of the individual assembler sections.&quot;
-  [parts build]
-  (let [names (set (keep :name parts))
-        raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)
-        exported (reduce (fn [m p]
-                           (reduce (fn [a [sym dom]]
-                                     (if (and (= dom :code) (not= sym (:section p))
-                                              (not (.startsWith (name sym) &quot;@@LIT&quot;)))
-                                       (do (d/check (not (contains? a sym)) &quot;Duplicate symbol&quot; sym)
-                                           (assoc a sym [(:section p) (get-in p [:symbols sym])]))
-                                       a)) m (:domains p))) {} raw)
-        sections (mapv #(dissoc (rel/patch (assoc % :exports exported)) :exports) raw)
-        target (first (:args (:end (first parts))))
-        owners (if (and target (not (re-matches #&quot;\d+&quot; target)))
-                 (filter #(contains? (:symbols %) (keyword (s/upper-case target))) sections)
-                 [(first sections)])
-        _ (d/check (= 1 (count owners)) &quot;Ambiguous or missing entry&quot; target)
-        owner (first owners)
-        entry (cond (nil? target) 0 (re-matches #&quot;\d+&quot; target) (Long/parseLong target)
-                    :else (get-in owner [:symbols (keyword (s/upper-case target))]))]
-    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes owner))))) &quot;Invalid END address&quot; target)
-    (cond-&gt; (assoc (first sections) :entry entry :entry-section (:section owner)
-                   :ended (boolean (:end (first parts))))
-      (&gt; (count parts) 1) (assoc :sections sections))))</pre></details></article><article id='L7'><h2><a href='#L7'>counters</a></h2><small>Private · line 7</small><pre>(counters [rows])</pre><p>Manages the counters of the sections.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} counters
-  &quot;Manages the counters of the sections.&quot;
-  [rows]
-  (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
-        [order groups _]
-        (reduce (fn [[order groups k] r]
-                  (if (= :LOCTR (:directive r))
-                    (let [n (:label r)]
-                      (d/check n &quot;LOCTR requires a name&quot; r)
-                      (if (contains? groups n) [order groups n]
-                        [(conj order n) (assoc groups n [(d/parse n :DS &quot;0D&quot;)]) n]))
-                    [order (update groups k conj r) k]))
-                [[main] {main []} main] rows)]
-    (mapcat groups order)))</pre></details></article><article id='L43'><h2><a href='#L43'>dummy</a></h2><small>Public · line 43</small><pre>(dummy [st {:keys [label args directive]}])</pre><p>Calculates the field offsets of the DSECT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dummy
-  &quot;Calculates the field offsets of the DSECT.&quot;
-  [st {:keys [label args directive]}]
-  (d/check (and label (not (contains? (:externals st) label))) &quot;Duplicate or missing dummy name&quot; label)
-  (let [[length alignment]
-        (reduce (fn [[size a] x]
-                  (let [{:keys [align repeat length type]} (d/data-spec x)]
-                    [(+ size (mod (- size) align) (* repeat (or length (d/widths type 1)))) (max a align)]))
-                [0 1] args)]
-    (d/check (&lt;= 0 length 0xffffff) &quot;Invalid external dummy length&quot; args)
-    (-&gt; st (assoc-in [:externals label] directive)
-        (assoc-in [:dummy-info label] {:length length :alignment alignment}))))</pre></details></article><article id='L23'><h2><a href='#L23'>split</a></h2><small>Public · line 23</small><pre>(split [rows])</pre><p>Separates the source text at section changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split
-  &quot;Separates the source text at section changes.&quot;
-  [rows]
-  (let [[order groups _ end]
-        (reduce (fn [[order groups k end] r]
-                  (d/check (nil? end) &quot;Input after END&quot; r)
-                  (cond
-                    (= :END (:directive r)) [order groups k r]
-                    (#{:CSECT :RSECT :START} (:directive r))
-                    (let [n (or (:label r) :DEFAULT)]
-                      (cond
-                        (contains? groups n) [order groups n]
-                        (nil? k) [[n] {n (conj (get groups nil []) r)} n]
-                        :else [(conj order n) (assoc groups n [r]) n]))
-                    :else [order (update groups k (fnil conj []) r) k]))
-                [[] {} nil nil] rows)
-        names (if (seq order) order [nil])]
-    (mapv (fn [n] {:name n :rows (vec (counters (groups n))) :end end}) names)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.parse</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.parse</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/parse.clj</p><article id='L95'><h2><a href='#L95'>assign</a></h2><small>Public · line 95</small><pre>(assign [vars id x])</pre><p>Writes the partial result into the target variable.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assign
+  &quot;Writes the partial result into the target variable.&quot;
+  [vars id x]
+  (when-not (= id &quot;.&quot;)
+    (check (variable? id) (str &quot;Invalid variable &quot; id))
+    (let [k (resolve-name vars id)]
+      (swap! vars (fn [m]
+                    (let [m (if (and (s/ends-with? k &quot;.&quot;) (= 1 (count (filter #{\.} k))))
+                              (into {} (remove #(s/starts-with? (key %) k) m)) m)]
+                      (if (nil? x) (dissoc m k) (assoc m k (str x)))))))))</pre></details></article><article id='L41'><h2><a href='#L41'>byte-literal</a></h2><small>Private · line 41</small><pre>(byte-literal [text])</pre><p>Decodes X and B constants before expression evaluation and PARSE in the CMS character set.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} byte-literal
+  &quot;Decodes X and B constants before expression evaluation and PARSE in the CMS character set.&quot;
+  [text]
+  (let [binary? (#{\b \B} (last text))
+        digits (s/replace (unquote-text (subs text 0 (dec (count text)))) &quot; &quot; &quot;&quot;)
+        width (if binary? 8 2)
+        padded (str (apply str (repeat (mod (- (count digits)) width) &quot;0&quot;)) digits)
+        data (byte-array (map #(unchecked-byte (Integer/parseInt (apply str %) (if binary? 2 16)))
+                              (partition width padded)))]
+    (str &quot;'&quot; (s/replace (decode-bytes data) &quot;'&quot; &quot;''&quot;) &quot;'&quot;)))</pre></details></article><article id='L7'><h2><a href='#L7'>check</a></h2><small>Public · line 7</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L191'><h2><a href='#L191'>collect!</a></h2><small>Public · line 191</small><pre>(collect! [vars stem lines append?])</pre><p>Replace numbered lines or append to an active trap, preserving named tails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} collect!
+  &quot;Replace numbered lines or append to an active trap, preserving named tails.&quot;
+  [vars stem lines append?]
+  (let [prefix (stem-name stem)
+        n (if append? (Long/parseLong (get @vars (str prefix 0) &quot;0&quot;)) 0)]
+    (when-not append?
+      (swap! vars #(into {} (remove (fn [[k _]] (and (s/starts-with? k prefix)
+                                                       (re-matches #&quot;\d+&quot; (subs k (count prefix))))) %))))
+    (doseq [[i line] (map-indexed vector lines)] (assign vars (str prefix (+ n i 1)) line))
+    (assign vars (str prefix 0) (+ n (count lines)))))</pre></details></article><article id='L23'><h2><a href='#L23'>decode-bytes</a></h2><small>Public · line 23</small><pre>(decode-bytes [data])</pre><p>Preserve the distinction between EBCDIC NEL (15) and LF (25) on Java runtimes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} decode-bytes
+  &quot;Preserve the distinction between EBCDIC NEL (15) and LF (25) on Java runtimes.&quot;
+  [^bytes data]
+  (let [chars (.toCharArray (String. data (esa390.CodePage/name)))]
+    (dotimes [i (alength data)] (when (= 21 (aget data i)) (aset-char chars i (char 133))))
+    (String. chars)))</pre></details></article><article id='L107'><h2><a href='#L107'>distribute</a></h2><small>Private · line 107</small><pre>(distribute [vars text targets])</pre><p>Distribute a piece of text to the goals.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} distribute
+  &quot;Distribute a piece of text to the goals.&quot;
+  [vars text targets]
+  (loop [v text ts (seq targets)]
+    (when ts
+      (if (next ts)
+        (let [[_ word remain] (re-matches #&quot;(?s) *([^ ]*)(?: (.*))?&quot; v)]
+          (assign vars (first ts) word) (recur (or remain &quot;&quot;) (next ts)))
+        (assign vars (first ts) v)))))</pre></details></article><article id='L31'><h2><a href='#L31'>encode-bytes</a></h2><small>Public · line 31</small><pre>(encode-bytes [text])</pre><p>Encode NEL and LF reversibly, including values from bit functions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} encode-bytes
+  &quot;Encode NEL and LF reversibly, including values from bit functions.&quot;
+  [^String text]
+  (let [data (.getBytes text (esa390.CodePage/name))]
+    (when (= (alength data) (.length text))
+      (dotimes [i (alength data)]
+        (case (int (.charAt text i)) 133 (aset-byte data i (byte 21)) 10 (aset-byte data i (byte 37)) nil)))
+    data))</pre></details></article><article id='L156'><h2><a href='#L156'>parse!</a></h2><small>Public · line 156</small><pre>(parse! [{:keys [vars arguments source-id pull numeric], :as ctx} evaluate tokens])</pre><p>Determines input source and capitalization before applying the PARSE template.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse!
+  &quot;Determines input source and capitalization before applying the PARSE template.&quot;
+  [{:keys [vars arguments source-id pull numeric] :as ctx} evaluate tokens]
+  (let [[opts rest] (split-with #{&quot;UPPER&quot; &quot;LOWER&quot; &quot;CASELESS&quot;} tokens)
+        opts (set opts) [kind &amp; tail] rest
+        _ (check (not (and (opts &quot;UPPER&quot;) (opts &quot;LOWER&quot;))) &quot;Conflicting case options&quot;)
+        [read-source ts]
+        (case kind
+          &quot;ARG&quot; [#(or (get arguments %) &quot;&quot;) tail]
+          &quot;VAR&quot; [(fn [i] (if (zero? i) (value vars (first tail)) &quot;&quot;)) (next tail)]
+          &quot;VALUE&quot; (let [[expr more] (split-with #(not= &quot;WITH&quot; %) tail)
+                        _ (check (seq more) &quot;PARSE VALUE requires WITH&quot;) v (evaluate expr)]
+                    [(fn [i] (if (zero? i) v &quot;&quot;)) (next more)])
+          (&quot;PULL&quot; &quot;EXTERNAL&quot; &quot;LINEIN&quot;) [(fn [i] (if (zero? i) (pull (= kind &quot;PULL&quot;)) &quot;&quot;)) tail]
+          (&quot;SOURCE&quot; &quot;VERSION&quot; &quot;NUMERIC&quot; &quot;AUTHOR&quot;)
+          (let [v (case kind &quot;SOURCE&quot; source-id &quot;VERSION&quot; &quot;REXX-ESA 0.14 19 Dec 2026&quot;
+                        &quot;NUMERIC&quot; (if numeric (s/join &quot; &quot; ((juxt :digits :fuzz :form) @numeric)) &quot;9 0 SCIENTIFIC&quot;) &quot;AUTHOR&quot; &quot;ESA390&quot;)]
+            [(fn [i] (if (zero? i) v &quot;&quot;)) tail])
+          (throw (ex-info &quot;Unknown PARSE source&quot; {:source kind})))]
+    (loop [xs ts i 0]
+      (let [[one more] (split-with #(not= &quot;,&quot; %) xs)
+            raw (read-source i)
+            input (cond (opts &quot;UPPER&quot;) (s/upper-case raw) (opts &quot;LOWER&quot;) (s/lower-case raw) :else raw)]
+        (template! vars input one (opts &quot;CASELESS&quot;))
+        (when (seq more) (recur (next more) (inc i)))))))</pre></details></article><article id='L118'><h2><a href='#L118'>pattern-token</a></h2><small>Private · line 118</small><pre>(pattern-token [vars ts])</pre><p>Recognizes the next pattern boundary.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pattern-token
+  &quot;Recognizes the next pattern boundary.&quot;
+  [vars ts]
+  (let [[t &amp; tail] ts sign (#{&quot;+&quot; &quot;-&quot; &quot;=&quot;} t)
+        [a b c &amp; more :as rest] (if sign tail ts)
+        paren (= &quot;(&quot; a)
+        x (if paren (do (check (and (variable? b) (= &quot;)&quot; c)) &quot;Malformed variable pattern&quot;) (value vars b)) a)
+        pos? (or sign (and (not paren) (re-matches #&quot;\d+&quot; a)))]
+    (if pos?
+      [(if (#{&quot;+&quot; &quot;-&quot;} sign) :relative :absolute)
+       (* (if (= sign &quot;-&quot;) -1 1) (Integer/parseInt x)) (if paren more (next rest))]
+      (do (check (or paren (quoted? a)) (str &quot;Invalid PARSE pattern &quot; a))
+          [:literal (if paren x (unquote-text a)) (if paren more (next rest))]))))</pre></details></article><article id='L12'><h2><a href='#L12'>quoted?</a></h2><small>Public · line 12</small><pre>(quoted? [x])</pre><p>Recognizes a sign constant.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} quoted?
+  &quot;Recognizes a sign constant.&quot;
+  [x] (#{\' \&quot;} (first x)))</pre></details></article><article id='L81'><h2><a href='#L81'>resolve-name</a></h2><small>Public · line 81</small><pre>(resolve-name [vars id])</pre><p>Dissolves compound names and stem indices.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} resolve-name
+  &quot;Dissolves compound names and stem indices.&quot;
+  [vars id]
+  (let [[base &amp; tail] (s/split id #&quot;\.&quot; -1)]
+    (if tail (str base &quot;.&quot; (s/join &quot;.&quot; (map #(get @vars % %) tail))) id)))</pre></details></article><article id='L183'><h2><a href='#L183'>stem-name</a></h2><small>Public · line 183</small><pre>(stem-name [x])</pre><p>Normalize a simple stem prefix before it can replace any result.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} stem-name
+  &quot;Normalize a simple stem prefix before it can replace any result.&quot;
+  [x]
+  (let [id (s/upper-case (str x))]
+    (check (re-matches #&quot;[A-Z_@$#!?][A-Z0-9_@$#!?]*\.?&quot; id) &quot;Invalid result stem&quot;)
+    (if (s/ends-with? id &quot;.&quot;) id (str id &quot;.&quot;))))</pre></details></article><article id='L133'><h2><a href='#L133'>template!</a></h2><small>Public · line 133</small><pre>(template! [vars input ts caseless])</pre><p>Processes the template with the positions determined.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} template!
+  &quot;Processes the template with the positions determined.&quot;
+  [vars input ts caseless]
+  (let [n (count input) clamp #(min n (max 0 %))]
+    (loop [ts (seq ts) start 0 previous 0]
+      (let [[names tail] (split-with #(or (= &quot;.&quot; %) (variable? %)) ts)]
+        (if-not (seq tail)
+          (distribute vars (subs input start) names)
+          (let [[mode arg more] (pattern-token vars tail)
+                literal (= mode :literal)
+                p (case mode
+                    :literal (if (empty? arg) n (or (if caseless
+                                   (first (filter #(.regionMatches ^String input true % arg 0 (count arg))
+                                                  (range start (inc n))))
+                                   (s/index-of input arg start)) n))
+                    :absolute (clamp (dec arg))
+                    :relative (clamp (+ previous arg)))
+                from (if (= mode :relative) previous start)
+                end (if (and (not literal) (&lt;= p from)) n p)]
+            (distribute vars (subs input from end) names)
+            (recur more (if literal (clamp (+ p (count arg))) p) p)))))))</pre></details></article><article id='L53'><h2><a href='#L53'>tokens</a></h2><small>Public · line 53</small><pre>(tokens [line])</pre><p>Keeps distances for direct chaining and disconnects operators after the longest hit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tokens
+  &quot;Keeps distances for direct chaining and disconnects operators after the longest hit.&quot;
+  [line]
+  (let [m (re-matcher #&quot;(?:'(?:''|[^'])*'|\&quot;(?:\&quot;\&quot;|[^\&quot;])*\&quot;)(?:[xXbB](?![A-Za-z0-9_.]))?|[A-Za-z0-9_@$#.!?]+|\*\*|&amp;&amp;|\|\||[\\^~¬](?:==|&lt;&lt;|&gt;&gt;|[=&lt;&gt;])?|==|&lt;&gt;|&gt;&lt;|&gt;&gt;=?|&lt;&lt;=?|&gt;=|&lt;=|//|\S&quot; line)
+        term? #(and % (or (quoted? %) (re-matches #&quot;[A-Z0-9_@$#.!?]+&quot; %)))]
+    (loop [end 0 out []]
+      (if (.find m)
+        (let [raw (.group m)
+              x (cond (quoted? raw) (do (check (&gt; (count raw) 1) &quot;Unclosed quote&quot;)
+                                        (if (= (first raw) (last raw)) raw (byte-literal raw)))
+                      (#{\^ \~ \¬} (first raw)) (str &quot;\\&quot; (subs raw 1))
+                      :else (s/upper-case raw))
+              prev (peek out)
+              glue (and (= end (.start m))
+                        (or (and (or (term? prev) (= prev &quot;)&quot;)) (term? x))
+                            (and (or (quoted? prev) (= prev &quot;)&quot;)) (= x &quot;(&quot;))))]
+          (if (and glue (#{&quot;FIELD.&quot; &quot;MODIFIED.&quot;} prev) (quoted? x)
+                   (re-matches #&quot;(?i)[A-Z][A-Z0-9_]{0,30}&quot; (unquote-text x)))
+            (recur (.end m) (conj (pop out) (str prev &quot;'&quot; (s/upper-case (unquote-text x)) &quot;'&quot;)))
+            (recur (.end m) (cond-&gt; out glue (conj &quot;||&quot;) true (conj x)))))
+        out))))</pre></details></article><article id='L17'><h2><a href='#L17'>unquote-text</a></h2><small>Public · line 17</small><pre>(unquote-text [x])</pre><p>Remove the outer quotes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unquote-text
+  &quot;Remove the outer quotes.&quot;
+  [x]
+  (let [q (str (first x))] (s/replace (subs x 1 (dec (count x))) (str q q) q)))</pre></details></article><article id='L88'><h2><a href='#L88'>value</a></h2><small>Public · line 88</small><pre>(value [vars id])</pre><p>Read the variable value.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} value
+  &quot;Read the variable value.&quot;
+  [vars id]
+  (let [key (resolve-name vars id) i (.indexOf key &quot;.&quot;)]
+    (get @vars key (if (neg? i) key (get @vars (subs key 0 (inc i)) key)))))</pre></details></article><article id='L76'><h2><a href='#L76'>variable?</a></h2><small>Public · line 76</small><pre>(variable? [v])</pre><p>Check the variable name.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} variable?
+  &quot;Check the variable name.&quot;
+  [v] (and v (re-matches #&quot;[A-Z_@$#!?][A-Z0-9_@$#!?.]*&quot; v)))</pre></details></article></html>

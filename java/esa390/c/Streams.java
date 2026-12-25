@@ -21,6 +21,13 @@ public final class Streams {
      */
     byte[] transfer(String name, String mode, byte[] output);
 
+    /** Resolve an assigned VSAM DD without exposing host filenames.
+     * @param name logical DD name
+     * @param write whether mutation is required
+     * @return cluster handle or null for a non-VSAM assignment
+     */
+    default esa390.dasd.Vsam openVsam(String name, boolean write) { return null; }
+
     /** Open an operator-approved guest TCPIP device, or reject it.
      * @param endpoint endpoint for openTcp
      * @return result of open tcp

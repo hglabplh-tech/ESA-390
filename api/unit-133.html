@@ -1,152 +1,49 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.batch</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.batch</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/batch.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-1.html'>cics.compiler</a> · <a href='unit-2.html'>cics.languages</a> · <a href='unit-18.html'>esa390.batch-languages</a> · <a href='unit-22.html'>esa390.c90</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-78.html'>esa390.jcl</a> · <a href='unit-130.html'>esa390.vsam</a> · <a href='unit-135.html'>esa390.vse.supervisor</a><article id='L55'><h2><a href='#L55'>execute</a></h2><small>Public · line 55</small><pre>(execute [spec path source read-phase])</pre><p>Processes the job with its file bindings and steps.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
-  &quot;Processes the job with its file bindings and steps.&quot;
-  [spec path source read-phase]
-  (let [{:keys [source target dataset]} (route source)
-        {:keys [address serial]} (:vse spec)
-        log (atom [])]
-    (try
-      (with-open [v (d/mount path)]
-        (check (= [:vse serial] ((juxt :system :serial) (d/label v))) &quot;Wrong VSE volume&quot;)
-        (mount-packs (seq (:vsam-mounts spec)) {serial v}
-          (fn [volumes]
-            (let [{:keys [job steps]} (jcl/parse :vse source)
-              _ (swap! log conj (str &quot;JOB &quot; job &quot; VOLUME &quot; serial))
-              builtin {&quot;VMWRITE&quot; write-cards &quot;VSLIST&quot; list-cluster}
-              library (atom (or (:phases spec) {}))
-              first-deck (atom nil)
-              decks (atom {}) language (atom nil)
-              objects (atom [])
-              members (atom (:c-library spec {}))
-              scripts (atom {})
-              env {:system :vse :programs builtin :volumes volumes :default-volume serial
-                   :devices (merge {address serial &quot;DISK&quot; serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
-              perform (fn [{:keys [compile phase pgm cics link] :as step}]
-                        (cond
-                          (#{&quot;COBOL&quot; &quot;FORTVS&quot;} pgm)
-                          (let [deck (if (= &quot;FORTVS&quot; pgm) (bl/fortran (read-phase compile &quot;FORTRAN&quot;))
-                                         (bl/compile-cobol (read-phase compile &quot;COBOL&quot;) #(read-phase % &quot;COPY&quot;)))]
-                            (check (= pgm (or @language pgm)) &quot;Mixed link unsupported&quot;)
-                            (reset! language pgm)
-                            (check (empty? @objects) &quot;Finish assembler link first&quot;)
-                            (compare-and-set! first-deck nil compile)
-                            (swap! decks assoc compile deck)
-                            {:pgm pgm :rc 0 :spool [(str pgm &quot; OBJECT &quot; compile)]})
-
-                          (and link (seq @decks))
-                          (let [entry @first-deck target (or phase entry)]
-                            (check (and (empty? @objects) (not (builtin target)) (not (jcl/programs target))
-                                        (not (#{&quot;IDCAMS&quot; &quot;ASSEMBLY&quot; &quot;CC&quot; &quot;FORTVS&quot; &quot;CICSF77&quot; &quot;CICSCBL&quot; &quot;COBOL&quot; &quot;CICS&quot; &quot;LNKEDT&quot;} target))
-                                        (not (get-in spec [:cics :programs target]))
-                                        (not (some #{target} (vals (get-in spec [:cics :transactions])))))
-                                   &quot;Invalid language link target&quot;)
-                            (swap! library assoc target
-                                   (if (= &quot;FORTVS&quot; @language)
-                                     {:kind :fortran :deck (bl/link-fortran (vals @decks))}
-                                     {:kind :cobol :deck (@decks entry) :programs @decks}))
-                            (reset! language nil)
-                            (reset! first-deck nil) (reset! decks {})
-                            {:pgm pgm :rc 0 :spool [(str &quot;INSTALLED &quot; target)]})
-
-                          (= &quot;CICSF77&quot; pgm)
-                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
-                              (assoc (lang/execute-fortran (read-phase compile &quot;FORTRAN&quot;)) :pgm pgm))
-                          (= &quot;CICSCBL&quot; pgm)
-                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
-                              (assoc (lang/execute (read-phase compile &quot;COBOL&quot;)) :pgm pgm))
-                          (= &quot;CICS&quot; pgm)
-                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS on this DOS/VSE guest first&quot;)
-                              (check compile &quot;Use EXEC CICS,SOURCE=member&quot;)
-                              (assoc (cg/execute (read-phase compile &quot;C&quot;) (:storage spec)) :pgm pgm))
-                          (= &quot;CC&quot; pgm)
-                          (let [source (read-phase compile &quot;C&quot;)
-                                listing (c90/compile-source source false :vse)
-                                dependencies (concat (map second (re-seq #&quot;DC CL8'REXX'\n +DC CL8'([A-Z0-9@$#]+)'&quot; listing))
-                                                     (map second (re-seq #&quot;\brexx(?:_stem)?\s*\(\s*\&quot;([A-Z0-9@$#]{1,8})\&quot;&quot; source)))]
-                            (doseq [id (distinct dependencies)]
-                              (let [exec (read-phase id &quot;EXEC&quot;)]
-                                (swap! members assoc [id &quot;EXEC&quot;] exec)
-                                (swap! scripts assoc id exec)))
-                            (swap! members assoc [compile &quot;C&quot;] source [compile &quot;ASSEMBLE&quot;] listing)
-                            (swap! objects conj [compile (sup/object-deck compile listing)])
-                            {:pgm pgm :rc 0 :spool [(str &quot;C OBJECT &quot; compile)]})
-
-                          (and compile (nil? phase))
-                          (do
-                            (swap! objects conj [compile (sup/object-deck compile (read-phase compile))])
-                            {:pgm pgm :rc 0 :spool [(str &quot;OBJECT &quot; compile)]})
-
-                          (or compile link)
-                          (let [phase (or phase (ffirst @objects))]
-                            (check phase &quot;LNKEDT requires object decks&quot;)
-                            (check (not (or (builtin phase) (jcl/programs phase)
-                                            (#{&quot;IDCAMS&quot; &quot;ASSEMBLY&quot; &quot;LNKEDT&quot; &quot;CC&quot; &quot;FORTVS&quot; &quot;CICSF77&quot; &quot;CICSCBL&quot; &quot;COBOL&quot;} phase))) &quot;Reserved phase name&quot;)
-                            (check (not (get-in spec [:cics :programs phase])) &quot;Name belongs to a CICS C program&quot;)
-                            (when-not cics
-                              (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
-                                     &quot;Phase is bound to a CICS transaction&quot;))
-                            (swap! library assoc phase
-                                   (if cics
-                                     (compiler/application (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
-                                                           phase (read-phase compile) read-phase)
-                                     {:kind :batch :c-execs (if link @scripts {})
-                                      :image (sup/link-edit
-                                               (if link (mapv second @objects)
-                                                 [(sup/object-deck compile (read-phase compile))])
-                                               (:storage spec))}))
-                            (when link (reset! objects []) (reset! scripts {}))
-                            {:pgm pgm :rc 0 :spool (cond-&gt; [] (and compile (not cics)) (conj &quot;LNKEDT RC=0&quot;)
-                                                           true (conj (str &quot;INSTALLED &quot; phase)))})
-
-                          :else
-                          (let [built? (or (jcl/programs pgm) (builtin pgm) (= &quot;IDCAMS&quot; pgm))
-                                installed (@library pgm)]
-                            (check (and (not (@decks pgm)) (not-any? #(= pgm (first %)) @objects)) &quot;Run LNKEDT before EXEC&quot;)
-                            (check (not= :cics (:kind installed)) &quot;Use CICS to start a CICS phase&quot;)
-                            (jcl/step! (if built? env
-                                         (assoc-in env [:programs pgm]
-                                                   (case (:kind installed)
-                                                     :fortran (fn [{:keys [files]}] (bl/run-fortran (:deck installed) files (constantly false)))
-                                                     :cobol
-                                                     (fn [{:keys [files]}] (bl/batch installed files (constantly false)))
-                                                     (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed)))))
-                                       step))))
-              rc (reduce (fn [highest step]
-                           (let [{:keys [rc pgm spool written]} (perform step)]
-                             (swap! log conj (str (:step step) &quot; &quot; pgm &quot; RC=&quot; rc (when written (str &quot; RECORDS=&quot; written))))
-                             (swap! log into (map s/trimr spool))
-                             (if (&gt;= rc 8) (reduced rc) (max highest rc)))) 0 steps)
-              data (when (and dataset (zero? rc))
-                     (check (not-any? #(= dataset (:name %)) (vs/listcat v)) &quot;Use VSLIST for VSAM&quot;)
-                     (d/lines v dataset))]
-          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str &quot;EOJ &quot; job &quot; RC=&quot; rc)))}))))
-      (catch Exception e {:rc 16 :lines (conj @log (str &quot;VSE ERROR &quot; (explain e)) &quot;EOJ RC=16&quot;)}))))</pre></details></article><article id='L38'><h2><a href='#L38'>explain</a></h2><small>Private · line 38</small><pre>(explain [ex])</pre><p>Formats the job diagnosis.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} explain
-  &quot;Formats the job diagnosis.&quot;
-  [ex]
-  (s/join &quot; / &quot; (for [e (take-while some? (iterate ex-cause ex))]
-                  (str (or (some-&gt; (ex-data e) :step (str &quot; &quot;)) &quot;&quot;) (.getMessage e)))))</pre></details></article><article id='L19'><h2><a href='#L19'>list-cluster</a></h2><small>Private · line 19</small><pre>(list-cluster [{:keys [files]}])</pre><p>Creates the catalogue extract.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} list-cluster
-  &quot;Creates the catalogue extract.&quot;
-  [{:keys [files]}]
-  (let [{:keys [volume name vsam]} (files &quot;INFILE&quot;)]
-    (check vsam &quot;VSLIST needs VSAM INFILE&quot;)
-    (with-open [h (vs/open volume name)] {:spool (mapv #(s/trimr (vs/text %)) (vs/scan h))})))</pre></details></article><article id='L45'><h2><a href='#L45'>mount-packs</a></h2><small>Private · line 45</small><pre>(mount-packs [pairs volumes f])</pre><p>Open extra packs in deterministic device order and close all mounts even after step failures.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} mount-packs
-  &quot;Open extra packs in deterministic device order and close all mounts even after step failures.&quot;
-  [pairs volumes f]
-  (if-let [[_ {:keys [path serial]}] (first pairs)]
-    (with-open [v (d/mount path)]
-      (check (= [:vse serial] ((juxt :system :serial) (d/label v))) &quot;Wrong DOS VSAM volume&quot;)
-      (mount-packs (next pairs) (assoc volumes serial v) f))
-    (f volumes)))</pre></details></article><article id='L27'><h2><a href='#L27'>route</a></h2><small>Public · line 27</small><pre>(route [source])</pre><p>Redirects the output to the reader or the CMS destination file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} route
-  &quot;Redirects the output to the reader or the CMS destination file.&quot;
-  [source]
-  ;; RETURN is accepted immediately after JOB so it cannot be confused with SYSIN.
-  (let [[head &amp; more] (s/split-lines source)
-        [_ ds fnm ft mode] (re-matches #&quot;(?i)//\s+RETURN\s+(?:FILE\s+'([^']+)'\s+)?CMS\s+([A-Z0-9@$#]{1,8})\s+([A-Z0-9@$#]{1,8})\s+([A-Z])\s*&quot; (or (first more) &quot;&quot;))]
-    (if fnm {:source (s/join &quot;\n&quot; (cons head (next more))) :target (s/upper-case (str fnm &quot; &quot; ft &quot; &quot; mode))
-             :dataset (some-&gt; ds s/upper-case)}
-      {:source source})))</pre></details></article><article id='L10'><h2><a href='#L10'>write-cards</a></h2><small>Private · line 10</small><pre>(write-cards [{:keys [files]}])</pre><p>Encode each SYSIN card at the OUTFILE record length and write the sequential dataset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} write-cards
-  &quot;Encode each SYSIN card at the OUTFILE record length and write the sequential dataset.&quot;
-  [{:keys [files]}]
-  (let [{:keys [volume name vsam]} (files &quot;OUTFILE&quot;)
-        rows (:data (files &quot;SYSIN&quot;))]
-    (check (and volume (not vsam) (some? rows)) &quot;VMWRITE requires sequential OUTFILE and SYSIN&quot;)
-    (jcl/output! (files &quot;OUTFILE&quot;) (mapv #(d/encode % (:lrecl (d/info volume name))) rows))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vm_version_test.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-76.html'>esa390.ipl</a> · <a href='unit-132.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>config-gate</a></h2><small>Test · line 47</small><pre>(config-gate [])</pre><p>Check the read-only launch gate and the locked recheck.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the read-only launch gate and the locked recheck.&quot;} config-gate
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (is (= ver/expected (:configuration-version @(:state h)))))
+     (let [f (io/file root &quot;cp.edn&quot;) db (edn/read-string (slurp f))]
+       (is (nil? (ver/config-conflict root)))
+       (spit f (pr-str (dissoc db :configuration-version)))
+       (is (nil? (ver/config-conflict root)))
+       (is (= db (edn/read-string (slurp f))))
+       (doseq [old [(assoc db :configuration-version nil) (assoc db :configuration-version &quot;future&quot;)]]
+         (spit f (pr-str old))
+         (is (string? (ver/config-conflict root)))
+         (is (thrown? Exception (cp/open! root)))
+         (is (= old (edn/read-string (slurp f)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>gate</a></h2><small>Test · line 10</small><pre>(gate [])</pre><p>Verify persistent identity and refusal before any IPL call or checkpoint.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify persistent identity and refusal before any IPL call or checkpoint.&quot;} gate
+  (sandbox
+   (fn [root]
+     (let [m (es/machine root) cmd #(es/issue! m % nil)
+           image (io/file root &quot;cp249.ckd&quot;) conf (io/file root &quot;cp.edn&quot;)
+           state (io/file root &quot;state.edn&quot;) read! #(edn/read-string (slurp %))]
+       (cmd &quot;POWER ON&quot;) (cmd &quot;IPL 249&quot;)
+       (try (is (= :running (:phase @m)))
+            (finally (es/stop! m)))
+       (let [db (read! conf) marker (read! state) stamp (:vm-version-utc db)]
+         (is (= ver/current (:vm-version db) (:vm-version marker) (ver/image-version image)))
+         (is (= stamp (:vm-version-utc marker)))
+         (is (instance? java.time.Instant (java.time.Instant/parse stamp)))
+         (cmd &quot;POWER ON&quot;)
+         (doseq [[file value] [[conf (assoc db :vm-version &quot;future&quot;)]
+                               [conf (dissoc db :vm-version)]
+                               [conf (assoc db :version 2)]
+                               [state (assoc marker :vm-version &quot;future&quot;)]
+                               [state (assoc marker :vm-version-utc &quot;other&quot;)]]]
+           (spit file (pr-str value))
+           (let [before (mapv slurp [conf state])]
+             (with-redefs [ipl/load! (fn [_] (throw (AssertionError. &quot;early IPL&quot;)))]
+               (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;))))
+             (is (= :ready (:phase @m)))
+             (is (= before (mapv slurp [conf state]))))
+           (spit conf (pr-str db)) (spit state (pr-str marker)))
+         (with-open [d (disk/mount (str image) :ckd true)]
+           (disk/record! d 0 0 3 [1] [2]))
+         (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;)))
+         (is (thrown? Exception (ipl/load! image)))
+         (with-open [d (disk/mount (str image) :ckd true)] (ver/stamp-image! d))
+         (cmd &quot;IPL 249&quot;)
+         (try (is (= stamp (:vm-version-utc @(:state (:cp @m)))))
+              (finally (es/stop! m)))
+         (is (&gt; (:generation (read! state)) (:generation marker))))))))</pre></details></article></html>

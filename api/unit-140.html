@@ -1,185 +1,54 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit.filelist</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit.filelist</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/xedit/filelist.clj</p><a href='unit-118.html'>esa390.subsystem3270</a> · <a href='unit-139.html'>esa390.xedit.core</a> · <a href='unit-142.html'>esa390.xedit.panel</a><article id='L77'><h2><a href='#L77'>capture</a></h2><small>Public · line 77</small><pre>(capture [e screen])</pre><p>Save edited prefix and command fields by file ID, including across scrolling.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} capture
-  &quot;Save edited prefix and command fields by file ID, including across scrolling.&quot;
-  [e screen]
-  (let [rows (t/display screen)]
-    (-&gt; (reduce (fn [buf r]
-                  (if-let [id (and (odd? (get (:fields screen) (* 80 r) 0)) (row-id e r))]
-                    (let [v (s/trim (subs (rows r) 1 41))]
-                      (if (seq v) (assoc-in buf [:prefixes id] v) (update buf :prefixes dissoc id)))
-                    buf)) e (range 2 21))
-        (assoc :command-draft (s/trim (subs (rows 22) 6)) :focus-command (= 22 (quot (:cursor screen) 80))
-               :row-focused? (boolean (row-id e (quot (:cursor screen) 80))))
-        (select-row (cursor-row e screen)))))</pre></details></article><article id='L42'><h2><a href='#L42'>cursor-row</a></h2><small>Public · line 42</small><pre>(cursor-row [e screen])</pre><p>Map the screen cursor to a directory row, retaining the selection on the command line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} cursor-row
-  &quot;Map the screen cursor to a directory row, retaining the selection on the command line.&quot;
-  [e screen]
-  (let [r (quot (:cursor screen) 80)]
-    (if (row-id e r) (+ (:top e) (- r 2)) (:pos e))))</pre></details></article><article id='L182'><h2><a href='#L182'>issue!</a></h2><small>Public · line 182</small><pre>(issue! [{:keys [putbuf getbuf list-files command close open macro execute-file save-pf!]} line])</pre><p>Run a directory command, binding prefixes to exact file IDs and refreshing after completion.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} issue!
-  &quot;Run a directory command, binding prefixes to exact file IDs and refreshing after completion.&quot;
-  [{:keys [putbuf getbuf list-files command close open macro execute-file save-pf!]} line]
-  (let [e (getbuf) [raw arg] (s/split (s/trim line) #&quot;\s+&quot; 2) op (s/upper-case raw)
-        arg (or arg &quot;&quot;)
-        store #(putbuf (assoc % :command-draft &quot;&quot; :focus-command (boolean (:focus-command %))))
-        move #(store (select-row e %))
-        page (fn [delta] (store (select-row (update e :top + delta) (+ (:pos e) delta))))
-        count-arg #(x/amount (not-empty arg) 1)
-        refresh (fn [buf msg] (store (refresh-buffer buf (list-files (:directory buf)) msg)))
-        perform (fn [buf cmd selected]
-                  (store buf)
-                  (let [result (if (and selected (re-find #&quot;(?i)^EXEC\s&quot; cmd))
-                                 (execute-file selected (s/trim (subs cmd (count (str &quot;EXEC &quot; selected)))))
-                                 (command cmd))
-                        current (getbuf)
-                        output (result-text result)
-                        rc (if (map? result) (or (:rc result) 0) 0)]
-                    (if (and current (:directory current) (= (:directory current) (:directory buf)))
-                      (do (refresh (assoc current :last-output output :output-index -1)
-                                   (str &quot;RC &quot; rc (when (seq output) (str &quot; &quot; (first output)))))
-                          {:rc rc :output output :message (:message (getbuf))})
-                      result)))]
-    (case op
-      &quot;&quot; (store e)
-      (&quot;QUIT&quot; &quot;QQUIT&quot; &quot;EXIT&quot;) (close e)
-      &quot;CMDLINE&quot; (store (assoc e :focus-command true))
-      &quot;MSG&quot; (store (assoc e :message arg))
-      &quot;HELP&quot; (store (assoc e :message &quot;Up/Down; PgUp/PgDn; PF5 XEDIT; PF7 ERASE; SET PF5 command; QUERY PF&quot;))
-      &quot;SET&quot; (let [next (set-key e arg)]
-              (when save-pf! (save-pf! :filelist (get-in next [:settings :pf])))
-              (store next))
-      &quot;QUERY&quot; (if (re-matches #&quot;(?i)PF(?:\s+[0-9]{1,2})?&quot; arg)
-                (let [lines (x/pf-query e arg)]
-                  (store (assoc e :last-output lines :output-index 0 :message (str (first lines) &quot;  (OUTPUT for more)&quot;))))
-                (perform e line nil))
-      &quot;OUTPUT&quot; (let [lines (:last-output e) n (min (max 0 (dec (count lines))) (inc (:output-index e -1)))]
-                 (store (assoc e :output-index n :message (or (get lines n) &quot;No command output&quot;))))
-      &quot;RESET&quot; (store (assoc e :prefixes {} :message &quot;Prefix drafts cleared&quot;))
-      &quot;REFRESH&quot; (refresh e &quot;Refreshed&quot;)
-      &quot;TOP&quot; (move 1)
-      &quot;BOTTOM&quot; (move (x/size e))
-      (&quot;DOWN&quot; &quot;NEXT&quot;) (move (+ (:pos e) (count-arg)))
-      &quot;UP&quot; (move (- (:pos e) (count-arg)))
-      &quot;FORWARD&quot; (page (* page-size (count-arg)))
-      &quot;BACKWARD&quot; (page (- (* page-size (count-arg))))
-      &quot;MACRO&quot; (let [[name args] (s/split arg #&quot;\s+&quot; 2)] (macro (s/upper-case name) args false))
-      &quot;PFX&quot; (let [[n prefix] (s/split arg #&quot;\s+&quot; 2)
-                  id (get (:lines e) (dec (x/number n)))]
-              (x/check (and id (seq prefix)) &quot;Select a file row first&quot;)
-              (x/check (some #{id} (list-files (:directory e))) &quot;File no longer listed&quot;)
-              (try (perform (-&gt; e (select-row (x/number n)) (assoc :focus-command false) (update :prefixes dissoc id))
-                            (prefix-command id prefix) id)
-                   (catch Exception ex (store e) (throw ex))))
-      ;; Old directory macros remain usable with their explicit file IDs.
-      &quot;FLERASE&quot; (perform e (str &quot;ERASE &quot; arg) nil)
-      &quot;FLTYPE&quot; (perform e (str &quot;TYPE &quot; arg) nil)
-      &quot;FLCOPY&quot; (let [[_ src dst] (re-matches #&quot;(.+?)\s+\*\s+\(([^)]+)\)?&quot; arg)]
-                 (x/check (and src dst (some #{src} (:lines e))) &quot;Invalid copy&quot;)
-                 (perform e (str &quot;COPY &quot; src &quot; &quot; dst) nil))
-      (&quot;X&quot; &quot;XEDIT&quot;) (open arg)
-      (&quot;CMS&quot; &quot;COMMAND&quot;) (perform e arg nil)
-      (perform e line nil))))</pre></details></article><article id='L49'><h2><a href='#L49'>key-legend</a></h2><small>Public · line 49</small><pre>(key-legend [e])</pre><p>Pack current PF assignments in the footer; QUERY PF shows complete commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} key-legend
-  &quot;Pack current PF assignments in the footer; QUERY PF shows complete commands.&quot;
-  [e]
-  (x/pf-legend e))</pre></details></article><article id='L91'><h2><a href='#L91'>navigate</a></h2><small>Public · line 91</small><pre>(navigate [screen delta])</pre><p>Handle cursor travel and scrolling, preserving unsubmitted prefix drafts.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} navigate
-  &quot;Handle cursor travel and scrolling, preserving unsubmitted prefix drafts.&quot;
-  [screen delta]
-  (let [e (:filelist screen) r (quot (:cursor screen) 80) c (mod (:cursor screen) 80)
-        e (capture e screen)
-        page? (&gt;= (abs delta) page-size)
-        target (if (and (= r 22) (not page?))
-                 (if (neg? delta) (min (x/size e) (+ (:top e) (dec page-size))) (:top e))
-                 (+ (:pos e) delta))
-        e (assoc (select-row (if page? (update e :top + delta) e) target) :focus-command false)
-        v (render e)]
-    (if (zero? (:pos e)) v
-      (assoc v :cursor (+ (* 80 (+ 2 (- (:pos e) (:top e)))) (if (&lt;= 1 c 40) c 1))))))</pre></details></article><article id='L143'><h2><a href='#L143'>pf-command</a></h2><small>Public · line 143</small><pre>(pf-command [e key])</pre><p>Return a local PF action or a row-relative command for the selected file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-command
-  &quot;Return a local PF action or a row-relative command for the selected file.&quot;
-  [e key]
-  (let [cmd (get-in e [:settings :pf key] &quot;&quot;) op (s/upper-case (first (s/split cmd #&quot;\s+&quot; 2)))]
-    (cond (or (s/blank? cmd) (local-commands op) (re-find #&quot;(?i)^(CP|CMS|COMMAND)\s+&quot; cmd)) cmd
-          (or (not (:row-focused? e)) (:focus-command e) (zero? (:pos e))) &quot;MSG Place cursor on a file row&quot;
-          :else (str &quot;PFX &quot; (:pos e) &quot; &quot; cmd))))</pre></details></article><article id='L158'><h2><a href='#L158'>prefix-command</a></h2><small>Public · line 158</small><pre>(prefix-command [id raw])</pre><p>Insert the full selected CMS file ID after the verb; accept legacy star and COPY parentheses.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} prefix-command
-  &quot;Insert the full selected CMS file ID after the verb; accept legacy star and COPY parentheses.&quot;
-  [id raw]
-  (let [[verb tail] (s/split (s/trim raw) #&quot;\s+&quot; 2)
-        op (s/upper-case verb)
-        op (get {&quot;X&quot; &quot;XEDIT&quot; &quot;E&quot; &quot;XEDIT&quot; &quot;ER&quot; &quot;ERASE&quot;} op op)
-        tail (s/trim (s/replace-first (or tail &quot;&quot;) #&quot;^\*(?:\s+|$)&quot; &quot;&quot;))
-        tail (if (and (#{&quot;COPY&quot; &quot;COPYFILE&quot; &quot;RENAME&quot; &quot;REN&quot;} op) (s/starts-with? tail &quot;(&quot;))
-               (s/replace (subs tail 1) #&quot;\)\s*$&quot; &quot;&quot;) tail)]
-    (x/check (seq op) &quot;Empty prefix command&quot;)
-    (str op &quot; &quot; (when (seq id) id) (when (seq tail) (str &quot; &quot; tail)))))</pre></details></article><article id='L134'><h2><a href='#L134'>refresh-buffer</a></h2><small>Public · line 134</small><pre>(refresh-buffer [e ids msg])</pre><p>Rescan files, keeping the selected ID where possible, and discard drafts for removed IDs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} refresh-buffer
-  &quot;Rescan files, keeping the selected ID where possible, and discard drafts for removed IDs.&quot;
-  [e ids msg]
-  (let [ids (vec ids) selected (get (:lines e) (dec (:pos e))) index (.indexOf ids selected)]
-    (-&gt; e (assoc :lines ids :original (s/join &quot;\n&quot; ids) :message msg)
-        (update :prefixes #(select-keys % ids))
-        (select-row (if (neg? index) (:pos e) (inc index))))))</pre></details></article><article id='L55'><h2><a href='#L55'>render</a></h2><small>Public · line 55</small><pre>(render [e])</pre><p>Draw protected filenames, editable prefixes, status, command line and current PF legend.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} render
-  &quot;Draw protected filenames, editable prefixes, status, command line and current PF legend.&quot;
-  [e]
-  (let [r (if (and (pos? (:pos e)) (not (:focus-command e))) (+ 2 (- (:pos e) (:top e))) 22)
-        col (if (= r 22) 6 1)]
-    (assoc (t/write-stream (t/blank)
-      (concat [245 194]
-              (p/field 0 0 40 79 (format &quot;%-40.40s %d files  Row %d/%d&quot; (:id e) (x/size e) (:pos e) (x/size e)))
-              (p/field 1 0 32 79 &quot;Prefix command                           Filename  Filetype  Mode&quot;)
-              (mapcat (fn [r]
-                        (if-let [id (row-id e r)]
-                          (concat (p/field r 0 0 40 (get (:prefixes e) id &quot;&quot;))
-                                  (p/field r 41 (if (= id (get (:lines e) (dec (:pos e)))) 40 32)
-                                           38 (apply format &quot;%-9s %-9s %s&quot; (s/split id #&quot; &quot;))))
-                          (p/field r 0 32 79 &quot;&quot;))) (range 2 21))
-              (p/field 21 0 40 79 (:message e))
-              (p/field 22 0 32 4 &quot;===&gt;&quot;) (p/field 22 5 0 74 (:command-draft e))
-              [17] (t/address (+ (* r 80) col)) [19]
-              (p/field 23 0 32 79 (key-legend e))))
-      :filelist e)))</pre></details></article><article id='L171'><h2><a href='#L171'>result-text</a></h2><small>Public · line 171</small><pre>(result-text [result])</pre><p>Summarize command output for the status row; preserve complete output for OUTPUT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} result-text
-  &quot;Summarize command output for the status row; preserve complete output for OUTPUT.&quot;
-  [result]
-  (let [lines (cond (map? result) (or (seq (:output result)) (seq (get-in result [:response :output]))
-                                     (when (:message result) [(:message result)]) [(str (select-keys result [:rc :id :name :message :result :error]))])
-                    (string? result) (s/split-lines result)
-                    (sequential? result) (map str result)
-                    :else [(str result)])]
-    (vec (take 500 (mapcat #(or (seq (re-seq #&quot;.{1,79}&quot; (str %))) [&quot;&quot;]) lines)))))</pre></details></article><article id='L36'><h2><a href='#L36'>row-id</a></h2><small>Public · line 36</small><pre>(row-id [e row])</pre><p>Return the file identity at a physical row, or nil on non-file rows.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} row-id
-  &quot;Return the file identity at a physical row, or nil on non-file rows.&quot;
-  [e row]
-  (when (&lt;= 2 row 20) (get (:lines e) (+ (dec (:top e)) (- row 2)))))</pre></details></article><article id='L18'><h2><a href='#L18'>select-row</a></h2><small>Public · line 18</small><pre>(select-row [e n])</pre><p>Keep a real selection visible, moving the viewport only at its edge.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} select-row
-  &quot;Keep a real selection visible, moving the viewport only at its edge.&quot;
-  [e n]
-  (let [size (count (:lines e)) pos (if (zero? size) 0 (min size (max 1 n)))
-        top (min (max 1 (- (inc size) page-size)) (max 1 (:top e 1)))]
-    (assoc e :pos pos :top (cond (zero? pos) 1 (&lt; pos top) pos (&gt;= pos (+ top page-size)) (- (inc pos) page-size) :else top))))</pre></details></article><article id='L152'><h2><a href='#L152'>set-key</a></h2><small>Public · line 152</small><pre>(set-key [e arg])</pre><p>Accept SET PF 5, SET PF5, SET 'PF5', and SET F5 forms; OFF unbinds.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} set-key
-  &quot;Accept SET PF 5, SET PF5, SET 'PF5', and SET F5 forms; OFF unbinds.&quot;
-  [e arg]
-  (x/set-pf e arg))</pre></details></article><article id='L106'><h2><a href='#L106'>stroke</a></h2><small>Public · line 106</small><pre>(stroke [screen key text shift])</pre><p>Handle edit/navigation keys without allowing edits to the protected filename columns.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} stroke
-  &quot;Handle edit/navigation keys without allowing edits to the protected filename columns.&quot;
-  [screen key text shift]
-  (let [r (quot (:cursor screen) 80) c (mod (:cursor screen) 80)
-        cmd? (= r 22) lo (if cmd? 6 1) hi (if cmd? 79 40)
-        input? (and (or cmd? (row-id (:filelist screen) r)) (&lt;= lo c hi))
-        at #(assoc screen :cursor (+ (* r 80) %))]
-    (case key
-      38 (navigate screen -1)
-      40 (navigate screen 1)
-      33 (navigate screen (- page-size))
-      34 (navigate screen page-size)
-      36 (assoc screen :cursor 1766)
-      35 (if input? (at (min hi (+ lo (count (s/trimr (subs ((t/display screen) r) lo (inc hi))))))) screen)
-      37 (at (max lo (dec c)))
-      39 (at (min hi (inc c)))
-      9 (if shift
-          (let [prev (if cmd? (min 20 (+ 1 (count (:lines (:filelist screen))) (- (dec (:top (:filelist screen))))))
-                       (dec r))]
-            (if (and (&gt;= prev 2) (row-id (:filelist screen) prev))
-              (assoc screen :cursor (+ (* 80 prev) 1)) (assoc screen :cursor 1766)))
-          (t/tab screen))
-      8 (if (and input? (&gt; c lo)) (p/edit-key (at (dec c)) :delete) screen)
-      127 (if input? (p/edit-key screen :delete) screen)
-      :text (if input? (t/type-text screen (subs text 0 (min (count text) (inc (- hi c))))) screen)
-      screen)))</pre></details></article><article id='L26'><h2><a href='#L26'>view</a></h2><small>Public · line 26</small><pre>(view [old spec ids])</pre><p>Create a full-screen directory, keeping the previous buffer in its ring.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} view
-  &quot;Create a full-screen directory, keeping the previous buffer in its ring.&quot;
-  [old spec ids]
-  (let [e (x/init (str &quot;FILE LIST &quot; spec) (s/join &quot;\n&quot; ids))]
-    (-&gt; e (assoc :directory spec :lines (vec ids) :top 1 :prefixes {} :command-draft &quot;&quot;
-                 :ring (if old (conj (:ring old []) (dissoc old :ring)) []))
-        (assoc-in [:settings :pf] default-pf)
-        (select-row 1))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vtoc</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vtoc</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vtoc.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-72.html'>esa390.host-io</a><article id='L34'><h2><a href='#L34'>catalog</a></h2><small>Public · line 34</small><pre>(catalog [disk])</pre><p>Read the data carrier entries.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} catalog
+  &quot;Read the data carrier entries.&quot;
+  [disk]
+  (let [label (:data (first (filter #(= &quot;VOL1&quot; (text (:key %))) (track disk 0))))
+        start (trk label 11) id (label 15)
+        f4 (:data (first (filter #(= id (:id %)) (track disk start))))]
+    (when-not (= 244 (first f4)) (throw (ex-info &quot;No format 4 DSCB&quot; {})))
+    (let [{lo :first hi :last} (extent f4 61)]
+      (when-not (&lt;= 0 lo start hi (dec (* 15 (d/units disk)))) (throw (ex-info &quot;Invalid VTOC extent&quot; {})))
+      {:serial (text (subvec label 4 10)) :vtoc [lo hi]
+       :dscbs (vec (for [t (range lo (inc hi)) {:keys [id key data]} (track disk t)
+                         :when (and (= 44 (count key)) (= 96 (count data)) (pos? (first data)))]
+                     (cond-&gt; {:track t :id id :format (- (first data) 240) :key key :data data}
+                       (= (first data) 241)
+                       (assoc :name (text key) :blksize (u16 data 42) :lrecl (u16 data 44)
+                              :recfm (data 40) :extents (mapv #(extent data %) (take (min (data 15) 3) [61 71 81]))))))})))</pre></details></article><article id='L57'><h2><a href='#L57'>create!</a></h2><small>Public · line 57</small><pre>(create! [path serial cylinders specs])</pre><p>Creates the file entry in the VTOC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Creates the file entry in the VTOC.&quot;
+  [path serial cylinders specs]
+  ;; Rebuild only into a new file, using the original Hercules allocation utility.
+  (when-not (and (re-matches #&quot;[A-Z0-9]{1,6}&quot; serial) (&lt;= 1 cylinders 65535)
+                 (integer? cylinders) (= (count specs) (count (set (map :name specs)))))
+    (throw (ex-info &quot;Bad volume or duplicate name&quot; {})))
+  (let [dst (.toPath (.getAbsoluteFile (io/file path)))
+        dir (java.nio.file.Files/createTempDirectory (.getParent dst) &quot;vtoc-&quot;
+                                                     (make-array java.nio.file.attribute.FileAttribute 0))
+        file #(.toFile (.resolve dir ^String %))]
+    (try
+      (when (.exists (.toFile dst)) (throw (ex-info &quot;Destination exists&quot; {})))
+      (hio/write-text! (file &quot;layout&quot;) (str serial &quot; 3390 &quot; cylinders &quot;\nSYSVTOC VTOC TRK 1\n&quot;
+             (apply str (for [{:keys [name tracks lrecl]} specs]
+              (do (when-not (and (re-matches #&quot;[A-Z@$#][A-Z0-9@$#-]{0,7}(\.[A-Z@$#][A-Z0-9@$#-]{0,7})*&quot; name)
+                                 (&lt;= (count name) 44) (integer? tracks) (pos? tracks)
+                                 (integer? lrecl) (&lt;= 1 lrecl 32760))
+                    (throw (ex-info &quot;Invalid allocation&quot; {:name name})))
+                  (str name &quot; EMPTY TRK &quot; tracks &quot; 0 0 PS FB &quot; lrecl &quot; &quot; lrecl &quot;\n&quot;))))))
+      (let [r (shell/sh &quot;dasdload&quot; &quot;layout&quot; &quot;pack&quot; &quot;0&quot; :dir (.toFile dir))]
+        (when-not (zero? (:exit r)) (throw (ex-info &quot;dasdload failed&quot; r))))
+      (with-open [d (d/mount (file &quot;pack&quot;) :ckd false)]
+        (when-not (= (set (map :name specs)) (set (map :name (datasets d))))
+          (throw (ex-info &quot;Directory verification failed&quot; {}))))
+      (hio/call! (fn [] (java.nio.file.Files/move (.toPath (file &quot;pack&quot;)) dst (make-array java.nio.file.CopyOption 0))))
+      (finally (doseq [f (reverse (file-seq (.toFile dir)))] (io/delete-file f true))))))</pre></details></article><article id='L52'><h2><a href='#L52'>datasets</a></h2><small>Public · line 52</small><pre>(datasets [disk])</pre><p>Lists the defined files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} datasets
+  &quot;Lists the defined files.&quot;
+  [disk] (filterv :name (:dscbs (catalog disk))))</pre></details></article><article id='L29'><h2><a href='#L29'>extent</a></h2><small>Private · line 29</small><pre>(extent [b p])</pre><p>Determines the limits of the file area.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} extent
+  &quot;Determines the limits of the file area.&quot;
+  [b p] {:first (trk b (+ p 2)) :last (trk b (+ p 6))})</pre></details></article><article id='L19'><h2><a href='#L19'>text</a></h2><small>Private · line 19</small><pre>(text [b])</pre><p>Decodes the character field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes the character field.&quot;
+  [b] (s/trim (String. (byte-array (map unchecked-byte b)) &quot;Cp037&quot;)))</pre></details></article><article id='L24'><h2><a href='#L24'>track</a></h2><small>Private · line 24</small><pre>(track [disk t])</pre><p>Read the mentioned track.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} track
+  &quot;Read the mentioned track.&quot;
+  [disk t] (rest (d/records disk (quot t 15) (mod t 15))))</pre></details></article><article id='L14'><h2><a href='#L14'>trk</a></h2><small>Private · line 14</small><pre>(trk [b p])</pre><p>Calculates the track number.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} trk
+  &quot;Calculates the track number.&quot;
+  [b p] (+ (* 15 (u16 b p)) (u16 b (+ p 2))))</pre></details></article><article id='L9'><h2><a href='#L9'>u16</a></h2><small>Private · line 9</small><pre>(u16 [b p])</pre><p>Read a half-word as an unsigned integer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} u16
+  &quot;Read a half-word as an unsigned integer.&quot;
+  [b p] (+ (* 256 (b p)) (b (inc p))))</pre></details></article></html>

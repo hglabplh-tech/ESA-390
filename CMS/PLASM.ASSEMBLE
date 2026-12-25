@@ -1,0 +1,7 @@
+PLASM    CSECT
+         L 15,0(1)
+         L 15,0(15)
+         L 1,4(1)
+         A 15,0(1)
+         BR 14
+         END PLASM

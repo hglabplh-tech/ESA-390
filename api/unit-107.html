@@ -1,73 +1,188 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.panel</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.panel</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/panel.clj</p><a href='unit-95.html'>esa390.panel-stream</a> · <a href='unit-108.html'>esa390.rexx.parse</a> · <a href='unit-118.html'>esa390.subsystem3270</a><article id='L8'><h2><a href='#L8'>filled</a></h2><small>Public · line 8</small><pre>(filled [fields values rtl?])</pre><p>Order nonblank visible inputs by row, reversing columns only for REXX.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} filled
-  &quot;Order nonblank visible inputs by row, reversing columns only for REXX.&quot;
-  [fields values rtl?]
-  (vec (for [{:keys [id text input hidden]} (sort-by (juxt :row #(if rtl? (- (:col %)) (:col %))) fields)
-             :let [v (get values id text)] :when (and input (not hidden) (not (s/blank? v)))] v)))</pre></details></article><article id='L15'><h2><a href='#L15'>issue</a></h2><small>Public · line 15</small><pre>(issue [{:keys [panel-styles panel-fields panel-keys panel-return vars panel-io read-file write-file]} line])</pre><p>Executes the ADDRESS-PANEL command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} issue
-  &quot;Executes the ADDRESS-PANEL command.&quot;
-  [{:keys [panel-styles panel-fields panel-keys panel-return vars panel-io read-file write-file]} line]
-  (let [[op arg] (s/split (s/triml line) #&quot;\s+&quot; 2)
-        target (second (re-matches #&quot;(?i)SET\s+RETURN\s+DATA\s+(\S+)\s*&quot; line))
-        cmd (if target &quot;RETURN-DATA&quot; (s/upper-case op))
-        load! (fn [spec]
-                (let [id (ps/file-spec spec &quot;STREAM&quot;)
-                      panel (ps/decode (p/check (read-file id) (str &quot;Missing &quot; id)))]
-                  (reset! panel-fields (:fields panel)) (reset! panel-keys (:bindings panel))))]
-    (case cmd
-      &quot;RETURN-DATA&quot; (reset! panel-return
-                            (when-not (= &quot;OFF&quot; (s/upper-case target))
-                              (let [stem (p/stem-name target)]
-                                (p/check (not (#{&quot;PANEL.&quot; &quot;FIELD.&quot; &quot;MODIFIED.&quot;} stem)) &quot;Reserved panel stem&quot;)
-                                stem)))
-      (&quot;CLEAR&quot; &quot;RESET&quot;) (do (reset! panel-styles {}) (reset! panel-fields []) (reset! panel-keys {}))
-      (&quot;COMPILE&quot; &quot;DECODE&quot;) (ps/convert! read-file write-file cmd arg)
-      (&quot;LOAD&quot; &quot;STREAM&quot;) (load! arg)
-      &quot;SAVE&quot; (write-file (ps/file-spec arg &quot;STREAM&quot;) (ps/encode {:fields @panel-fields :bindings @panel-keys}))
-      &quot;KEY&quot; (swap! panel-keys ps/bind-key arg)
-      &quot;SET&quot; (let [[name value] (s/split arg #&quot;\s&quot; 2)
-                  id (s/upper-case name)
-                  fs (mapv #(if (= id (:id %)) (assoc % :text (ps/printable (or value &quot;&quot;))) %) @panel-fields)]
-              (p/check (some #(and (= id (:id %)) (not (:input %))) fs) &quot;Unknown OUTPUT&quot;)
-              (ps/build fs) (reset! panel-fields fs))
-      &quot;ATTR&quot; (swap! panel-styles ps/define-style arg)
-      (&quot;FIELD&quot; &quot;TEXT&quot; &quot;TITLE&quot; &quot;OUTPUT&quot;)
-      (let [v (conj @panel-fields (ps/styled @panel-styles cmd arg))]
-        (ps/build v)
-        (reset! panel-fields v))
-      (&quot;SHOW&quot; &quot;DISPLAY&quot;)
-      (let [_ (when-let [stem (some-&gt; panel-return deref)] (p/collect! vars stem [] false))
-            _ (when (seq arg) (load! arg))
-            fields @panel-fields
-            _ (p/check (and panel-io (seq fields)) &quot;Panel unavailable or empty&quot;)
-            panel (t/build-panel fields)
-            {:keys [key cursor values]} (t/panel-result panel (panel-io panel fields))
-            keyname (s/upper-case (name key))]
-        (doseq [stem [&quot;PANEL.&quot; &quot;FIELD.&quot; &quot;MODIFIED.&quot;]] (p/assign vars stem nil))
-        (doseq [[k v] {&quot;AID&quot; keyname &quot;PANEL.KEY&quot; keyname &quot;PANEL.COMMAND&quot; (get @panel-keys keyname &quot;&quot;)
-                       &quot;PANEL.ROW&quot; (if cursor (inc (quot cursor 80)) 0)
-                       &quot;PANEL.COL&quot; (if cursor (inc (mod cursor 80)) 0)}]
-          (p/assign vars k v))
-        (doseq [{:keys [id text input]} fields :when input]
-          ;; Panel IDs are literal keys even when a REXX variable has the same name.
-          (swap! vars assoc (str &quot;FIELD.&quot; id) (str (get values id text))
-                            (str &quot;MODIFIED.&quot; id) (if (contains? values id) &quot;1&quot; &quot;0&quot;)))
-        (when-let [stem (some-&gt; panel-return deref)]
-          (p/collect! vars stem (filled fields values true) false)))
-      (throw (ex-info &quot;Unknown panel operation&quot; {})))
-    {:rc 0}))</pre></details></article><article id='L69'><h2><a href='#L69'>text-dialog</a></h2><small>Public · line 69</small><pre>(text-dialog [screen terminal fields])</pre><p>Simulates field input and AID key in text operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text-dialog
-  &quot;Simulates field input and AID key in text operation.&quot;
-  [screen terminal fields]
-  (doseq [row (t/display (screen))] (println row))
-  (doseq [{:keys [input id row col width hidden]} fields :when input]
-    (print (str id &quot;&gt; &quot;)) (flush)
-    (let [v (if hidden
-              (let [c (p/check (System/console) &quot;Hidden fields require a real console&quot;)
-                    chars (.readPassword c &quot;&quot; (object-array 0))]
-                (when chars (try (String. chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))
-              (read-line))]
-      (p/check (and v (&lt;= (count v) width)) &quot;End of input or field too long&quot;)
-      (when (seq v)
-        (terminal :move (- (+ (* 80 (dec row)) (dec col)) (:cursor (screen))))
-        (terminal :text v))))
-  (print &quot;AID [ENTER]&gt; &quot;) (flush)
-  (let [v (read-line)]
-    (terminal :press (if (s/blank? v) :enter (keyword (s/lower-case v))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.builtins</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.builtins</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/builtins.clj</p><a href='unit-112.html'>esa390.rexx.parse</a><article id='L135'><h2><a href='#L135'>bit-operation</a></h2><small>Private · line 135</small><pre>(bit-operation [f x y z])</pre><p>Operate on corresponding bytes and preserve unmatched bytes unless a pad was given.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} bit-operation
+  &quot;Operate on corresponding bytes and preserve unmatched bytes unless a pad was given.&quot;
+  [f x y z]
+  (let [a (octets x) b (octets (or y &quot;&quot;)) c (when z (first (octets (pad z))))
+        op (case f &quot;BITAND&quot; bit-and &quot;BITOR&quot; bit-or &quot;BITXOR&quot; bit-xor)]
+    (decode (map (fn [i] (let [l (get a i c) r (get b i c)]
+                           (if (and l r) (op l r) (or l r))))
+                 (range (max (count a) (count b)))))))</pre></details></article><article id='L219'><h2><a href='#L219'>call</a></h2><small>Public · line 219</small><pre>(call [{:keys [numeric rng source-lines userid vars]} f [x y z w v :as args]])</pre><p>Dispatch the REXX/VM built-ins without invoking host commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} call
+  &quot;Dispatch the REXX/VM built-ins without invoking host commands.&quot;
+  [{:keys [numeric rng source-lines userid vars]} f [x y z w v :as args]]
+  (let [settings (if numeric @numeric {:digits 9 :fuzz 0 :form &quot;SCIENTIFIC&quot;})
+        number decimal]
+    (case f
+      &quot;ABBREV&quot; (flag (and (s/starts-with? x y) (&gt;= (count y) (size (or z (count y))))))
+      (&quot;CENTER&quot; &quot;CENTRE&quot;) (let [n (size y) d (- n (count x)) c (pad z)]
+                            (if (neg? d) (let [i (quot (- d) 2)] (subs x i (+ i n)))
+                              (fit (str (fill c (quot d 2)) x) n c)))
+      &quot;COMPARE&quot; (let [n (max (count x) (count y)) c (first (pad z))]
+                  (str (or (some #(when (not= (get x % c) (get y % c)) (inc %)) (range n)) 0)))
+      &quot;COPIES&quot; (fill x (size y))
+      &quot;DELSTR&quot; (let [i (min (count x) (offset y))] (str (subs x 0 i) (subs x (min (count x) (+ i (size (or z (count x))))))))
+      (&quot;DELWORD&quot; &quot;WORD&quot; &quot;WORDINDEX&quot; &quot;WORDLENGTH&quot; &quot;SUBWORD&quot;) (word-range f x y z)
+      &quot;WORDPOS&quot; (word-position x y (offset (or z 1)))
+      &quot;FIND&quot; (word-position y x 0)
+      &quot;WORDS&quot; (str (count (words x)))
+      &quot;SPACE&quot; (let [items (words x) n (size (or y 1))]
+                (size (+ (reduce + (map count items)) (* n (max 0 (dec (count items))))))
+                (s/join (fill (pad z) n) items))
+      &quot;JUSTIFY&quot; (justify x (size y) (pad z))
+      (&quot;INSERT&quot; &quot;OVERLAY&quot;)
+      (let [insert? (= f &quot;INSERT&quot;) i (if insert? (size (or z 0)) (offset (or z 1)))
+            n (size (or w (count x))) c (pad v)]
+        (str (fit y (size i) c) (fit x n c) (subs y (min (count y) (if insert? i (+ i n))))))
+      (&quot;INDEX&quot; &quot;POS&quot; &quot;LASTPOS&quot;)
+      (let [[needle hay] (if (= f &quot;INDEX&quot;) [y x] [x y]) back (= f &quot;LASTPOS&quot;)
+            i (if z (offset z) (if back (dec (count hay)) 0))]
+        (str (if (empty? needle) 0
+               (inc (or (if back (s/last-index-of hay needle (- (inc (long i)) (count needle))) (s/index-of hay needle i)) -1)))))
+      &quot;VERIFY&quot; (let [match (option z \N) chars (set y)]
+                 (p/check (#{\M \N} match) &quot;Invalid VERIFY option&quot;)
+                 (str (or (some #(when (= (= match \M) (contains? chars (nth x %))) (inc %))
+                                (range (offset (or w 1)) (count x))) 0)))
+      &quot;XRANGE&quot; (let [a (if x (first (octets (pad x))) 0) b (if y (first (octets (pad y))) 255)]
+                 (decode (map #(mod % 256) (range a (inc (if (&lt; b a) (+ b 256) b))))))
+      (&quot;BITAND&quot; &quot;BITOR&quot; &quot;BITXOR&quot;) (bit-operation f x y z)
+      &quot;STRIP&quot; (let [opt (option y \B) c (first (pad z))
+                    _ (p/check (#{\B \L \T} opt) &quot;Invalid STRIP option&quot;)
+                    l (if (= opt \T) 0 (count (take-while #{c} x)))
+                    r (if (= opt \L) 0 (count (take-while #{c} (reverse x))))]
+                (subs x l (max l (- (count x) r))))
+      &quot;TRANSLATE&quot; (translate x y z (first (pad w)))
+      &quot;LEFT&quot; (fit x (size y) (pad z))
+      &quot;RIGHT&quot; (let [n (size y)] (str (fill (pad z) (max 0 (- n (count x)))) (subs x (max 0 (- (count x) n)))))
+      &quot;SUBSTR&quot; (let [a (subs x (min (count x) (offset y)))] (if z (fit a (size z) (pad w)) a))
+      &quot;DATATYPE&quot; (datatype x y (:digits settings))
+      &quot;DIGITS&quot; (str (:digits settings))
+      &quot;FUZZ&quot; (str (:fuzz settings))
+      &quot;FORM&quot; (:form settings)
+      &quot;ABS&quot; (str (abs (number x)))
+      &quot;SIGN&quot; (str (.signum (number x)))
+      (&quot;MAX&quot; &quot;MIN&quot;) (str (apply (if (= f &quot;MAX&quot;) max min) (map number args)))
+      &quot;TRUNC&quot; (formatted settings [x nil (or y 0)] true)
+      &quot;FORMAT&quot; (formatted settings args false)
+      &quot;RANDOM&quot; (random-value rng args)
+      &quot;USERID&quot; (or userid &quot;&quot;)
+      &quot;LINESIZE&quot; &quot;80&quot;
+      &quot;SOURCELINE&quot; (if x (p/check (get source-lines (offset x)) &quot;Source line out of range&quot;) (str (count source-lines)))
+      &quot;SYMBOL&quot; (let [id (s/upper-case x)]
+                 (cond (not (re-matches #&quot;[A-Z0-9_@$#!?.]+&quot; id)) &quot;BAD&quot;
+                       (or (contains? @vars (p/resolve-name vars id))
+                           (and (s/includes? id &quot;.&quot;) (contains? @vars (str (first (s/split id #&quot;\.&quot;)) &quot;.&quot;)))) &quot;VAR&quot;
+                       :else &quot;LIT&quot;))
+      (throw (ex-info (str &quot;Unknown REXX function &quot; f) {})))))</pre></details></article><article id='L154'><h2><a href='#L154'>datatype</a></h2><small>Private · line 154</small><pre>(datatype [x y digits])</pre><p>Classify single-byte data and recognize balanced shift-out/shift-in byte pairs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} datatype
+  &quot;Classify single-byte data and recognize balanced shift-out/shift-in byte pairs.&quot;
+  [x y digits]
+  (let [n (try (decimal x) (catch NumberFormatException _ nil))]
+    (if-not y (if n &quot;NUM&quot; &quot;CHAR&quot;)
+      (flag (case (option y nil)
+              \A (re-matches #&quot;[A-Za-z0-9]+&quot; x)
+              \B (re-matches #&quot;(?:[01]{1,4}(?: *[01]{4})*)?&quot; x)
+              \C (re-matches #&quot;(?s)(?:[^\x0e\x0f]|\x0e(?:[^\x0e\x0f]{2})*\x0f)*&quot; x)
+              \D (re-matches #&quot;(?s)\x0e(?:[^\x0e\x0f]{2})*\x0f&quot; x)
+              \L (re-matches #&quot;[a-z]+&quot; x)
+              \M (re-matches #&quot;[a-zA-Z]+&quot; x)
+              \N n
+              \S (re-matches #&quot;[a-zA-Z0-9_@$#!?.]+&quot; x)
+              \U (re-matches #&quot;[A-Z]+&quot; x)
+              \W (and n (&lt;= (.scale (.stripTrailingZeros (.round n (MathContext. digits RoundingMode/HALF_UP)))) 0))
+              \X (re-matches #&quot;(?i)(?:[a-f0-9]{1,2}(?: *[a-f0-9]{2})*)?&quot; x)
+              (throw (ex-info &quot;Invalid DATATYPE option&quot; {})))))))</pre></details></article><article id='L36'><h2><a href='#L36'>decimal</a></h2><small>Public · line 36</small><pre>(decimal [x])</pre><p>Accept surrounding blanks and whitespace separating a sign from its number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} decimal
+  &quot;Accept surrounding blanks and whitespace separating a sign from its number.&quot;
+  [x] (bigdec (s/replace-first (s/trim (str x)) #&quot;^([+-]) +&quot; &quot;$1&quot;)))</pre></details></article><article id='L130'><h2><a href='#L130'>decode</a></h2><small>Private · line 130</small><pre>(decode [xs])</pre><p>Decode an unsigned byte sequence in the guest code page.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} decode
+  &quot;Decode an unsigned byte sequence in the guest code page.&quot;
+  [xs] (p/decode-bytes (byte-array (map unchecked-byte xs))))</pre></details></article><article id='L61'><h2><a href='#L61'>fill</a></h2><small>Private · line 61</small><pre>(fill [x n])</pre><p>Repeat a string within the guest output limit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} fill
+  &quot;Repeat a string within the guest output limit.&quot;
+  [x n] (size (* n (count x))) (.repeat ^String x (int n)))</pre></details></article><article id='L66'><h2><a href='#L66'>fit</a></h2><small>Private · line 66</small><pre>(fit [x n c])</pre><p>Right-pad or truncate to exactly n characters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} fit
+  &quot;Right-pad or truncate to exactly n characters.&quot;
+  [x n c] (str (subs x 0 (min n (count x))) (fill c (max 0 (- n (count x))))))</pre></details></article><article id='L76'><h2><a href='#L76'>flag</a></h2><small>Private · line 76</small><pre>(flag [x])</pre><p>Encode a REXX logical result.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} flag
+  &quot;Encode a REXX logical result.&quot;
+  [x] (if x &quot;1&quot; &quot;0&quot;))</pre></details></article><article id='L181'><h2><a href='#L181'>formatted</a></h2><small>Private · line 181</small><pre>(formatted [settings [x before after expp expt] truncate?])</pre><p>Format a rounded decimal with optional mantissa and exponent widths.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} formatted
+  &quot;Format a rounded decimal with optional mantissa and exponent widths.&quot;
+  [settings [x before after expp expt] truncate?]
+  (let [{:keys [digits form]} settings
+        n (.round (decimal x) (MathContext. digits RoundingMode/HALF_UP))
+        _ (p/check (&lt;= -65536 (.scale n) 65536) &quot;Exponent out of range&quot;)
+        threshold (size (or expt digits)) places (when expp (size expp))
+        _ (p/check (or (nil? places) (&lt; places 10)) &quot;Invalid exponent width&quot;)
+        power (fn [v] (if (zero? v) 0 (- (.precision v) (.scale v) 1)))
+        exponent (fn [v] (let [e (power v)] (if (= form &quot;ENGINEERING&quot;) (- e (mod e 3)) e)))
+        exp? (and (not truncate?) (not= 0 places)
+                  (or (zero? threshold) (&gt;= (power n) threshold) (&lt; (power n) (* -2 threshold))))
+        scale (when after (size after))
+        round (fn [v] (if scale (.setScale v scale (if truncate? RoundingMode/DOWN RoundingMode/HALF_UP)) v))
+        e (if exp? (exponent n) 0)
+        v (round (.scaleByPowerOfTen n (- e)))
+        shift (if exp? (exponent v) 0)
+        e (+ e shift)
+        text (.toPlainString (if (zero? shift) v (round (.scaleByPowerOfTen v (- shift)))))
+        [whole frac] (s/split text #&quot;\.&quot;)]
+    (str (if before (left-pad whole (size before) &quot; &quot;) whole)
+         (when frac (str &quot;.&quot; frac))
+         (when exp?
+           (if (zero? e) (when places (fill &quot; &quot; (+ 2 places)))
+             (str &quot;E&quot; (if (neg? e) &quot;-&quot; &quot;+&quot;)
+                  (let [a (str (abs e))] (if places (left-pad a places &quot;0&quot;) a))))))))</pre></details></article><article id='L41'><h2><a href='#L41'>integer</a></h2><small>Public · line 41</small><pre>(integer [x])</pre><p>Read a whole-number argument without silently discarding fractions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} integer
+  &quot;Read a whole-number argument without silently discarding fractions.&quot;
+  [x] (.intValueExact (decimal x)))</pre></details></article><article id='L115'><h2><a href='#L115'>justify</a></h2><small>Private · line 115</small><pre>(justify [x n c])</pre><p>Normalize and truncate first, then spread excess fill from left to right.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} justify
+  &quot;Normalize and truncate first, then spread excess fill from left to right.&quot;
+  [x n c]
+  (let [v (words (fit (s/join &quot; &quot; (words x)) n &quot; &quot;))
+        gaps (dec (count v)) extra (- n (reduce + (map count v)))]
+    (if (pos? gaps)
+      (apply str (first v) (map-indexed #(str (fill c (+ (quot extra gaps) (if (&lt; %1 (rem extra gaps)) 1 0))) %2) (next v)))
+      (fit (or (first v) &quot;&quot;) n c))))</pre></details></article><article id='L174'><h2><a href='#L174'>left-pad</a></h2><small>Private · line 174</small><pre>(left-pad [x n c])</pre><p>Align an integer or exponent, rejecting undersized fields.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} left-pad
+  &quot;Align an integer or exponent, rejecting undersized fields.&quot;
+  [x n c]
+  (p/check (&lt;= (count x) n) &quot;FORMAT field too narrow&quot;)
+  (str (fill c (- n (count x))) x))</pre></details></article><article id='L125'><h2><a href='#L125'>octets</a></h2><small>Private · line 125</small><pre>(octets [x])</pre><p>Return unsigned EBCDIC code points.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} octets
+  &quot;Return unsigned EBCDIC code points.&quot;
+  [x] (mapv #(bit-and 255 %) (p/encode-bytes x)))</pre></details></article><article id='L51'><h2><a href='#L51'>offset</a></h2><small>Private · line 51</small><pre>(offset [x])</pre><p>Convert a positive REXX position to a zero-based offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} offset
+  &quot;Convert a positive REXX position to a zero-based offset.&quot;
+  [x] (let [i (integer x)] (p/check (pos? i) &quot;Position must be positive&quot;) (dec i)))</pre></details></article><article id='L71'><h2><a href='#L71'>option</a></h2><small>Private · line 71</small><pre>(option [x default])</pre><p>Read an option by its initial letter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} option
+  &quot;Read an option by its initial letter.&quot;
+  [x default] (if x (first (s/upper-case x)) default))</pre></details></article><article id='L56'><h2><a href='#L56'>pad</a></h2><small>Private · line 56</small><pre>(pad [x])</pre><p>Validate a one-character fill argument.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} pad
+  &quot;Validate a one-character fill argument.&quot;
+  [x] (if x (do (p/check (= 1 (count x)) &quot;Expected one pad character&quot;) x) &quot; &quot;))</pre></details></article><article id='L209'><h2><a href='#L209'>random-value</a></h2><small>Private · line 209</small><pre>(random-value [rng [x y z :as args]])</pre><p>Generate a repeatable sequence local to one EXEC.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} random-value
+  &quot;Generate a repeatable sequence local to one EXEC.&quot;
+  [rng [x y z :as args]]
+  (let [single (= 1 (count args))
+        lo (if single 0 (integer (or x 0))) hi (integer (or (if single x y) 999))]
+    (p/check (and (&lt;= 0 lo hi) (&lt;= (- hi lo) 100000)) &quot;Invalid RANDOM range&quot;)
+    (when z (let [seed (integer z)] (p/check (&lt;= 0 seed 999999999) &quot;Invalid seed&quot;) (.setSeed rng seed)))
+    (str (+ lo (.nextInt rng (inc (- hi lo)))))))</pre></details></article><article id='L46'><h2><a href='#L46'>size</a></h2><small>Private · line 46</small><pre>(size [x])</pre><p>Validate a guest string length before allocation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} size
+  &quot;Validate a guest string length before allocation.&quot;
+  [x] (let [n (integer x)] (p/check (&lt;= 0 n 4194304) &quot;Invalid REXX length&quot;) n))</pre></details></article><article id='L81'><h2><a href='#L81'>spans</a></h2><small>Private · line 81</small><pre>(spans [x])</pre><p>Locate blank-delimited words without losing their original spacing.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} spans
+  &quot;Locate blank-delimited words without losing their original spacing.&quot;
+  [x]
+  (let [m (re-matcher #&quot;[^ ]+&quot; x)]
+    (loop [v []] (if (.find m) (recur (conj v [(.start m) (.end m)])) v))))</pre></details></article><article id='L145'><h2><a href='#L145'>translate</a></h2><small>Private · line 145</small><pre>(translate [x out in c])</pre><p>Use the first matching input-table entry or an implicit EBCDIC byte index.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} translate
+  &quot;Use the first matching input-table entry or an implicit EBCDIC byte index.&quot;
+  [x out in c]
+  (if (and (nil? out) (nil? in)) (s/upper-case x)
+    (let [index (when in (into {} (reverse (map-indexed #(vector %2 %1) in))))]
+      (apply str (map (fn [ch i] (if (nil? i) ch (get out i c)))
+                      x (if in (map index x) (octets x)))))))</pre></details></article><article id='L28'><h2><a href='#L28'>validate!</a></h2><small>Public · line 28</small><pre>(validate! [f args])</pre><p>Reject missing operands and unsupported extra arguments before dispatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} validate!
+  &quot;Reject missing operands and unsupported extra arguments before dispatch.&quot;
+  [f args]
+  (when-let [[required limit] (signatures f)]
+    (p/check (and (&lt;= required (count args) limit) (every? some? (take required args)))
+             (str &quot;Incorrect arguments to &quot; f))))</pre></details></article><article id='L106'><h2><a href='#L106'>word-position</a></h2><small>Private · line 106</small><pre>(word-position [phrase text start])</pre><p>Find a contiguous word phrase starting at the requested word.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} word-position
+  &quot;Find a contiguous word phrase starting at the requested word.&quot;
+  [phrase text start]
+  (let [a (words phrase) b (words text) n (count a)]
+    (str (or (when (pos? n)
+               (some #(when (= a (subvec b % (+ % n))) (inc %))
+                     (range start (inc (- (count b) n))))) 0))))</pre></details></article><article id='L88'><h2><a href='#L88'>word-range</a></h2><small>Private · line 88</small><pre>(word-range [f x y z])</pre><p>Extract or delete a range, preserving internal blanks and word positions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} word-range
+  &quot;Extract or delete a range, preserving internal blanks and word positions.&quot;
+  [f x y z]
+  (let [v (spans x) i (offset y) n (if z (size z) (count v))
+        j (min (count v) (+ i n)) [a b] (get v i)]
+    (case f
+      &quot;WORDINDEX&quot; (str (if a (inc a) 0))
+      &quot;WORDLENGTH&quot; (str (if a (- b a) 0))
+      &quot;WORD&quot; (if a (subs x a b) &quot;&quot;)
+      &quot;SUBWORD&quot; (if (&lt; i j) (subs x a (second (v (dec j)))) &quot;&quot;)
+      &quot;DELWORD&quot; (if (&lt; i j) (str (subs x 0 a) (subs x (get-in v [j 0] (count x)))) x))))</pre></details></article><article id='L101'><h2><a href='#L101'>words</a></h2><small>Private · line 101</small><pre>(words [x])</pre><p>Split on the CMS blank character.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} words
+  &quot;Split on the CMS blank character.&quot;
+  [x] (vec (re-seq #&quot;[^ ]+&quot; x)))</pre></details></article></html>

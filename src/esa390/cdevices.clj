@@ -54,6 +54,11 @@
   [mode] (or (not (s/starts-with? mode "r")) (s/includes? mode "+")))
 
 
+(def ^{:dynamic true :static false :edit "2026-12-25"} *named-inputs*
+  "PL/I preserves visible empty fields and the AID key. C keeps the historical packed list."
+  false)
+
+
 (defn ^{:static true :edit "2026-12-21"} show-panel
   "Decode an editable guest panel and collect visible input in C row-major order."
   ([source driver] (show-panel source driver false))
@@ -61,7 +66,12 @@
   (let [fields (:fields ((if compiled? ps/decode ps/parse-source) source))
         screen (t/build-panel fields)
         reply (t/panel-result screen (driver screen fields))]
-    (rp/filled fields (:values reply) false))))
+    (if *named-inputs*
+      (into [(s/upper-case (name (:key reply)))]
+            (mapcat (fn [{:keys [id text]}]
+                      [(s/upper-case (name id)) (or (get (:values reply) id text) "")])
+                    (sort-by (juxt :row :col) (filter #(and (:input %) (not (:hidden %))) fields))))
+      (rp/filled fields (:values reply) false)))))
 
 
 (defn ^{:static true :edit "2026-12-24"} linked-exec
@@ -161,9 +171,10 @@
 
 (defn ^{:static true :edit "2026-12-21"} device
   "Bind standard streams and spool names to a guest. Delegate private filenames to its resolver."
-  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command]}]
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster]}]
   (reify Streams$Device
     (namedIpc [_] named-ipc)
+    (openVsam [_ id write] (when cluster (cluster id write)))
     (openTcp [_ endpoint] (TcpConnection/open endpoint))
     (assemble [_ source args]
       (try (int-array [(call-assembler source args)])
@@ -180,6 +191,7 @@
                                         "system" [(if mvs 0 8)]
                                         "available" [(if guest-command 0 8)]
                                         "command" (command-result guest-command id stem)
+                                        "pli-panel" (binding [*named-inputs* true] (into [0] ((check panel "Panel unavailable") id)))
                                         "panel" (into [0] ((check panel "Panel unavailable") id))
                                         "rexx" (strings ((check exec "EXEC unavailable") (if tail (str id " " tail) id)) stem)))))
         (catch Exception _ (into-array String ["8"]))))
@@ -243,6 +255,12 @@
   "Restrict batch access to assigned DDs, SYSIN and the job output collector."
   [files emit & [mvs lookup named-ipc]]
   (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(linked-exec % lookup emit (if mvs {:initial-env "MVS" :default-env "COMMAND" :tcpip-enabled true} {:tcpip-enabled true}))
+           :cluster (fn [id write]
+                      (when-let [[_ key] (re-matches #"DD:([A-Z0-9@$#]{1,8})" id)]
+                        (let [{:keys [volume name status vsam]} (files key)]
+                          (when vsam
+                            (check (or (not write) (not= "SHR" status)) "Read-only VSAM DD")
+                            (vs/open volume name)))))
            :input #(if-let [dd (files "SYSIN")] (dataset dd "r" nil emit) (byte-array 0))
            :reader #(map (fn [b] (String. ^bytes b "Cp037")) (jcl/input (files "SYSIN")))
            :publish (fn [n rows]
@@ -314,10 +332,16 @@
           bytes (byte-array (map unchecked-byte (cc/read-b cpu (+ p 4) n)))
           start (max (+ p 4 n) (or (last (:program-locations cpu)) 0))
           _ (check (empty? (some-> cpu :allocated deref)) "Release supervisor storage before C entry")
-          program (GuestC. (String. bytes "UTF-8"))
+          source (String. bytes "UTF-8")
+          pli? (.startsWith source "PLI1\u0000")
+          program (when-not pli? (GuestC. source))
           heap (Heap. start (count (:memory cpu)))
-          rc (if callable?
+          rc (cond
+               pli? (.runWords (esa390.pli.Pli. (subs source 5)) driver cancel
+                              (int (- (count (:memory cpu)) start))
+                              (if callable? (fullword-args cpu (cc/reg cpu 2) (cc/reg cpu 0)) (int-array 0)))
+               callable?
                (.runWithArgs program heap driver (fullword-args cpu (cc/reg cpu 2) (cc/reg cpu 0)) cancel)
-               (if words (.runCommand program heap driver cancel words)
+                :else (if words (.runCommand program heap driver cancel words)
                          (.run program heap driver cancel)))]
         (cc/put-r cpu 15 rc)))))

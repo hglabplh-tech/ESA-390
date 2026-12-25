@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.station</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.station</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/station.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-2.html'>cics.languages</a> · <a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-18.html'>esa390.batch-languages</a> · <a href='unit-22.html'>esa390.c90</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-33.html'>esa390.cms.decode</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-75.html'>esa390.interpreter</a> · <a href='unit-78.html'>esa390.jcl</a> · <a href='unit-92.html'>esa390.mvs.supervisor</a> · <a href='unit-128.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>boot!</a></h2><small>Private · line 47</small><pre>(boot! [state {:keys [address path serial]} addr])</pre><p>Checks SYSRES and starts the stored machine code via the decoder.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} boot!
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.station</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.station</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/station.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-2.html'>cics.languages</a> · <a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-18.html'>esa390.batch-languages</a> · <a href='unit-22.html'>esa390.c90</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-33.html'>esa390.cms.decode</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-75.html'>esa390.interpreter</a> · <a href='unit-78.html'>esa390.jcl</a> · <a href='unit-92.html'>esa390.mvs.supervisor</a> · <a href='unit-98.html'>esa390.pli</a> · <a href='unit-132.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>boot!</a></h2><small>Private · line 47</small><pre>(boot! [state {:keys [address path serial]} addr])</pre><p>Checks SYSRES and starts the stored machine code via the decoder.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} boot!
   &quot;Checks SYSRES and starts the stored machine code via the decoder.&quot;
   [state {:keys [address path serial]} addr]
   (check (and (= address addr) (not (:ready @state))) &quot;Check IPL address or issue Z EOD&quot;)
@@ -12,7 +12,7 @@
                               {:entry 0 :bytes code})]
       (check (and (:boot cpu) (= 370 (cc/reg cpu 1))) &quot;IPL failed&quot;)
       (swap! state assoc :ready true :named-ipc (esa390.c.NamedIpc.) :quiesced false :monitor false :job-log [] :sessions {} :command-state {} :ipl (str (java.time.Instant/now)))
-      (str &quot;MVS READY &quot; serial))))</pre></details></article><article id='L154'><h2><a href='#L154'>command!</a></h2><small>Public · line 154</small><pre>(command! [state pool spec line])</pre><p>Distributes IPL as well as display, start, abort and shutdown commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
+      (str &quot;MVS READY &quot; serial))))</pre></details></article><article id='L155'><h2><a href='#L155'>command!</a></h2><small>Public · line 155</small><pre>(command! [state pool spec line])</pre><p>Distributes IPL as well as display, start, abort and shutdown commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
   &quot;Distributes IPL as well as display, start, abort and shutdown commands.&quot;
   [state pool spec line]
   (let [[op a b] (s/split (s/upper-case (s/trim line)) #&quot;[ ,]+&quot;)
@@ -73,7 +73,7 @@
         (update-in [:users uid] assoc :system :mvs :mvs {:address addr :serial serial :sender sender :path path}))))</pre></details></article><article id='L10'><h2><a href='#L10'>record-bytes</a></h2><small>Private · line 10</small><pre>(record-bytes [])</pre><p>Creates a local charge set with PSW and executable start code.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-bytes
   &quot;Creates a local charge set with PSW and executable start code.&quot;
   []
-  (into [0 8 0 0 0 0 0 0] (:bytes (asm/assemble (assets/text &quot;MVS/MVSBOOT.asm&quot;)))))</pre></details></article><article id='L148'><h2><a href='#L148'>report</a></h2><small>Public · line 148</small><pre>(report [state id])</pre><p>Delivers job status and console output within the current login.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} report
+  (into [0 8 0 0 0 0 0 0] (:bytes (asm/assemble (assets/text &quot;MVS/MVSBOOT.asm&quot;)))))</pre></details></article><article id='L149'><h2><a href='#L149'>report</a></h2><small>Public · line 149</small><pre>(report [state id])</pre><p>Delivers job status and console output within the current login.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} report
   &quot;Delivers job status and console output within the current login.&quot;
   [state id]
   (check (get-in @state [:jobs (parse-long (or id &quot;&quot;))]) &quot;Unknown job&quot;))</pre></details></article><article id='L64'><h2><a href='#L64'>run-job</a></h2><small>Private · line 64</small><pre>(run-job [{:keys [storage mvs config named-ipc]} type source emit cancelled?])</pre><p>Run disk-free steps independently; preserve exclusive SYSRES access for steps with disk DDs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} run-job
@@ -95,31 +95,32 @@
             compiled (atom nil)
             cobol (bl/cobol-jobs cancelled?)
             fortran (bl/fortran-jobs cancelled?)
-            cc-job (fn [{:keys [files]}]
+            cc-job (fn [lang {:keys [files]}]
                      (let [lines (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) (jcl/input (files &quot;SYSIN&quot;)))
-                           listing (c90/compile-source (s/join &quot;\n&quot; lines) false :mvs)
+                           listing (if (= lang :pli) (pli/compile-source (s/join &quot;\n&quot; lines) :mvs) (c90/compile-source (s/join &quot;\n&quot; lines) false :mvs))
                            result (when-let [dd (files &quot;SYSLIN&quot;)]
                                     (jcl/output! dd (mapv #(d/encode % (or (:lrecl dd) 80))
                                                            (s/split-lines listing))))]
                        (reset! compiled listing)
                        (merge {:rc 0} result)))
             env (fn [volumes namespace]
+                  (let [run-compiled (fn [{:keys [files]}]
+                                        (let [lookup (fn [name] (s/join &quot;\n&quot; (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;))
+                                                                       (jcl/input (check (files name) &quot;Missing REXX DD&quot;)))))]
+                                          (sup/execute (check @compiled &quot;CC or PLI step required&quot;) storage
+                                                       emit cancelled? (assoc config :services-extra
+                                                                              {203 (c90/rexx-service lookup emit)
+                                                                               254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))]
                   {:system :mvs :volumes volumes :default-volume serial
-                   :programs (merge cobol fortran {&quot;CC&quot; cc-job
+                   :programs (merge cobol fortran {&quot;CC&quot; (partial cc-job :c) &quot;PLI&quot; (partial cc-job :pli)
                               &quot;CICSF77&quot; (fn [{:keys [files]}] (lang/execute-fortran (bl/source files &quot;SYSIN&quot;)))
                               &quot;CICSCBL&quot; (fn [{:keys [files]}] (lang/execute (bl/source files &quot;SYSIN&quot;)))
                               &quot;CICS&quot; (fn [{:keys [files]}]
                                        (let [cards (jcl/input (check (files &quot;SYSIN&quot;) &quot;CICS requires SYSIN&quot;))
                                              text (s/join &quot;\n&quot; (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) cards))]
                                          (cg/execute text storage)))
-                              &quot;CRUN&quot; (fn [{:keys [files]}]
-                                        (let [lookup (fn [name] (s/join &quot;\n&quot; (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;))
-                                                                       (jcl/input (check (files name) &quot;Missing REXX DD&quot;)))))]
-                                          (sup/execute (check @compiled &quot;CC step required&quot;) storage
-                                                       emit cancelled? (assoc config :services-extra
-                                                                              {203 (c90/rexx-service lookup emit)
-                                                                               254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))
-                              &quot;MULTI&quot; (fn [_] (run (assets/text &quot;MVS/MULTI.ASSEMBLE&quot;)))})})
+                              &quot;CRUN&quot; run-compiled &quot;PLIRUN&quot; run-compiled
+                              &quot;MULTI&quot; (fn [_] (run (assets/text &quot;MVS/MULTI.ASSEMBLE&quot;)))})}))
             results (mapv (fn [step]
                             (check (not (cancelled?)) &quot;Job cancelled&quot;)
                             (check (and (not= &quot;IDCAMS&quot; (:pgm step))
@@ -138,7 +139,7 @@
                                          (dissoc :named-ipc)))]
     (when-let [namespace (:named-ipc old)]
       (.close ^esa390.c.NamedIpc namespace)))
-  :stopped)</pre></details></article><article id='L122'><h2><a href='#L122'>submit!</a></h2><small>Public · line 122</small><pre>(submit! [state pool spec name type source])</pre><p>Creates your own address space and executes the job in the CP pool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit!
+  :stopped)</pre></details></article><article id='L123'><h2><a href='#L123'>submit!</a></h2><small>Public · line 123</small><pre>(submit! [state pool spec name type source])</pre><p>Creates your own address space and executes the job in the CP pool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit!
   &quot;Creates your own address space and executes the job in the CP pool.&quot;
   [state pool spec name type source]
   (check (:ready @state) &quot;IPL required&quot;)

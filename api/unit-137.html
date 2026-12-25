@@ -1,169 +1,159 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.windows-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.windows-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/windows_test.clj</p><a href='unit-35.html'>esa390.cms.grid</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-79.html'>esa390.lab</a> · <a href='unit-118.html'>esa390.subsystem3270</a><article id='L60'><h2><a href='#L60'>cms-grid</a></h2><small>Test · line 60</small><pre>(cms-grid [])</pre><p>Exercise CMS field editing on the terminal grid.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CMS field editing on the terminal grid.&quot;} cms-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue #(es/issue! %1 %2 (fn [f] (f (char-array &quot;temporary-passphrase&quot;))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (issue m line))
-         (let [g (es/guest-machine m)
-               _ (issue g &quot;LOGIN MAIN&quot;)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               rows #(es/edt! (fn [] (t/display ((:model v)))))
-               wait-for (fn [pred] (loop [n 300] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Before&quot;)))
-             (es/edt! (:start v))
-             (is (.contains (first (rows)) &quot;READY&quot;))
-             (reset! (:visible v) false)
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Hidden&quot;)))
-             (reset! (:visible v) true)
-             (key! :text &quot;A&quot;)
-             (let [before ((:model v))]
-               (issue g &quot;CP MSG MAIN MessageOne&quot;)
-               (issue g &quot;MSG MAIN MessageTwo&quot;)
-               (is (.contains (str (rows)) &quot;MessageOne&quot;))
-               (key! :text &quot;Z&quot;)
-               (key! 10 nil)
-               (is (.contains (str (rows)) &quot;MessageTwo&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v))))
-               (let [log (slurp (str root &quot;/data/SYSLOG.LOG&quot;))]
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN DELIVERED&quot;))
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN OFFLINE&quot;))
-                 (is (not (.contains log &quot;MessageOne&quot;)))))
-             (key! 8 nil)
-             (send! &quot;LIST FILES C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (str (rows)) &quot;FILELIST EXEC C&quot;))
-             (send! &quot;EXEC RXPANEL&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (when @(:request v)
-               (is (.contains (str (rows)) &quot;CMS Directory&quot;))
-               (key! :text &quot;Harry&quot;)
-               (let [before ((:model v))]
-                 (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Hold&quot;)
-                 (is (.contains (str (rows)) &quot;Hold&quot;))
-                 (key! 10 nil)
-                 (is (= before ((:model v)))))
-               (key! 9 nil) (key! :text &quot;1234&quot;) (key! 10 nil)
-               (is (wait-for #(not @(:busy p))))
-               (is (.contains (str (rows)) &quot;Harry&quot;))
-               (is (.contains (str (rows)) &quot;1234&quot;)))
-             (send! &quot;FILE LIST C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (first (rows)) &quot;FILE LIST C&quot;))
-             (let [before ((:model v))]
-               (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Interrupted&quot;)
-               (is (.contains (str (rows)) &quot;Interrupted&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v)))))
-             (key! 114 nil)
-             (is (wait-for #(.contains (first (rows)) &quot;READY&quot;)))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L130'><h2><a href='#L130'>filelist-grid</a></h2><small>Test · line 130</small><pre>(filelist-grid [])</pre><p>Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.&quot;} filelist-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)
-               _ (es/issue! g &quot;LOGIN MAIN&quot; secret)
-               host (:cp @g) tok (:tok @g)
-               other (cp/logon! host &quot;OPERATOR&quot; (char-array &quot;temporary-passphrase&quot;))
-               c #(cp/command! host tok %)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               b #(get-in @(:live host) [tok :editor])
-               barrier! #(.get (.submit (:worker @g) ^java.util.concurrent.Callable (fn [] true)) 5 java.util.concurrent.TimeUnit/SECONDS)
-               wait-for (fn [pred] (loop [n 500] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (es/edt! (:start v))
-             (doseq [i (range 1 24)] (c (format &quot;WRITE G%03d DATA B row%d&quot; i i)))
-             (c &quot;WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0&quot;)
-             (send! &quot;FILELIST G* DATA B&quot;)
-             (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
-             (key! 34 nil) (is (= 20 (:pos (b))))
-             (key! 33 nil) (is (= 1 (:pos (b))))
-             (is (= 23 (count (c &quot;FILELIST G* DATA B&quot;))))
-             (key! 116 nil) (barrier!)
-             (is (wait-for #(= &quot;G001 DATA B&quot; (:id (b)))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(= &quot;G* DATA B&quot; (:directory (b)))))
-             (key! 118 nil) (barrier!)
-             (is (wait-for #(= 22 (count (:lines (b))))))
-             (is (empty? (c &quot;FILELIST G001 DATA B&quot;)))
-             (is (= &quot;row2&quot; (c &quot;TYPE G002 DATA B&quot;)))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (send! &quot;FILELIST PROMPT EXEC B&quot;)
-             (is (wait-for #(and (= &quot;PROMPT EXEC B&quot; (:directory (b))) (not @(:busy p)))))
-             (send! &quot;EXEC&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (is (wait-for #(clojure.string/includes? (str (es/edt! (fn [] (t/display ((:model v)))))) &quot;Enter text&quot;)))
-             ;; The CP monitor must not be held across the program's input wait.
-             (let [probe (future (cp/command! host other &quot;QUERY USERID&quot;))]
-               (is (= &quot;OPERATOR&quot; (deref probe 2000 :blocked)))
-               (future-cancel probe))
-             (send! &quot;HELLO&quot;) (barrier!)
-             (is (wait-for #(and (nil? @(:request v)) (= [&quot;Enter text&quot; &quot;HELLO&quot;] (:last-output (b))))))
-             (is (= &quot;PROMPT EXEC B&quot; (:directory (b))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L41'><h2><a href='#L41'>login-dialog-dispatch</a></h2><small>Test · line 41</small><pre>(login-dialog-dispatch [])</pre><p>Select the correct login dialog for a new window.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Select the correct login dialog for a new window.&quot;} login-dialog-dispatch
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)]
-           (try
-             (binding [esa390.rexx.runtime/*io* {:login (fn [auth] (auth &quot;MAIN&quot; (char-array &quot;temporary-passphrase&quot;)))}]
-               (is (= &quot;MAIN  CMS READY&quot; (es/issue! g &quot;LOGON&quot; secret))))
-             (is (= &quot;MAIN&quot; (:uid @g)))
-             (is (nil? (:tok @m)))
-             (es/issue! m &quot;SYSTEM RESET&quot; secret)
-             (is (thrown? Exception (es/issue! g &quot;QUERY USERID&quot; secret)))
-             (finally (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>parallel-guests</a></h2><small>Test · line 8</small><pre>(parallel-guests [])</pre><p>Keep concurrent guest execution isolated.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Keep concurrent guest execution isolated.&quot;} parallel-guests
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue (fn [session line] (es/issue! session line (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (issue m line))
-         (let [a (es/guest-machine m) b (es/guest-machine m)
-               send-job (fn [g line] (.submit (:worker @g) ^java.util.concurrent.Callable
-                                             (fn [] [(Thread/currentThread) (issue g line)])))]
-           (try
-             (let [x (send-job a &quot;LOGON MAIN&quot;) y (send-job b &quot;LOGIN OPERATOR&quot;)]
-               (is (not= (first (.get x)) (first (.get y))))
-               (is (nil? (:tok @m)))
-               (is (= 2 (count @(:live (:cp @m)))))
-               (is (thrown? Exception (issue a &quot;POWER OFF&quot;)))
-               (is (identical? (:cp @a) (:cp @b)))
-               (is (not= (:tok @a) (:tok @b)))
-               (let [p (es/edt! #(es/console-panel a nil))]
-                 (es/edt! #((:submit p) &quot;QUERY USERID&quot;))
-                 (.get (send-job a &quot;STATUS&quot;))
-                 (is (.contains (es/edt! #(.getText (:output p))) &quot;MAIN&quot;)))
-           (let [received (atom nil)]
-             (cp/attach-display! (:cp @a) (:tok @a) (fn [msg] (reset! received msg) :ok))
-               (issue b &quot;MSG MAIN Test&quot;)
-               (is (= &quot;Test&quot; (:text @received))))
-               (es/disconnect! b)
-               (is (= &quot;MAIN&quot; (issue a &quot;QUERY USERID&quot;)))
-               (is (= :running (:phase @m))))
-             (finally (es/disconnect! a) (es/disconnect! b))))
-         (finally (es/stop! m)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.batch</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.batch</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/batch.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-1.html'>cics.compiler</a> · <a href='unit-2.html'>cics.languages</a> · <a href='unit-18.html'>esa390.batch-languages</a> · <a href='unit-22.html'>esa390.c90</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-78.html'>esa390.jcl</a> · <a href='unit-98.html'>esa390.pli</a> · <a href='unit-134.html'>esa390.vsam</a> · <a href='unit-139.html'>esa390.vse.supervisor</a><article id='L55'><h2><a href='#L55'>execute</a></h2><small>Public · line 55</small><pre>(execute [spec path source read-phase])</pre><p>Processes the job with its file bindings and steps.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Processes the job with its file bindings and steps.&quot;
+  [spec path source read-phase]
+  (let [{:keys [source target dataset]} (route source)
+        {:keys [address serial]} (:vse spec)
+        log (atom [])]
+    (try
+      (with-open [v (d/mount path)]
+        (check (= [:vse serial] ((juxt :system :serial) (d/label v))) &quot;Wrong VSE volume&quot;)
+        (mount-packs (seq (:vsam-mounts spec)) {serial v}
+          (fn [volumes]
+            (let [{:keys [job steps]} (jcl/parse :vse source)
+              _ (swap! log conj (str &quot;JOB &quot; job &quot; VOLUME &quot; serial))
+              builtin {&quot;VMWRITE&quot; write-cards &quot;VSLIST&quot; list-cluster}
+              library (atom (or (:phases spec) {}))
+              first-deck (atom nil)
+              decks (atom {}) language (atom nil)
+              objects (atom [])
+              members (atom (:c-library spec {}))
+              scripts (atom {})
+              env {:system :vse :programs builtin :volumes volumes :default-volume serial
+                   :devices (merge {address serial &quot;DISK&quot; serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
+              perform (fn [{:keys [compile phase pgm cics link] :as step}]
+                        (cond
+                          (#{&quot;COBOL&quot; &quot;FORTVS&quot;} pgm)
+                          (let [deck (if (= &quot;FORTVS&quot; pgm) (bl/fortran (read-phase compile &quot;FORTRAN&quot;))
+                                         (bl/compile-cobol (read-phase compile &quot;COBOL&quot;) #(read-phase % &quot;COPY&quot;)))]
+                            (check (= pgm (or @language pgm)) &quot;Mixed link unsupported&quot;)
+                            (reset! language pgm)
+                            (check (empty? @objects) &quot;Finish assembler link first&quot;)
+                            (compare-and-set! first-deck nil compile)
+                            (swap! decks assoc compile deck)
+                            {:pgm pgm :rc 0 :spool [(str pgm &quot; OBJECT &quot; compile)]})
+
+                          (and link (seq @decks))
+                          (let [entry @first-deck target (or phase entry)]
+                            (check (and (empty? @objects) (not (builtin target)) (not (jcl/programs target))
+                                        (not (#{&quot;IDCAMS&quot; &quot;ASSEMBLY&quot; &quot;CC&quot; &quot;PLI&quot; &quot;FORTVS&quot; &quot;CICSF77&quot; &quot;CICSCBL&quot; &quot;COBOL&quot; &quot;CICS&quot; &quot;LNKEDT&quot;} target))
+                                        (not (get-in spec [:cics :programs target]))
+                                        (not (some #{target} (vals (get-in spec [:cics :transactions])))))
+                                   &quot;Invalid language link target&quot;)
+                            (swap! library assoc target
+                                   (if (= &quot;FORTVS&quot; @language)
+                                     {:kind :fortran :deck (bl/link-fortran (vals @decks))}
+                                     {:kind :cobol :deck (@decks entry) :programs @decks}))
+                            (reset! language nil)
+                            (reset! first-deck nil) (reset! decks {})
+                            {:pgm pgm :rc 0 :spool [(str &quot;INSTALLED &quot; target)]})
+
+                          (= &quot;CICSF77&quot; pgm)
+                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
+                              (assoc (lang/execute-fortran (read-phase compile &quot;FORTRAN&quot;)) :pgm pgm))
+                          (= &quot;CICSCBL&quot; pgm)
+                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
+                              (assoc (lang/execute (read-phase compile &quot;COBOL&quot;)) :pgm pgm))
+                          (= &quot;CICS&quot; pgm)
+                          (do (check (get-in spec [:cics :owner]) &quot;Install CICS on this DOS/VSE guest first&quot;)
+                              (check compile &quot;Use EXEC CICS,SOURCE=member&quot;)
+                              (assoc (cg/execute (read-phase compile &quot;C&quot;) (:storage spec)) :pgm pgm))
+                          (= &quot;PLI&quot; pgm)
+                          (let [source (read-phase compile &quot;PLI&quot;)
+                                listing (pli/compile-source source :vse)]
+                            (swap! members assoc [compile &quot;PLI&quot;] source [compile &quot;ASSEMBLE&quot;] listing)
+                            (swap! objects conj [compile (sup/object-deck compile listing)])
+                            {:pgm pgm :rc 0 :spool [(str &quot;PLI OBJECT &quot; compile)]})
+
+                          (= &quot;CC&quot; pgm)
+                          (let [source (read-phase compile &quot;C&quot;)
+                                listing (c90/compile-source source false :vse)
+                                dependencies (concat (map second (re-seq #&quot;DC CL8'REXX'\n +DC CL8'([A-Z0-9@$#]+)'&quot; listing))
+                                                     (map second (re-seq #&quot;\brexx(?:_stem)?\s*\(\s*\&quot;([A-Z0-9@$#]{1,8})\&quot;&quot; source)))]
+                            (doseq [id (distinct dependencies)]
+                              (let [exec (read-phase id &quot;EXEC&quot;)]
+                                (swap! members assoc [id &quot;EXEC&quot;] exec)
+                                (swap! scripts assoc id exec)))
+                            (swap! members assoc [compile &quot;C&quot;] source [compile &quot;ASSEMBLE&quot;] listing)
+                            (swap! objects conj [compile (sup/object-deck compile listing)])
+                            {:pgm pgm :rc 0 :spool [(str &quot;C OBJECT &quot; compile)]})
+
+                          (and compile (nil? phase))
+                          (do
+                            (swap! objects conj [compile (sup/object-deck compile (read-phase compile))])
+                            {:pgm pgm :rc 0 :spool [(str &quot;OBJECT &quot; compile)]})
+
+                          (or compile link)
+                          (let [phase (or phase (ffirst @objects))]
+                            (check phase &quot;LNKEDT requires object decks&quot;)
+                            (check (not (or (builtin phase) (jcl/programs phase)
+                                            (#{&quot;IDCAMS&quot; &quot;ASSEMBLY&quot; &quot;LNKEDT&quot; &quot;CC&quot; &quot;PLI&quot; &quot;FORTVS&quot; &quot;CICSF77&quot; &quot;CICSCBL&quot; &quot;COBOL&quot;} phase))) &quot;Reserved phase name&quot;)
+                            (check (not (get-in spec [:cics :programs phase])) &quot;Name belongs to a CICS C program&quot;)
+                            (when-not cics
+                              (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
+                                     &quot;Phase is bound to a CICS transaction&quot;))
+                            (swap! library assoc phase
+                                   (if cics
+                                     (compiler/application (check (get-in spec [:cics :owner]) &quot;Install CICS first&quot;)
+                                                           phase (read-phase compile) read-phase)
+                                     {:kind :batch :c-execs (if link @scripts {})
+                                      :image (sup/link-edit
+                                               (if link (mapv second @objects)
+                                                 [(sup/object-deck compile (read-phase compile))])
+                                               (:storage spec))}))
+                            (when link (reset! objects []) (reset! scripts {}))
+                            {:pgm pgm :rc 0 :spool (cond-&gt; [] (and compile (not cics)) (conj &quot;LNKEDT RC=0&quot;)
+                                                           true (conj (str &quot;INSTALLED &quot; phase)))})
+
+                          :else
+                          (let [built? (or (jcl/programs pgm) (builtin pgm) (= &quot;IDCAMS&quot; pgm))
+                                installed (@library pgm)]
+                            (check (and (not (@decks pgm)) (not-any? #(= pgm (first %)) @objects)) &quot;Run LNKEDT before EXEC&quot;)
+                            (check (not= :cics (:kind installed)) &quot;Use CICS to start a CICS phase&quot;)
+                            (jcl/step! (if built? env
+                                         (assoc-in env [:programs pgm]
+                                                   (case (:kind installed)
+                                                     :fortran (fn [{:keys [files]}] (bl/run-fortran (:deck installed) files (constantly false)))
+                                                     :cobol
+                                                     (fn [{:keys [files]}] (bl/batch installed files (constantly false)))
+                                                     (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed)))))
+                                       step))))
+              rc (reduce (fn [highest step]
+                           (let [{:keys [rc pgm spool written]} (perform step)]
+                             (swap! log conj (str (:step step) &quot; &quot; pgm &quot; RC=&quot; rc (when written (str &quot; RECORDS=&quot; written))))
+                             (swap! log into (map s/trimr spool))
+                             (if (&gt;= rc 8) (reduced rc) (max highest rc)))) 0 steps)
+              data (when (and dataset (zero? rc))
+                     (check (not-any? #(= dataset (:name %)) (vs/listcat v)) &quot;Use VSLIST for VSAM&quot;)
+                     (d/lines v dataset))]
+          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str &quot;EOJ &quot; job &quot; RC=&quot; rc)))}))))
+      (catch Exception e {:rc 16 :lines (conj @log (str &quot;VSE ERROR &quot; (explain e)) &quot;EOJ RC=16&quot;)}))))</pre></details></article><article id='L38'><h2><a href='#L38'>explain</a></h2><small>Private · line 38</small><pre>(explain [ex])</pre><p>Formats the job diagnosis.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} explain
+  &quot;Formats the job diagnosis.&quot;
+  [ex]
+  (s/join &quot; / &quot; (for [e (take-while some? (iterate ex-cause ex))]
+                  (str (or (some-&gt; (ex-data e) :step (str &quot; &quot;)) &quot;&quot;) (.getMessage e)))))</pre></details></article><article id='L19'><h2><a href='#L19'>list-cluster</a></h2><small>Private · line 19</small><pre>(list-cluster [{:keys [files]}])</pre><p>Creates the catalogue extract.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} list-cluster
+  &quot;Creates the catalogue extract.&quot;
+  [{:keys [files]}]
+  (let [{:keys [volume name vsam]} (files &quot;INFILE&quot;)]
+    (check vsam &quot;VSLIST needs VSAM INFILE&quot;)
+    (with-open [h (vs/open volume name)] {:spool (mapv #(s/trimr (vs/text %)) (vs/scan h))})))</pre></details></article><article id='L45'><h2><a href='#L45'>mount-packs</a></h2><small>Private · line 45</small><pre>(mount-packs [pairs volumes f])</pre><p>Open extra packs in deterministic device order and close all mounts even after step failures.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} mount-packs
+  &quot;Open extra packs in deterministic device order and close all mounts even after step failures.&quot;
+  [pairs volumes f]
+  (if-let [[_ {:keys [path serial]}] (first pairs)]
+    (with-open [v (d/mount path)]
+      (check (= [:vse serial] ((juxt :system :serial) (d/label v))) &quot;Wrong DOS VSAM volume&quot;)
+      (mount-packs (next pairs) (assoc volumes serial v) f))
+    (f volumes)))</pre></details></article><article id='L27'><h2><a href='#L27'>route</a></h2><small>Public · line 27</small><pre>(route [source])</pre><p>Redirects the output to the reader or the CMS destination file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} route
+  &quot;Redirects the output to the reader or the CMS destination file.&quot;
+  [source]
+  ;; RETURN is accepted immediately after JOB so it cannot be confused with SYSIN.
+  (let [[head &amp; more] (s/split-lines source)
+        [_ ds fnm ft mode] (re-matches #&quot;(?i)//\s+RETURN\s+(?:FILE\s+'([^']+)'\s+)?CMS\s+([A-Z0-9@$#]{1,8})\s+([A-Z0-9@$#]{1,8})\s+([A-Z])\s*&quot; (or (first more) &quot;&quot;))]
+    (if fnm {:source (s/join &quot;\n&quot; (cons head (next more))) :target (s/upper-case (str fnm &quot; &quot; ft &quot; &quot; mode))
+             :dataset (some-&gt; ds s/upper-case)}
+      {:source source})))</pre></details></article><article id='L10'><h2><a href='#L10'>write-cards</a></h2><small>Private · line 10</small><pre>(write-cards [{:keys [files]}])</pre><p>Encode each SYSIN card at the OUTFILE record length and write the sequential dataset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} write-cards
+  &quot;Encode each SYSIN card at the OUTFILE record length and write the sequential dataset.&quot;
+  [{:keys [files]}]
+  (let [{:keys [volume name vsam]} (files &quot;OUTFILE&quot;)
+        rows (:data (files &quot;SYSIN&quot;))]
+    (check (and volume (not vsam) (some? rows)) &quot;VMWRITE requires sequential OUTFILE and SYSIN&quot;)
+    (jcl/output! (files &quot;OUTFILE&quot;) (mapv #(d/encode % (:lrecl (d/info volume name))) rows))))</pre></details></article></html>

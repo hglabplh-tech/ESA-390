@@ -131,7 +131,7 @@
                            (recur (next rows) units {} nil
                                   (conj steps {:step (str "STEP" (inc (count steps))) :pgm "LNKEDT"
                                                :link true :phase target})))
-                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC|FORTVS|COBOL|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
+                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC|PLI|FORTVS|COBOL|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
                        (do (check (or (= language "ASSEMBLY") (and (nil? phase) (nil? cics))) "Use CC followed by LNKEDT" line)
                            (check (empty? files) "Unexpected file bindings on compile step" line)
                            (recur (next rows) units {} nil

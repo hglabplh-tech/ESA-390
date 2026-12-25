@@ -1,0 +1,11 @@
+/* A small source library for inclusion inside MAIN. */
+PLLEFT: PROC(S,N) RETURNS(CHAR(*));
+  DCL S CHAR(*);
+  DCL N FIXED BIN;
+  RETURN(SUBSTR(S,1,MIN(N,LENGTH(S))));
+END PLLEFT;
+PLRIGHT: PROC(S,N) RETURNS(CHAR(*));
+  DCL S CHAR(*);
+  DCL N FIXED BIN;
+  RETURN(SUBSTR(S,MAX(1,LENGTH(S)-N+1)));
+END PLRIGHT;

@@ -1,4 +1,7 @@
-# ESA/390 0.81.6
+# ESA/390 0.81.9
+
+[PL/I compiler, built-ins and examples](PLI.md)
+[PL/I regression guide](PLI-TESTS.md)
 
 [Offline administration and configuration migration](MIGRATION.md)
 

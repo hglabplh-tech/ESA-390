@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -1687,6 +1687,32 @@
             result (binding [cd/*command-words* (cd/command-words n tail)]
                      (execute! cp tok (command! cp tok (str "TYPE " n " ASSEMBLE " disk))))]
         {:rc (get-in result [:gpr 15]) :response (:response result)})
+      (= op "PLILINK")
+      (let [out (name! (s/upper-case (or arg "")))
+            names (mapv name! (s/split (s/upper-case (or args "")) #"\s+"))
+            objects (mapv #(command! cp tok (str "TYPE " % " PLIOBJ A")) names)
+            listing (pli/link-units objects)
+            deck (module/object-file out (asm/assemble listing))]
+        (write-member! cp tok (str out " ASSEMBLE A") listing)
+        (write-member! cp tok (str out " TEXT A") deck)
+        (with-meta {:rc 0} {:console-text "RC 0"}))
+      (#{"PLI" "PL1"} op)
+      (let [n (name! (s/upper-case (or arg "")))
+            [_ mode option] (re-matches #"([A-Z])?(?:\s*\(?(ASM|ASSEMBLE|TEXT|BOTH|OBJECT|CALLABLE)\)?)?" (s/upper-case (or args "")))
+            _ (ensure! (or (empty? args) mode option) "PLI name [mode] (ASM|TEXT|BOTH|OBJECT|CALLABLE")
+            disk (or mode "A")
+            src (command! cp tok (str "TYPE " n " PLI " disk))
+            expanded (s/replace src #"(?im)^[ \t]*%INCLUDE[ \t]+([A-Z0-9@$#]{1,8})[ \t]*;[ \t]*$"
+                                (fn [[_ member]] (command! cp tok (str "TYPE " (s/upper-case member) " PLI " disk))))
+            listing (case option
+                      "OBJECT" (pli/object-unit expanded)
+                      "CALLABLE" (pli/callable expanded)
+                      (pli/compile-source expanded :cms))
+            deck (when (#{"TEXT" "BOTH"} option) (module/object-file n (asm/assemble listing)))]
+        (when-not (= option "TEXT")
+          (write-member! cp tok (str n (case option "OBJECT" " PLIOBJ " "CALLABLE" " PLICALL " " ASSEMBLE ") disk) listing))
+        (when deck (write-member! cp tok (str n " TEXT " disk) deck))
+        (with-meta {:rc 0} {:console-text "RC 0"}))
       (= op "CC")
       (let [n (name! (s/upper-case (or arg ""))) mode (s/upper-case (or args "A"))
             [_ disk native] (re-matches #"([A-Z])1?(?: +\((GNU)\)?)?" mode)

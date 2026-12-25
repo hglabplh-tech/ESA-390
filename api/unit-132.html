@@ -1,80 +1,82 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vse_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-79.html'>esa390.lab</a><article id='L59'><h2><a href='#L59'>attach-existing</a></h2><small>Test · line 59</small><pre>(attach-existing [])</pre><p>Attach a pre-existing volume to a guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Attach a pre-existing volume to a guest.&quot;} attach-existing
-  (sandbox
-   (fn [root]
-     (let [path (str root &quot;/existing&quot;)]
-       (d/format! path :vse &quot;D001&quot; 2)
-       (with-open [h (cp/open! root)]
-         (cp/register! h &quot;VOL&quot; :jcl path)
-         (cp/admin! h &quot;CREATE USER BATCH 128K&quot;)
-         (cp/admin! h &quot;ASSIGN DISK BATCH 160 VOL 0 1 RW&quot;)
-         (is (= :ok (cp/admin! h &quot;INSTALL VSE BATCH 160 MAIN&quot;)))
-         (is (= &quot;D001&quot; (get-in @(:state h) [:users &quot;BATCH&quot; :vse :serial])))
-         (is (thrown? Exception (cp/admin! h &quot;DROP DISK BATCH 160&quot;))))))))</pre></details></article><article id='L14'><h2><a href='#L14'>cms-vse</a></h2><small>Test · line 14</small><pre>(cms-vse [])</pre><p>Submit work from CMS to VSE.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Submit work from CMS to VSE.&quot;} cms-vse
-  (sandbox
-   (fn [root]
-     (let [dir (lab/create! (str root &quot;/new&quot;))]
-       (with-open [host (cp/open! dir)]
-         (cp/password! host &quot;MAIN&quot; (credential))
-         (let [tok (cp/logon! host &quot;MAIN&quot; (credential)) cmd #(cp/command! host tok %)]
-           (lab/vse-demo! host tok)
-           (is (= 0 (:rc (cmd &quot;MSG OPERATOR CREATE USER VSE 1M&quot;))))
-           (is (= 0 (:rc (cmd &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;))))
-           (is (= 8 (:rc (cmd &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;))))
-           (is (= :vse (cp/command! host (accounts/login host &quot;VSE&quot;) &quot;QUERY SYSTEM&quot;)))
-           (is (= &quot;150&quot; (get-in (cmd &quot;QUERY VSE&quot;) [&quot;VSE&quot; :address])))
-           (cp/admin! host &quot;CREATE USER OTHER 64K&quot;)
-           (let [o (accounts/login host &quot;OTHER&quot;)]
-             (is (thrown? Exception (cp/command! host o &quot;QUERY VTOC VSE&quot;)))
-             (is (thrown? Exception (cp/command! host o &quot;INSTALL VSE OTHER 160 VSE002 2 MAIN&quot;))))
-           (let [r (cmd &quot;SUBMIT COPYJOB JCL A TO VSE&quot;)]
-             (is (zero? (:rc r)))
-             (is (= &quot;VSE&quot; (:from (first (cmd &quot;QUERY RDR&quot;)))))
-             (is (thrown? Exception (cmd &quot;RECEIVE VSE CLIENT EXEC A&quot;)))
-             (is (= 1 (count (cmd &quot;QUERY RDR&quot;))))
-             (is (s/includes? (cmd (str &quot;RECEIVE VSE &quot; (:reader-id r))) &quot;COPY DONE&quot;)))
-           (is (= [2 2] (mapv :count (cmd &quot;QUERY VTOC VSE&quot;))))
-           (is (= &quot;VSJOB LISTING A&quot; (:saved (cmd &quot;SUBMIT VSJOB TO VSE&quot;))))
-           (is (s/includes? (cmd &quot;TYPE VSJOB LISTING A&quot;) &quot;0001HARRY GLAB&quot;))
-           (is (= :KSDS (:org (first (cmd &quot;QUERY LISTCAT VSE&quot;)))))
-           (is (= &quot;OUTPUT DATA A&quot; (:saved (cmd &quot;SUBMIT FETCH TO VSE&quot;))))
-           (is (= &quot;001 Harry Glab\n002 DOS/VSE&quot; (cmd &quot;TYPE OUTPUT DATA A&quot;)))
-           (is (some? (:pending (cmd &quot;SUBMIT FETCH TO VSE&quot;))))
-           (is (= &quot;COPY DATA A&quot; (cmd &quot;RECEIVE VSE COPY DATA A&quot;)))
-           (cmd &quot;WRITE BAD JCL A // JOB BAD\n// ASSGN SYS001,160\n// DLBL INFILE,'DEMO.INPUT',,SD\n// EXTENT SYS001,VSE001\n// EXEC VMPRINT\n/&amp;&quot;)
-           (is (= 16 (:rc (cmd &quot;SUBMIT BAD TO VSE&quot;))))
-           (is (s/includes? (cmd &quot;RECEIVE VSE&quot;) &quot;ASSGN mismatch&quot;))
-           (cmd &quot;WRITE LOW ASSEMBLE A LOW CSECT\n USING LOW,12\n LHI 0,1\n LA 1,BUF\n LHI 2,80\n LHI 3,1\n LHI 4,1\n SVC 0\n SVC 242\n SVC 14\nBUF DS CL80\n END LOW&quot;)
-           (cmd &quot;WRITE LOW JCL A // JOB LOW\n// DLBL INFILE,'DEMO.INPUT',,SD\n// EXTENT SYS001,VSE001\n// EXEC LOW\n/&amp;&quot;)
-           (is (= 0 (:rc (cmd &quot;SUBMIT LOW TO VSE&quot;))))))
-       (with-open [host (cp/open! dir)]
-         (let [tok (cp/logon! host &quot;MAIN&quot; (credential)) cmd #(cp/command! host tok %)]
-           (is (s/includes? (cmd &quot;RECEIVE VSE&quot;) &quot;002 DOS/VSE&quot;))
-           (is (= &quot;DEMO.KSDS&quot; (:name (first (cmd &quot;QUERY LISTCAT VSE&quot;)))))
-           (is (= 0 (:rc (cmd &quot;SUBMIT COPYJOB TO VSE&quot;))))
-           (is (= &quot;VSE&quot; (:from (first (cmd &quot;QUERY RDR&quot;)))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>credential</a></h2><small>Public · line 9</small><pre>(credential [])</pre><p>Generates the check value to be stored for a password.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} credential
-  &quot;Generates the check value to be stored for a password.&quot;
-  [] (char-array &quot;Lab Test 19!&quot;))</pre></details></article><article id='L73'><h2><a href='#L73'>phases</a></h2><small>Test · line 73</small><pre>(phases [])</pre><p>Load and run installed VSE phases.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Load and run installed VSE phases.&quot;} phases
- (sandbox
-  (fn [root]
-    (let [dir (lab/create! (str root &quot;/new&quot;))]
-      (with-open [h (cp/open! dir)]
-        (cp/password! h &quot;MAIN&quot; (credential))
-        (let [t (cp/logon! h &quot;MAIN&quot; (credential)) c #(cp/command! h t %)]
-          (c &quot;MSG OPERATOR CREATE USER BATCH 1M&quot;)
-          (c &quot;MSG OPERATOR INSTALL VSE BATCH 150 VSE001 8 MAIN&quot;)
-          (cp/set-password! h t &quot;BATCH&quot; (credential))
-          (lab/vse-demo! h t)
-          (c &quot;WRITE EARLY JCL A // JOB EARLY\n// EXEC ASSEMBLY,SOURCE=HELLOV\n// EXEC HELLOV\n/&amp;&quot;)
-          (is (= 16 (:rc (c &quot;SUBMIT EARLY TO BATCH&quot;))))
-          (c &quot;WRITE EMPTY JCL A // JOB EMPTY\n// EXEC LNKEDT,PHASE=EMPTY\n/&amp;&quot;)
-          (is (= 16 (:rc (c &quot;SUBMIT EMPTY TO BATCH&quot;))))
-          (is (empty? (c &quot;QUERY PHASES BATCH&quot;)))
-          (is (zero? (:rc (c &quot;SUBMIT COMPILE TO BATCH&quot;))))
-          (is (= [&quot;HELLOV&quot; &quot;VCOPY&quot;] (c &quot;QUERY PHASES BATCH&quot;)))
-          (c &quot;ERASE HELLOV ASSEMBLE A&quot;)
-          (is (zero? (:rc (c &quot;SUBMIT RUNV TO BATCH&quot;))))
-          (is (= 16 (:rc (c &quot;SUBMIT COMPILE TO BATCH&quot;))))))
-      (with-open [h (cp/open! dir)]
-        (let [t (cp/logon! h &quot;BATCH&quot; (credential)) c #(cp/command! h t %)]
-          (doseq [line [&quot;RUN HELLOV&quot; &quot;JCL RUNV&quot; &quot;GCL RUNV&quot; &quot;TCL RUNV&quot;]]
-            (is (s/includes? (c line) &quot;HELLO FROM DOS/VSE&quot;)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vm_version.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-119.html'>esa390.state</a><article id='L28'><h2><a href='#L28'>bytes037</a></h2><small>Private · line 28</small><pre>(bytes037 [text])</pre><p>Use fixed EBCDIC before the guest code page has been selected.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} bytes037
+  &quot;Use fixed EBCDIC before the guest code page has been selected.&quot;
+  [^String text] (mapv #(bit-and 255 %) (.getBytes text &quot;Cp037&quot;)))</pre></details></article><article id='L107'><h2><a href='#L107'>config-conflict</a></h2><small>Public · line 107</small><pre>(config-conflict [root])</pre><p>Adopt a missing key under lock. Show the CLI hint only for a real mismatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} config-conflict
+  &quot;Adopt a missing key under lock. Show the CLI hint only for a real mismatch.&quot;
+  [root]
+  (let [file (io/file root &quot;cp.edn&quot;) first-read (read-document file)
+        db (if (and first-read (not (contains? first-read :configuration-version)))
+             (with-open [raf (java.io.RandomAccessFile. (io/file root &quot;directory.lock&quot;) &quot;rw&quot;)
+                         lock (or (.tryLock (.getChannel raf)) (throw (ex-info &quot;CP already active&quot; {})))]
+               (initialize! root (read-document file)))
+             first-read)]
+    (when (and db (not= expected (:configuration-version db)))
+      (str &quot;Configuration migration required. VM startup stopped.\nExpected &quot; expected
+           &quot;\nFound &quot; (pr-str (:configuration-version db)) &quot;\nDirectory: &quot; root
+           &quot;\nRun the offline administration CLI: vm-admin MIGRATE CHECK \&quot;&quot; root &quot;\&quot;&quot;))))</pre></details></article><article id='L47'><h2><a href='#L47'>image-version</a></h2><small>Public · line 47</small><pre>(image-version [path])</pre><p>Inspect the boot image read-only while CP owns the state lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} image-version
+  &quot;Inspect the boot image read-only while CP owns the state lock.&quot;
+  [path]
+  (with-open [d (disk/mount (str path) :ckd false)]
+    (track-version (disk/records d 0 0))))</pre></details></article><article id='L94'><h2><a href='#L94'>initialize!</a></h2><small>Private · line 94</small><pre>(initialize! [root db])</pre><p>Adopt an unstamped configuration exactly once while holding directory.lock.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} initialize!
+  &quot;Adopt an unstamped configuration exactly once while holding directory.lock.&quot;
+  [root db]
+  (if (or (nil? db) (contains? db :configuration-version)) db
+    (do
+      (when-not (and (= 1 (:version db)) (map? (:users db)) (map? (:volumes db))
+                     (not (.exists (io/file root &quot;.migration-pending&quot;))))
+        (throw (ex-info &quot;Cannot initialize incomplete CP configuration&quot; {})))
+      (let [stamped (assoc db :configuration-version expected)]
+        (state/write! (.toPath (io/file root &quot;cp.edn&quot;)) stamped)
+        stamped))))</pre></details></article><article id='L65'><h2><a href='#L65'>inspect</a></h2><small>Private · line 65</small><pre>(inspect [root image])</pre><p>Report each incompatible component, keeping credentials out of diagnostics.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} inspect
+  &quot;Report each incompatible component, keeping credentials out of diagnostics.&quot;
+  [root image]
+  (let [db (read-document (io/file root &quot;cp.edn&quot;))
+        marker (read-document (io/file root &quot;state.edn&quot;))
+        local (io/file root &quot;cp249.ckd&quot;)
+        _ (when (and (not db) marker) (throw (ex-info &quot;Missing cp.edn&quot; {})))
+        versions (cond-&gt; {}
+                   db (assoc :cp (:vm-version db) :state (:vm-version marker))
+                   image (assoc :image (image-version image))
+                   (and (not image) (.exists local)) (assoc :image (image-version local)))
+        issues (into {} (remove #(= current (val %)) versions))
+        issues (cond-&gt; issues
+                 (and db (not= 1 (:version db))) (assoc :directory-format (:version db))
+                 (and db (:ipl-installed db) (not (.isFile local))) (assoc :boot-file :missing)
+                 (and db (or (not (string? (:vm-version-utc db)))
+                             (not= (:vm-version-utc db) (:vm-version-utc marker))))
+                 (assoc :stamp :missing-or-inconsistent))]
+    (when (and db (empty? issues))
+      (Instant/parse (:vm-version-utc db))
+      (when-not (and (map? (:users db)) (map? (:volumes db))
+                     (integer? (:generation marker)) (&lt;= 0 (:generation marker) (- Long/MAX_VALUE 2)))
+        (throw (ex-info &quot;Invalid CP directory or state generation&quot; {}))))
+    {:directory db :marker marker :root root :image image :target current
+     :issues (reduce-kv (fn [m id v]
+                          (if (= current (:vm-version v)) m
+                            (assoc m [:volume id] (:vm-version v)))) issues (:volumes db))}))</pre></details></article><article id='L122'><h2><a href='#L122'>preflight!</a></h2><small>Public · line 122</small><pre>(preflight! [root image])</pre><p>Recheck the format under the CP lock. Only the offline CLI can migrate.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} preflight!
+  &quot;Recheck the format under the CP lock. Only the offline CLI can migrate.&quot;
+  [root image]
+  (let [{:keys [directory issues] :as snapshot} (inspect root image)]
+    (when (or (seq issues) (.exists (io/file root &quot;.migration-pending&quot;))
+              (and (contains? directory :configuration-version) (not= expected (:configuration-version directory))))
+      (throw (ex-info (str &quot;VM migration required before IPL. Use the offline administration CLI. &quot;
+                           (pr-str issues)) {:type :migration-required})))
+    (assoc snapshot :directory (initialize! root directory))))</pre></details></article><article id='L54'><h2><a href='#L54'>read-document</a></h2><small>Private · line 54</small><pre>(read-document [file])</pre><p>Read exactly one EDN form. Do not ignore a trailing corrupt document.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} read-document
+  &quot;Read exactly one EDN form. Do not ignore a trailing corrupt document.&quot;
+  [file]
+  (when (.exists ^java.io.File file)
+    (let [reader (java.io.PushbackReader. (java.io.StringReader. (hio/read-text file :encoding &quot;UTF-8&quot;)))
+          end (Object.) data (edn/read reader)]
+      (when-not (and (map? data) (identical? end (edn/read {:eof end} reader)))
+        (throw (ex-info (str &quot;Invalid VM metadata &quot; (.getName ^java.io.File file)) {})))
+      data)))</pre></details></article><article id='L22'><h2><a href='#L22'>stamp</a></h2><small>Public · line 22</small><pre>(stamp [db])</pre><p>Record when this state adopted its format. Normal boots preserve this instant.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp
+  &quot;Record when this state adopted its format. Normal boots preserve this instant.&quot;
+  [db]
+  (assoc db :configuration-version expected :vm-version current :vm-version-utc (str (Instant/now))))</pre></details></article><article id='L33'><h2><a href='#L33'>stamp-image!</a></h2><small>Public · line 33</small><pre>(stamp-image! [device])</pre><p>Write compatibility metadata into record three of a newly built boot track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp-image!
+  &quot;Write compatibility metadata into record three of a newly built boot track.&quot;
+  [device]
+  (disk/record! device 0 0 3 (bytes037 &quot;VMVER&quot;) (bytes037 current)))</pre></details></article><article id='L39'><h2><a href='#L39'>track-version</a></h2><small>Public · line 39</small><pre>(track-version [track])</pre><p>Read the dedicated version record without interpreting any IPL instructions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} track-version
+  &quot;Read the dedicated version record without interpreting any IPL instructions.&quot;
+  [track]
+  (when-let [r (some #(when (= 3 (:id %)) %) track)]
+    (when (= (bytes037 &quot;VMVER&quot;) (:key r))
+      (String. (byte-array (map unchecked-byte (:data r))) &quot;Cp037&quot;))))</pre></details></article></html>

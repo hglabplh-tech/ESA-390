@@ -1,82 +1,385 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vm_version.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-115.html'>esa390.state</a><article id='L28'><h2><a href='#L28'>bytes037</a></h2><small>Private · line 28</small><pre>(bytes037 [text])</pre><p>Use fixed EBCDIC before the guest code page has been selected.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} bytes037
-  &quot;Use fixed EBCDIC before the guest code page has been selected.&quot;
-  [^String text] (mapv #(bit-and 255 %) (.getBytes text &quot;Cp037&quot;)))</pre></details></article><article id='L107'><h2><a href='#L107'>config-conflict</a></h2><small>Public · line 107</small><pre>(config-conflict [root])</pre><p>Adopt a missing key under lock. Show the CLI hint only for a real mismatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} config-conflict
-  &quot;Adopt a missing key under lock. Show the CLI hint only for a real mismatch.&quot;
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.terminal-focus-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.terminal-focus-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/terminal_focus_test.clj</p><a href='unit-17.html'>esa390.auth</a> · <a href='unit-44.html'>esa390.commands</a> · <a href='unit-47.html'>esa390.controller3270</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-79.html'>esa390.lab</a> · <a href='unit-122.html'>esa390.subsystem3270</a> · <a href='unit-143.html'>esa390.xedit.core</a> · <a href='unit-146.html'>esa390.xedit.panel</a><article id='L222'><h2><a href='#L222'>activate!</a></h2><small>Public · line 222</small><pre>(activate! [robot frame])</pre><p>Bring the frame forward without requesting focus directly on its terminal panel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} activate!
+  &quot;Bring the frame forward without requesting focus directly on its terminal panel.&quot;
+  [^Robot robot ^JFrame frame]
+  (let [[px py] (es/edt! #(do (.setState frame JFrame/NORMAL) (.toFront frame) (.requestFocus frame)
+                               (let [loc (.getLocationOnScreen (.getContentPane frame))]
+                                 [(+ 35 (.-x loc)) (+ 35 (.-y loc))])))]
+    (.mouseMove robot (int px) (int py))
+    (.mousePress robot InputEvent/BUTTON1_DOWN_MASK)
+    (.mouseRelease robot InputEvent/BUTTON1_DOWN_MASK)
+    (await! #(es/edt! (fn [] (and (.isFocused frame) (.isFocusOwner (.getContentPane frame)))))
+            (str &quot;No terminal focus: &quot; (.getTitle frame)))))</pre></details></article><article id='L24'><h2><a href='#L24'>await!</a></h2><small>Public · line 24</small><pre>(await! [pred message])</pre><p>Stop a test scenario at its first unavailable prerequisite.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} await!
+  &quot;Stop a test scenario at its first unavailable prerequisite.&quot;
+  [pred message]
+  (when-not (eventually pred)
+    (throw (ex-info message {}))))</pre></details></article><article id='L40'><h2><a href='#L40'>boot!</a></h2><small>Public · line 40</small><pre>(boot! [root])</pre><p>Create a disposable CP host with five independently authenticated VM users.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} boot!
+  &quot;Create a disposable CP host with five independently authenticated VM users.&quot;
   [root]
-  (let [file (io/file root &quot;cp.edn&quot;) first-read (read-document file)
-        db (if (and first-read (not (contains? first-read :configuration-version)))
-             (with-open [raf (java.io.RandomAccessFile. (io/file root &quot;directory.lock&quot;) &quot;rw&quot;)
-                         lock (or (.tryLock (.getChannel raf)) (throw (ex-info &quot;CP already active&quot; {})))]
-               (initialize! root (read-document file)))
-             first-read)]
-    (when (and db (not= expected (:configuration-version db)))
-      (str &quot;Configuration migration required. VM startup stopped.\nExpected &quot; expected
-           &quot;\nFound &quot; (pr-str (:configuration-version db)) &quot;\nDirectory: &quot; root
-           &quot;\nRun the offline administration CLI: vm-admin MIGRATE CHECK \&quot;&quot; root &quot;\&quot;&quot;))))</pre></details></article><article id='L47'><h2><a href='#L47'>image-version</a></h2><small>Public · line 47</small><pre>(image-version [path])</pre><p>Inspect the boot image read-only while CP owns the state lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} image-version
-  &quot;Inspect the boot image read-only while CP owns the state lock.&quot;
-  [path]
-  (with-open [d (disk/mount (str path) :ckd false)]
-    (track-version (disk/records d 0 0))))</pre></details></article><article id='L94'><h2><a href='#L94'>initialize!</a></h2><small>Private · line 94</small><pre>(initialize! [root db])</pre><p>Adopt an unstamped configuration exactly once while holding directory.lock.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} initialize!
-  &quot;Adopt an unstamped configuration exactly once while holding directory.lock.&quot;
-  [root db]
-  (if (or (nil? db) (contains? db :configuration-version)) db
-    (do
-      (when-not (and (= 1 (:version db)) (map? (:users db)) (map? (:volumes db))
-                     (not (.exists (io/file root &quot;.migration-pending&quot;))))
-        (throw (ex-info &quot;Cannot initialize incomplete CP configuration&quot; {})))
-      (let [stamped (assoc db :configuration-version expected)]
-        (state/write! (.toPath (io/file root &quot;cp.edn&quot;)) stamped)
-        stamped))))</pre></details></article><article id='L65'><h2><a href='#L65'>inspect</a></h2><small>Private · line 65</small><pre>(inspect [root image])</pre><p>Report each incompatible component, keeping credentials out of diagnostics.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} inspect
-  &quot;Report each incompatible component, keeping credentials out of diagnostics.&quot;
-  [root image]
-  (let [db (read-document (io/file root &quot;cp.edn&quot;))
-        marker (read-document (io/file root &quot;state.edn&quot;))
-        local (io/file root &quot;cp249.ckd&quot;)
-        _ (when (and (not db) marker) (throw (ex-info &quot;Missing cp.edn&quot; {})))
-        versions (cond-&gt; {}
-                   db (assoc :cp (:vm-version db) :state (:vm-version marker))
-                   image (assoc :image (image-version image))
-                   (and (not image) (.exists local)) (assoc :image (image-version local)))
-        issues (into {} (remove #(= current (val %)) versions))
-        issues (cond-&gt; issues
-                 (and db (not= 1 (:version db))) (assoc :directory-format (:version db))
-                 (and db (:ipl-installed db) (not (.isFile local))) (assoc :boot-file :missing)
-                 (and db (or (not (string? (:vm-version-utc db)))
-                             (not= (:vm-version-utc db) (:vm-version-utc marker))))
-                 (assoc :stamp :missing-or-inconsistent))]
-    (when (and db (empty? issues))
-      (Instant/parse (:vm-version-utc db))
-      (when-not (and (map? (:users db)) (map? (:volumes db))
-                     (integer? (:generation marker)) (&lt;= 0 (:generation marker) (- Long/MAX_VALUE 2)))
-        (throw (ex-info &quot;Invalid CP directory or state generation&quot; {}))))
-    {:directory db :marker marker :root root :image image :target current
-     :issues (reduce-kv (fn [m id v]
-                          (if (= current (:vm-version v)) m
-                            (assoc m [:volume id] (:vm-version v)))) issues (:volumes db))}))</pre></details></article><article id='L122'><h2><a href='#L122'>preflight!</a></h2><small>Public · line 122</small><pre>(preflight! [root image])</pre><p>Recheck the format under the CP lock. Only the offline CLI can migrate.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} preflight!
-  &quot;Recheck the format under the CP lock. Only the offline CLI can migrate.&quot;
-  [root image]
-  (let [{:keys [directory issues] :as snapshot} (inspect root image)]
-    (when (or (seq issues) (.exists (io/file root &quot;.migration-pending&quot;))
-              (and (contains? directory :configuration-version) (not= expected (:configuration-version directory))))
-      (throw (ex-info (str &quot;VM migration required before IPL. Use the offline administration CLI. &quot;
-                           (pr-str issues)) {:type :migration-required})))
-    (assoc snapshot :directory (initialize! root directory))))</pre></details></article><article id='L54'><h2><a href='#L54'>read-document</a></h2><small>Private · line 54</small><pre>(read-document [file])</pre><p>Read exactly one EDN form. Do not ignore a trailing corrupt document.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} read-document
-  &quot;Read exactly one EDN form. Do not ignore a trailing corrupt document.&quot;
-  [file]
-  (when (.exists ^java.io.File file)
-    (let [reader (java.io.PushbackReader. (java.io.StringReader. (hio/read-text file :encoding &quot;UTF-8&quot;)))
-          end (Object.) data (edn/read reader)]
-      (when-not (and (map? data) (identical? end (edn/read {:eof end} reader)))
-        (throw (ex-info (str &quot;Invalid VM metadata &quot; (.getName ^java.io.File file)) {})))
-      data)))</pre></details></article><article id='L22'><h2><a href='#L22'>stamp</a></h2><small>Public · line 22</small><pre>(stamp [db])</pre><p>Record when this state adopted its format. Normal boots preserve this instant.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp
-  &quot;Record when this state adopted its format. Normal boots preserve this instant.&quot;
-  [db]
-  (assoc db :configuration-version expected :vm-version current :vm-version-utc (str (Instant/now))))</pre></details></article><article id='L33'><h2><a href='#L33'>stamp-image!</a></h2><small>Public · line 33</small><pre>(stamp-image! [device])</pre><p>Write compatibility metadata into record three of a newly built boot track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp-image!
-  &quot;Write compatibility metadata into record three of a newly built boot track.&quot;
-  [device]
-  (disk/record! device 0 0 3 (bytes037 &quot;VMVER&quot;) (bytes037 current)))</pre></details></article><article id='L39'><h2><a href='#L39'>track-version</a></h2><small>Public · line 39</small><pre>(track-version [track])</pre><p>Read the dedicated version record without interpreting any IPL instructions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} track-version
-  &quot;Read the dedicated version record without interpreting any IPL instructions.&quot;
-  [track]
-  (when-let [r (some #(when (= 3 (:id %)) %) track)]
-    (when (= (bytes037 &quot;VMVER&quot;) (:key r))
-      (String. (byte-array (map unchecked-byte (:data r))) &quot;Cp037&quot;))))</pre></details></article></html>
+  (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))]
+    (try
+      (es/issue! m &quot;POWER ON&quot; nil)
+      (es/issue! m &quot;IPL 249&quot; nil)
+      (doseq [id (concat userids [&quot;PWUSER&quot;])]
+        (when-not (= id &quot;MAIN&quot;)
+          (cp/admin! (:cp @m) (str &quot;CREATE USER &quot; id &quot; 64K&quot;)))
+        (cp/password! (:cp @m) id (char-array test-password)))
+      m
+      (catch Exception e (es/stop! m) (throw e)))))</pre></details></article><article id='L403'><h2><a href='#L403'>caps-and-footer</a></h2><small>Test · line 403</small><pre>(caps-and-footer [])</pre><p>Check INS defaults and buffer-local case changes without submitting edits.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check INS defaults and buffer-local case changes without submitting edits.&quot;} caps-and-footer
+  (let [e (x/init &quot;FILE DATA A&quot; &quot;Alpha&quot;)
+        v (p/render e)
+        upper (p/stroke v 20 nil false)
+        typed (p/stroke upper :text &quot;a1b&quot; false)
+        after (first (p/receive e typed))
+        mixed (p/stroke typed 20 nil false)
+        edited (p/stroke mixed :text &quot;c&quot; false)
+        numbered (p/stroke edited :toggle-prefix nil false)
+        over (p/stroke numbered 155 nil false)
+        footer #(nth (t/display %) 21)]
+    (is (= [&quot;ON&quot;] (x/item e &quot;INSERT&quot;)))
+    (is (:ins? v))
+    (is (= (:cursor upper) (:cursor v)))
+    (is (= (:fields upper) (:fields v)))
+    (is (s/includes? (footer v) &quot;Insert/Alt+O INS&quot;))
+    (is (s/includes? (footer upper) &quot;Caps Lock/Alt+U ON&quot;))
+    (is (= [&quot;ON&quot;] (x/item after &quot;CAPS&quot;)))
+    (is (= [&quot;OFF&quot;] (x/item e &quot;CAPS&quot;)))
+    (is (= [&quot;A1BAlpha&quot;] (:lines after)))
+    (is (= [&quot;A1BcAlpha&quot;] (:lines (first (p/receive e over)))))
+    (is (s/includes? (footer over) &quot;Alt+P 00001&quot;))
+    (is (s/includes? (footer over) &quot;Insert/Alt+O OVR&quot;))
+    (is (s/includes? (footer over) &quot;Caps Lock/Alt+U OFF&quot;))
+    (is (= (last (t/display v)) (last (t/display over))))))</pre></details></article><article id='L73'><h2><a href='#L73'>contains-screen?</a></h2><small>Public · line 73</small><pre>(contains-screen? [terminal phrase])</pre><p>Check a phrase in the decoded screen.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} contains-screen?
+  &quot;Check a phrase in the decoded screen.&quot;
+  [terminal phrase] (s/includes? (s/join &quot;\n&quot; (rows terminal)) phrase))</pre></details></article><article id='L14'><h2><a href='#L14'>eventually</a></h2><small>Public · line 14</small><pre>(eventually [pred])</pre><p>Bound waits so a failed terminal cannot block the test indefinitely.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} eventually
+  &quot;Bound waits so a failed terminal cannot block the test indefinitely.&quot;
+  [pred]
+  (let [deadline (+ (System/nanoTime) 10000000000)]
+    (loop []
+      (cond (pred) true
+            (&gt; (System/nanoTime) deadline) false
+            :else (do (Thread/sleep 25) (recur))))))</pre></details></article><article id='L248'><h2><a href='#L248'>five-foreground-windows</a></h2><small>Test · line 248</small><pre>(five-foreground-windows [])</pre><p>Test real foreground changes across five Swing windows connected to five authenticated CP sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Test real foreground changes across five Swing windows connected to five authenticated CP sessions.&quot;} five-foreground-windows
+  (if (GraphicsEnvironment/isHeadless)
+    (println &quot;SKIP five-foreground-windows: run on a graphical desktop with Java Robot access&quot;)
+    (sandbox
+     (fn [root]
+       (let [robot (doto (Robot.) (.setAutoDelay 15))
+             m (boot! root) host (:cp @m) windows (atom [])]
+         (try
+           (doseq [_ userids]
+             (let [terminal (es/open-window! m &quot;LOGIN&quot;)
+                   frame (deref (:frame terminal) 5000 nil)]
+               (when-not frame (throw (ex-info &quot;Terminal frame not created&quot; {})))
+               (swap! windows conj (assoc terminal :window frame))))
+           (is (= 5 (count (set (map :port @windows)))))
+           (doseq [[terminal id] (map vector @windows userids)]
+             (await! #(contains-screen? terminal &quot;UserID&quot;) &quot;Missing GUI logon panel&quot;)
+             (activate! robot (:window terminal))
+             (type! robot (s/lower-case id)) (tap! robot KeyEvent/VK_TAB)
+             (type! robot test-password) (tap! robot KeyEvent/VK_ENTER)
+             (await! #(contains-screen? terminal &quot;CMS READY&quot;) (str &quot;GUI logon failed: &quot; id))
+             (is (contains-screen? terminal id)))
+           (let [before (tokens host)]
+             (is (= (set userids) (set (keys before))))
+             ;; Leave a different live input line in every window, switch to the next.
+             (doseq [[terminal n] (map vector @windows (range 1 6))]
+               (activate! robot (:window terminal))
+               (type! robot (str &quot;query user&quot; n))
+               (await! #(contains-screen? terminal (str &quot;query user&quot; n)) &quot;Input routed to wrong window&quot;))
+             (let [snapshots (mapv #((:screen %)) @windows)]
+               (doseq [terminal (reverse @windows)]
+                 (activate! robot (:window terminal))
+                 (is (= before (tokens host))))
+               (is (= snapshots (mapv #((:screen %)) @windows))))
+             ;; Resume the exact previous line, replace its last character, then submit.
+             (doseq [[terminal id] (reverse (map vector @windows userids))]
+               (activate! robot (:window terminal))
+               (tap! robot KeyEvent/VK_BACK_SPACE)
+               (type! robot &quot;id&quot;) (tap! robot KeyEvent/VK_ENTER)
+               (await! #(some #{id} (map s/trim (rows terminal))) (str &quot;GUI output missing: &quot; id))
+               (is (= before (tokens host))))
+             ;; All sessions still poll independently while another has keyboard focus.
+             (let [foreground (first @windows) background (@windows 3)]
+               (activate! robot (:window foreground))
+               (cp/command! host (before &quot;MAIN&quot;) &quot;MSG WIN4 BackgroundGuiMarker&quot;)
+               (await! #(contains-screen? background &quot;BackgroundGuiMarker&quot;) &quot;Background window did not receive output&quot;)
+               (is (es/edt! #(.isFocused ^JFrame (:window foreground))))
+               (activate! robot (:window background))
+               (tap! robot KeyEvent/VK_ENTER)
+               (await! #(not (contains-screen? background &quot;BackgroundGuiMarker&quot;)) &quot;Message did not dismiss&quot;))
+             ;; Exercise XEDIT mode switching using actual keyboard events.
+             (let [main (first @windows)]
+               (activate! robot (:window main))
+               (type! robot &quot;xedit demo data a&quot;) (tap! robot KeyEvent/VK_ENTER)
+               (await! #(contains-screen? main &quot;XEDIT&quot;) &quot;XEDIT did not open&quot;)
+               (await! #(contains-screen? main &quot;INS&quot;) &quot;Initial insert mode missing&quot;)
+               (tap! robot KeyEvent/VK_INSERT)
+               (await! #(contains-screen? main &quot;OVR&quot;) &quot;Overwrite mode missing&quot;)
+               (tap! robot KeyEvent/VK_INSERT)
+               (await! #(:ins? ((:screen main))) &quot;Insert key did not toggle mode&quot;)
+               (type! robot &quot;x&quot;)
+               (await! #(contains-screen? main &quot;xAlpha&quot;) &quot;Insert did not shift record&quot;)
+               ;; Option/Alt+O offers a physical-keyboard-independent mode toggle.
+               (.keyPress robot KeyEvent/VK_ALT)
+               (try (tap! robot KeyEvent/VK_O) (finally (.keyRelease robot KeyEvent/VK_ALT)))
+               (await! #(not (:ins? ((:screen main))) ) &quot;Alt+O did not toggle back&quot;)
+               (type! robot &quot;y&quot;)
+               (await! #(contains-screen? main &quot;xylpha&quot;) &quot;Overwrite did not replace character&quot;))
+             (is (= before (tokens host)))
+             (es/edt! #(.dispose ^JFrame (:window (last @windows))))
+             (await! #(= (dissoc before &quot;WIN5&quot;) (tokens host)) &quot;Closing fifth window disrupted other tokens&quot;)
+             (is (= (dissoc before &quot;WIN5&quot;) (tokens host))))
+           (finally
+             (es/edt! #(doseq [terminal @windows] (.dispose ^JFrame (:window terminal))))
+             (es/stop! m))))))))</pre></details></article><article id='L344'><h2><a href='#L344'>five-local-connections</a></h2><small>Test · line 344</small><pre>(five-local-connections [])</pre><p>Check the actual START SCREEN loopback transport with five authenticated sessions and the foreground routing rule.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the actual START SCREEN loopback transport with five authenticated sessions and the foreground routing rule.&quot;} five-local-connections
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) host (:cp @m) sockets (atom [])]
+       (try
+         (let [clients (mapv (fn [_]
+                               (let [sock (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+                                 (swap! sockets conj sock)
+                                 (socket-terminal sock))) userids)
+               identities (vec (repeatedly 5 #(Object.)))
+               route (fn [n f]
+                       (doseq [[client frame] (map vector clients identities)]
+                         (when (ctl/foreground-event? frame (identities n) (identities n) true)
+                           (f client))))]
+           (is (= 5 (count (set (map #(.getPort %) @sockets)))))
+           (doseq [[n id] (map-indexed vector userids)]
+             (poll-until! (clients n) #(contains-screen? (clients n) &quot;UserID&quot;) &quot;Missing local logon panel&quot;)
+             (route n (fn [c] ((:type c) id) ((:key c) 9) ((:type c) test-password) ((:key c) 10)))
+             (poll-until! (clients n) #(contains-screen? (clients n) &quot;CMS READY&quot;) &quot;Local logon failed&quot;))
+           (let [before (tokens host)]
+             (is (= (set userids) (set (keys before))))
+             (doseq [n [0 4 1 3 2 4 0 2 1 3]]
+               (route n #((:type %) &quot;QUERY USER&quot;))
+               (is (s/includes? (nth (rows (clients n)) 22) &quot;QUERY USER&quot;))
+               (route n (fn [c] ((:type c) &quot;ID&quot;) ((:key c) 10)))
+               (poll-until! (clients n) #(and (s/includes? (first (rows (clients n))) &quot;READY&quot;)
+                                             (some #{(userids n)} (map s/trim (rows (clients n)))))
+                            &quot;Local session did not respond&quot;)
+               (is (= before (tokens host))))
+             (cp/command! host (before &quot;MAIN&quot;) &quot;MSG WIN5 LocalBackground&quot;)
+             (poll-until! (clients 4) #(contains-screen? (clients 4) &quot;LocalBackground&quot;) &quot;Local background output missing&quot;)
+             (is (= before (tokens host)))))
+         (finally (doseq [sock @sockets] (.close sock)) (es/stop! m)))))))</pre></details></article><article id='L89'><h2><a href='#L89'>five-port-sessions</a></h2><small>Test · line 89</small><pre>(five-port-sessions [])</pre><p>Verify actual sessions on five sockets, including resumable input, background output and a protected CP password prompt.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify actual sessions on five sockets, including resumable input, background output and a protected CP password prompt.&quot;} five-port-sessions
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) host (:cp @m) sockets (atom [])]
+       (try
+         (es/issue! m &quot;NET3270 START 0&quot; nil)
+         (let [clients (mapv (fn [_] (let [sock (ctl/connect &quot;127.0.0.1&quot; (get-in @m [:listener :port]))]
+                                       (swap! sockets conj sock)
+                                       (socket-terminal sock))) userids)]
+           (is (= 5 (count (set (map #(.getPort %) @sockets)))))
+           (doseq [[client id] (map vector clients userids)]
+             (poll-until! client #(contains-screen? client &quot;UserID&quot;) &quot;Missing logon panel&quot;)
+             ((:type client) id) ((:key client) 9) ((:type client) test-password) ((:key client) 10)
+             (poll-until! client #(contains-screen? client &quot;CMS READY&quot;) (str &quot;Logon failed: &quot; id)))
+           (let [before (tokens host)]
+             (is (= (set userids) (set (keys before))))
+             (doseq [client clients] ((:type client) &quot;QUERY USER&quot;))
+             (let [snapshots (mapv #((:screen %)) clients)]
+               (doseq [client (reverse clients)] ((:poll client)))
+               (is (= snapshots (mapv #((:screen %)) clients))))
+             (doseq [[client id] (reverse (map vector clients userids))]
+               ((:type client) &quot;ID&quot;) ((:key client) 10)
+               (poll-until! client #(some #{id} (map s/trim (rows client))) (str &quot;Missing own response: &quot; id))
+               (is (= before (tokens host))))
+             ;; Send a message to another session while foreground input remains elsewhere.
+             (cp/command! host (before &quot;MAIN&quot;) &quot;MSG WIN3 BackgroundMarker&quot;)
+             (poll-until! (clients 2) #(contains-screen? (clients 2) &quot;BackgroundMarker&quot;) &quot;No background output&quot;)
+             (is (not (contains-screen? (clients 0) &quot;BackgroundMarker&quot;)))
+             ((:key (clients 2)) 10)
+             ;; Exercise the exact 2-argument grid / 3-argument password adapter through TCP.
+             (let [main (clients 0)]
+               ((:type main) &quot;CP PASSWORD PWUSER&quot;) ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;ES9000   /   Password&quot;) &quot;Missing password prompt&quot;)
+               ((:type main) replacement-password)
+               (is (not (contains-screen? main replacement-password)))
+               ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;:ok&quot;) &quot;Password change did not complete&quot;)
+               (is (auth/valid? (get-in @(:state host) [:users &quot;PWUSER&quot; :credential])
+                                (char-array replacement-password)))
+               ((:type main) &quot;PASSWORD PWUSER&quot;) ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;ES9000   /   Password&quot;) &quot;Missing bare password prompt&quot;)
+               ((:key main) 27)
+               (poll-until! main #(not (contains-screen? main &quot;ES9000   /   Password&quot;)) &quot;Cancel did not return to CMS&quot;)
+               (is (auth/valid? (get-in @(:state host) [:users &quot;PWUSER&quot; :credential])
+                                (char-array replacement-password)))
+               ((:type main) &quot;CP MSG OPERATOR PASSWORD PWUSER&quot;) ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;ES9000   /   Password&quot;) &quot;Missing delegated password prompt&quot;)
+               ((:type main) test-password) ((:key main) 10)
+               (poll-until! main #(and (s/includes? (first (rows main)) &quot;READY&quot;)
+                                        (contains-screen? main &quot;CP MSG OPERATOR PASSWORD PWUSER&quot;)
+                                        (not (contains-screen? main &quot;ES9000   /   Password&quot;)))
+                            &quot;Delegated password operation did not complete&quot;)
+               (is (auth/valid? (get-in @(:state host) [:users &quot;PWUSER&quot; :credential])
+                                (char-array test-password)))
+               (is (thrown-with-msg? Exception #&quot;protected password prompt&quot;
+                                     (cp/command! host (before &quot;MAIN&quot;) &quot;CP PASSWORD PWUSER&quot;)))
+               ((:type main) &quot;PASSWORD PWUSER ignored-inline-value&quot;) ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;Usage: PASSWORD userid&quot;) &quot;Missing operand error&quot;)
+               (is (not (contains-screen? main &quot;ignored-inline-value&quot;)))
+               (is (= before (tokens host))))
+             ;; Both physical and alternate toggle traverse the real 3270 grid, preserve
+             ;; the full record, and remain local even while other sessions accept input.
+             (let [main (clients 0) other (clients 1)]
+               ((:type main) &quot;XEDIT DEMO DATA A&quot;) ((:key main) 10)
+               (poll-until! main #(contains-screen? main &quot;XEDIT&quot;) &quot;XEDIT did not open&quot;)
+               (is (contains-screen? main &quot;INS&quot;))
+               (is (:ins? ((:screen main))))
+               ((:key main) KeyEvent/VK_CAPS_LOCK)
+               (is (contains-screen? main &quot;Caps Lock/Alt+U ON&quot;))
+               ((:key main) KeyEvent/VK_U true)
+               (is (contains-screen? main &quot;Caps Lock/Alt+U OFF&quot;))
+               ((:key main) 80 true)
+               (is (contains-screen? main &quot;00001&quot;))
+               ((:key main) 80 true)
+               ((:key main) 155)
+               (is (contains-screen? main &quot;OVR&quot;))
+               ((:key main) 155)
+               (is (:ins? ((:screen main))))
+               ((:type main) &quot;x&quot;)
+               (is (contains-screen? main &quot;xAlpha&quot;))
+               (let [draft ((:screen main))]
+                 ((:type other) &quot;QUERY USERID&quot;) ((:key other) 10)
+                 (poll-until! other #(some #{&quot;WIN2&quot;} (map s/trim (rows other))) &quot;Other session did not respond&quot;)
+                 ((:poll main))
+                 (is (= draft ((:screen main)))))
+               ((:key main) 79 true)
+               (is (not (:ins? ((:screen main)))))
+               ((:type main) &quot;y&quot;)
+               (is (contains-screen? main &quot;xylpha&quot;))
+               ((:key main) 117)
+               (poll-until! main #(contains-screen? main &quot;saved&quot;) &quot;PF6 did not save edited record&quot;)
+               (is (s/starts-with? (cp/command! host (before &quot;MAIN&quot;) &quot;TYPE DEMO DATA A&quot;) &quot;xylpha&quot;))
+               ((:key main) 115)
+               (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (= 1766 (:cursor v)))) &quot;PF4 command line not ready&quot;)
+               ((:type main) &quot;SET INSERT ON&quot;) ((:key main) 10)
+               (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (:ins? v))) &quot;SET INSERT ON did not set mode&quot;)
+               ((:key main) 115)
+               (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (= 1766 (:cursor v)))) &quot;PF4 command line not ready&quot;)
+               ((:type main) &quot;SET INSERT OFF&quot;) ((:key main) 10)
+               (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (not (:ins? v)))) &quot;SET INSERT OFF did not reset mode&quot;)
+               (cp/terminal! host (before &quot;MAIN&quot;) :insert)
+               (poll-until! main #(:ins? ((:screen main))) &quot;CP terminal insert did not toggle&quot;)
+               (cp/terminal! host (before &quot;MAIN&quot;) :insert)
+               (poll-until! main #(not (:ins? ((:screen main)))) &quot;CP terminal second insert did not toggle back&quot;)
+               (is (= before (tokens host))))
+             (.close (@sockets 4))
+             (await! #(= (dissoc before &quot;WIN5&quot;) (tokens host)) &quot;Closing one client affected other sessions&quot;)
+             (is (= (dissoc before &quot;WIN5&quot;) (tokens host)))))
+         (finally (doseq [sock @sockets] (.close sock)) (es/stop! m)))))))</pre></details></article><article id='L324'><h2><a href='#L324'>foreground-dispatch</a></h2><small>Test · line 324</small><pre>(foreground-dispatch [])</pre><p>Check active-frame routing without requiring a panel focus owner, and filter system shortcuts.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check active-frame routing without requiring a panel focus owner, and filter system shortcuts.&quot;} foreground-dispatch
+  (let [frames (vec (repeatedly 5 #(Object.)))
+        panel (javax.swing.JPanel.)
+        event (fn [id modifiers code ch]
+                (KeyEvent. panel id 0 modifiers code ch))]
+    (doseq [active frames source frames target frames]
+      (is (= (and (identical? active source) (identical? active target))
+             (ctl/foreground-event? target active source true))))
+    (is (not (ctl/foreground-event? (frames 0) (frames 0) (frames 0) false)))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED 0 KeyEvent/VK_A \a))))
+    (is (= [0 \a false false] (ctl/terminal-key (event KeyEvent/KEY_TYPED 0 KeyEvent/VK_UNDEFINED \a))))
+    (is (= [10 \newline false false] (ctl/terminal-key (event KeyEvent/KEY_PRESSED 0 KeyEvent/VK_ENTER \newline))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_TYPED 0 KeyEvent/VK_UNDEFINED \newline))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/META_DOWN_MASK KeyEvent/VK_TAB \tab))))
+    (is (nil? (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/ALT_DOWN_MASK KeyEvent/VK_TAB \tab))))
+    (is (= 20 (first (ctl/terminal-key (event KeyEvent/KEY_PRESSED 0 KeyEvent/VK_CAPS_LOCK KeyEvent/CHAR_UNDEFINED)))))
+    (is (= [85 (char 117) false true] (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/ALT_DOWN_MASK KeyEvent/VK_U (char 117)))))
+    (is (= [79 \o false true] (ctl/terminal-key (event KeyEvent/KEY_PRESSED InputEvent/ALT_DOWN_MASK KeyEvent/VK_O \o))))))</pre></details></article><article id='L200'><h2><a href='#L200'>insert-overwrite</a></h2><small>Test · line 200</small><pre>(insert-overwrite [])</pre><p>Exercise both insert/overwrite modes and command-driven toggling without committing or losing the draft.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise both insert/overwrite modes and command-driven toggling without committing or losing the draft.&quot;} insert-overwrite
+  (let [e (x/init &quot;FILE DATA A&quot; &quot;abcd&quot;)
+        initial (assoc (p/render e) :cursor 168)
+        inserted (-&gt; initial (p/stroke :text &quot;X&quot; false))
+        replaced (-&gt; inserted (p/stroke 155 nil false) (p/stroke :text &quot;Y&quot; false))
+        committed (first (p/receive e replaced))]
+    (is (:ins? inserted))
+    (is (s/includes? (first (t/display inserted)) &quot;INS&quot;))
+    (is (= &quot;aXbcd&quot; (x/current (first (p/receive e inserted)))))
+    (is (not (:ins? replaced)))
+    (is (s/includes? (first (t/display replaced)) &quot;OVR&quot;))
+    (is (= &quot;aXYcd&quot; (x/current committed)))
+    (is (= [&quot;OFF&quot;] (x/item committed &quot;INSERT&quot;)))
+    (is (= [&quot;ON&quot;] (x/item (x/settings committed &quot;INSERT ON&quot;) &quot;INSERT&quot;)))
+    (is (= [&quot;OFF&quot;] (x/item (x/settings (x/settings committed &quot;INSERT ON&quot;) &quot;INSERT TOGGLE&quot;) &quot;INSERT&quot;)))
+    (is (thrown? Exception (x/settings e &quot;INSERT extra&quot;)))
+    (is (= {:userid &quot;PWUSER&quot; :route &quot;MSG&quot; :qualified true}
+           (commands/password-request &quot;cp msg operator password pwuser&quot;)))
+    (is (nil? (:userid (commands/password-request &quot;password pwuser extra&quot;))))
+    (is (= &quot;PASSWORD [invalid operands]&quot; (commands/safe-password-line &quot;password pwuser extra&quot;)))))</pre></details></article><article id='L393'><h2><a href='#L393'>masked-input</a></h2><small>Test · line 393</small><pre>(masked-input [])</pre><p>Mask hidden input locally and on the wire while retaining the host value.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Mask hidden input locally and on the wire while retaining the host value.&quot;} masked-input
+  (let [panel (t/build-panel [{:id :pin :input true :hidden true :cursor true :row 1 :col 2 :width 8}])
+        v (-&gt; (t/blank) (t/write-stream (:stream panel)) (t/type-text &quot;a B&quot;))
+        remote (t/write-stream (t/blank) (ctl/stream v))]
+    (is (= &quot;***     &quot; (subs (first (t/display v)) 1 9) (subs (first (t/display remote)) 1 9)))
+    (is (= (t/ebcdic &quot;***&quot;) (subvec (:cells remote) 1 4)))
+    (is (= &quot;** &quot; (subs (first (t/display (t/backspace v))) 1 4)))
+    (is (= &quot;a B&quot; (get-in (t/panel-result panel (:reply (t/press v :enter))) [:values :pin])))))</pre></details></article><article id='L453'><h2><a href='#L453'>numbered-pages</a></h2><small>Test · line 453</small><pre>(numbered-pages [])</pre><p>Page through a hundred virtual rows and verify prefix edits and redraws.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Page through a hundred virtual rows and verify prefix edits and redraws.&quot;} numbered-pages
+  (let [e (x/init &quot;FILE DATA A&quot; nil)
+        numbered (:buffer (p/stroke (p/render e) :toggle-prefix nil false))
+        labels #(mapv (fn [line] (subs line 1 6)) (subvec (vec (t/display (p/render %))) 2 21))
+        pages (take 6 (iterate #(x/command % &quot;FORWARD&quot; &quot;&quot; {}) numbered))
+        end (last pages)
+        changed (first (p/receive end (p/stroke (assoc (p/render end) :cursor 1607) :text &quot;Z&quot; false)))
+        first-page (x/command changed &quot;TOP&quot; &quot;&quot; {})
+        insert (first (p/receive first-page (p/stroke (assoc (p/render first-page) :cursor 161) :text &quot;I&quot; false)))]
+    (is (= (map #(format &quot;%05d&quot; %) (range 1 101)) (distinct (mapcat labels pages))))
+    (is (zero? (x/size end)))
+    (is (= &quot;00064&quot; (first (labels (x/command end &quot;BACKWARD&quot; &quot;&quot; {})))))
+    (is (= &quot;Z&quot; (get-in changed [:lines 99])))
+    (is (= &quot;Z&quot; (get-in insert [:lines 100])))
+    (is (= &quot;00101&quot; (nth (labels (x/command insert &quot;BOTTOM&quot; &quot;&quot; {})) 8)))))</pre></details></article><article id='L78'><h2><a href='#L78'>poll-until!</a></h2><small>Public · line 78</small><pre>(poll-until! [terminal pred message])</pre><p>Refresh a headless client until it has the desired screen.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} poll-until!
+  &quot;Refresh a headless client until it has the desired screen.&quot;
+  [terminal pred message]
+  (await! #(do ((:poll terminal)) (pred)) message))</pre></details></article><article id='L379'><h2><a href='#L379'>prefix-toggle</a></h2><small>Test · line 379</small><pre>(prefix-toggle [])</pre><p>Preserve draft records and prefix commands across Alt+P and Enter.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve draft records and prefix commands across Alt+P and Enter.&quot;} prefix-toggle
+  (let [e (x/init &quot;FILE DATA A&quot; &quot;Alpha\nBeta&quot;)
+        draft (p/stroke (p/render e) :text &quot;x&quot; false)
+        numbered (p/stroke draft :toggle-prefix nil false)
+        prefixed (p/stroke (assoc numbered :cursor 241) :text &quot;D&quot; false)
+        back (p/stroke prefixed :toggle-prefix nil false)]
+    (is (= &quot;=====&quot; (subs ((t/display draft) 2) 1 6)))
+    (is (= &quot;00001&quot; (subs ((t/display numbered) 2) 1 6)))
+    (is (= &quot;00002&quot; (subs ((t/display numbered) 3) 1 6)))
+    (is (= (:cursor draft) (:cursor numbered)))
+    (is (get-in (first (p/receive e numbered)) [:settings :number]))
+    (is (= [&quot;xAlpha&quot;] (:lines (first (p/receive e back)))))))</pre></details></article><article id='L68'><h2><a href='#L68'>rows</a></h2><small>Public · line 68</small><pre>(rows [terminal])</pre><p>Return the decoded 3270 rows of the given terminal.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} rows
+  &quot;Return the decoded 3270 rows of the given terminal.&quot;
+  [terminal] (t/display ((:screen terminal))))</pre></details></article><article id='L55'><h2><a href='#L55'>socket-terminal</a></h2><small>Public · line 55</small><pre>(socket-terminal [sock])</pre><p>Operate a real controller socket and retain its last decoded screen.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} socket-terminal
+  &quot;Operate a real controller socket and retain its last decoded screen.&quot;
+  [sock]
+  (let [in (DataInputStream. (.getInputStream sock))
+        out (DataOutputStream. (.getOutputStream sock))
+        screen (atom (t/blank))
+        send! (fn [event] (when-let [v (ctl/exchange in out event)] (reset! screen v)))]
+    {:screen #(deref screen)
+     :poll #(send! nil)
+     :key (fn [code &amp; [alt]] (send! [code (char 0) false (boolean alt)]))
+     :type (fn [text] (doseq [ch text] (send! [0 ch false false])))}))</pre></details></article><article id='L430'><h2><a href='#L430'>stale-logon-screen</a></h2><small>Test · line 430</small><pre>(stale-logon-screen [])</pre><p>A stale panel must not close START SCREEN or alter the saved configuration.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;A stale panel must not close START SCREEN or alter the saved configuration.&quot;} stale-logon-screen
+  (sandbox
+   (fn [root]
+     (let [m (boot! root) db (:state (:cp @m)) old @db]
+       (try
+         (swap! db assoc :login-screen &quot;INVALID&quot;)
+         (with-open [socket (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+           (.setSoTimeout socket 10000)
+           (let [client (socket-terminal socket)]
+             (poll-until! client #(contains-screen? client &quot;UserID&quot;) &quot;Missing fallback panel&quot;)
+             (is (= &quot;INVALID&quot; (:login-screen @db)))
+             (is (empty? (tokens (:cp @m))))
+             ((:type client) &quot;MAIN&quot;)
+             ((:key client) 9)
+             ((:type client) test-password)
+             ((:key client) 10)
+             (poll-until! client #(contains-screen? client &quot;CMS READY&quot;) &quot;Fallback authentication failed&quot;)
+             (is (= #{&quot;MAIN&quot;} (set (keys (tokens (:cp @m))))))))
+         (finally
+           (swap! db assoc :login-screen (:login-screen old))
+           (es/stop! m)))))))</pre></details></article><article id='L235'><h2><a href='#L235'>tap!</a></h2><small>Public · line 235</small><pre>(tap! [robot key])</pre><p>Send a real desktop keyboard event through the focused component.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} tap!
+  &quot;Send a real desktop keyboard event through the focused component.&quot;
+  [^Robot robot key]
+  (.keyPress robot key)
+  (.keyRelease robot key))</pre></details></article><article id='L84'><h2><a href='#L84'>tokens</a></h2><small>Public · line 84</small><pre>(tokens [host])</pre><p>Return user-to-token mapping without exposing the login credential.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} tokens
+  &quot;Return user-to-token mapping without exposing the login credential.&quot;
+  [host] (into {} (map (fn [[tok session]] [(:uid session) tok]) @(:live host))))</pre></details></article><article id='L242'><h2><a href='#L242'>type!</a></h2><small>Public · line 242</small><pre>(type! [robot text])</pre><p>Type ASCII letters, digits and spaces through Java Robot.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} type!
+  &quot;Type ASCII letters, digits and spaces through Java Robot.&quot;
+  [^Robot robot text]
+  (doseq [ch text] (tap! robot (KeyEvent/getExtendedKeyCodeForChar (int ch)))))</pre></details></article></html>

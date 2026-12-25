@@ -131,7 +131,7 @@ public final class GuestC {
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
                + " sscanf perror cics_call panel rexx rexx_stem guest_command system return_count pthread_create"
-               + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
+               + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid pli_call asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
                + " sem_init sem_destroy sem_wait sem_trywait sem_post sem_getvalue"
@@ -934,6 +934,17 @@ public final class GuestC {
           if (rc == 0 && a[4] != 0 && z > 0) heap.write(y, data);
           return word(rc);
         }
+      case "pli_call": {
+        if (a.length != 4 || z < 0 || z > 16 || a[3] == 0) return word(22);
+        if(z>0)heap.read(y,4*z);
+        heap.read(a[3],4);
+        Integer[] values = new Integer[z];
+        for(int i=0;i<z;i++)values[i]=heap.get(y+4*i,4);
+        int result=esa390.pli.Foreign.run(device, tasks::cancelled, "PLI",
+             heap.string(x).toUpperCase(java.util.Locale.ROOT), values, 1048576);
+        heap.put(a[3], 4, result);
+        return word(0);
+      }
       case "asm_call":
         {
           if (a.length != 4 || z < 0 || z > 16 || a[3] == 0) return word(22);

@@ -2,6 +2,6 @@
 # Offline tools are loaded only by this entry point.
 set -eu
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-jar="$base/ESA390-0.81.6.jar"
-if test -f "$base/target/ESA390-0.81.6.jar"; then jar="$base/target/ESA390-0.81.6.jar"; fi
+jar="$base/ESA390-0.81.9.jar"
+if test -f "$base/target/ESA390-0.81.9.jar"; then jar="$base/target/ESA390-0.81.9.jar"; fi
 exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -Dfile.encoding=UTF-8 "-Desa.admin.home=$base/admin" -cp "$base/admin:$jar" clojure.main -m esa390.admin.cli "$@"

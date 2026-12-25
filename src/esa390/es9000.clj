@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.es9000
   (:gen-class)
-  (:require [esa390.app-icon :as icon] [esa390.controller3270 :as ctrl] [esa390.commands :as commands] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
+  (:require [esa390.vm-version :as version] [esa390.app-icon :as icon] [esa390.controller3270 :as ctrl] [esa390.commands :as commands] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
             [esa390.console :as console] [cics.region :as region] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel JTextField JTextArea JScrollPane JButton JLabel JPasswordField
             JOptionPane SwingUtilities WindowConstants BorderFactory]
@@ -12,7 +12,7 @@
 
 (defn ^{:static true :edit "2026-12-20"} machine
   "Creates the console state before POWER ON."
-  [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))
+  [dir] (atom {:dir dir :phase :off :image (str (io/file dir "cp249.ckd"))}))
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
@@ -150,8 +150,9 @@
             (swap! m assoc :phase :ready) "RESET COMPLETE")
         (or (= "IPL" op) (and (= "LOAD" op) (not tok)))
         (do (check (= phase :ready) "Power on or reset first")
+            (check (and (not (:guest? @m)) (nil? tok) (nil? cp)) "Local offline operator only")
             (check (#{"249" "0249"} a) "Only 249 is configured")
-            (let [boot (ipl/load! image) host (cp/open! dir)]
+            (let [host (cp/open! dir image) boot (:boot host)]
               (reset! (:archive (:runtime host)) true)
               (swap! m assoc :cp host :region-cache (atom {}) :boot boot :phase :running :cics (delay (region/disk-region host (str dir "/cics.img"))))
               "IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE"))
@@ -551,14 +552,16 @@
     (let [dir (store/location args (if (assets/resource "native/cp249.ckd")
                                     (str (System/getProperty "user.home") "/.esa390/cp-home") "cp-home"))
         root (java.io.File. dir)
+        _ (when-let [message (version/config-conflict root)]
+            (binding [*out* *err*] (println message))
+            (when-not (or (some #{"--text"} args) (java.awt.GraphicsEnvironment/isHeadless))
+              (JOptionPane/showMessageDialog nil message "ESA/390 migration required" JOptionPane/WARNING_MESSAGE))
+            (System/exit 12))
         _ (when-not (.isFile (java.io.File. root "cp.edn"))
             (.mkdirs (.getParentFile root))
             (lab/create! dir))
         image (io/file root "cp249.ckd")
         _ (check (not (.exists (io/file root ".initializing"))) "Incomplete state directory")
-        _ (when-not (.isFile image)
-            (hio/call! (fn [] (java.nio.file.Files/copy (.toPath (io/file @assets/ipl-file)) (.toPath image)
-                                                         (make-array java.nio.file.CopyOption 0)))))
         m (machine dir)]
     (swap! m assoc :image (str image))
     (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (when-let [host (:cp @m)] (.close host))) "CP-shutdown"))

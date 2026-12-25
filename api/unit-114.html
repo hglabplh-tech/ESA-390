@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/state.clj</p><a href='unit-51.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.host-io</a><article id='L104'><h2><a href='#L104'>archive!</a></h2><small>Public · line 104</small><pre>(archive! [root db])</pre><p>Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} archive!
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/state.clj</p><a href='unit-51.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.host-io</a><article id='L103'><h2><a href='#L103'>archive!</a></h2><small>Public · line 103</small><pre>(archive! [root db])</pre><p>Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} archive!
   &quot;Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.&quot;
   [^Path root db]
   (let [registered (into {} (for [[id v] (:volumes db)]
@@ -35,7 +35,7 @@
                (.closeEntry zip)))
            (replace! tmp target)
            (esa390.dasd.StorageImage/checkpoint (.resolve root &quot;system.3390&quot;) target)
-           (finally (Files/deleteIfExists tmp))))))))</pre></details></article><article id='L144'><h2><a href='#L144'>finish!</a></h2><small>Public · line 144</small><pre>(finish! [{:keys [timer root archive], :as runtime} db])</pre><p>Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} finish!
+           (finally (Files/deleteIfExists tmp))))))))</pre></details></article><article id='L143'><h2><a href='#L143'>finish!</a></h2><small>Public · line 143</small><pre>(finish! [{:keys [timer root archive], :as runtime} db])</pre><p>Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} finish!
   &quot;Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.&quot;
   [{:keys [timer root archive] :as runtime} db]
   (.shutdown timer)
@@ -84,16 +84,15 @@
   (Files/move temp target (into-array StandardCopyOption [StandardCopyOption/ATOMIC_MOVE StandardCopyOption/REPLACE_EXISTING]))
   (try (with-open [d (FileChannel/open (.getParent target) (into-array StandardOpenOption [StandardOpenOption/READ]))]
          (.force d true))
-       (catch java.io.IOException _ nil)))</pre></details></article><article id='L84'><h2><a href='#L84'>start!</a></h2><small>Public · line 84</small><pre>(start! [root])</pre><p>Starts a daemon metadata tick after the directory lock has been acquired.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} start!
+       (catch java.io.IOException _ nil)))</pre></details></article><article id='L84'><h2><a href='#L84'>start!</a></h2><small>Public · line 84</small><pre>(start! [root db marker])</pre><p>Starts a daemon metadata tick after the directory lock has been acquired.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} start!
   &quot;Starts a daemon metadata tick after the directory lock has been acquired.&quot;
-  [^Path root]
-  (let [file (.toFile (.resolve root &quot;state.edn&quot;))
-        last-n (if (.isFile file) (:generation (edn/read-string (hio/read-text file :encoding &quot;UTF-8&quot;))) 0)
+  [^Path root db marker]
+  (let [last-n (get marker :generation 0)
         period (Long/parseLong (or (System/getProperty &quot;esa390.tick.ms&quot;) &quot;1000&quot;))
         _ (when-not (&lt;= 50 period 60000) (throw (ex-info &quot;Tick must be 50..60000 ms&quot; {})))
         timer (Executors/newSingleThreadScheduledExecutor
                (reify ThreadFactory (newThread [_ task] (doto (Thread. task &quot;ESA390-checkpoint&quot;) (.setDaemon true)))))
-        runtime {:root root :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
+        runtime {:root root :stamp (select-keys db [:vm-version :vm-version-utc]) :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
                  :closing (atom false) :archive (atom false) :gate (Object.)}]
     (tick! runtime :running)
     (HostIO/watch root (:counter runtime))
@@ -107,7 +106,7 @@
   (locking runtime
     (let [n (.get ^AtomicLong counter)]
       (when (or (not= n @saved) (not= :running phase))
-        (write! (.resolve ^Path root &quot;state.edn&quot;) {:generation n :phase phase :utc (str (java.time.Instant/now))})
+        (write! (.resolve ^Path root &quot;state.edn&quot;) (assoc (:stamp runtime) :generation n :phase phase :utc (str (java.time.Instant/now))))
         (reset! saved n)))))</pre></details></article><article id='L38'><h2><a href='#L38'>write!</a></h2><small>Public · line 38</small><pre>(write! [target data])</pre><p>Publishes a complete EDN document on the metadata lane.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} write!
   &quot;Publishes a complete EDN document on the metadata lane.&quot;
   [^Path target data]

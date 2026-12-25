@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -69,7 +69,8 @@
 
 (defn ^{:static true :edit "2026-12-20"} open!
   "Opens the persistent CP directory and initializes the fleeting session structures."
-  [dir]
+  ([dir] (open! dir nil))
+  ([dir image]
   (let [root (.toPath (.getCanonicalFile (io/file dir)))
         _ (hio/call! (fn [] (Files/createDirectories root (make-array java.nio.file.attribute.FileAttribute 0))))
         file (.resolve root "cp.edn")
@@ -77,10 +78,12 @@
                              (into-array java.nio.file.OpenOption [StandardOpenOption/CREATE StandardOpenOption/WRITE]))]
     (try
       (let [lock (ensure! (.tryLock ch) "CP already active")
-            _ (ensure! (or (.exists (.toFile file)) (not (.exists (.toFile (.resolve root "state.edn"))))) "Missing cp.edn")
-            data (if (.exists (.toFile file)) (edn/read-string (hio/read-text (.toFile file) :encoding "UTF-8"))
-                     {:version 1 :users defaults :volumes {} :notes {}})]
-        (ensure! (= 1 (:version data)) "Unknown CP directory format")
+            local (io/file (.toFile root) "cp249.ckd")
+            install? (and image (= (.getCanonicalFile (io/file image)) (.getCanonicalFile local))
+                          (not (.exists local)))
+            selected (if install? @assets/ipl-file image)
+            {:keys [directory marker]} (ver/preflight! (.toFile root) selected)
+            data (or directory (ver/stamp {:version 1 :users defaults :volumes {} :notes {}}))]
         (ensure! (or (nil? (get-in data [:users "SYSLOG"])) (= log/account (get-in data [:users "SYSLOG"])))
                  "SYSLOG is reserved. Rename the existing account before upgrade")
         (let [existing (get-in data [:users "EPROP"])
@@ -88,12 +91,27 @@
                          "EPROP is reserved. Migrate the existing account before upgrade")
               data (-> data (store/relocate root) rights/retire-smsg (assoc-in [:users "SYSLOG"] log/account)
                        (assoc-in [:users "EPROP"] (or existing eprop/account)))
-              host (->CP file (atom data) (atom {}) ch lock
-                         (java.util.concurrent.Executors/newFixedThreadPool 4) (store/start! root))]
-          (log/record! host nil "INFO" "CP-START")
+              _ (esa390.CodePage/validate (get data :codepage "037"))
+              ;; No image creation, instruction fetch, checkpoint or log before validation.
+              _ (when install?
+                  (let [tmp (Files/createTempFile root ".ipl-" ".tmp" (make-array java.nio.file.attribute.FileAttribute 0))]
+                    (try (Files/copy (.toPath (io/file selected)) tmp
+                                     (into-array java.nio.file.CopyOption [StandardCopyOption/REPLACE_EXISTING]))
+                         (store/replace! tmp (.toPath local))
+                         (finally (Files/deleteIfExists tmp)))))
+              boot (when image (ipl/load! image))
+              data (cond-> data (.isFile local) (assoc :ipl-installed true))]
           (esa390.CodePage/open (get data :codepage "037"))
-          host))
-      (catch Exception e (.close ch) (throw e)))))
+          (try
+            (when (or (nil? directory) (not= (:ipl-installed directory) (:ipl-installed data)))
+              (store/write! file data))
+            (let [runtime (store/start! root data marker)
+                  host (->CP file (atom data) (atom {}) ch lock
+                             (java.util.concurrent.Executors/newFixedThreadPool 4) runtime)]
+              (log/record! host nil "INFO" "CP-START")
+              (cond-> host boot (assoc :boot boot)))
+            (catch Exception e (esa390.CodePage/close) (throw e)))))
+      (catch Exception e (.close ch) (throw e))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} active
@@ -124,7 +142,7 @@
       (doseq [v (vals (:volumes db))]
         (ensure! (not (Files/isSameFile (.toPath (io/file path)) (.toPath (io/file (:path v)))))
                  "Image already registered"))
-      (commit! cp (assoc-in db [:volumes id] {:path path :kind kind :units n})))))
+      (commit! cp (assoc-in db [:volumes id] {:path path :kind kind :units n :vm-version ver/current})))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} user

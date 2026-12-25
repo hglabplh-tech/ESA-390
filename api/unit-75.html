@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ipl</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ipl</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/ipl.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-24.html'>esa390.cc</a> · <a href='unit-29.html'>esa390.classic</a> · <a href='unit-74.html'>esa390.interpreter</a> · <a href='unit-96.html'>esa390.parser</a> · <a href='unit-117.html'>esa390.subsystem3270</a> · <a href='unit-118.html'>esa390.svc</a><article id='L21'><h2><a href='#L21'>build!</a></h2><small>Public · line 21</small><pre>(build! [path])</pre><p>Creates the start data on the IPL disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build!
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ipl</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ipl</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/ipl.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-24.html'>esa390.cc</a> · <a href='unit-29.html'>esa390.classic</a> · <a href='unit-74.html'>esa390.interpreter</a> · <a href='unit-96.html'>esa390.parser</a> · <a href='unit-117.html'>esa390.subsystem3270</a> · <a href='unit-118.html'>esa390.svc</a> · <a href='unit-127.html'>esa390.vm-version</a><article id='L21'><h2><a href='#L21'>build!</a></h2><small>Public · line 21</small><pre>(build! [path])</pre><p>Creates the start data on the IPL disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build!
   &quot;Creates the start data on the IPL disk.&quot;
   [path]
   (let [code (:bytes (asm/assemble (assets/text &quot;native/ipl.asm&quot;)))]
@@ -6,9 +6,10 @@
     (disk/format! path :ckd &quot;CP0249&quot; 1)
     (with-open [d (disk/mount path :ckd true)]
       (disk/record! d 0 0 1 (t/ebcdic &quot;IPL1&quot;) record1)
-      (disk/record! d 0 0 2 (t/ebcdic &quot;IPL2&quot;) (take 144 (concat code (repeat 0)))))))</pre></details></article><article id='L16'><h2><a href='#L16'>check</a></h2><small>Private · line 16</small><pre>(check [cond msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+      (disk/record! d 0 0 2 (t/ebcdic &quot;IPL2&quot;) (take 144 (concat code (repeat 0))))
+      (ver/stamp-image! d))))</pre></details></article><article id='L16'><h2><a href='#L16'>check</a></h2><small>Private · line 16</small><pre>(check [cond msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
   &quot;Raise the supplied error when a precondition fails.&quot;
-  [cond msg] (when-not cond (throw (ex-info msg {}))))</pre></details></article><article id='L32'><h2><a href='#L32'>decode</a></h2><small>Private · line 32</small><pre>(decode [memory entry limit])</pre><p>Decodes the start information.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decode
+  [cond msg] (when-not cond (throw (ex-info msg {}))))</pre></details></article><article id='L33'><h2><a href='#L33'>decode</a></h2><small>Private · line 33</small><pre>(decode [memory entry limit])</pre><p>Decodes the start information.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} decode
   &quot;Decodes the start information.&quot;
   [memory entry limit]
   (loop [pc entry program []]
@@ -18,11 +19,13 @@
         65 (do (check (and c (zero? (mod a 16)) (&lt; b 16)) &quot;IPL LA requires absolute address&quot;)
                (recur (+ pc 4) (conj program (parser/parse-line (str &quot;LA &quot; (quot a 16) &quot;,&quot; (+ (* b 256) c))))))
         10 (do (check (= 243 a) &quot;Bad boot service&quot;) (conj program (parser/parse-line &quot;SVC 243&quot;)))
-        (throw (ex-info &quot;Unsupported IPL opcode&quot; {:pc pc :opcode op}))))))</pre></details></article><article id='L45'><h2><a href='#L45'>load!</a></h2><small>Public · line 45</small><pre>(load! [path])</pre><p>Loads the start state from the disk image.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
+        (throw (ex-info &quot;Unsupported IPL opcode&quot; {:pc pc :opcode op}))))))</pre></details></article><article id='L46'><h2><a href='#L46'>load!</a></h2><small>Public · line 46</small><pre>(load! [path])</pre><p>Loads the start state from the disk image.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load!
   &quot;Loads the start state from the disk image.&quot;
   [path]
   (with-open [d (disk/mount path :ckd false)]
-    (let [[_ a b] (disk/records d 0 0)
+    (let [track (disk/records d 0 0)
+          _ (check (= ver/current (ver/track-version track)) &quot;Incompatible VM boot image&quot;)
+          [_ a b] track
           first-record (:data a) data (:data b)]
       (check (and (= [1 2] [(:id a) (:id b)]) (= (t/ebcdic &quot;IPL1&quot;) (:key a))
                   (= (t/ebcdic &quot;IPL2&quot;) (:key b)) (= 24 (count first-record)) (= 144 (count data))) &quot;Bad IPL track&quot;)

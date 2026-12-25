@@ -1,4 +1,8 @@
-# ESA/390 0.81.3
+# ESA/390 0.81.5
+
+[Offline administration and configuration migration](MIGRATION.md)
+
+[VM format version and offline migration](VM-VERSION.md)
 
 [Fixed-column source, CMS linkage and CDABS](CARDS.md)
 

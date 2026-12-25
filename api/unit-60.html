@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.es9000</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.es9000</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/es9000.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-43.html'>esa390.commands</a> · <a href='unit-45.html'>esa390.console</a> · <a href='unit-46.html'>esa390.controller3270</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-56.html'>esa390.display</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-75.html'>esa390.ipl</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-82.html'>esa390.login</a> · <a href='unit-88.html'>esa390.mvs.ispf</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-109.html'>esa390.rights</a> · <a href='unit-114.html'>esa390.state</a> · <a href='unit-119.html'>esa390.syslog</a> · <a href='unit-124.html'>esa390.transfer</a><article id='L546'><h2><a href='#L546'>-main</a></h2><small>Public · line 546</small><pre>(-main [&amp; args])</pre><p>Selects graphical console or text operation and the CP directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.es9000</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.es9000</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/es9000.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-13.html'>esa390.app-icon</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-43.html'>esa390.commands</a> · <a href='unit-45.html'>esa390.console</a> · <a href='unit-46.html'>esa390.controller3270</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-56.html'>esa390.display</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-75.html'>esa390.ipl</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-82.html'>esa390.login</a> · <a href='unit-88.html'>esa390.mvs.ispf</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-109.html'>esa390.rights</a> · <a href='unit-114.html'>esa390.state</a> · <a href='unit-119.html'>esa390.syslog</a> · <a href='unit-124.html'>esa390.transfer</a> · <a href='unit-127.html'>esa390.vm-version</a><article id='L547'><h2><a href='#L547'>-main</a></h2><small>Public · line 547</small><pre>(-main [&amp; args])</pre><p>Selects graphical console or text operation and the CP directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} -main
   &quot;Selects graphical console or text operation and the CP directory.&quot;
   [&amp; args]
   (if (= &quot;--terminal&quot; (first args))
@@ -6,14 +6,16 @@
     (let [dir (store/location args (if (assets/resource &quot;native/cp249.ckd&quot;)
                                     (str (System/getProperty &quot;user.home&quot;) &quot;/.esa390/cp-home&quot;) &quot;cp-home&quot;))
         root (java.io.File. dir)
+        _ (when-let [message (version/config-conflict root)]
+            (binding [*out* *err*] (println message))
+            (when-not (or (some #{&quot;--text&quot;} args) (java.awt.GraphicsEnvironment/isHeadless))
+              (JOptionPane/showMessageDialog nil message &quot;ESA/390 migration required&quot; JOptionPane/WARNING_MESSAGE))
+            (System/exit 12))
         _ (when-not (.isFile (java.io.File. root &quot;cp.edn&quot;))
             (.mkdirs (.getParentFile root))
             (lab/create! dir))
         image (io/file root &quot;cp249.ckd&quot;)
         _ (check (not (.exists (io/file root &quot;.initializing&quot;))) &quot;Incomplete state directory&quot;)
-        _ (when-not (.isFile image)
-            (hio/call! (fn [] (java.nio.file.Files/copy (.toPath (io/file @assets/ipl-file)) (.toPath image)
-                                                         (make-array java.nio.file.CopyOption 0)))))
         m (machine dir)]
     (swap! m assoc :image (str image))
     (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (when-let [host (:cp @m)] (.close host))) &quot;CP-shutdown&quot;))
@@ -27,7 +29,7 @@
            (finally (stop! m) (shutdown-agents)))))
       (SwingUtilities/invokeLater #(desktop! m))))))</pre></details></article><article id='L18'><h2><a href='#L18'>check</a></h2><small>Private · line 18</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
   &quot;Raise the supplied error when a precondition fails.&quot;
-  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L396'><h2><a href='#L396'>connection-cycle</a></h2><small>Public · line 396</small><pre>(connection-cycle [root login-cmd local? &amp; [console-id]])</pre><p>Bind one controller connection to an ordinary guest grid and the existing authentication route.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} connection-cycle
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L397'><h2><a href='#L397'>connection-cycle</a></h2><small>Public · line 397</small><pre>(connection-cycle [root login-cmd local? &amp; [console-id]])</pre><p>Bind one controller connection to an ordinary guest grid and the existing authentication route.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} connection-cycle
   &quot;Bind one controller connection to an ordinary guest grid and the existing authentication route.&quot;
   [root login-cmd local? &amp; [console-id]]
   (let [m (guest-machine root) {:keys [worker cp]} @m
@@ -68,7 +70,7 @@
      :again #(and (:connected @m) (not (:tso @m)) (not (cp/attached? cp (:tok @m) (:lease @m))))
      :close (fn [] (reset! closed true)
               (edt! #((:close (:grid @m))))
-              (.execute worker #(disconnect! m)))}))</pre></details></article><article id='L297'><h2><a href='#L297'>console-panel</a></h2><small>Public · line 297</small><pre>(console-panel [m frame])</pre><p>Gives commands to the windowworker, only the interface and the dialogs run on the swing thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} console-panel
+              (.execute worker #(disconnect! m)))}))</pre></details></article><article id='L298'><h2><a href='#L298'>console-panel</a></h2><small>Public · line 298</small><pre>(console-panel [m frame])</pre><p>Gives commands to the windowworker, only the interface and the dialogs run on the swing thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} console-panel
   &quot;Gives commands to the windowworker, only the interface and the dialogs run on the swing thread.&quot;
   [m frame]
   (let [{:keys [guest? worker]} @m
@@ -164,11 +166,11 @@
     (.add bottom buttons BorderLayout/NORTH) (.add bottom input BorderLayout/CENTER)
     (.add body header BorderLayout/NORTH) (.add body (JScrollPane. output) BorderLayout/CENTER)
     (.add body bottom BorderLayout/SOUTH)
-    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))</pre></details></article><article id='L539'><h2><a href='#L539'>desktop!</a></h2><small>Public · line 539</small><pre>(desktop! [m])</pre><p>Starts the standalone operator window with its own command worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} desktop!
+    {:body body :input input :output output :header header :buttons buttons :submit submit :busy busy}))</pre></details></article><article id='L540'><h2><a href='#L540'>desktop!</a></h2><small>Public · line 540</small><pre>(desktop! [m])</pre><p>Starts the standalone operator window with its own command worker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} desktop!
   &quot;Starts the standalone operator window with its own command worker.&quot;
   [m]
   (swap! m assoc :worker (worker &quot;Operator&quot;))
-  (show-console! m nil))</pre></details></article><article id='L261'><h2><a href='#L261'>disconnect!</a></h2><small>Public · line 261</small><pre>(disconnect! [m])</pre><p>Separates only the sessions belonging to the window, even with waiting terminal input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} disconnect!
+  (show-console! m nil))</pre></details></article><article id='L262'><h2><a href='#L262'>disconnect!</a></h2><small>Public · line 262</small><pre>(disconnect! [m])</pre><p>Separates only the sessions belonging to the window, even with waiting terminal input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} disconnect!
   &quot;Separates only the sessions belonging to the window, even with waiting terminal input.&quot;
   [m]
   (let [{:keys [cp tok transaction worker]} @m]
@@ -183,13 +185,13 @@
             (swap! (:live cp) dissoc t)))
         (.notifyAll cp)))
     (swap! m dissoc :tok :uid :system :transaction)
-    (when worker (.shutdown worker))))</pre></details></article><article id='L234'><h2><a href='#L234'>edt!</a></h2><small>Public · line 234</small><pre>(edt! [f])</pre><p>Creates swing components only on the Event Dispatch Thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edt!
+    (when worker (.shutdown worker))))</pre></details></article><article id='L235'><h2><a href='#L235'>edt!</a></h2><small>Public · line 235</small><pre>(edt! [f])</pre><p>Creates swing components only on the Event Dispatch Thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edt!
   &quot;Creates swing components only on the Event Dispatch Thread.&quot;
   [f]
   (if (SwingUtilities/isEventDispatchThread) (f)
     (let [task (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable f)]
       (SwingUtilities/invokeLater task)
-      (try (.get task) (catch java.util.concurrent.ExecutionException e (throw (.getCause e)))))))</pre></details></article><article id='L204'><h2><a href='#L204'>field-dialog!</a></h2><small>Private · line 204</small><pre>(field-dialog! [frame title field])</pre><p>Only holds the associated document. Other guest windows remain operable during input.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} field-dialog!
+      (try (.get task) (catch java.util.concurrent.ExecutionException e (throw (.getCause e)))))))</pre></details></article><article id='L205'><h2><a href='#L205'>field-dialog!</a></h2><small>Private · line 205</small><pre>(field-dialog! [frame title field])</pre><p>Only holds the associated document. Other guest windows remain operable during input.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} field-dialog!
   &quot;Only holds the associated document. Other guest windows remain operable during input.&quot;
   [frame title field]
   (let [pane (JOptionPane. field JOptionPane/QUESTION_MESSAGE JOptionPane/OK_CANCEL_OPTION)
@@ -198,7 +200,7 @@
       (.setModalityType dialog java.awt.Dialog$ModalityType/DOCUMENT_MODAL)
       (.setVisible dialog true)
       (= JOptionPane/OK_OPTION (.getValue pane))
-      (finally (.dispose dialog)))))</pre></details></article><article id='L252'><h2><a href='#L252'>guest-machine</a></h2><small>Public · line 252</small><pre>(guest-machine [root])</pre><p>Shares CP, IPL and region with the main console. login, tokens and dialog state remain private.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} guest-machine
+      (finally (.dispose dialog)))))</pre></details></article><article id='L253'><h2><a href='#L253'>guest-machine</a></h2><small>Public · line 253</small><pre>(guest-machine [root])</pre><p>Shares CP, IPL and region with the main console. login, tokens and dialog state remain private.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} guest-machine
   &quot;Shares CP, IPL and region with the main console. login, tokens and dialog state remain private.&quot;
   [root]
   (let [state @root]
@@ -284,8 +286,9 @@
             (swap! m assoc :phase :ready) &quot;RESET COMPLETE&quot;)
         (or (= &quot;IPL&quot; op) (and (= &quot;LOAD&quot; op) (not tok)))
         (do (check (= phase :ready) &quot;Power on or reset first&quot;)
+            (check (and (not (:guest? @m)) (nil? tok) (nil? cp)) &quot;Local offline operator only&quot;)
             (check (#{&quot;249&quot; &quot;0249&quot;} a) &quot;Only 249 is configured&quot;)
-            (let [boot (ipl/load! image) host (cp/open! dir)]
+            (let [host (cp/open! dir image) boot (:boot host)]
               (reset! (:archive (:runtime host)) true)
               (swap! m assoc :cp host :region-cache (atom {}) :boot boot :phase :running :cics (delay (region/disk-region host (str dir &quot;/cics.img&quot;))))
               &quot;IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE&quot;))
@@ -332,18 +335,18 @@
                   (try (cp/interactive! cp tok input)
                        (finally
                          (when (and (:lease @m) (not (cp/attached? cp tok (:lease @m))))
-                           (swap! m dissoc :tok :lease :uid :system))))))))))))</pre></details></article><article id='L286'><h2><a href='#L286'>login-dialog!</a></h2><small>Private · line 286</small><pre>(login-dialog! [frame auth &amp; [panel]])</pre><p>Copies the hidden input only until authentication on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} login-dialog!
+                           (swap! m dissoc :tok :lease :uid :system))))))))))))</pre></details></article><article id='L287'><h2><a href='#L287'>login-dialog!</a></h2><small>Private · line 287</small><pre>(login-dialog! [frame auth &amp; [panel]])</pre><p>Copies the hidden input only until authentication on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} login-dialog!
   &quot;Copies the hidden input only until authentication on the session worker.&quot;
   [frame auth &amp; [panel]]
   (when-let [[uid chars] (edt! #(binding [display/*owner* frame]
                                   (display/login! (fn [id value] [id (aclone value)]) panel)))]
     (try (auth uid chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L13'><h2><a href='#L13'>machine</a></h2><small>Public · line 13</small><pre>(machine [dir])</pre><p>Creates the console state before POWER ON.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} machine
   &quot;Creates the console state before POWER ON.&quot;
-  [dir] (atom {:dir dir :phase :off :image @assets/ipl-file}))</pre></details></article><article id='L457'><h2><a href='#L457'>open-window!</a></h2><small>Public · line 457</small><pre>(open-window! [root cmd])</pre><p>Create a controller-backed local guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} open-window!
+  [dir] (atom {:dir dir :phase :off :image (str (io/file dir &quot;cp249.ckd&quot;))}))</pre></details></article><article id='L458'><h2><a href='#L458'>open-window!</a></h2><small>Public · line 458</small><pre>(open-window! [root cmd])</pre><p>Create a controller-backed local guest.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} open-window!
   &quot;Create a controller-backed local guest.&quot;
   [root cmd]
   (check (= :running (:phase @root)) &quot;IPL 249 first&quot;)
-  (ctrl/local! #(remote-session root cmd true)))</pre></details></article><article id='L216'><h2><a href='#L216'>password</a></h2><small>Private · line 216</small><pre>(password [frame f])</pre><p>Captures the password separately from the command text and deletes the input buffer even when it is canceled.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} password
+  (ctrl/local! #(remote-session root cmd true)))</pre></details></article><article id='L217'><h2><a href='#L217'>password</a></h2><small>Private · line 217</small><pre>(password [frame f])</pre><p>Captures the password separately from the command text and deletes the input buffer even when it is canceled.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} password
   &quot;Captures the password separately from the command text and deletes the input buffer even when it is canceled.&quot;
   [frame f]
   (let [field (JPasswordField. 24)]
@@ -351,7 +354,7 @@
       (when (field-dialog! frame &quot;Password&quot; field)
         (let [v (.getPassword field)]
           (try (f v) (finally (java.util.Arrays/fill ^chars v (char 0))))))
-      (finally (.setText field &quot;&quot;)))))</pre></details></article><article id='L440'><h2><a href='#L440'>remote-session</a></h2><small>Public · line 440</small><pre>(remote-session [root])
+      (finally (.setText field &quot;&quot;)))))</pre></details></article><article id='L441'><h2><a href='#L441'>remote-session</a></h2><small>Public · line 441</small><pre>(remote-session [root])
 (remote-session [root cmd local?])</pre><p>Recycle the guest after logout while retaining the window and TCP connection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} remote-session
   &quot;Recycle the guest after logout while retaining the window and TCP connection.&quot;
   ([root] (remote-session root &quot;LOGIN&quot; false))
@@ -366,15 +369,15 @@
                 ((:closed @current)))
       :model #((:model @current))
       :handle (fn [&amp; args] (apply (:handle @current) args))
-      :close #((:close @current))})))</pre></details></article><article id='L227'><h2><a href='#L227'>rexx-input</a></h2><small>Private · line 227</small><pre>(rexx-input [frame])</pre><p>Delivers an input to the calling REXX program of the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rexx-input
+      :close #((:close @current))})))</pre></details></article><article id='L228'><h2><a href='#L228'>rexx-input</a></h2><small>Private · line 228</small><pre>(rexx-input [frame])</pre><p>Delivers an input to the calling REXX program of the session.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rexx-input
   &quot;Delivers an input to the calling REXX program of the session.&quot;
   [frame]
   (let [field (JTextField. 32)]
-    (when (field-dialog! frame &quot;REXX input&quot; field) (.getText field))))</pre></details></article><article id='L279'><h2><a href='#L279'>secret!</a></h2><small>Private · line 279</small><pre>(secret! [frame f])</pre><p>Read the password in the window and perform the expensive check on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} secret!
+    (when (field-dialog! frame &quot;REXX input&quot; field) (.getText field))))</pre></details></article><article id='L280'><h2><a href='#L280'>secret!</a></h2><small>Private · line 280</small><pre>(secret! [frame f])</pre><p>Read the password in the window and perform the expensive check on the session worker.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} secret!
   &quot;Read the password in the window and perform the expensive check on the session worker.&quot;
   [frame f]
   (when-let [chars (edt! #(password frame aclone))]
-    (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L464'><h2><a href='#L464'>show-console!</a></h2><small>Public · line 464</small><pre>(show-console! [m login])</pre><p>Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} show-console!
+    (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0))))))</pre></details></article><article id='L465'><h2><a href='#L465'>show-console!</a></h2><small>Public · line 465</small><pre>(show-console! [m login])</pre><p>Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} show-console!
   &quot;Opens an independent guest window or the Operator console. FORCE and Reset close invalid sessions.&quot;
   [m login]
   (let [guest? (:guest? @m)
@@ -468,7 +471,7 @@
                                #(cp/tso! cp guest :command token % nil)
                                #(cp/tso! cp guest :spool token % nil) original))]
         (when (and (= cmd &quot;PASSWORD&quot;) r) (swap! m dissoc :tso))
-        (str r (when (:tso @m) &quot;\nREADY&quot;))))))</pre></details></article><article id='L243'><h2><a href='#L243'>worker</a></h2><small>Public · line 243</small><pre>(worker [label])</pre><p>One serial command stream per window. The CP processor pool remains available for guest programs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} worker
+        (str r (when (:tso @m) &quot;\nREADY&quot;))))))</pre></details></article><article id='L244'><h2><a href='#L244'>worker</a></h2><small>Public · line 244</small><pre>(worker [label])</pre><p>One serial command stream per window. The CP processor pool remains available for guest programs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} worker
   &quot;One serial command stream per window. The CP processor pool remains available for guest programs.&quot;
   [label]
   (java.util.concurrent.Executors/newSingleThreadExecutor

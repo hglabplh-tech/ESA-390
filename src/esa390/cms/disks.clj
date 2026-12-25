@@ -1,7 +1,7 @@
 ;; disks.clj — private minidisks and read-only program links.
 ;; MAINTENANCE.md
 (ns esa390.cms.disks
-  (:require [esa390.classic :as disk] [esa390.cmsfs :as fs]
+  (:require [esa390.vm-version :as ver] [esa390.classic :as disk] [esa390.cmsfs :as fs]
             [esa390.assets :as assets] [clojure.java.io :as io] [clojure.string :as s]))
 
 
@@ -20,7 +20,7 @@
           (fs/operate (merge (get-in db [:volumes (:volume m)]) m) :list nil nil) db)
       (let [id (first (remove (:volumes db) (map #(format "D%05d" %) (range 1 100000))))
             path (str (io/file root (str uid "-" addr "-" id ".fba")))
-            vol {:kind :fba :path path :units 2048}
+            vol {:kind :fba :path path :vm-version ver/current :units 2048}
             m {:source [uid addr] :mode "RW" :volume id :start 2 :length 2046}]
         (disk/format! path :fba id 2048)
         (fs/operate (merge vol m) :init nil nil)

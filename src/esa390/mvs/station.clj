@@ -1,7 +1,7 @@
 ;; station.clj — MVS guest installation and life cycle of address spaces.
 ;; MVS/README.md
 (ns esa390.mvs.station
-  (:require [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
+  (:require [esa390.vm-version :as ver] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
             [esa390.assets :as assets] [esa390.jcl :as jcl] [esa390.cms.decode :as decode]
             [esa390.PSW :as psw] [esa390.interpreter :as vm] [esa390.assembly :as asm]
             [esa390.cc :as cc] [clojure.java.io :as io] [clojure.string :as s]))
@@ -29,7 +29,7 @@
       (with-open [v (d/mount path)]
         (d/create! v "SYS1.IPL" {:lrecl (count record)})
         (d/store! v "SYS1.IPL" [record] false)))
-    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :units 1})
+    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1})
         (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode "RW" :source [uid addr]})
         (update-in [:users uid] assoc :system :mvs :mvs {:address addr :serial serial :sender sender :path path}))))
 

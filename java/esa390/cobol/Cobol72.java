@@ -24,7 +24,7 @@ public final class Cobol72 {
          * @param put scalar field writer
          * @return computed integer or guest status
          */
-        default int cics(int site, java.util.function.Function<String,String> get,
+        default int cics(int site, Function<String,String> get,
                          java.util.function.BiConsumer<String,String> put) {
             throw new UnsupportedOperationException("CICS transaction required");
         }

@@ -1,7 +1,7 @@
 ;; ipl.clj — Starting disk and initial program load.
 ;; MAINTENANCE.md
 (ns esa390.ipl
-  (:require [esa390.assets :as assets] [esa390.classic :as disk] [esa390.assembly :as asm] [esa390.PSW :as psw]
+  (:require [esa390.vm-version :as ver] [esa390.assets :as assets] [esa390.classic :as disk] [esa390.assembly :as asm] [esa390.PSW :as psw]
             [esa390.interpreter :as vm] [esa390.svc :as svc] [esa390.parser :as parser]
             [esa390.cc :as cc] [esa390.subsystem3270 :as t] [clojure.java.io :as io]))
 
@@ -26,7 +26,8 @@
     (disk/format! path :ckd "CP0249" 1)
     (with-open [d (disk/mount path :ckd true)]
       (disk/record! d 0 0 1 (t/ebcdic "IPL1") record1)
-      (disk/record! d 0 0 2 (t/ebcdic "IPL2") (take 144 (concat code (repeat 0)))))))
+      (disk/record! d 0 0 2 (t/ebcdic "IPL2") (take 144 (concat code (repeat 0))))
+      (ver/stamp-image! d))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} decode
@@ -46,7 +47,9 @@
   "Loads the start state from the disk image."
   [path]
   (with-open [d (disk/mount path :ckd false)]
-    (let [[_ a b] (disk/records d 0 0)
+    (let [track (disk/records d 0 0)
+          _ (check (= ver/current (ver/track-version track)) "Incompatible VM boot image")
+          [_ a b] track
           first-record (:data a) data (:data b)]
       (check (and (= [1 2] [(:id a) (:id b)]) (= (t/ebcdic "IPL1") (:key a))
                   (= (t/ebcdic "IPL2") (:key b)) (= 24 (count first-record)) (= 144 (count data))) "Bad IPL track")

@@ -77,20 +77,19 @@
   (locking runtime
     (let [n (.get ^AtomicLong counter)]
       (when (or (not= n @saved) (not= :running phase))
-        (write! (.resolve ^Path root "state.edn") {:generation n :phase phase :utc (str (java.time.Instant/now))})
+        (write! (.resolve ^Path root "state.edn") (assoc (:stamp runtime) :generation n :phase phase :utc (str (java.time.Instant/now))))
         (reset! saved n)))))
 
 
 (defn ^{:static true :edit "2026-12-21"} start!
   "Starts a daemon metadata tick after the directory lock has been acquired."
-  [^Path root]
-  (let [file (.toFile (.resolve root "state.edn"))
-        last-n (if (.isFile file) (:generation (edn/read-string (hio/read-text file :encoding "UTF-8"))) 0)
+  [^Path root db marker]
+  (let [last-n (get marker :generation 0)
         period (Long/parseLong (or (System/getProperty "esa390.tick.ms") "1000"))
         _ (when-not (<= 50 period 60000) (throw (ex-info "Tick must be 50..60000 ms" {})))
         timer (Executors/newSingleThreadScheduledExecutor
                (reify ThreadFactory (newThread [_ task] (doto (Thread. task "ESA390-checkpoint") (.setDaemon true)))))
-        runtime {:root root :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
+        runtime {:root root :stamp (select-keys db [:vm-version :vm-version-utc]) :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
                  :closing (atom false) :archive (atom false) :gate (Object.)}]
     (tick! runtime :running)
     (HostIO/watch root (:counter runtime))

@@ -1,222 +1,169 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit.core</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit.core</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/xedit/core.clj</p><a href='unit-107.html'>esa390.rexx.parse</a><article id='L24'><h2><a href='#L24'>amount</a></h2><small>Public · line 24</small><pre>(amount [x n])</pre><p>Determines the number of affected lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} amount
-  &quot;Determines the number of affected lines.&quot;
-  [x n] (let [v (if (= x &quot;*&quot;) n (number (or x &quot;1&quot;)))]
-                     (check (&lt;= 1 v 100000) &quot;Invalid count&quot;) v))</pre></details></article><article id='L159'><h2><a href='#L159'>change-text</a></h2><small>Public · line 159</small><pre>(change-text [e arg])</pre><p>Replaces the found text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} change-text
-  &quot;Replaces the found text.&quot;
-  [e arg]
-  (check (seq arg) &quot;CHANGE /old/new/ [count] [G]&quot;)
-  (let [[old new opts] (s/split (subs arg 1) (pattern e (subs arg 0 1)) 3)
-        _ (check (and (seq old) new) &quot;Invalid CHANGE&quot;)
-        [a b] (s/split (s/upper-case (s/trim (or opts &quot;&quot;))) #&quot;\s+&quot;)
-        i (max 0 (dec (:pos e))) end (min (size e) (+ i (amount (when-not (#{&quot;G&quot; &quot;&quot;} a) a) (size e))))
-        re (pattern e old) f (if (or (= a &quot;G&quot;) (= b &quot;G&quot;)) s/replace s/replace-first)
-        hits (filter #(re-find re ((:lines e) %)) (range i end))]
-    (when (empty? hits) (fail 2 &quot;No match&quot;))
-    (assoc (reduce #(update-in %1 [:lines %2] f re (s/re-quote-replacement new)) e hits)
-           :pos (inc (last hits)) :change arg :message (str (count hits) &quot; records matched&quot;))))</pre></details></article><article id='L13'><h2><a href='#L13'>check</a></h2><small>Public · line 13</small><pre>(check [ok msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [ok msg] (when-not ok (fail 5 msg)))</pre></details></article><article id='L272'><h2><a href='#L272'>command</a></h2><small>Public · line 272</small><pre>(command [e op arg vars])</pre><p>Processes an XEDIT command line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command
-  &quot;Processes an XEDIT command line.&quot;
-  [e op arg vars]
-  (let [i (dec (:pos e)) n (size e) line (current e) x (text-case e arg)
-        qty #(amount (not-empty arg) (- n i))
-        offset #(if (empty? arg) % (amount arg n))
-        span #(do (real! e) (min (- n i) (qty)))
-        transform #(let [k (span)] (splice e i k (mapv % (subvec (:lines e) i (+ i k)))))]
-    (case op
-      &quot;TOP&quot; (position e 0) (&quot;BOT&quot; &quot;BOTTOM&quot;) (position e n)
-      (&quot;N&quot; &quot;NEXT&quot; &quot;DOWN&quot; &quot;DOW&quot;) (position e (+ (:pos e) (offset 1)))
-      (&quot;U&quot; &quot;UP&quot;) (position e (- (:pos e) (offset 1)))
-      (&quot;F&quot; &quot;FORWARD&quot;) (page e (* 18 (offset 1)))
-      (&quot;B&quot; &quot;BACKWARD&quot;) (page e (* -18 (offset 1)))
-      &quot;LEFT&quot; (update e :col #(max 1 (- % (offset 70))))
-      &quot;RIGHT&quot; (update e :col #(min 99999 (+ % (offset 70))))
-      (&quot;L&quot; &quot;LOC&quot; &quot;LOCATE&quot; &quot;FIND&quot;) (locate e arg)
-      &quot;RLOCATE&quot; (locate e (or (:search e) (fail 5 &quot;No search&quot;)))
-      (&quot;C&quot; &quot;CH&quot; &quot;CHANGE&quot;) (change-text e arg)
-      &quot;RCHANGE&quot; (change-text e (or (:change e) (fail 5 &quot;No change&quot;)))
-      (&quot;I&quot; &quot;IN&quot; &quot;INPUT&quot;) (insert e [x])
-      (&quot;A&quot; &quot;ADD&quot;) (insert e (repeat (qty) &quot;&quot;))
-      (&quot;R&quot; &quot;REP&quot; &quot;REPLACE&quot;) (do (real! e) (assoc-in e [:lines i] x))
-      (&quot;D&quot; &quot;DEL&quot; &quot;DELETE&quot;) (splice e i (span) [])
-      (&quot;DUP&quot; &quot;DUPLICATE&quot;) (do (real! e) (insert e (repeat (qty) line)))
-      &quot;UPPERCASE&quot; (transform s/upper-case) &quot;LOWERCASE&quot; (transform s/lower-case)
-      &quot;SORT&quot; (let [k (if (empty? arg) (- n i) (span))]
-               (real! e) (splice e i k (sort (subvec (:lines e) i (+ i k)))))
-      &quot;JOIN&quot; (do (real! e) (check (&lt; (:pos e) n) &quot;No next line&quot;)
-                 (splice e i 2 [(str line arg ((:lines e) (inc i)))]))
-      &quot;SPLIT&quot; (let [c (dec (offset (:col e)))] (real! e) (check (&lt;= 0 c (count line)) &quot;Column outside line&quot;)
-                (splice e i 1 [(subs line 0 c) (subs line c)]))
-      &quot;SET&quot; (settings e arg)
-      &quot;PRESERVE&quot; (update e :saved (fnil conj []) (:settings e))
-      &quot;RESTORE&quot; (do (check (seq (:saved e)) &quot;No preserved settings&quot;)
-                    (assoc e :settings (peek (:saved e)) :saved (pop (:saved e))))
-      (&quot;EXTRACT&quot; &quot;EX&quot;) (extract e arg vars)
-      (&quot;Q&quot; &quot;QUERY&quot;) (let [k (s/upper-case arg)] (assoc e :message (str k &quot; &quot; (s/join &quot; &quot; (item e k)))))
-      (&quot;MSG&quot; &quot;MESSAGE&quot; &quot;EMSG&quot;) (assoc e :message arg)
-      &quot;HELP&quot; (assoc e :message &quot;I text | R text | /find/ | C/a/b/ * G | D n | UNDO | SAVE | FILE | QUIT&quot;)
-      &quot;UNDO&quot; (history e :undo :redo) &quot;REDO&quot; (history e :redo :undo)
-      (fail 1 (str &quot;Unknown subcommand &quot; op)))))</pre></details></article><article id='L36'><h2><a href='#L36'>contents</a></h2><small>Public · line 36</small><pre>(contents [{:keys [lines newline]}])</pre><p>Adds the editor lines to the file contents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} contents
-  &quot;Adds the editor lines to the file contents.&quot;
-  [{:keys [lines newline]}]
-  (str (s/join &quot;\n&quot; lines) (when (and (seq lines) (or newline (= &quot;&quot; (peek lines)))) &quot;\n&quot;)))</pre></details></article><article id='L64'><h2><a href='#L64'>current</a></h2><small>Public · line 64</small><pre>(current [e])</pre><p>Determines the current line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} current
-  &quot;Determines the current line.&quot;
-  [e] (get (:lines e) (dec (:pos e)) &quot;&quot;))</pre></details></article><article id='L42'><h2><a href='#L42'>dirty?</a></h2><small>Public · line 42</small><pre>(dirty? [e])</pre><p>Check for unsecured changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dirty?
-  &quot;Check for unsecured changes.&quot;
-  [e] (not= (contents e) (or (:original e) &quot;&quot;)))</pre></details></article><article id='L105'><h2><a href='#L105'>edited</a></h2><small>Public · line 105</small><pre>(edited [old new])</pre><p>Indicates the changed buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} edited
-  &quot;Indicates the changed buffer.&quot;
-  [old new]
-  (if (= (:lines old) (:lines new)) new
-    (do (check (and (&lt;= (size new) 100000) (&lt;= (count (contents new)) 4194304)) &quot;Buffer limit&quot;)
-        (-&gt; new (update :alter inc) (assoc :redo [])
-            (update :undo #(vec (take-last 64 (conj % (snapshot old)))))))))</pre></details></article><article id='L197'><h2><a href='#L197'>extract</a></h2><small>Public · line 197</small><pre>(extract [e arg vars])</pre><p>Provides the requested EXTRACT values.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} extract
-  &quot;Provides the requested EXTRACT values.&quot;
-  [e arg vars]
-  (check (and vars (seq arg)) &quot;EXTRACT requires a REXX caller and delimiter&quot;)
-  (let [keys (remove empty? (map #(s/upper-case (s/trim %))
-                              (s/split (subs arg 1) (pattern e (subs arg 0 1)))))]
-    (doseq [k keys :let [v (item e k)]]
-      (doseq [[i x] (map-indexed vector (cons (count v) v))]
-        (p/assign vars (str k &quot;.&quot; i) x))) e))</pre></details></article><article id='L8'><h2><a href='#L8'>fail</a></h2><small>Public · line 8</small><pre>(fail [rc msg])</pre><p>Ends the current processing path with a diagnosis.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} fail
-  &quot;Ends the current processing path with a diagnosis.&quot;
-  [rc msg] (throw (ex-info msg {:rc rc})))</pre></details></article><article id='L74'><h2><a href='#L74'>first-row</a></h2><small>Public · line 74</small><pre>(first-row [e])</pre><p>Determines the first line displayed.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} first-row
-  &quot;Determines the first line displayed.&quot;
-  [e] (or (:page-top e) (max 1 (- (:pos e) 8))))</pre></details></article><article id='L98'><h2><a href='#L98'>history</a></h2><small>Public · line 98</small><pre>(history [e from to])</pre><p>Manages the sequence of processing statuses.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} history
-  &quot;Manages the sequence of processing statuses.&quot;
-  [e from to]
-  (let [v (from e)] (check (seq v) &quot;History empty&quot;)
-    (-&gt; (merge e (peek v)) (update from pop) (update to conj (snapshot e)))))</pre></details></article><article id='L47'><h2><a href='#L47'>init</a></h2><small>Public · line 47</small><pre>(init [id text])</pre><p>Initialize the buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} init
-  &quot;Initialize the buffer.&quot;
-  [id text]
-  (let [v (records text)]
-    {:id id :recfm &quot;F&quot; :lrecl 80 :original text :lines v :newline (boolean (and text (s/ends-with? text &quot;\n&quot;)))
-     :pos (min 1 (count v)) :ins? true :undo [] :redo [] :col 1 :alter 0 :marks {}
-     :settings {:case &quot;MIXED&quot; :respect false :prefix true :number false :wrap false
-                :pf {1 &quot;HELP&quot; 2 &quot;EDIT&quot; 3 &quot;QUIT&quot; 4 &quot;CMDLINE&quot; 5 &quot;RCHANGE&quot; 6 &quot;SAVE&quot;
-                     7 &quot;BACKWARD&quot; 8 &quot;FORWARD&quot; 9 &quot;=&quot; 10 &quot;LEFT 40&quot; 11 &quot;RIGHT 40&quot; 12 &quot;FILE&quot;}}
-     :message (if text &quot;Ready&quot; &quot;New file&quot;)}))</pre></details></article><article id='L125'><h2><a href='#L125'>insert</a></h2><small>Public · line 125</small><pre>(insert [e rows])</pre><p>Add new lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} insert
-  &quot;Add new lines.&quot;
-  [e rows] (splice e (min (:pos e) (size e)) 0 rows))</pre></details></article><article id='L177'><h2><a href='#L177'>item</a></h2><small>Public · line 177</small><pre>(item [e key])</pre><p>Read a single editor property.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} item
-  &quot;Read a single editor property.&quot;
-  [e key]
-  (let [[fnm ft fm] (s/split (:id e) #&quot; &quot;) cfg (:settings e) on #(if % &quot;ON&quot; &quot;OFF&quot;)]
-    (if (re-matches #&quot;PF(?:\s+[0-9]{1,2})?&quot; key) (pf-query e key)
-      (case key
-      &quot;LINE&quot; [(:pos e)] &quot;SIZE&quot; [(size e)] &quot;FNAME&quot; [fnm] &quot;FTYPE&quot; [ft] &quot;FMODE&quot; [fm]
-      &quot;CURLINE&quot; [&quot;ON&quot; (+ 3 (- (:pos e) (first-row e))) (current e) (on (dirty? e))]
-      &quot;COLUMN&quot; [(:col e)] &quot;TOF&quot; [(if (zero? (:pos e)) 1 0)] &quot;EOF&quot; [(if (&gt; (:pos e) (size e)) 1 0)]
-      &quot;ALTER&quot; [(:alter e) (:alter e)] &quot;LENGTH&quot; [(count (current e))]
-      &quot;CASE&quot; [(:case cfg) (if (:respect cfg) &quot;RESPECT&quot; &quot;IGNORE&quot;)]
-      &quot;WIDTH&quot; [(or (:width e) (max 80 (:lrecl e)))]
-      &quot;RECFM&quot; [(:recfm e)] &quot;LRECL&quot; [(:lrecl e)]
-      &quot;CAPS&quot; [(on (= &quot;UPPER&quot; (:case cfg)))]
-      &quot;INSERT&quot; [(on (:ins? e))]
-      &quot;PREFIX&quot; [(on (:prefix cfg))] &quot;NUMBER&quot; [(on (:number cfg))] &quot;WRAP&quot; [(on (:wrap cfg))]
-      &quot;RING&quot; [(inc (count (:ring e)))] &quot;POINT&quot; [(s/join &quot; &quot; (for [[k i] (:marks e) :when (= i (:pos e))] k))]
-      (fail 5 (str &quot;Unknown item &quot; key))))))</pre></details></article><article id='L137'><h2><a href='#L137'>locate</a></h2><small>Public · line 137</small><pre>(locate [e target])</pre><p>Positioned on a hit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} locate
-  &quot;Positioned on a hit.&quot;
-  [e target]
-  (let [n (:pos e) end (inc (size e)) k (s/upper-case target)]
-    (cond
-      (= target &quot;*&quot;) (position e end)
-      (= target &quot;-*&quot;) (position e 0)
-      (s/starts-with? target &quot;.&quot;) (position e (or (get-in e [:marks k]) (fail 2 &quot;Point not found&quot;)))
-      (re-matches #&quot;:\d+&quot; target) (position e (number (subs target 1)))
-      (re-matches #&quot;[+-]?\d+&quot; target) (position e (+ n (number target)))
-      :else
-      (let [back (s/starts-with? target &quot;-&quot;) t (s/replace-first target #&quot;^[+-]&quot; &quot;&quot;)
-            _ (check (seq t) &quot;Missing target&quot;) d (first t)
-            x (if (Character/isLetterOrDigit ^char d) t
-                (subs t 1 (if (and (&gt; (count t) 1) (= d (last t))) (dec (count t)) (count t))))
-            re (pattern e x)
-            idx (if back (range (dec n) 0 -1) (range (inc n) end))
-            more (when (get-in e [:settings :wrap]) (if back (range (dec end) n -1) (range 1 n)))
-            i (some #(when (re-find re (get (:lines e) (dec %))) %) (concat idx more))]
-        (if i (assoc e :pos i :search target) (fail 2 &quot;Target not found&quot;))))))</pre></details></article><article id='L18'><h2><a href='#L18'>number</a></h2><small>Public · line 18</small><pre>(number [v])</pre><p>Read the line number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} number
-  &quot;Read the line number.&quot;
-  [v]
-  (let [n (parse-long v)] (check (and n (&lt;= -9999999 n 9999999)) &quot;Invalid number&quot;) n))</pre></details></article><article id='L316'><h2><a href='#L316'>overflow</a></h2><small>Public · line 316</small><pre>(overflow [e])</pre><p>Return the first record exceeding the buffer limit.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} overflow
-  &quot;Return the first record exceeding the buffer limit.&quot;
-  [e]
-  (some identity (map-indexed (fn [i line]
-                                (if (&gt; (count line) (or (:width e) 65535))
-                                  (str &quot;Line &quot; (inc i) &quot; exceeds WIDTH &quot; (:width e))
-                                  (when (&gt; (count line) (:lrecl e))
-                                  (format &quot;Error: line %d length %d exceeds %s %d&quot;
-                                          (inc i) (count line) (:recfm e) (:lrecl e)))))
-                              (:lines e))))</pre></details></article><article id='L84'><h2><a href='#L84'>page</a></h2><small>Private · line 84</small><pre>(page [e delta])</pre><p>Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} page
-  &quot;Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF.&quot;
-  [e delta]
-  (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (&lt; (size e) 100)))
-    (let [top (max 1 (min (max 82 (- (size e) 17)) (+ (first-row e) delta)))]
-      (assoc (position e top) :page-top top))
-    (position e (+ (:pos e) delta))))</pre></details></article><article id='L130'><h2><a href='#L130'>pattern</a></h2><small>Public · line 130</small><pre>(pattern [e x])</pre><p>Creates the search pattern.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} pattern
-  &quot;Creates the search pattern.&quot;
-  [e x]
-  (java.util.regex.Pattern/compile (java.util.regex.Pattern/quote x)
-    (if (get-in e [:settings :respect]) 0 66)))</pre></details></article><article id='L226'><h2><a href='#L226'>pf-legend</a></h2><small>Public · line 226</small><pre>(pf-legend [e])</pre><p>Render the effective bindings, abbreviated only when the screen is too narrow.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-legend
-  &quot;Render the effective bindings, abbreviated only when the screen is too narrow.&quot;
-  [e]
-  (let [keys (sort-by key (remove (comp s/blank? val) (get-in e [:settings :pf])))
-        full (str &quot;PF &quot; (s/join &quot; &quot; (map (fn [[n cmd]] (str n &quot;=&quot; cmd)) keys)))
-        labels (map (fn [[n cmd]] (str n &quot;=&quot; (first (s/split cmd #&quot;\s+&quot;)))) keys)
-        text (if (&lt;= (count full) 79) full (str &quot;PF &quot; (s/join &quot; &quot; labels)))]
-    (if (&lt;= (count text) 79) text
-      (str (subs text 0 (max 0 (.lastIndexOf (subs text 0 66) &quot; &quot;))) &quot; ... QUERY PF&quot;))))</pre></details></article><article id='L237'><h2><a href='#L237'>pf-query</a></h2><small>Public · line 237</small><pre>(pf-query [e arg])</pre><p>Show exact bindings including OFF for an explicitly queried key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-query
-  &quot;Show exact bindings including OFF for an explicitly queried key.&quot;
-  [e arg]
-  (let [[_ raw] (re-matches #&quot;(?i)PF(?:\s+([0-9]{1,2}))?&quot; (s/trim arg))
-        n (some-&gt; raw parse-long) bindings (get-in e [:settings :pf])]
-    (check (or (nil? n) (&lt;= 1 n 24)) &quot;PF 1-24&quot;)
-    (mapv (fn [k] (str &quot;PF&quot; k &quot; = &quot; (get bindings k &quot;OFF&quot;)))
-          (if n [n] (range 1 25)))))</pre></details></article><article id='L208'><h2><a href='#L208'>pf-setting?</a></h2><small>Public · line 208</small><pre>(pf-setting? [arg])</pre><p>Identify every supported PF SET spelling.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pf-setting?
-  &quot;Identify every supported PF SET spelling.&quot;
-  [arg]
-  (boolean (re-find #&quot;(?i)^['\&quot;]?(?:PF|F)(?:\s|[0-9])&quot; (s/trim arg))))</pre></details></article><article id='L79'><h2><a href='#L79'>position</a></h2><small>Public · line 79</small><pre>(position [e n])</pre><p>Sets the current position.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} position
-  &quot;Sets the current position.&quot;
-  [e n] (assoc (dissoc e :page-top) :pos (min (inc (size e)) (max 0 n))))</pre></details></article><article id='L69'><h2><a href='#L69'>real!</a></h2><small>Public · line 69</small><pre>(real! [e])</pre><p>Request a real data line.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} real!
-  &quot;Request a real data line.&quot;
-  [e] (check (&lt;= 1 (:pos e) (size e)) &quot;At file boundary&quot;))</pre></details></article><article id='L30'><h2><a href='#L30'>records</a></h2><small>Public · line 30</small><pre>(records [text])</pre><p>Decomposes the content into editor lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
-  &quot;Decomposes the content into editor lines.&quot;
-  [text]
-    (if (empty? text) [] (vec (s/split (s/replace text #&quot;\n\z&quot; &quot;&quot;) #&quot;\n&quot; -1))))</pre></details></article><article id='L214'><h2><a href='#L214'>set-pf</a></h2><small>Public · line 214</small><pre>(set-pf [e arg])</pre><p>Bind PF1 through PF24; OFF, NONE or an empty command clears a key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} set-pf
-  &quot;Bind PF1 through PF24; OFF, NONE or an empty command clears a key.&quot;
-  [e arg]
-  (let [[_ raw command] (re-matches #&quot;(?i)['\&quot;]?(?:PF|F)\s*([0-9]{1,2})['\&quot;]?(?:\s+(.*))?&quot; (s/trim arg))
-        n (some-&gt; raw parse-long)
-        cmd (s/trim (or command &quot;&quot;))]
-    (check (and n (&lt;= 1 n 24) (&lt;= (count cmd) 240) (not (re-find #&quot;[\r\n\x00]&quot; cmd))) &quot;SET PF1..PF24 command (or OFF)&quot;)
-    (-&gt; (if (or (empty? cmd) (#{&quot;OFF&quot; &quot;NONE&quot;} (s/upper-case cmd)))
-          (update-in e [:settings :pf] dissoc n) (assoc-in e [:settings :pf n] cmd))
-        (assoc :message (str &quot;PF&quot; n &quot; = &quot; (if (empty? cmd) &quot;OFF&quot; cmd))))))</pre></details></article><article id='L247'><h2><a href='#L247'>settings</a></h2><small>Public · line 247</small><pre>(settings [e arg])</pre><p>Processes the editor options.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} settings
-  &quot;Processes the editor options.&quot;
-  [e arg]
-  (let [[k v w] (s/split (s/upper-case arg) #&quot;\s+&quot; 3)]
-    (if (pf-setting? arg) (set-pf e arg)
-      (case (case k (&quot;LR&quot; &quot;LRE&quot; &quot;LREC&quot;) &quot;LRECL&quot; &quot;RECF&quot; &quot;RECFM&quot; k)
-      &quot;LRECL&quot; (let [n (number v)] (check (and (nil? w) (&lt;= 1 n 65535)) &quot;LRECL 1..65535&quot;)
-                (check (not (:ispf e)) &quot;Dataset attributes are fixed&quot;) (assoc e :lrecl n))
-      &quot;RECFM&quot; (do (check (and (nil? w) (not (:ispf e)) (#{&quot;F&quot; &quot;V&quot;} v)) &quot;Use F or V on CMS&quot;) (assoc e :recfm v))
-      &quot;INSERT&quot; (do (check (and (nil? w) (#{&quot;ON&quot; &quot;OFF&quot; &quot;TOGGLE&quot;} v)) &quot;SET INSERT ON|OFF|TOGGLE&quot;)
-                   (assoc e :ins? (case v &quot;ON&quot; true &quot;OFF&quot; false &quot;TOGGLE&quot; (not (:ins? e)))))
-      (&quot;PREFIX&quot; &quot;NUMBER&quot; &quot;WRAP&quot;) (do (check (#{&quot;ON&quot; &quot;OFF&quot;} v) &quot;Use ON or OFF&quot;)
-                                      (assoc-in e [:settings (keyword (s/lower-case k))] (= v &quot;ON&quot;)))
-      &quot;CASE&quot; (do (check (#{&quot;MIXED&quot; &quot;UPPER&quot;} v) &quot;CASE MIXED or UPPER&quot;)
-                 (update e :settings merge {:case v :respect (= w &quot;RESPECT&quot;)}))
-      &quot;POINT&quot; (do (real! e) (check (s/starts-with? v &quot;.&quot;) &quot;Use .name&quot;)
-                  (assoc-in e [:marks v] (:pos e)))
-      (fail 5 &quot;Unknown setting&quot;)))))</pre></details></article><article id='L59'><h2><a href='#L59'>size</a></h2><small>Public · line 59</small><pre>(size [e])</pre><p>Provides the number of lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} size
-  &quot;Provides the number of lines.&quot;
-  [e] (count (:lines e)))</pre></details></article><article id='L93'><h2><a href='#L93'>snapshot</a></h2><small>Public · line 93</small><pre>(snapshot [e])</pre><p>Secures lines, position, marks and line end for Undo.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} snapshot
-  &quot;Secures lines, position, marks and line end for Undo.&quot;
-  [e] (select-keys e [:lines :pos :marks :newline]))</pre></details></article><article id='L114'><h2><a href='#L114'>splice</a></h2><small>Public · line 114</small><pre>(splice [e at n rows])</pre><p>Replaces a continuous row range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} splice
-  &quot;Replaces a continuous row range.&quot;
-  [e at n rows]
-  (let [v (:lines e) end (+ at n) delta (- (count rows) n)]
-    (check (&lt;= 0 at end (count v)) &quot;Invalid range&quot;)
-    (-&gt; e (assoc :lines (into (into (into [] (subvec v 0 at)) rows) (subvec v end)))
-        (update :marks #(into {} (for [[k i] % :when (or (&lt;= i at) (&gt; i end) (= delta 0))]
-                                   [k (if (&gt; i end) (+ i delta) i)])))
-        (position (+ at (count rows) (if (empty? rows) 1 0))))))</pre></details></article><article id='L267'><h2><a href='#L267'>text-case</a></h2><small>Public · line 267</small><pre>(text-case [e x])</pre><p>Apply the uppercase or lowercase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text-case
-  &quot;Apply the uppercase or lowercase.&quot;
-  [e x] (if (= &quot;UPPER&quot; (get-in e [:settings :case])) (s/upper-case x) x))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.windows-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.windows-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/windows_test.clj</p><a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L60'><h2><a href='#L60'>cms-grid</a></h2><small>Test · line 60</small><pre>(cms-grid [])</pre><p>Exercise CMS field editing on the terminal grid.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CMS field editing on the terminal grid.&quot;} cms-grid
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
+           issue #(es/issue! %1 %2 (fn [f] (f (char-array &quot;temporary-passphrase&quot;))))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (issue m line))
+         (let [g (es/guest-machine m)
+               _ (issue g &quot;LOGIN MAIN&quot;)
+               p (es/edt! #(es/console-panel g nil))
+               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
+               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
+               send! (fn [text] (key! :text text) (key! 10 nil))
+               rows #(es/edt! (fn [] (t/display ((:model v)))))
+               wait-for (fn [pred] (loop [n 300] (cond (pred) true (zero? n) false
+                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
+           (swap! g assoc :grid v)
+           (try
+             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Before&quot;)))
+             (es/edt! (:start v))
+             (is (.contains (first (rows)) &quot;READY&quot;))
+             (reset! (:visible v) false)
+             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Hidden&quot;)))
+             (reset! (:visible v) true)
+             (key! :text &quot;A&quot;)
+             (let [before ((:model v))]
+               (issue g &quot;CP MSG MAIN MessageOne&quot;)
+               (issue g &quot;MSG MAIN MessageTwo&quot;)
+               (is (.contains (str (rows)) &quot;MessageOne&quot;))
+               (key! :text &quot;Z&quot;)
+               (key! 10 nil)
+               (is (.contains (str (rows)) &quot;MessageTwo&quot;))
+               (key! 10 nil)
+               (is (= before ((:model v))))
+               (let [log (slurp (str root &quot;/data/SYSLOG.LOG&quot;))]
+                 (is (.contains log &quot;MAIN DIRECT TO=MAIN DELIVERED&quot;))
+                 (is (.contains log &quot;MAIN DIRECT TO=MAIN OFFLINE&quot;))
+                 (is (not (.contains log &quot;MessageOne&quot;)))))
+             (key! 8 nil)
+             (send! &quot;LIST FILES C1&quot;)
+             (is (wait-for #(not @(:busy p))))
+             (is (.contains (str (rows)) &quot;FILELIST EXEC C&quot;))
+             (send! &quot;EXEC RXPANEL&quot;)
+             (is (wait-for #(some? @(:request v))))
+             (when @(:request v)
+               (is (.contains (str (rows)) &quot;CMS Directory&quot;))
+               (key! :text &quot;Harry&quot;)
+               (let [before ((:model v))]
+                 (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Hold&quot;)
+                 (is (.contains (str (rows)) &quot;Hold&quot;))
+                 (key! 10 nil)
+                 (is (= before ((:model v)))))
+               (key! 9 nil) (key! :text &quot;1234&quot;) (key! 10 nil)
+               (is (wait-for #(not @(:busy p))))
+               (is (.contains (str (rows)) &quot;Harry&quot;))
+               (is (.contains (str (rows)) &quot;1234&quot;)))
+             (send! &quot;FILE LIST C1&quot;)
+             (is (wait-for #(not @(:busy p))))
+             (is (.contains (first (rows)) &quot;FILE LIST C&quot;))
+             (let [before ((:model v))]
+               (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Interrupted&quot;)
+               (is (.contains (str (rows)) &quot;Interrupted&quot;))
+               (key! 10 nil)
+               (is (= before ((:model v)))))
+             (key! 114 nil)
+             (is (wait-for #(.contains (first (rows)) &quot;READY&quot;)))
+             (finally (es/edt! (:close v)) (es/disconnect! g))))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L130'><h2><a href='#L130'>filelist-grid</a></h2><small>Test · line 130</small><pre>(filelist-grid [])</pre><p>Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.&quot;} filelist-grid
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
+           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (es/issue! m line secret))
+         (let [g (es/guest-machine m)
+               _ (es/issue! g &quot;LOGIN MAIN&quot; secret)
+               host (:cp @g) tok (:tok @g)
+               other (cp/logon! host &quot;OPERATOR&quot; (char-array &quot;temporary-passphrase&quot;))
+               c #(cp/command! host tok %)
+               p (es/edt! #(es/console-panel g nil))
+               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
+               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
+               send! (fn [text] (key! :text text) (key! 10 nil))
+               b #(get-in @(:live host) [tok :editor])
+               barrier! #(.get (.submit (:worker @g) ^java.util.concurrent.Callable (fn [] true)) 5 java.util.concurrent.TimeUnit/SECONDS)
+               wait-for (fn [pred] (loop [n 500] (cond (pred) true (zero? n) false
+                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
+           (swap! g assoc :grid v)
+           (try
+             (es/edt! (:start v))
+             (doseq [i (range 1 24)] (c (format &quot;WRITE G%03d DATA B row%d&quot; i i)))
+             (c &quot;WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0&quot;)
+             (send! &quot;FILELIST G* DATA B&quot;)
+             (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
+             (key! 34 nil) (is (= 20 (:pos (b))))
+             (key! 33 nil) (is (= 1 (:pos (b))))
+             (is (= 23 (count (c &quot;FILELIST G* DATA B&quot;))))
+             (key! 116 nil) (barrier!)
+             (is (wait-for #(= &quot;G001 DATA B&quot; (:id (b)))))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(= &quot;G* DATA B&quot; (:directory (b)))))
+             (key! 118 nil) (barrier!)
+             (is (wait-for #(= 22 (count (:lines (b))))))
+             (is (empty? (c &quot;FILELIST G001 DATA B&quot;)))
+             (is (= &quot;row2&quot; (c &quot;TYPE G002 DATA B&quot;)))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(nil? (b))))
+             (send! &quot;FILELIST PROMPT EXEC B&quot;)
+             (is (wait-for #(and (= &quot;PROMPT EXEC B&quot; (:directory (b))) (not @(:busy p)))))
+             (send! &quot;EXEC&quot;)
+             (is (wait-for #(some? @(:request v))))
+             (is (wait-for #(clojure.string/includes? (str (es/edt! (fn [] (t/display ((:model v)))))) &quot;Enter text&quot;)))
+             ;; The CP monitor must not be held across the program's input wait.
+             (let [probe (future (cp/command! host other &quot;QUERY USERID&quot;))]
+               (is (= &quot;OPERATOR&quot; (deref probe 2000 :blocked)))
+               (future-cancel probe))
+             (send! &quot;HELLO&quot;) (barrier!)
+             (is (wait-for #(and (nil? @(:request v)) (= [&quot;Enter text&quot; &quot;HELLO&quot;] (:last-output (b))))))
+             (is (= &quot;PROMPT EXEC B&quot; (:directory (b))))
+             (key! 114 nil) (barrier!)
+             (is (wait-for #(nil? (b))))
+             (finally (es/edt! (:close v)) (es/disconnect! g))))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L41'><h2><a href='#L41'>login-dialog-dispatch</a></h2><small>Test · line 41</small><pre>(login-dialog-dispatch [])</pre><p>Select the correct login dialog for a new window.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Select the correct login dialog for a new window.&quot;} login-dialog-dispatch
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
+           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (es/issue! m line secret))
+         (let [g (es/guest-machine m)]
+           (try
+             (binding [esa390.rexx.runtime/*io* {:login (fn [auth] (auth &quot;MAIN&quot; (char-array &quot;temporary-passphrase&quot;)))}]
+               (is (= &quot;MAIN  CMS READY&quot; (es/issue! g &quot;LOGON&quot; secret))))
+             (is (= &quot;MAIN&quot; (:uid @g)))
+             (is (nil? (:tok @m)))
+             (es/issue! m &quot;SYSTEM RESET&quot; secret)
+             (is (thrown? Exception (es/issue! g &quot;QUERY USERID&quot; secret)))
+             (finally (es/disconnect! g))))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>parallel-guests</a></h2><small>Test · line 8</small><pre>(parallel-guests [])</pre><p>Keep concurrent guest execution isolated.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Keep concurrent guest execution isolated.&quot;} parallel-guests
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
+           issue (fn [session line] (es/issue! session line (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (issue m line))
+         (let [a (es/guest-machine m) b (es/guest-machine m)
+               send-job (fn [g line] (.submit (:worker @g) ^java.util.concurrent.Callable
+                                             (fn [] [(Thread/currentThread) (issue g line)])))]
+           (try
+             (let [x (send-job a &quot;LOGON MAIN&quot;) y (send-job b &quot;LOGIN OPERATOR&quot;)]
+               (is (not= (first (.get x)) (first (.get y))))
+               (is (nil? (:tok @m)))
+               (is (= 2 (count @(:live (:cp @m)))))
+               (is (thrown? Exception (issue a &quot;POWER OFF&quot;)))
+               (is (identical? (:cp @a) (:cp @b)))
+               (is (not= (:tok @a) (:tok @b)))
+               (let [p (es/edt! #(es/console-panel a nil))]
+                 (es/edt! #((:submit p) &quot;QUERY USERID&quot;))
+                 (.get (send-job a &quot;STATUS&quot;))
+                 (is (.contains (es/edt! #(.getText (:output p))) &quot;MAIN&quot;)))
+           (let [received (atom nil)]
+             (cp/attach-display! (:cp @a) (:tok @a) (fn [msg] (reset! received msg) :ok))
+               (issue b &quot;MSG MAIN Test&quot;)
+               (is (= &quot;Test&quot; (:text @received))))
+               (es/disconnect! b)
+               (is (= &quot;MAIN&quot; (issue a &quot;QUERY USERID&quot;)))
+               (is (= :running (:phase @m))))
+             (finally (es/disconnect! a) (es/disconnect! b))))
+         (finally (es/stop! m)))))))</pre></details></article></html>

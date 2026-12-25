@@ -4,6 +4,7 @@
     <wildcardResourcePatterns>
       <entry name="!CICS:*" />
       <entry name="!CMS:*" />
+      <entry name="!MVS:*" />
       <entry name="!VSE:*" />
       <entry name="!dev-resources:*" />
       <entry name="!examples:*" />

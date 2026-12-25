@@ -1,169 +1,67 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.windows-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.windows-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/windows_test.clj</p><a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L60'><h2><a href='#L60'>cms-grid</a></h2><small>Test · line 60</small><pre>(cms-grid [])</pre><p>Exercise CMS field editing on the terminal grid.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CMS field editing on the terminal grid.&quot;} cms-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue #(es/issue! %1 %2 (fn [f] (f (char-array &quot;temporary-passphrase&quot;))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (issue m line))
-         (let [g (es/guest-machine m)
-               _ (issue g &quot;LOGIN MAIN&quot;)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               rows #(es/edt! (fn [] (t/display ((:model v)))))
-               wait-for (fn [pred] (loop [n 300] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Before&quot;)))
-             (es/edt! (:start v))
-             (is (.contains (first (rows)) &quot;READY&quot;))
-             (reset! (:visible v) false)
-             (is (thrown-with-msg? Exception #&quot;not logged on&quot; (issue g &quot;MSG MAIN Hidden&quot;)))
-             (reset! (:visible v) true)
-             (key! :text &quot;A&quot;)
-             (let [before ((:model v))]
-               (issue g &quot;CP MSG MAIN MessageOne&quot;)
-               (issue g &quot;MSG MAIN MessageTwo&quot;)
-               (is (.contains (str (rows)) &quot;MessageOne&quot;))
-               (key! :text &quot;Z&quot;)
-               (key! 10 nil)
-               (is (.contains (str (rows)) &quot;MessageTwo&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v))))
-               (let [log (slurp (str root &quot;/data/SYSLOG.LOG&quot;))]
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN DELIVERED&quot;))
-                 (is (.contains log &quot;MAIN DIRECT TO=MAIN OFFLINE&quot;))
-                 (is (not (.contains log &quot;MessageOne&quot;)))))
-             (key! 8 nil)
-             (send! &quot;LIST FILES C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (str (rows)) &quot;FILELIST EXEC C&quot;))
-             (send! &quot;EXEC RXPANEL&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (when @(:request v)
-               (is (.contains (str (rows)) &quot;CMS Directory&quot;))
-               (key! :text &quot;Harry&quot;)
-               (let [before ((:model v))]
-                 (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Hold&quot;)
-                 (is (.contains (str (rows)) &quot;Hold&quot;))
-                 (key! 10 nil)
-                 (is (= before ((:model v)))))
-               (key! 9 nil) (key! :text &quot;1234&quot;) (key! 10 nil)
-               (is (wait-for #(not @(:busy p))))
-               (is (.contains (str (rows)) &quot;Harry&quot;))
-               (is (.contains (str (rows)) &quot;1234&quot;)))
-             (send! &quot;FILE LIST C1&quot;)
-             (is (wait-for #(not @(:busy p))))
-             (is (.contains (first (rows)) &quot;FILE LIST C&quot;))
-             (let [before ((:model v))]
-               (cp/command! (:cp @g) (:tok @g) &quot;MSG MAIN Interrupted&quot;)
-               (is (.contains (str (rows)) &quot;Interrupted&quot;))
-               (key! 10 nil)
-               (is (= before ((:model v)))))
-             (key! 114 nil)
-             (is (wait-for #(.contains (first (rows)) &quot;READY&quot;)))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L130'><h2><a href='#L130'>filelist-grid</a></h2><small>Test · line 130</small><pre>(filelist-grid [])</pre><p>Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive FILELIST through real grid key events including safe paging, editor return and a REXX INPUT request.&quot;} filelist-grid
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)
-               _ (es/issue! g &quot;LOGIN MAIN&quot; secret)
-               host (:cp @g) tok (:tok @g)
-               other (cp/logon! host &quot;OPERATOR&quot; (char-array &quot;temporary-passphrase&quot;))
-               c #(cp/command! host tok %)
-               p (es/edt! #(es/console-panel g nil))
-               v (es/edt! #(grid/terminal g (:output p) (:submit p) (:busy p)))
-               key! (fn [k text] (es/edt! #((:handle v) k text false false)))
-               send! (fn [text] (key! :text text) (key! 10 nil))
-               b #(get-in @(:live host) [tok :editor])
-               barrier! #(.get (.submit (:worker @g) ^java.util.concurrent.Callable (fn [] true)) 5 java.util.concurrent.TimeUnit/SECONDS)
-               wait-for (fn [pred] (loop [n 500] (cond (pred) true (zero? n) false
-                                                       :else (do (Thread/sleep 10) (recur (dec n))))))]
-           (swap! g assoc :grid v)
-           (try
-             (es/edt! (:start v))
-             (doseq [i (range 1 24)] (c (format &quot;WRITE G%03d DATA B row%d&quot; i i)))
-             (c &quot;WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0&quot;)
-             (send! &quot;FILELIST G* DATA B&quot;)
-             (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
-             (key! 34 nil) (is (= 20 (:pos (b))))
-             (key! 33 nil) (is (= 1 (:pos (b))))
-             (is (= 23 (count (c &quot;FILELIST G* DATA B&quot;))))
-             (key! 116 nil) (barrier!)
-             (is (wait-for #(= &quot;G001 DATA B&quot; (:id (b)))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(= &quot;G* DATA B&quot; (:directory (b)))))
-             (key! 118 nil) (barrier!)
-             (is (wait-for #(= 22 (count (:lines (b))))))
-             (is (empty? (c &quot;FILELIST G001 DATA B&quot;)))
-             (is (= &quot;row2&quot; (c &quot;TYPE G002 DATA B&quot;)))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (send! &quot;FILELIST PROMPT EXEC B&quot;)
-             (is (wait-for #(and (= &quot;PROMPT EXEC B&quot; (:directory (b))) (not @(:busy p)))))
-             (send! &quot;EXEC&quot;)
-             (is (wait-for #(some? @(:request v))))
-             (is (wait-for #(clojure.string/includes? (str (es/edt! (fn [] (t/display ((:model v)))))) &quot;Enter text&quot;)))
-             ;; The CP monitor must not be held across the program's input wait.
-             (let [probe (future (cp/command! host other &quot;QUERY USERID&quot;))]
-               (is (= &quot;OPERATOR&quot; (deref probe 2000 :blocked)))
-               (future-cancel probe))
-             (send! &quot;HELLO&quot;) (barrier!)
-             (is (wait-for #(and (nil? @(:request v)) (= [&quot;Enter text&quot; &quot;HELLO&quot;] (:last-output (b))))))
-             (is (= &quot;PROMPT EXEC B&quot; (:directory (b))))
-             (key! 114 nil) (barrier!)
-             (is (wait-for #(nil? (b))))
-             (finally (es/edt! (:close v)) (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L41'><h2><a href='#L41'>login-dialog-dispatch</a></h2><small>Test · line 41</small><pre>(login-dialog-dispatch [])</pre><p>Select the correct login dialog for a new window.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Select the correct login dialog for a new window.&quot;} login-dialog-dispatch
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           secret (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot;]] (es/issue! m line secret))
-         (let [g (es/guest-machine m)]
-           (try
-             (binding [esa390.rexx.runtime/*io* {:login (fn [auth] (auth &quot;MAIN&quot; (char-array &quot;temporary-passphrase&quot;)))}]
-               (is (= &quot;MAIN  CMS READY&quot; (es/issue! g &quot;LOGON&quot; secret))))
-             (is (= &quot;MAIN&quot; (:uid @g)))
-             (is (nil? (:tok @m)))
-             (es/issue! m &quot;SYSTEM RESET&quot; secret)
-             (is (thrown? Exception (es/issue! g &quot;QUERY USERID&quot; secret)))
-             (finally (es/disconnect! g))))
-         (finally (es/stop! m)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>parallel-guests</a></h2><small>Test · line 8</small><pre>(parallel-guests [])</pre><p>Keep concurrent guest execution isolated.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Keep concurrent guest execution isolated.&quot;} parallel-guests
-  (sandbox
-   (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           issue (fn [session line] (es/issue! session line (fn [f] (f (char-array &quot;temporary-passphrase&quot;)))))]
-       (try
-         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;PASSWORD OPERATOR&quot;]] (issue m line))
-         (let [a (es/guest-machine m) b (es/guest-machine m)
-               send-job (fn [g line] (.submit (:worker @g) ^java.util.concurrent.Callable
-                                             (fn [] [(Thread/currentThread) (issue g line)])))]
-           (try
-             (let [x (send-job a &quot;LOGON MAIN&quot;) y (send-job b &quot;LOGIN OPERATOR&quot;)]
-               (is (not= (first (.get x)) (first (.get y))))
-               (is (nil? (:tok @m)))
-               (is (= 2 (count @(:live (:cp @m)))))
-               (is (thrown? Exception (issue a &quot;POWER OFF&quot;)))
-               (is (identical? (:cp @a) (:cp @b)))
-               (is (not= (:tok @a) (:tok @b)))
-               (let [p (es/edt! #(es/console-panel a nil))]
-                 (es/edt! #((:submit p) &quot;QUERY USERID&quot;))
-                 (.get (send-job a &quot;STATUS&quot;))
-                 (is (.contains (es/edt! #(.getText (:output p))) &quot;MAIN&quot;)))
-           (let [received (atom nil)]
-             (cp/attach-display! (:cp @a) (:tok @a) (fn [msg] (reset! received msg) :ok))
-               (issue b &quot;MSG MAIN Test&quot;)
-               (is (= &quot;Test&quot; (:text @received))))
-               (es/disconnect! b)
-               (is (= &quot;MAIN&quot; (issue a &quot;QUERY USERID&quot;)))
-               (is (= :running (:phase @m))))
-             (finally (es/disconnect! a) (es/disconnect! b))))
-         (finally (es/stop! m)))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/supervisor.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-25.html'>esa390.cdevices</a> · <a href='unit-30.html'>esa390.cms</a> · <a href='unit-36.html'>esa390.cms.module</a> · <a href='unit-51.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-90.html'>esa390.mvs.storage</a> · <a href='unit-129.html'>esa390.vsam</a> · <a href='unit-130.html'>esa390.vse</a><article id='L63'><h2><a href='#L63'>assemble</a></h2><small>Public · line 63</small><pre>(assemble [source storage])</pre><p>Also binds the deck before execution when direct source call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Also binds the deck before execution when direct source call.&quot;
+  [source storage]
+  (link-edit [(object-deck &quot;VSEPGM&quot; source)] storage))</pre></details></article><article id='L15'><h2><a href='#L15'>check</a></h2><small>Public · line 15</small><pre>(check [v m])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v m] (when-not v (throw (ex-info m {}))) v)</pre></details></article><article id='L56'><h2><a href='#L56'>link-edit</a></h2><small>Public · line 56</small><pre>(link-edit [decks storage])</pre><p>Ties the collected decks and checks the entry before cataloguing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link-edit
+  &quot;Ties the collected decks and checks the entry before cataloguing.&quot;
+  [decks storage]
+  (check (seq decks) &quot;LNKEDT requires object decks&quot;)
+  (module/validate (module/link decks storage) storage))</pre></details></article><article id='L48'><h2><a href='#L48'>object-deck</a></h2><small>Public · line 48</small><pre>(object-deck [member source])</pre><p>Translates a VSE source into an unbound deck for the current job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-deck
+  &quot;Translates a VSE source into an unbound deck for the current job.&quot;
+  [member source]
+  (let [image (asm/assemble source {:copies {&quot;VSE&quot; (hio/read-text (io/resource &quot;esa390/vse/VSE.mac&quot;))
+                                            &quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
+    (module/object-file member image)))</pre></details></article><article id='L69'><h2><a href='#L69'>phase</a></h2><small>Public · line 69</small><pre>(phase [source storage &amp; [scripts]])</pre><p>Prepare the guest call phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} phase
+  &quot;Prepare the guest call phase.&quot;
+  [source storage &amp; [scripts]]
+  (let [{:keys [instructions bytes locations entry mnemonics] :as image}
+        (if (map? source) source (assemble source storage))
+        instructions (mapv (fn [ir m] (if m (with-meta ir {:mnemonic m}) ir)) instructions mnemonics)]
+    (check (&lt;= (count bytes) storage) &quot;Installed phase requires more storage&quot;)
+    (fn [{:keys [files]}]
+      (let [bindings (zipmap (iterate inc 1) (sort (keys (dissoc files &quot;SYSIN&quot;))))
+            handles (atom {}) messages (atom [])]
+        (try
+          (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
+            (swap! handles assoc idx (vs/open volume name)))
+          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
+                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
+                          0 (fn [c _] (case (cms/reg c 3)
+                                         1 (record-io bindings :read c)
+                                         2 (record-io bindings :append c)
+                                         (rc c 16)))
+                          203 (c90/rexx-service
+                               (fn [id] (check (get scripts id) &quot;REXX member not linked&quot;))
+                               (fn [line] (when (&lt; (count @messages) 4000) (swap! messages conj line))))
+                          240 (fn [c _] (record-io bindings :read c))
+                          241 (fn [c _] (record-io bindings :append c))
+                          242 printer
+                          247 (fn [c ir] (vs/service @handles c ir))}
+                cpu (base/run (if (:binary? image) image instructions) files
+                       {:max-steps 100000 :services handlers
+                        :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
+                              :memory (space/load-image storage bytes)
+                              :program-locations (conj locations (count bytes))}})]
+            (check (= :eoj (:termination cpu)) &quot;Phase ended without EOJ&quot;)
+            {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})
+          (finally (doseq [h (vals @handles)] (.close ^java.lang.AutoCloseable h))))))))</pre></details></article><article id='L37'><h2><a href='#L37'>printer</a></h2><small>Private · line 37</small><pre>(printer [cpu _])</pre><p>Decodes a print line from the guest buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} printer
+  &quot;Decodes a print line from the guest buffer.&quot;
+  [cpu _]
+  (let [n (cms/reg cpu 2)]
+    (if (and (&lt;= 1 n 132) (&lt; (count (:output cpu)) 4000))
+      (let [data (cms/storage cpu (cms/reg cpu 1) n)]
+        (-&gt; cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) (esa390.CodePage/name))))
+            (rc 0)))
+      (rc cpu 16))))</pre></details></article><article id='L20'><h2><a href='#L20'>rc</a></h2><small>Private · line 20</small><pre>(rc [cpu n])</pre><p>Sets the return code in R15.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
+  &quot;Sets the return code in R15.&quot;
+  [cpu n] (assoc-in cpu [:gpr 15] n))</pre></details></article><article id='L25'><h2><a href='#L25'>record-io</a></h2><small>Private · line 25</small><pre>(record-io [bindings op cpu])</pre><p>Checks DD binding and buffer length before set transfer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-io
+  &quot;Checks DD binding and buffer length before set transfer.&quot;
+  [bindings op cpu]
+  (let [id (cms/reg cpu 4) dd (bindings id) file (get-in cpu [:devices dd])]
+    (if (and (:volume file) (not (:vsam file))
+             (not-any? #(= (:name file) (:name %)) (vs/listcat (:volume file))))
+      (let [n (:lrecl (d/info (:volume file) (:name file)))]
+        (if (&lt; (cms/reg cpu 2) n) (rc cpu 16)
+          ((base/record-service op dd) cpu nil)))
+      (rc cpu 12))))</pre></details></article></html>

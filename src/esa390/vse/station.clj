@@ -1,7 +1,7 @@
 ;; station.clj — VSE installation and job transmission.
 ;; MAINTENANCE.md
 (ns esa390.vse.station
-  (:require [cics.cguest :as cg] [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
+  (:require [esa390.vm-version :as ver] [cics.cguest :as cg] [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
             [esa390.spool :as spool] [esa390.dasd :as d] [esa390.vsam :as vs] [clojure.string :as s]
             [clojure.java.io :as io]))
 
@@ -17,7 +17,7 @@
                 (re-matches #"[A-Z0-9]{1,6}" serial) (not (get-in db [:volumes serial]))
                 n (<= 1 n 1024)) "INSTALL VSE user addr serial cylinders sender requires a free disk and separate user")
     (d/format! path :vse serial n)
-    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :units 1})
+    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1})
         (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode "RW" :source [uid addr]})
         (update-in [:users uid] assoc :system :vse :vse {:address addr :serial serial :senders #{sender}}))))
 
@@ -33,7 +33,7 @@
                 (< (count (get-in u [:vse :vsam-volumes])) 16)
                 n (<= 1 n 1024)) "INSTALL VSAM userid address serial cylinders catalog")
     (vs/format-vse! path serial n catalog)
-    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :units 1 :vsam true})
+    (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1 :vsam true})
         (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode "RW" :source [uid addr]})
         (assoc-in [:users uid :vse :vsam-volumes addr] serial))))
 

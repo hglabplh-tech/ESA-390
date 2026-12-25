@@ -1,0 +1,11 @@
+/* REXX - EXEC ARGCMD -cp QUERY USERID */
+parse arg option command
+/* Redirect only this command. Preserve RC before any further calls. */
+if option = '-cp' then address CP command with output stem rows.
+else if option = '-cms' then address CMS command with output stem rows.
+else exit 8
+saved = rc
+do i = 1 to rows.0
+  say rows.i
+end
+exit saved

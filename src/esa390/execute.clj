@@ -415,10 +415,51 @@
           (psw/set-cc! result (sign exact)) result)))))
 
 
+(defn- ^{:static true :edit "2026-12-25"} long-bits
+  "Keep the original characteristic while a register still holds the same HFP value."
+  [cpu r]
+  (let [x (nth (:fpr cpu) r) [saved bytes] (get-in cpu [:long-hfp r])]
+    (if (and bytes (identical? saved x)) bytes (hfp-format 8 (bigdec x) false))))
+
+
+(defn- ^{:static true :edit "2026-12-25"} load-long
+  "Store both the numeric value and the eight guest bytes, including leading zero digits."
+  [cpu r bytes]
+  (let [v (fp/decode bytes)]
+    (-> cpu (assoc-in [:fpr r] v) (assoc-in [:long-hfp r] [v bytes]))))
+
+
+(defn- ^{:static true :edit "2026-12-25"} unnormalized
+  "Align two 56-bit fractions with a hexadecimal guard digit and truncate without left normalization."
+  [cpu [op _ _ r src]]
+  (let [a (long-bits cpu r)
+        b (if (vector? src) (read-b cpu (ea cpu src) 8) (long-bits cpu src))
+        exponent #(bit-and 127 (first %))
+        e (max (exponent a) (exponent b))
+        align (fn [bytes]
+                (let [shift (* 4 (- e (exponent bytes)))
+                      mag (bit-shift-left (number-of (rest bytes)) 4)]
+                  (if (>= shift 60) 0
+                    (* (if (>= (first bytes) 128) -1 1) (bit-shift-right mag shift)))))
+        sum ((if (#{:SW :SWR} op) - +) (align a) (align b))
+        carry (>= (abs sum) (bit-shift-left 1 60))
+        frac (bit-shift-right (abs sum) (if carry 8 4))
+        exp (if carry (inc e) e)
+        _ (require! (< exp 128) "HFP exponent overflow")
+        header (if (zero? frac) 0 (+ exp (if (neg? sum) 128 0)))
+        bytes (into [header] (for [i (range 6 -1 -1)] (bit-and 255 (bit-shift-right frac (* 8 i)))))]
+    (psw/set-cc! (load-long cpu r bytes) (if (zero? frac) 0 (sign sum)))))
+
+
 (defn ^{:static true :edit "2026-12-20"} floating
   "Processes floating point operands according to the selected command family."
-  [cpu ir]
-  (if (hfp-ops (first ir)) (hfp cpu ir) (jvm-floating cpu ir)))
+  [cpu [op _ _ r src :as ir]]
+  (case op
+    (:AW :AWR :SW :SWR) (unnormalized cpu ir)
+    :LD (load-long cpu r (read-b cpu (ea cpu src) 8))
+    :LDR (load-long cpu r (long-bits cpu src))
+    :STD (write-b cpu (ea cpu src) (long-bits cpu r))
+    (if (hfp-ops op) (hfp cpu ir) (jvm-floating cpu ir))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} wide

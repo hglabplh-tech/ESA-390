@@ -2,7 +2,7 @@
 ;; docs/OBJECT-DECK.md
 (ns esa390.cms.module
   "Classic FB80 TEXT and the VM's own relocatable input and absolute MODULE formats."
-  (:require [clojure.edn :as edn] [esa390.linkage :as linkage] [clojure.string :as s] [esa390.cc :as cc] [esa390.object-deck :as d]
+  (:require [esa390.assembly :as asm] [clojure.edn :as edn] [esa390.linkage :as linkage] [clojure.string :as s] [esa390.cc :as cc] [esa390.object-deck :as d]
             [esa390.relocations :as rel] [esa390.cms.decode :as decode])
   (:import [java.util Base64]))
 
@@ -99,7 +99,7 @@
         refs (reduce (fn [m {:keys [kind id name origin]}]
                        (case kind 1 m
                              (2 10) (assoc m id (or (names name) (when (= kind 10) 0)
-                                                   (throw (ex-info (str "Unresolved external " name) {}))))
+                                                   (throw (ex-info (str "Unresolved external " name) {:unresolved name}))))
                              (assoc m id (- (:base (table id)) origin)))) {} syms)
         used (java.util.BitSet.)
         mem (reduce (fn [v {:keys [deck addr id data]}]
@@ -158,6 +158,19 @@
   "Creates an FB80 deck for CMS and VSE linkage editor."
   [member image]
   (text-file (mapcat identity (linkage/deck member image))))
+
+
+(defn ^{:static true :edit "2026-12-25"} link-runtime
+  "Prefer caller-supplied decks. Supply a 24-bit FORTRAN DSQRT adapter only for a missing strong reference."
+  [sources capacity]
+  (try (link sources capacity)
+       (catch clojure.lang.ExceptionInfo e
+         (if (= "DSQRT" (:unresolved (ex-data e)))
+           (let [;; R1 points at a list of addresses. Clear the last-argument flag.
+                 code "DSQRT CSECT\n L 1,0(1)\n SLL 1,8\n SRL 1,8\n LD 0,0(1)\n SQDR 0,0\n BR 14\n END DSQRT"
+                 deck (object-file "DSQRT" (asm/assemble code))]
+             (link (conj (vec sources) deck) capacity))
+           (throw e)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} ir-file

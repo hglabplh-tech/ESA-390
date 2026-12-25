@@ -1,43 +1,39 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.classic</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.classic</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/classic.clj</p><a href='unit-48.html'>esa390.dasd</a><article id='L43'><h2><a href='#L43'>block</a></h2><small>Public · line 43</small><pre>(block [d index])</pre><p>Read an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block
-  &quot;Read an FBA block.&quot;
-  [^ClassicDisk d index] (unsigned (.block d (int index))))</pre></details></article><article id='L48'><h2><a href='#L48'>block!</a></h2><small>Public · line 48</small><pre>(block! [d index data])</pre><p>Writes an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block!
-  &quot;Writes an FBA block.&quot;
-  [^ClassicDisk d index data] (.block d (int index) (bytes-of data)))</pre></details></article><article id='L30'><h2><a href='#L30'>bytes-of</a></h2><small>Private · line 30</small><pre>(bytes-of [v])</pre><p>Converts the data into a Java byte field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bytes-of
-  &quot;Converts the data into a Java byte field.&quot;
-  [v]
-  (when-not (and (some? v) (every? #(and (integer? %) (&lt;= -128 % 255)) v))
-    (throw (ex-info &quot;Invalid bytes&quot; {})))
-  (byte-array (map unchecked-byte v)))</pre></details></article><article id='L8'><h2><a href='#L8'>ckd?</a></h2><small>Private · line 8</small><pre>(ckd? [kind])</pre><p>Differentiates track-oriented devices from FBA.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} ckd?
-  &quot;Differentiates track-oriented devices from FBA.&quot;
-  [kind] (case kind (:ckd :eckd) true :fba false))</pre></details></article><article id='L67'><h2><a href='#L67'>define-extent</a></h2><small>Public · line 67</small><pre>(define-extent [tracks first-track last-track access])</pre><p>Sets the limits of the permitted disk range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define-extent
-  &quot;Sets the limits of the permitted disk range.&quot;
-  [tracks first-track last-track access]
-  (when-not (and (every? integer? [tracks first-track last-track])
-                 (&lt;= 0 first-track last-track) (&lt; last-track tracks) (#{:r :rw} access))
-    (throw (ex-info &quot;Bad DEFINE EXTENT&quot; {})))
-  {:first first-track :last last-track :access access})</pre></details></article><article id='L13'><h2><a href='#L13'>format!</a></h2><small>Public · line 13</small><pre>(format! [path kind serial units])</pre><p>Initializes a disk image with device type and serial number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} format!
-  &quot;Initializes a disk image with device type and serial number.&quot;
-  [path kind serial units]
-  (ClassicDisk/format (.toPath (io/file path)) (ckd? kind) serial (int units)))</pre></details></article><article id='L76'><h2><a href='#L76'>locate-record</a></h2><small>Public · line 76</small><pre>(locate-record [extent c h r op])</pre><p>Positioned within the defined range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} locate-record
-  &quot;Positioned within the defined range.&quot;
-  [extent c h r op]
-  (let [t (+ (* 15 c) h)]
-    (when-not (and (every? integer? [c h r]) (&lt;= 0 h 14) (&lt;= 0 r 255)
-                   (&lt;= (:first extent) t (:last extent))
-                   (or (= op :read) (and (= op :write) (= :rw (:access extent)))))
-      (throw (ex-info &quot;LOCATE RECORD outside extent or access denied&quot; {:cchhr [c h r]})))
-    [c h r]))</pre></details></article><article id='L19'><h2><a href='#L19'>mount</a></h2><small>Public · line 19</small><pre>(mount [path kind writable?])</pre><p>Opens the image with the selected write protection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
-  &quot;Opens the image with the selected write protection.&quot;
-  ^ClassicDisk [path kind writable?]
-  (ClassicDisk. (.toPath (io/file path)) (ckd? kind) writable?))</pre></details></article><article id='L60'><h2><a href='#L60'>record!</a></h2><small>Public · line 60</small><pre>(record! [d c h r k data])</pre><p>Write the addressed CKD set.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record!
-  &quot;Write the addressed CKD set.&quot;
-  [^ClassicDisk d c h r k data]
-  (.store d (int c) (int h) (int r) (bytes-of k) (bytes-of data)))</pre></details></article><article id='L53'><h2><a href='#L53'>records</a></h2><small>Public · line 53</small><pre>(records [d c h])</pre><p>Read the records of the selected track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
-  &quot;Read the records of the selected track.&quot;
-  [^ClassicDisk d c h]
-  (mapv (fn [^ClassicDisk$Record r] {:id (.id r) :key (unsigned (.key r)) :data (unsigned (.data r))})
-        (.records d (int c) (int h))))</pre></details></article><article id='L25'><h2><a href='#L25'>units</a></h2><small>Public · line 25</small><pre>(units [d])</pre><p>Read the number of unit units.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} units
-  &quot;Read the number of unit units.&quot;
-  [^ClassicDisk d] (.-units d))</pre></details></article><article id='L38'><h2><a href='#L38'>unsigned</a></h2><small>Private · line 38</small><pre>(unsigned [v])</pre><p>Normalizes bytes to 0 to 255.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unsigned
-  &quot;Normalizes bytes to 0 to 255.&quot;
-  [v] (mapv #(bit-and 255 %) v))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.channel</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.channel</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/channel.clj</p><a href='unit-29.html'>esa390.classic</a> · <a href='unit-49.html'>esa390.cp</a><article id='L13'><h2><a href='#L13'>require!</a></h2><small>Private · line 13</small><pre>(require! [ok])</pre><p>Raise an error if the required condition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} require!
+  &quot;Raise an error if the required condition fails.&quot;
+  [ok] (when-not ok (throw (ex-info &quot;Unsupported or invalid CCW chain&quot; {}))))</pre></details></article><article id='L23'><h2><a href='#L23'>start!</a></h2><small>Public · line 23</small><pre>(start! [host token device ccw])</pre><p>Starts processing the channel commands for the virtual device.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} start!
+  &quot;Starts processing the channel commands for the virtual device.&quot;
+  [host token device ccw]
+  (locking host
+    (require! (not (:busy (get @(:live host) token))))
+    (let [spec (get (cp/command! host token &quot;QUERY DISK&quot;) device)
+          read #(cp/peek-memory host token %1 %2)]
+      (loop [pc ccw ext nil loc nil calls []]
+        (require! (and (&lt; (count calls) 256) (zero? (mod pc 8))))
+        (let [b (read pc 8) op (b 0) p (+ (* 65536 (b 1)) (u16 b 2))
+              flags (b 4) n (u16 b 6) link (bit-test flags 6) calls (conj calls op)
+              _ (require! (and (pos? n) (zero? (bit-and flags 0xbf))))
+              [ext loc] (case op
+                99 (let [v (read p n) perm (bit-shift-right (v 0) 6)]
+                     (require! (and (= n 16) (#{1 2} perm) link))
+                     [(assoc (d/define-extent (* 15 (:length spec)) (track v 8) (track v 12)
+                                            (if (= perm 1) :r :rw)) :perm perm) nil])
+                71 (let [v (read p n) c (u16 v 8) h (u16 v 10) r (v 12) action (bit-and 63 (v 0))]
+                     (require! (and ext link (= n 16) (= 1 (v 3)) (= (track v 4) (track v 8))
+                                    (= action (if (= 1 (:perm ext)) 6 1))))
+                     (d/locate-record ext c h r (if (= action 6) :read :write))
+                     [ext [c h r action]])
+                (5 6 133 134)
+                (let [[c h r action] loc writing (= 5 (bit-and op 127))]
+                  (require! (and loc (= action (if writing 1 6))))
+                  (let [{:keys [key data]} (cp/io! host token device :read c h r)]
+                    (require! (= n (count data)))
+                    (if writing (cp/io! host token device :write c h r key (read p n))
+                        (cp/load! host token p data)))
+                  [ext nil])
+                (throw (ex-info &quot;Unknown channel command&quot; {:opcode op :pc pc})))]
+          (if link (recur (+ pc 8) ext loc calls)
+              {:next-ccw (+ pc 8) :commands calls :unit-status 12 :residual 0}))))))</pre></details></article><article id='L18'><h2><a href='#L18'>track</a></h2><small>Private · line 18</small><pre>(track [v i])</pre><p>Determines the addressed track.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} track
+  &quot;Determines the addressed track.&quot;
+  [v i] (let [h (u16 v (+ 2 i))] (require! (&lt; h 15)) (+ (* 15 (u16 v i)) h)))</pre></details></article><article id='L8'><h2><a href='#L8'>u16</a></h2><small>Private · line 8</small><pre>(u16 [v i])</pre><p>Read a half-word as an unsigned integer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} u16
+  &quot;Read a half-word as an unsigned integer.&quot;
+  [v i] (+ (* (v i) 256) (v (inc i))))</pre></details></article></html>

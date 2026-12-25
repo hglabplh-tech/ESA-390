@@ -29,7 +29,14 @@
 (defn- ^{:static true :edit "2026-12-20"} operand
   "Puts symbol values into an operand."
   [st kind x]
-  (let [[_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?" x)]
+  (let [;; Resolve absolute EQU fields inside addresses before scalar parsing.
+        x (if-let [[_ prefix fields] (and (f/parts kind) (re-matches #"([^()]+)\(([^()]*)\)" x))]
+            (str prefix "("
+                 (s/join "," (for [field (s/split fields #"," -1)
+                                   :let [token (s/trim field) k (keyword (s/upper-case token))]]
+                               (if (and (contains? (:symbols st) k) (nil? (get-in st [:domains k])))
+                                 (str (get-in st [:symbols k])) token))) ")") x)
+        [_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?" x)]
     (if (or (nil? expr) (and (= kind :r) (re-matches #"(?i)R\d+" x))) x
       (let [[target domain key] (expression st expr)]
         (cond

@@ -20,7 +20,7 @@
   "Calculate the expression with the available symbols."
   [st text]
   (let [source (s/upper-case (s/trim text))
-        ts (vec (re-seq #"[A-Z@#$][A-Z0-9@#$]*|\d+|\S" source))
+        ts (vec (re-seq #"X'[0-9A-F]+'|[A-Z@#$][A-Z0-9@#$]*|\d+|\S" source))
         pos (volatile! 0)
         peek! #(get ts @pos)
         eat! #(let [t (peek!)] (vswap! pos inc) t)]
@@ -33,6 +33,8 @@
                   (= t "+") (primary)
                   (= t "*") [(:offset st) {(or (:dummy st) :code) 1}]
                   (and t (re-matches #"\d+" t)) [(Long/parseLong t) {}]
+                  (and t (re-matches #"X'[0-9A-F]+'" t))
+                  [(Long/parseLong (subs t 2 (dec (count t))) 16) {}]
                   (contains? (:symbols st) k)
                   [(get-in st [:symbols k]) (if-let [dom (get-in st [:domains k])] {dom 1} {})]
                   (contains? (:exports st) k)

@@ -1,164 +1,34 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.station</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.station</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/station.clj</p><a href='unit-0.html'>cics.cguest</a> · <a href='unit-2.html'>cics.languages</a> · <a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-18.html'>esa390.batch-languages</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-22.html'>esa390.cc</a> · <a href='unit-23.html'>esa390.cdevices</a> · <a href='unit-30.html'>esa390.cms.decode</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.interpreter</a> · <a href='unit-74.html'>esa390.jcl</a> · <a href='unit-88.html'>esa390.mvs.supervisor</a><article id='L47'><h2><a href='#L47'>boot!</a></h2><small>Private · line 47</small><pre>(boot! [state {:keys [address path serial]} addr])</pre><p>Checks SYSRES and starts the stored machine code via the decoder.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} boot!
-  &quot;Checks SYSRES and starts the stored machine code via the decoder.&quot;
-  [state {:keys [address path serial]} addr]
-  (check (and (= address addr) (not (:ready @state))) &quot;Check IPL address or issue Z EOD&quot;)
-  (with-open [v (d/mount path)]
-    (check (= {:system :mvs :serial serial} (select-keys (d/label v) [:system :serial])) &quot;SYSRES mismatch&quot;)
-    (let [r (mapv #(bit-and 255 %) (first (d/records v &quot;SYS1.IPL&quot;)))
-          _ (check (= r (record-bytes)) &quot;Invalid SYS1.IPL&quot;)
-          p (psw/load-ipl (take 8 r)) code (subvec r 8)
-          cpu (decode/execute (assoc (vm/initial-state) :memory code :psw (psw/new-psw p)
-                                     :strict-svc? true :svc-table {3 (fn [c _] (assoc c :boot true :halted? true))})
-                              {:entry 0 :bytes code})]
-      (check (and (:boot cpu) (= 370 (cc/reg cpu 1))) &quot;IPL failed&quot;)
-      (swap! state assoc :ready true :named-ipc (esa390.c.NamedIpc.) :quiesced false :monitor false :job-log [] :sessions {} :command-state {} :ipl (str (java.time.Instant/now)))
-      (str &quot;MVS READY &quot; serial))))</pre></details></article><article id='L154'><h2><a href='#L154'>command!</a></h2><small>Public · line 154</small><pre>(command! [state pool spec line])</pre><p>Distributes IPL as well as display, start, abort and shutdown commands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command!
-  &quot;Distributes IPL as well as display, start, abort and shutdown commands.&quot;
-  [state pool spec line]
-  (let [[op a b] (s/split (s/upper-case (s/trim line)) #&quot;[ ,]+&quot;)
-        disk (:mvs spec) jobs (vals (:jobs @state))]
-    (when-not (= op &quot;IPL&quot;) (check (:ready @state) &quot;IPL required&quot;))
-    (case op
-      &quot;IPL&quot; (boot! state disk a)
-      &quot;SPAWN&quot; (let [n (parse-long (or b &quot;&quot;))
-                    src ({&quot;PTHREAD&quot; &quot;MVS/PTHREAD.ASSEMBLE&quot; &quot;MULTI&quot; &quot;MVS/MULTI.ASSEMBLE&quot; &quot;SHARED&quot; &quot;MVS/SHARED.ASSEMBLE&quot;} a)]
-                (check (and src n (&lt;= 1 n 4) (&lt;= (+ (count (filter :active jobs)) n) 16)) &quot;SPAWN PTHREAD|MULTI|SHARED 1..4&quot;)
-                (mapv (fn [_] (submit! state pool spec a &quot;ASSEMBLE&quot; (assets/text src))) (range n)))
-      (&quot;SETCPU&quot; &quot;SETSLICE&quot;) (let [v (parse-long (or a &quot;&quot;))]
-                              (check (and v (&lt;= 1 v (if (= op &quot;SETCPU&quot;) 4 4096))) &quot;Invalid dispatch configuration&quot;)
-                              (:config (swap! state assoc-in [:config (if (= op &quot;SETCPU&quot;) :cpus :quantum)] v)))
-      (&quot;DISPLAY&quot; &quot;D&quot;) (case a
-                        &quot;MONITOR&quot; (:job-log @state [])
-                        (&quot;T&quot; &quot;TIME&quot;) (str (java.time.Instant/now))
-                        (&quot;TS&quot; &quot;TSO&quot;) (vec (sort (vals (:sessions @state))))
-                        (&quot;M&quot; &quot;MACHINES&quot;) (merge {:system &quot;MVS&quot; :serial (:serial disk) :storage (:storage spec)} (:config @state))
-                        (&quot;AS&quot; &quot;ASIDS&quot;) (mapv #(select-keys % [:id :name :owner :active]) jobs)
-                        &quot;CPU&quot; (merge {:cpus 2 :quantum 64} (:config @state))
-                        &quot;IPLINFO&quot; (assoc (select-keys disk [:address :serial]) :time (:ipl @state))
-                        &quot;U&quot; {:dasd (select-keys disk [:address :serial]) :devices [&quot;009 3270&quot; &quot;00C RDR&quot; &quot;00D PUN&quot; &quot;00E PRT&quot;]}
-                        &quot;A&quot; (filterv :active jobs)
-                        &quot;JOBS&quot; (mapv #(dissoc % :output) jobs)
-                        &quot;JOB&quot; (report state b)
-                        (throw (ex-info &quot;D IPLINFO, D A,L, D U, D JOBS, D JOB id&quot; {})))
-      (&quot;START&quot; &quot;S&quot;) (case a
-                      &quot;PTHREAD&quot; (submit! state pool spec a &quot;ASSEMBLE&quot; (assets/text &quot;MVS/PTHREAD.ASSEMBLE&quot;))
-                      &quot;SHARED&quot; (submit! state pool spec a &quot;ASSEMBLE&quot; (assets/text &quot;MVS/SHARED.ASSEMBLE&quot;))
-                      &quot;MULTI&quot; (submit! state pool spec a &quot;ASSEMBLE&quot; (assets/text &quot;MVS/MULTI.ASSEMBLE&quot;))
-                      &quot;DEMO&quot; (submit! state pool spec a &quot;JCL&quot; (assets/text &quot;MVS/MVSDEMO.JCL&quot;))
-                      &quot;IEFBR14&quot; (submit! state pool spec a &quot;JCL&quot; &quot;//TEST JOB\n//ONE EXEC PGM=IEFBR14&quot;)
-                      (throw (ex-info &quot;S MULTI, S DEMO or S IEFBR14&quot; {})))
-      (&quot;CANCEL&quot; &quot;C&quot; &quot;P&quot; &quot;STOP&quot;)
-      (let [id (:id (report state a))]
-        (swap! state update-in [:jobs id] #(do (check (:active %) &quot;Job ended&quot;) (assoc % :cancel true)))
-        :requested)
-      &quot;Z&quot; (do (check (and (= a &quot;EOD&quot;) (not-any? :active jobs)) &quot;Z EOD requires idle system&quot;)
-              (stop! state)))))</pre></details></article><article id='L16'><h2><a href='#L16'>install</a></h2><small>Public · line 16</small><pre>(install [db root [uid addr serial cyl sender :as args]])</pre><p>Reserve a free CP device as SYSRES and write the boot code.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
-  &quot;Reserve a free CP device as SYSRES and write the boot code.&quot;
-  [db root [uid addr serial cyl sender :as args]]
-  (let [u (get-in db [:users uid]) n (parse-long (or cyl &quot;&quot;))
-        path (str (io/file root (str serial &quot;.mvs&quot;)))]
-    (check (and (= 5 (count args)) u (nil? (:system u)) (not= &quot;OPERATOR&quot; (:role u))
-                (not (#{&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;EPROP&quot; &quot;SYSLOG&quot;} uid))
-                (not= sender uid) (get-in db [:users sender]) (= :cms (get-in db [:users sender :system] :cms))
-                (re-matches #&quot;[0-9A-F]{3}&quot; addr) (not (get-in u [:disks addr]))
-                (re-matches #&quot;[A-Z0-9]{1,6}&quot; serial) (not (get-in db [:volumes serial]))
-                n (&lt;= 1 n 1024)) &quot;INSTALL MVS user addr serial cylinders sender requires a free disk and separate CMS user&quot;)
-    (let [record (byte-array (map unchecked-byte (record-bytes)))]
-      (d/format! path :mvs serial n)
-      (with-open [v (d/mount path)]
-        (d/create! v &quot;SYS1.IPL&quot; {:lrecl (count record)})
-        (d/store! v &quot;SYS1.IPL&quot; [record] false)))
-    (-&gt; db (assoc-in [:volumes serial] {:kind :jcl :path path :units 1})
-        (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode &quot;RW&quot; :source [uid addr]})
-        (update-in [:users uid] assoc :system :mvs :mvs {:address addr :serial serial :sender sender :path path}))))</pre></details></article><article id='L10'><h2><a href='#L10'>record-bytes</a></h2><small>Private · line 10</small><pre>(record-bytes [])</pre><p>Creates a local charge set with PSW and executable start code.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-bytes
-  &quot;Creates a local charge set with PSW and executable start code.&quot;
-  []
-  (into [0 8 0 0 0 0 0 0] (:bytes (asm/assemble (assets/text &quot;MVS/MVSBOOT.asm&quot;)))))</pre></details></article><article id='L148'><h2><a href='#L148'>report</a></h2><small>Public · line 148</small><pre>(report [state id])</pre><p>Delivers job status and console output within the current login.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} report
-  &quot;Delivers job status and console output within the current login.&quot;
-  [state id]
-  (check (get-in @state [:jobs (parse-long (or id &quot;&quot;))]) &quot;Unknown job&quot;))</pre></details></article><article id='L64'><h2><a href='#L64'>run-job</a></h2><small>Private · line 64</small><pre>(run-job [{:keys [storage mvs config named-ipc]} type source emit cancelled?])</pre><p>Run disk-free steps independently; preserve exclusive SYSRES access for steps with disk DDs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} run-job
-  &quot;Run disk-free steps independently; preserve exclusive SYSRES access for steps with disk DDs.&quot;
-  [{:keys [storage mvs config named-ipc]} type source emit cancelled?]
-  (let [{:keys [path serial]} mvs
-        run #(sup/execute % storage emit cancelled? config)
-        on-volume (fn [f]
-                    (locking (.intern ^String path)
-                      (check (not (cancelled?)) &quot;Job cancelled&quot;)
-                      (with-open [v (d/mount path)]
-                        (check (= serial (:serial (d/label v))) &quot;SYSRES mismatch&quot;)
-                        (f {serial v}))))]
-    (if (= type &quot;ASSEMBLE&quot;) (run source)
-      (let [steps (:steps (jcl/parse :mvs source))
-            _ (check (seq steps) &quot;Missing EXEC&quot;)
-            ;; Verify SYSRES under its ordinary gate, not across waiting C code.
-            _ (on-volume (constantly true))
-            compiled (atom nil)
-            cobol (bl/cobol-jobs cancelled?)
-            fortran (bl/fortran-jobs cancelled?)
-            cc-job (fn [{:keys [files]}]
-                     (let [lines (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) (jcl/input (files &quot;SYSIN&quot;)))
-                           listing (c90/compile-source (s/join &quot;\n&quot; lines) false :mvs)
-                           result (when-let [dd (files &quot;SYSLIN&quot;)]
-                                    (jcl/output! dd (mapv #(d/encode % (or (:lrecl dd) 80))
-                                                           (s/split-lines listing))))]
-                       (reset! compiled listing)
-                       (merge {:rc 0} result)))
-            env (fn [volumes namespace]
-                  {:system :mvs :volumes volumes :default-volume serial
-                   :programs (merge cobol fortran {&quot;CC&quot; cc-job
-                              &quot;CICSF77&quot; (fn [{:keys [files]}] (lang/execute-fortran (bl/source files &quot;SYSIN&quot;)))
-                              &quot;CICSCBL&quot; (fn [{:keys [files]}] (lang/execute (bl/source files &quot;SYSIN&quot;)))
-                              &quot;CICS&quot; (fn [{:keys [files]}]
-                                       (let [cards (jcl/input (check (files &quot;SYSIN&quot;) &quot;CICS requires SYSIN&quot;))
-                                             text (s/join &quot;\n&quot; (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;)) cards))]
-                                         (cg/execute text storage)))
-                              &quot;CRUN&quot; (fn [{:keys [files]}]
-                                        (let [lookup (fn [name] (s/join &quot;\n&quot; (map #(s/trimr (String. ^bytes % &quot;Cp037&quot;))
-                                                                       (jcl/input (check (files name) &quot;Missing REXX DD&quot;)))))]
-                                          (sup/execute (check @compiled &quot;CC step required&quot;) storage
-                                                       emit cancelled? (assoc config :services-extra
-                                                                              {203 (c90/rexx-service lookup emit)
-                                                                               254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))
-                              &quot;MULTI&quot; (fn [_] (run (assets/text &quot;MVS/MULTI.ASSEMBLE&quot;)))})})
-            results (mapv (fn [step]
-                            (check (not (cancelled?)) &quot;Job cancelled&quot;)
-                            (check (and (not= &quot;IDCAMS&quot; (:pgm step))
-                                        (not-any? #(s/starts-with? (str (:name %)) &quot;SYS1.&quot;) (vals (:files step))))
-                                   &quot;SYSRES protected&quot;)
-                            (let [disk? (some :name (vals (:files step)))
-                                  r (if disk?
-                                      (on-volume #(jcl/step! (env % nil) step))
-                                      (jcl/step! (env {} named-ipc) step))]
-                              (doseq [line (:spool r)] (emit line))
-                              (dissoc r :spool))) steps)]
-        {:rc (apply max (map :rc results)) :steps results}))))</pre></details></article><article id='L37'><h2><a href='#L37'>stop!</a></h2><small>Public · line 37</small><pre>(stop! [state])</pre><p>Close the volatile IPC generation and invalidate all job/session activity.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} stop!
-  &quot;Close the volatile IPC generation and invalidate all job/session activity.&quot;
-  [state]
-  (let [[old _] (swap-vals! state #(-&gt; % (assoc :ready false :sessions {} :command-state {})
-                                         (dissoc :named-ipc)))]
-    (when-let [namespace (:named-ipc old)]
-      (.close ^esa390.c.NamedIpc namespace)))
-  :stopped)</pre></details></article><article id='L122'><h2><a href='#L122'>submit!</a></h2><small>Public · line 122</small><pre>(submit! [state pool spec name type source])</pre><p>Creates your own address space and executes the job in the CP pool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} submit!
-  &quot;Creates your own address space and executes the job in the CP pool.&quot;
-  [state pool spec name type source]
-  (check (:ready @state) &quot;IPL required&quot;)
-  (check (not (:quiesced @state)) &quot;MVS quiesced&quot;)
-  (check (&lt; (count (filter :active (vals (:jobs @state)))) 16) &quot;Job queue full&quot;)
-  (let [generation (:named-ipc @state)
-        id (:seq (swap! state update :seq inc))
-        job {:id id :name name :active true :output []}
-        cancelled? #(or (.isInterrupted (Thread/currentThread)) (not (:ready @state))
-                        (not (identical? generation (:named-ipc @state)))
-                        (get-in @state [:jobs id :cancel]))
-        emit #(swap! state update-in [:jobs id :output] (fn [lines] (if (&lt; (count lines) 500) (conj lines %) lines)))]
-    (swap! state assoc-in [:jobs id] job)
-    (when (:monitor @state)
-      (swap! state update :job-log #(vec (take-last 200 (conj (or % []) [id name])))))
-    (.submit ^java.util.concurrent.ExecutorService pool
-      ^Runnable (fn []
-                  (let [result (try (check (not (cancelled?)) &quot;Job cancelled&quot;)
-                                    (run-job (assoc spec :config (:config @state {}) :named-ipc generation) type source emit cancelled?)
-                                    (catch Exception e {:rc 16 :error (.getMessage e)}))]
-                    (swap! state update-in [:jobs id]
-                           #(merge % {:active false} (if (:cancel %) {:rc 16 :error &quot;Cancelled&quot;} result))))))
-    (select-keys job [:id :name])))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/mvs_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a><article id='L8'><h2><a href='#L8'>finish</a></h2><small>Private · line 8</small><pre>(finish [read-job])</pre><p>Wait with time limit for the end of the test job.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finish
+  &quot;Wait with time limit for the end of the test job.&quot;
+  [read-job]
+  (loop [n 500]
+    (let [r (read-job)]
+      (if (and (:active r) (pos? n)) (do (Thread/sleep 10) (recur (dec n))) r))))</pre></details></article><article id='L16'><h2><a href='#L16'>guest</a></h2><small>Test · line 16</small><pre>(guest [])</pre><p>Run an installed MVS guest in a temporary CP directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run an installed MVS guest in a temporary CP directory.&quot;} guest
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
+         (c &quot;MSG OPERATOR INSTALL CMS MAIN AB&quot;)
+         (c &quot;ACCESS 191 A&quot;)
+         (c &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+         (c &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+         (let [t (accounts/login h &quot;MVSG&quot;) m #(cp/command! h t %)]
+           (is (= :mvs (m &quot;QUERY SYSTEM&quot;)))
+           (is (thrown? Exception (m &quot;S MULTI&quot;)))
+           (is (thrown? Exception (m &quot;IPL 251&quot;)))
+           (is (= &quot;MVS READY MVS001&quot; (m &quot;IPL 250&quot;)))
+           (is (= 1 (:id (m &quot;S MULTI&quot;))))
+           (let [r (finish #(m &quot;D JOB 1&quot;))]
+             (is (= 2 (:tasks r)))
+             (is (= [&quot;CHILD POST&quot; &quot;PARENT READY&quot;] (:output r))))
+           (m &quot;S DEMO&quot;)
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 2&quot;)))))
+           (c &quot;WRITE J1 JCL A //SUB JOB\n//GO EXEC PGM=MULTI&quot;)
+           (is (= 3 (:id (c &quot;SUBMIT J1 JCL A TO MVSG&quot;))))
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 3&quot;)))))
+           (c &quot;WRITE BAD ASSEMBLE A BAD CSECT\n USING BAD,12\n LA 1,ECB\n SVC 1\n SVC 3\nECB DC F'0'\n END BAD&quot;)
+           (is (= 4 (:id (c &quot;SUBMIT BAD ASSEMBLE A TO MVSG&quot;))))
+           (is (= &quot;WAIT deadlock&quot; (:error (finish #(m &quot;D JOB 4&quot;)))))
+           (is (= :stopped (m &quot;Z EOD&quot;))))))
+     (with-open [h (cp/open! root)]
+       (is (= &quot;MVS READY MVS001&quot; (cp/command! h (accounts/login h &quot;MVSG&quot;) &quot;IPL 250&quot;)))))))</pre></details></article></html>

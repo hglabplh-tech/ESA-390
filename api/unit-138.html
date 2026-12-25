@@ -1,5 +1,146 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>examples/cp.clj</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>examples/cp.clj</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>examples/cp.clj</p><article id='L11'><h2><a href='#L11'>demo-login</a></h2><small>Public · line 11</small><pre>(demo-login [h u])</pre><p>Logs in to the sample account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} demo-login
-  &quot;Logs in to the sample account.&quot;
-  [h u]
-  (when-not (get-in @(:state h) [:users u :credential]) (cp/password! h u demo-pw))
-  (cp/logon! h u demo-pw))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit.host</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit.host</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/xedit/host.clj</p><a href='unit-136.html'>esa390.xedit.core</a> · <a href='unit-137.html'>esa390.xedit.filelist</a> · <a href='unit-139.html'>esa390.xedit.panel</a><article id='L88'><h2><a href='#L88'>close!</a></h2><small>Public · line 88</small><pre>(close! [{:keys [putbuf list-files], :as host} e])</pre><p>Close the active buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} close!
+  &quot;Close the active buffer.&quot;
+  [{:keys [putbuf list-files] :as host} e]
+  (let [ring (:ring e) prev (when (seq ring) (assoc (peek ring) :ring (pop ring)))
+        prev (if (:directory prev)
+               (try (fl/refresh-buffer prev (list-files (:directory prev)) &quot;Returned to FILELIST&quot;)
+                    (catch Exception ex (fl/refresh-buffer prev [] (.getMessage ex))))
+               prev)]
+    (putbuf (load-pf host prev))))</pre></details></article><article id='L31'><h2><a href='#L31'>creation-options</a></h2><small>Public · line 31</small><pre>(creation-options [options])</pre><p>Parse new CMS record attributes and the profile switch before changing the editor ring.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} creation-options
+  &quot;Parse new CMS record attributes and the profile switch before changing the editor ring.&quot;
+  [options]
+  (let [text (-&gt; (or options &quot;&quot;) s/upper-case s/trim
+                 (s/replace #&quot;\)$&quot; &quot;&quot;) (s/replace #&quot;\s*=\s*&quot; &quot;=&quot;) s/trim)
+        put (fn [m k v]
+              (x/check (not (contains? m k)) (str &quot;Duplicate &quot; (s/upper-case (name k))))
+              (assoc m k v))
+        length-option (fn [m digits]
+                        (let [n (parse-long digits)]
+                          (x/check (and n (&lt;= 1 n 65535)) &quot;LRECL 1..65535&quot;)
+                          (put m :lrecl n)))]
+    (loop [left text result {}]
+      (if (empty? left) result
+        (let [[token &amp; more] (s/split left #&quot;\s+&quot; 2)
+              [_ key value] (re-matches #&quot;(RECFM|LRECL|W|WI|WID|WIDT|WIDTH)=(.+)&quot; token)
+              pair? (#{&quot;RECFM&quot; &quot;LRECL&quot; &quot;W&quot; &quot;WI&quot; &quot;WID&quot; &quot;WIDT&quot; &quot;WIDTH&quot;} token)
+              [value rest] (if pair? (s/split (or (first more) &quot;&quot;) #&quot;\s+&quot; 2)
+                               [value (first more)])
+              next-options
+              (cond
+                (#{&quot;UTF8&quot; &quot;UTF-8&quot;} token) (assoc result :storage-encoding &quot;UTF-8&quot;)
+                (#{&quot;NOPROF&quot; &quot;NOPROFILE&quot;} token) (assoc result :noprof true)
+                (#{&quot;W&quot; &quot;WI&quot; &quot;WID&quot; &quot;WIDT&quot; &quot;WIDTH&quot;} (or key token))
+                (let [n (when (re-matches #&quot;[0-9]+&quot; (or value &quot;&quot;)) (parse-long value))]
+                  (x/check (and n (&lt;= 1 n 65535)) &quot;WIDTH 1..65535&quot;)
+                  (put result :width n))
+                (= &quot;RECFM&quot; (or key token))
+                (let [[_ fmt digits] (re-matches #&quot;([FV])([0-9]+)?&quot; (or value &quot;&quot;))]
+                  (x/check fmt &quot;Use RECFM F or V, optionally followed by a length&quot;)
+                  (cond-&gt; (put result :recfm fmt) digits (length-option digits)))
+                (= &quot;LRECL&quot; (or key token))
+                (do (x/check (re-matches #&quot;[0-9]+&quot; (or value &quot;&quot;)) &quot;LRECL 1..65535&quot;)
+                    (length-option result value))
+                :else (x/fail 5 (str &quot;Unknown XEDIT option &quot; token)))]
+          (recur (or rest &quot;&quot;) next-options))))))</pre></details></article><article id='L7'><h2><a href='#L7'>file-id</a></h2><small>Public · line 7</small><pre>(file-id [arg &amp; [default]])</pre><p>Determines name, type and disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-id
+  &quot;Determines name, type and disk.&quot;
+  [arg &amp; [default]]
+  (let [[a b c d] (s/split (s/upper-case (s/trim arg)) #&quot;[ ,]+&quot;)
+        id (str a &quot; &quot; (or b &quot;DATA&quot;) &quot; &quot; (s/replace (or c default &quot;A&quot;) #&quot;^([A-Z])1$&quot; &quot;$1&quot;))]
+    (x/check (and (nil? d) (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8} [A-Z]&quot; id))
+             &quot;XEDIT filename filetype mode&quot;) id))</pre></details></article><article id='L121'><h2><a href='#L121'>issue!</a></h2><small>Public · line 121</small><pre>(issue! [{:keys [getbuf putbuf macro cms readfile], :as host} line vars])</pre><p>Directs the command to the editor, macro, or file service.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} issue!
+  &quot;Directs the command to the editor, macro, or file service.&quot;
+  [{:keys [getbuf putbuf macro cms readfile] :as host} line vars]
+  (try
+    (let [e (assoc (or (getbuf) (x/fail -3 &quot;XEDIT not active&quot;)) :message &quot;&quot;)
+          [op arg] (split-command line)
+          store (fn [new]
+                  (when (and (seq (:pending e)) (not (#{&quot;PFX&quot; &quot;PREFIX&quot;} op))
+                             (not= (:lines e) (:lines new)))
+                    (x/fail 5 &quot;Resolve pending prefixes or RESET first&quot;))
+                  (putbuf (assoc new :last line)))
+          update-lines #(store (x/edited e %))]
+      (if (:directory e)
+        (fl/issue! (assoc host :close #(close! host %) :open #(cms (str &quot;XEDIT &quot; %))) line)
+        (case op
+        &quot;&quot; (putbuf e)
+        (&quot;C&quot; &quot;CC&quot;) (if (seq arg) (update-lines (x/command e op arg vars))
+                       (or (macro op nil true) (issue! host (str &quot;PFX &quot; (max 1 (:pos e)) &quot; &quot; op) vars)))
+        &quot;LOAD&quot; (open! host arg)
+        &quot;CMDLINE&quot; (putbuf e)
+        &quot;EDIT&quot; (putbuf (assoc e :message &quot;Edit text directly. Home returns to command line.&quot;))
+        &quot;=&quot; (do (x/check (seq (:last e)) &quot;No previous command&quot;) (issue! host (:last e) vars))
+        (&quot;X&quot; &quot;XEDIT&quot;) (open! host arg)
+        (&quot;NEXTFILE&quot; &quot;F2&quot;) (let [r (:ring e)] (x/check (seq r) &quot;Only one file&quot;)
+                           (putbuf (load-pf host (assoc (first r) :ring (conj (subvec r 1) (dissoc e :ring))))))
+        (&quot;SAVE&quot; &quot;S&quot;) (save! host e arg false)
+        (&quot;FILE&quot; &quot;FF&quot;) (save! host e arg true)
+        (&quot;QUIT&quot; &quot;QQUIT&quot;) (do (when (and (= op &quot;QUIT&quot;) (x/dirty? e))
+                               (x/fail 12 &quot;Unsaved changes. FILE saves. QQUIT discards.&quot;))
+                             (close! host e))
+        &quot;SET&quot; (let [next (x/settings e arg)]
+                (when (and (x/pf-setting? arg) (:save-pf! host) (not *loading-profile*))
+                  ((:save-pf! host) :xedit (get-in next [:settings :pf])))
+                (store next))
+        &quot;OUTPUT&quot; (let [lines (:last-output e) n (min (max 0 (dec (count lines))) (inc (:output-index e -1)))]
+                   (store (assoc e :output-index n :message (or (get lines n) &quot;No command output&quot;))))
+        (&quot;Q&quot; &quot;QUERY&quot;) (if (re-matches #&quot;(?i)PF(?:\s+[0-9]{1,2})?&quot; arg)
+                        (let [lines (x/pf-query e arg)]
+                          (store (assoc e :last-output lines :output-index 0
+                                         :message (str (first lines) (when (&gt; (count lines) 1) &quot;  (OUTPUT for more)&quot;)))))
+                        (if (= &quot;MACROS&quot; (s/upper-case arg))
+                        (putbuf (assoc e :message (str &quot;191 A: &quot; (s/join &quot; &quot; ((:macros host))))))
+                        (if (empty? arg) (issue! host &quot;QUIT&quot; vars) (store (x/command e op arg vars)))))
+        &quot;RELOAD&quot; (do ((:reload host)) (issue! host &quot;QUERY MACROS&quot; vars))
+        &quot;RESET&quot; (putbuf (dissoc e :pending))
+        (&quot;PREFIX&quot; &quot;PFX&quot;) (let [pairs (s/split (s/trim arg) #&quot;\s+&quot;)]
+                           (x/check (even? (count pairs)) &quot;PFX line code ...&quot;)
+                           (update-lines (panel/prefix e (map (fn [[i c]] [(x/number i) c]) (partition 2 pairs)))))
+        &quot;GET&quot; (update-lines (x/insert e (x/records (or (readfile (file-id arg)) (x/fail 28 &quot;File missing&quot;)))))
+        &quot;MACRO&quot; (let [[name args] (s/split arg #&quot;\s+&quot; 2)] (macro (s/upper-case name) args false))
+        (&quot;CMS&quot; &quot;COMMAND&quot;) (let [r ((if (= op &quot;COMMAND&quot;) (:command host) cms) arg)] (when (getbuf) (putbuf (assoc (getbuf) :message (str r))))
+                            {:rc (get r :rc 0)})
+        (try (let [next (x/command e op arg vars)]
+               (if (#{&quot;UNDO&quot; &quot;REDO&quot;} op) (store next) (update-lines next)))
+             (catch Exception err
+               (if (= 1 (:rc (ex-data err))) (macro op (not-empty arg) false) (throw err)))))))
+    (catch Exception ex
+      (when (getbuf) (putbuf (assoc (getbuf) :message (.getMessage ex))))
+      {:rc (or (:rc (ex-data ex)) 8) :message (.getMessage ex)})))</pre></details></article><article id='L24'><h2><a href='#L24'>load-pf</a></h2><small>Public · line 24</small><pre>(load-pf [host e])</pre><p>Overlay the account profile after PROFILE.XEDIT and when returning to an older buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} load-pf
+  &quot;Overlay the account profile after PROFILE.XEDIT and when returning to an older buffer.&quot;
+  [host e]
+  (if-let [bindings (and e (:pf-profile host) ((:pf-profile host) (if (:directory e) :filelist :xedit)))]
+    (assoc-in e [:settings :pf] bindings) e))</pre></details></article><article id='L69'><h2><a href='#L69'>open!</a></h2><small>Public · line 69</small><pre>(open! [{:keys [getbuf putbuf readfile macro], :as host} arg])</pre><p>Loads or creates the file buffer and initializes macros.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} open!
+  &quot;Loads or creates the file buffer and initializes macros.&quot;
+  [{:keys [getbuf putbuf readfile macro] :as host} arg]
+  (let [[spec options] (s/split arg #&quot;\s+\(&quot; 2) id (file-id spec (:default-mode host)) old (getbuf)
+        opts (creation-options options) attrs (dissoc opts :noprof :width)
+        ring (if old (conj (:ring old []) (dissoc old :ring)) [])]
+    (x/check (not-any? #(= id (:id %)) ring) &quot;Already open. Use NEXTFILE&quot;)
+    (let [content (readfile id)
+          _ (x/check (or (nil? content) (empty? attrs)) &quot;UTF8, RECFM and LRECL creation options require a new file.&quot;)
+          e (merge (x/init id content) attrs (select-keys opts [:width]) (when (some? content) (when-let [f (:attributes host)] (f id))) {:ring ring})]
+      (when (:width e)
+        (x/check (every? #(&lt;= (count %) (:width e)) (:lines e)) &quot;WIDTH too small for existing records&quot;))
+      ((:reload host))
+      (putbuf e)
+      (when-not (:noprof opts) (binding [*loading-profile* true] (macro &quot;PROFILE&quot; nil true)))
+      (putbuf (load-pf host (getbuf)))
+      (reply (getbuf) 0))))</pre></details></article><article id='L16'><h2><a href='#L16'>reply</a></h2><small>Public · line 16</small><pre>(reply [e rc])</pre><p>Formats the editor’s feedback.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reply
+  &quot;Formats the editor’s feedback.&quot;
+  [e rc] {:rc rc :message (or (:message e) &quot;CMS Ready&quot;)})</pre></details></article><article id='L99'><h2><a href='#L99'>save!</a></h2><small>Public · line 99</small><pre>(save! [{:keys [putbuf readfile writefile], :as host} e arg quit])</pre><p>Write the buffer on the CMS disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} save!
+  &quot;Write the buffer on the CMS disk.&quot;
+  [{:keys [putbuf readfile writefile] :as host} e arg quit]
+  (let [id (if (empty? arg) (:id e) (file-id arg)) data (x/contents e)]
+    (when (not= (readfile id) (when (= id (:id e)) (:original e)))
+      (x/fail 12 &quot;File changed on disk or target exists. Save under a new name.&quot;))
+    (when-let [msg (x/overflow e)] (x/fail 12 msg))
+    (if-let [f (:write-records host)] (f id data (select-keys e [:lrecl :recfm :storage-encoding])) (writefile id data))
+    (when (s/ends-with? id &quot; XEDIT A&quot;) ((:reload host)))
+    (if quit (close! host e)
+      (putbuf (assoc e :id id :original data :alter 0 :message (str id &quot; saved&quot;))))))</pre></details></article><article id='L112'><h2><a href='#L112'>split-command</a></h2><small>Public · line 112</small><pre>(split-command [line])</pre><p>Separate command word and operand.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split-command
+  &quot;Separate command word and operand.&quot;
+  [line]
+  (let [v (s/triml line) [cmd arg] (s/split v #&quot;\s&quot; 2)]
+    (cond (re-find #&quot;^[-+/:.\d]&quot; v) [&quot;LOCATE&quot; v]
+          (re-find #&quot;(?i)^c(?:hange)?[/#!%]&quot; v) [&quot;CHANGE&quot; (s/replace-first v #&quot;(?i)^c(?:hange)?&quot; &quot;&quot;)]
+          :else [(s/upper-case cmd) (or arg &quot;&quot;)])))</pre></details></article></html>

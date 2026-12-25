@@ -1,110 +1,67 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.xedit-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.xedit-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/xedit_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-27.html'>esa390.classic</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-114.html'>esa390.subsystem3270</a> · <a href='unit-133.html'>esa390.xedit.core</a> · <a href='unit-136.html'>esa390.xedit.panel</a><article id='L23'><h2><a href='#L23'>cms-xedit</a></h2><small>Test · line 23</small><pre>(cms-xedit [])</pre><p>Edit and save a CMS member through XEDIT.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Edit and save a CMS member through XEDIT.&quot;} cms-xedit
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [file (str root &quot;/data&quot;)]
-         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
-         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)
-               buf #(get-in @(:live h) [a :editor]) data #(x/contents (buf))
-               key! #(cp/editor-key! h a %)
-               type! (fn [at v] (cp/terminal! h a :move (- at (:cursor (cp/screen h a))))
-                       (cp/terminal! h a :text v))]
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
-           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
-           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
-           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
-           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
-           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
-           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
-           (xe &quot;QQUIT&quot;)
-           (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (cmd (str &quot;WRITE &quot; m &quot; XEDIT A &quot; (slurp (str &quot;CMS/&quot; m &quot;.XEDIT&quot;)))))
-           (cmd (str &quot;WRITE BUILD EXEC A &quot; (slurp &quot;CMS/BUILD.EXEC&quot;)))
-           (cmd &quot;WRITE DEMO DATA A Alpha\nBeta\nGamma\nDelta&quot;)
-           (is (= 0 (:rc (cmd &quot;XEDIT DEMO DATA A&quot;))))
-           (is (re-find #&quot;Alpha&quot; ((t/display (cp/screen h a)) 2)))
-           (type! 161 &quot;CC&quot;) (key! :enter)
-           (is (= {1 &quot;CC&quot;} (:pending (buf))))
-           (type! 241 &quot;CC&quot;) (type! 401 &quot;A&quot;) (key! :enter)
-           (is (= &quot;Alpha\nBeta\nGamma\nDelta\nAlpha\nBeta&quot; (data)))
-           (type! 161 &quot;DDDD&quot;) (type! 241 &quot;DDDD&quot;) (key! :enter)
-           (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
-           (xe &quot;SET INSERT OFF&quot;) (type! 167 &quot;Theta&quot;) (key! :enter)
-           (is (= &quot;Theta\nDelta\nAlpha\nBeta&quot; (data)))
-           (xe &quot;UNDO&quot;) (is (= &quot;Gamma\nDelta\nAlpha\nBeta&quot; (data)))
-           (xe &quot;REDO&quot;) (xe &quot;TOP&quot;) (xe &quot;/delta/&quot;) (is (= 2 (:pos (buf))))
-           (is (= 0 (:rc (key! 9))))
-           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta&quot; (data)))
-           (is (= 12 (:rc (key! 3))))
-           (xe &quot;TOP&quot;) (xe &quot;C/a/X/ * G&quot;)
-           (is (= &quot;ThetX\n2: DeltX\nXlphX\nBetX&quot; (data)))
-           (xe &quot;UNDO&quot;) (xe &quot;SAVE&quot;) (is (= (data) (cmd &quot;TYPE DEMO DATA A&quot;)))
-           (xe &quot;X NEW DATA A&quot;) (xe &quot;I Sample&quot;) (xe &quot;FILE&quot;)
-           (is (= &quot;Sample&quot; (cmd &quot;TYPE NEW DATA A&quot;)))
-           (is (= &quot;DEMO DATA A&quot; (:id (buf))))
-           (xe &quot;QUIT&quot;) (is (not (cp/editing? h a)))
-           (is (= [&quot;5&quot;] (:output (cmd &quot;EXEC BUILD&quot;))))
-           (is (= &quot;Theta\n2: Delta\nAlpha\nBeta\nAdded by REXX&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
-           (cmd &quot;X DEMO DATA A&quot;) (xe &quot;I TEST&quot;) (cmd &quot;WRITE DEMO DATA A external&quot;)
-           (is (= 12 (:rc (xe &quot;FILE&quot;)))) (is (cp/editing? h a))
-           (is (= &quot;external&quot; (cmd &quot;TYPE DEMO DATA A&quot;)))
-           (xe &quot;QQUIT&quot;) (is (= -3 (:rc (xe &quot;TOP&quot;))))))))))</pre></details></article><article id='L76'><h2><a href='#L76'>panel-scrolling</a></h2><small>Test · line 76</small><pre>(panel-scrolling [])</pre><p>Scroll the editor panel across a multi-record buffer.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Scroll the editor panel across a multi-record buffer.&quot;} panel-scrolling
-  (let [e (x/init &quot;FILE DATA A&quot; (apply str (repeat 90 &quot;x&quot;)))
-        screen (p/render e)
-        pos #(assoc screen :cursor %)
-        apply-key #(first (p/receive e (p/edit-key (pos 168) %)))]
-    (is (= 1766 (:cursor (p/edit-key (pos 168) :home))))
-    (is (= (str &quot;x&quot; (apply str (repeat 72 &quot; &quot;)) (apply str (repeat 17 &quot;x&quot;)))
-           (x/current (apply-key :erase))))
-    (is (= &quot;abc&quot; (x/current (first (p/receive (x/init &quot;X D A&quot; &quot;abbc&quot;)
-                         (p/edit-key (assoc (p/render (x/init &quot;X D A&quot; &quot;abbc&quot;)) :cursor 168) :delete))))))
-    (is (= &quot;TOP&quot; (second (p/receive e (t/type-text (p/edit-key screen :home) &quot;TOP&quot;)))))
-    (is (= 24 (count (t/display screen))))))</pre></details></article><article id='L90'><h2><a href='#L90'>record-options</a></h2><small>Test · line 90</small><pre>(record-options [])</pre><p>Check CMS creation defaults, rejected options, overflow and disk round trips.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CMS creation defaults, rejected options, overflow and disk round trips.&quot;} record-options
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [file (str root &quot;/data&quot;)]
-         (d/format! file :fba &quot;SCR001&quot; 128)
-         (cp/register! h &quot;SCR&quot; :fba file)
-         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
-         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
-         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)]
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
-           (cmd &quot;XEDIT WTEST DATA A (WIDTH 120&quot;)
-           (is (= &quot;WIDTH 120&quot; (:message (xe &quot;QUERY WIDTH&quot;))))
-           (is (= &quot;LRECL 80&quot; (:message (xe &quot;QUERY LRECL&quot;))))
-           (xe &quot;SET RECF V&quot;) (xe &quot;SET LR 120&quot;)
-           (is (= &quot;RECFM V&quot; (:message (xe &quot;QUERY RECFM&quot;))))
-           (is (= &quot;LRECL 120&quot; (:message (xe &quot;QUERY LRECL&quot;))))
-           (xe &quot;QQUIT&quot;)
-           (doseq [[name opts fmt n] [[&quot;VAR&quot; &quot; (recfm=v120&quot; &quot;V&quot; 120]
-                                      [&quot;FIX&quot; &quot; (RECFM F LRECL 132 NOPROF)&quot; &quot;F&quot; 132]
-                                      [&quot;PLAIN&quot; &quot;&quot; &quot;F&quot; 80]
-                                      [&quot;SHORT&quot; &quot; (LRECL=4 RECFM=V&quot; &quot;V&quot; 4]]]
-             (let [open (str &quot;XEDIT &quot; name &quot; DATA A&quot;)]
-               (cmd (str open opts))
-               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;QUERY RECFM&quot;))))
-               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;QUERY LRECL&quot;))))
-               (xe (str &quot;I &quot; (apply str (repeat n &quot;a&quot;))))
-               (is (zero? (:rc (xe &quot;FILE&quot;))))
-               (cmd open)
-               (is (= (str &quot;LRECL &quot; n) (:message (xe &quot;Q LRECL&quot;))))
-               (is (= (str &quot;RECFM &quot; fmt) (:message (xe &quot;Q RECFM&quot;))))
-               (xe (str &quot;I &quot; (apply str (repeat (inc n) &quot;b&quot;))))
-               (is (= 12 (:rc (xe &quot;SAVE&quot;))))
-               (xe &quot;QQUIT&quot;)))
-           (doseq [spec [&quot;VAR DATA A (RECFM=F80&quot; &quot;NEW DATA A (RECFM=V0&quot; &quot;NEW DATA A (RECFM=X&quot;
-                         &quot;NEW DATA A (LRECL 65536&quot; &quot;NEW DATA A (RECFM=F80 LRECL 40&quot;]]
-             (is (thrown? Exception (cmd (str &quot;XEDIT &quot; spec))))
-             (is (not (cp/editing? h a))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>records-and-prefix</a></h2><small>Test · line 9</small><pre>(records-and-prefix [])</pre><p>Preserve record boundaries during prefix editing.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve record boundaries during prefix editing.&quot;} records-and-prefix
-  (doseq [v [&quot;&quot; &quot;\n&quot; &quot;abc&quot; &quot;abc\n&quot; &quot;a\n\n&quot; &quot;  hi  \n\nend&quot;]]
-    (is (= v (x/contents (x/init &quot;A B A&quot; v)))))
-  (let [e (x/init &quot;X DATA A&quot; &quot;a\nb\nc\nd\ne&quot;)
-        run #(x/contents (p/prefix e %))]
-    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;DDDD&quot;] [3 &quot;DDDD&quot;]])))
-    (is (= &quot;a\nb\nc\nd\ne\nb\nc&quot; (run [[2 &quot;CCCC&quot;] [3 &quot;CCCC&quot;] [5 &quot;A&quot;]])))
-    (is (= &quot;b\nc\na\nd\ne&quot; (run [[2 &quot;MM&quot;] [3 &quot;MM&quot;] [1 &quot;B&quot;]])))
-    (is (= &quot;a\nc\ne&quot; (run [[2 &quot;D&quot;] [4 &quot;D&quot;]])))
-    (is (= &quot;a\nb\nb\nb\nc\nd\ne&quot; (run [[2 &quot;R2&quot;]])))
-    (is (= &quot;a\nd\ne&quot; (run [[2 &quot;D2&quot;]])))
-    (is (thrown? Exception (run [[2 &quot;MM&quot;] [4 &quot;MM&quot;] [3 &quot;A&quot;]])))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/supervisor.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-21.html'>esa390.c90</a> · <a href='unit-25.html'>esa390.cdevices</a> · <a href='unit-30.html'>esa390.cms</a> · <a href='unit-36.html'>esa390.cms.module</a> · <a href='unit-51.html'>esa390.dasd</a> · <a href='unit-71.html'>esa390.host-io</a> · <a href='unit-90.html'>esa390.mvs.storage</a> · <a href='unit-127.html'>esa390.vsam</a> · <a href='unit-128.html'>esa390.vse</a><article id='L63'><h2><a href='#L63'>assemble</a></h2><small>Public · line 63</small><pre>(assemble [source storage])</pre><p>Also binds the deck before execution when direct source call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Also binds the deck before execution when direct source call.&quot;
+  [source storage]
+  (link-edit [(object-deck &quot;VSEPGM&quot; source)] storage))</pre></details></article><article id='L15'><h2><a href='#L15'>check</a></h2><small>Public · line 15</small><pre>(check [v m])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v m] (when-not v (throw (ex-info m {}))) v)</pre></details></article><article id='L56'><h2><a href='#L56'>link-edit</a></h2><small>Public · line 56</small><pre>(link-edit [decks storage])</pre><p>Ties the collected decks and checks the entry before cataloguing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link-edit
+  &quot;Ties the collected decks and checks the entry before cataloguing.&quot;
+  [decks storage]
+  (check (seq decks) &quot;LNKEDT requires object decks&quot;)
+  (module/validate (module/link decks storage) storage))</pre></details></article><article id='L48'><h2><a href='#L48'>object-deck</a></h2><small>Public · line 48</small><pre>(object-deck [member source])</pre><p>Translates a VSE source into an unbound deck for the current job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-deck
+  &quot;Translates a VSE source into an unbound deck for the current job.&quot;
+  [member source]
+  (let [image (asm/assemble source {:copies {&quot;VSE&quot; (hio/read-text (io/resource &quot;esa390/vse/VSE.mac&quot;))
+                                            &quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
+    (module/object-file member image)))</pre></details></article><article id='L69'><h2><a href='#L69'>phase</a></h2><small>Public · line 69</small><pre>(phase [source storage &amp; [scripts]])</pre><p>Prepare the guest call phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} phase
+  &quot;Prepare the guest call phase.&quot;
+  [source storage &amp; [scripts]]
+  (let [{:keys [instructions bytes locations entry mnemonics] :as image}
+        (if (map? source) source (assemble source storage))
+        instructions (mapv (fn [ir m] (if m (with-meta ir {:mnemonic m}) ir)) instructions mnemonics)]
+    (check (&lt;= (count bytes) storage) &quot;Installed phase requires more storage&quot;)
+    (fn [{:keys [files]}]
+      (let [bindings (zipmap (iterate inc 1) (sort (keys (dissoc files &quot;SYSIN&quot;))))
+            handles (atom {}) messages (atom [])]
+        (try
+          (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
+            (swap! handles assoc idx (vs/open volume name)))
+          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
+                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
+                          0 (fn [c _] (case (cms/reg c 3)
+                                         1 (record-io bindings :read c)
+                                         2 (record-io bindings :append c)
+                                         (rc c 16)))
+                          203 (c90/rexx-service
+                               (fn [id] (check (get scripts id) &quot;REXX member not linked&quot;))
+                               (fn [line] (when (&lt; (count @messages) 4000) (swap! messages conj line))))
+                          240 (fn [c _] (record-io bindings :read c))
+                          241 (fn [c _] (record-io bindings :append c))
+                          242 printer
+                          247 (fn [c ir] (vs/service @handles c ir))}
+                cpu (base/run (if (:binary? image) image instructions) files
+                       {:max-steps 100000 :services handlers
+                        :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
+                              :memory (space/load-image storage bytes)
+                              :program-locations (conj locations (count bytes))}})]
+            (check (= :eoj (:termination cpu)) &quot;Phase ended without EOJ&quot;)
+            {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})
+          (finally (doseq [h (vals @handles)] (.close ^java.lang.AutoCloseable h))))))))</pre></details></article><article id='L37'><h2><a href='#L37'>printer</a></h2><small>Private · line 37</small><pre>(printer [cpu _])</pre><p>Decodes a print line from the guest buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} printer
+  &quot;Decodes a print line from the guest buffer.&quot;
+  [cpu _]
+  (let [n (cms/reg cpu 2)]
+    (if (and (&lt;= 1 n 132) (&lt; (count (:output cpu)) 4000))
+      (let [data (cms/storage cpu (cms/reg cpu 1) n)]
+        (-&gt; cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) (esa390.CodePage/name))))
+            (rc 0)))
+      (rc cpu 16))))</pre></details></article><article id='L20'><h2><a href='#L20'>rc</a></h2><small>Private · line 20</small><pre>(rc [cpu n])</pre><p>Sets the return code in R15.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
+  &quot;Sets the return code in R15.&quot;
+  [cpu n] (assoc-in cpu [:gpr 15] n))</pre></details></article><article id='L25'><h2><a href='#L25'>record-io</a></h2><small>Private · line 25</small><pre>(record-io [bindings op cpu])</pre><p>Checks DD binding and buffer length before set transfer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-io
+  &quot;Checks DD binding and buffer length before set transfer.&quot;
+  [bindings op cpu]
+  (let [id (cms/reg cpu 4) dd (bindings id) file (get-in cpu [:devices dd])]
+    (if (and (:volume file) (not (:vsam file))
+             (not-any? #(= (:name file) (:name %)) (vs/listcat (:volume file))))
+      (let [n (:lrecl (d/info (:volume file) (:name file)))]
+        (if (&lt; (cms/reg cpu 2) n) (rc cpu 16)
+          ((base/record-service op dd) cpu nil)))
+      (rc cpu 12))))</pre></details></article></html>

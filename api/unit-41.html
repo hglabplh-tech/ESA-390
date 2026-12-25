@@ -1,43 +1,147 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.conditions</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.conditions</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/conditions.clj</p><a href='unit-51.html'>esa390.directives</a> · <a href='unit-60.html'>esa390.expressions</a><article id='L53'><h2><a href='#L53'>branch</a></h2><small>Public · line 53</small><pre>(branch [arg jump fallback])</pre><p>Evaluate the jump condition and determine the continuation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} branch
-  &quot;Evaluate the jump condition and determine the continuation.&quot;
-  [arg jump fallback]
-  (if-let [[_ x targets] (re-matches #&quot;\((.+)\)\s*(\..+)&quot; arg)]
-    (let [i (dec (expr/absolute x)) names (s/split targets #&quot;\s*,\s*&quot;)]
-      (if-let [dest (get names i)] (jump dest) fallback))
-    (jump arg)))</pre></details></article><article id='L24'><h2><a href='#L24'>term</a></h2><small>Private · line 24</small><pre>(term [x])</pre><p>Evaluates a single condition term.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} term
-  &quot;Evaluates a single condition term.&quot;
-  [x]
-  (let [v (s/trim x)]
-    (if (re-matches #&quot;'(?:[^']|'')*'&quot; v)
-      (s/replace (subs v 1 (dec (count v))) &quot;''&quot; &quot;'&quot;)
-      (expr/absolute v))))</pre></details></article><article id='L33'><h2><a href='#L33'>test-value</a></h2><small>Public · line 33</small><pre>(test-value [text])</pre><p>Determines the truth value of the assembly condition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} test-value
-  &quot;Determines the truth value of the assembly condition.&quot;
-  [text]
-  (let [x (s/trim text)
-        _ (check (&lt; 0 (count x) 2048) &quot;Invalid condition size&quot; x)
-        [op l r] (some (fn [k] (when-let [[a b] (top x (str &quot; &quot; k &quot; &quot;))] [k a b]))
-                       [&quot;OR&quot; &quot;XOR&quot; &quot;AND&quot; &quot;EQ&quot; &quot;NE&quot; &quot;LT&quot; &quot;LE&quot; &quot;GT&quot; &quot;GE&quot;])]
-    (case op
-      &quot;OR&quot; (or (test-value l) (test-value r))
-      &quot;AND&quot; (and (test-value l) (test-value r))
-      &quot;XOR&quot; (not= (test-value l) (test-value r))
-      nil (cond (re-find #&quot;(?i)^NOT\s+&quot; x) (not (test-value (subs x 4)))
-                (and (s/starts-with? x &quot;(&quot;) (s/ends-with? x &quot;)&quot;))
-                (test-value (subs x 1 (dec (count x))))
-                :else (not (zero? (expr/absolute x))))
-      (let [n (compare (term l) (term r))]
-        (case op &quot;EQ&quot; (zero? n) &quot;NE&quot; (not (zero? n)) &quot;LT&quot; (neg? n)
-              &quot;GT&quot; (pos? n) &quot;LE&quot; (&lt;= n 0) &quot;GE&quot; (&gt;= n 0))))))</pre></details></article><article id='L8'><h2><a href='#L8'>top</a></h2><small>Private · line 8</small><pre>(top [x op])</pre><p>Determines the operator outside of nested expressions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} top
-  &quot;Determines the operator outside of nested expressions.&quot;
-  [x op]
-  (loop [i 0 depth 0 q false]
-    (when (&lt; i (count x))
-      (let [c (nth x i)]
-        (cond
-          (= c \') (recur (inc i) depth (not q))
-          q (recur (inc i) depth q)
-          (= c \() (recur (inc i) (inc depth) q)
-          (= c \)) (recur (inc i) (dec depth) q)
-          (and (zero? depth) (.regionMatches ^String x true i op 0 (count op)))
-          [(subs x 0 i) (subs x (+ i (count op)))]
-          :else (recur (inc i) depth q))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.codepage-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.codepage-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/codepage_test.clj</p><a href='unit-25.html'>esa390.cdevices</a> · <a href='unit-34.html'>esa390.cms.grid</a> · <a href='unit-39.html'>esa390.cmsfs</a> · <a href='unit-46.html'>esa390.controller3270</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-94.html'>esa390.panel-stream</a> · <a href='unit-107.html'>esa390.rexx.parse</a> · <a href='unit-117.html'>esa390.subsystem3270</a> · <a href='unit-124.html'>esa390.transfer</a><article id='L10'><h2><a href='#L10'>boot-page</a></h2><small>Test · line 10</small><pre>(boot-page [])</pre><p>Check authorization, boot persistence and German keyboard bytes in real CP directories.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check authorization, boot persistence and German keyboard bytes in real CP directories.&quot;} boot-page
+  (sandbox
+   (fn [root]
+     (let [pw (char-array &quot;temporary-passphrase&quot;)
+           legacy (panel/encode (panel/parse-source &quot;FIELD CITY 5 3 16 CURSOR Köln&quot;))]
+       (with-open [host (cp/open! root)]
+         (cp/admin! host &quot;CREATE USER DEV 1M&quot;)
+         (doseq [user [&quot;MAIN&quot; &quot;DEV&quot;]] (cp/password! host user pw))
+         (let [m (cp/logon! host &quot;MAIN&quot; pw) d (cp/logon! host &quot;DEV&quot; pw)
+               issue #(cp/command! host m %)]
+           (is (= &quot;CODEPAGE CP037 ACTIVE&quot; (cp/command! host d &quot;CP QUERY CODEPAGE&quot;)))
+           (is (thrown? Exception (cp/command! host d &quot;CP SET CODEPAGE 273&quot;)))
+           (is (= &quot;CP037 CP273 CP1047 CP1141&quot; (issue &quot;CP QUERY CODEPAGE LIST&quot;)))
+           (doseq [id [&quot;037&quot; &quot;273&quot; &quot;1047&quot; &quot;1141&quot;]]
+             (is (= id (esa390.CodePage/validate (str &quot;cp&quot; id))))
+             (is (= id (esa390.CodePage/validate id))))
+           (doseq [arg [&quot;CP1208&quot; &quot;CPCP037&quot; &quot;UTF-8&quot; &quot;500&quot; &quot;1141 EXTRA&quot; &quot;&quot;]]
+             (is (thrown? Exception (issue (str &quot;CP SET CODEPAGE &quot; arg)))))
+           (is (= &quot;CODEPAGE CP037 ACTIVE&quot; (issue &quot;CP Q CODEPAGE&quot;)))
+           (is (= &quot;CODEPAGE CP1141 SAVED - RESTART REQUIRED&quot; (issue &quot;CP SET CODEPAGE CP1141&quot;)))
+           (is (= &quot;CODEPAGE CP037 ACTIVE - NEXT START CP1141&quot; (issue &quot;CP QUERY CODEPAGE&quot;)))))
+       (doseq [[page next-id bytes] [[&quot;1141&quot; &quot;273&quot; [74 99]] [&quot;273&quot; &quot;1047&quot; [74 99]]
+                                     [&quot;1047&quot; &quot;037&quot; [99 173]] [&quot;037&quot; &quot;037&quot; [99 186]]]]
+         (with-open [host (cp/open! root)]
+           (let [m (cp/logon! host &quot;MAIN&quot; pw) issue #(cp/command! host m %)
+                 text (str &quot;ÄÖÜäöüß[]{}|&quot; (when (= page &quot;1141&quot;) &quot;€&quot;))]
+             (is (= (str &quot;CODEPAGE CP&quot; page &quot; ACTIVE&quot;) (issue &quot;CP QUERY CODEPAGE&quot;)))
+             (is (= bytes (t/ebcdic &quot;Ä[&quot;)))
+             (is (= text (grid/enter-line text)))
+             (is (= text (rx/decode-bytes (rx/encode-bytes text))))
+             (is (= &quot;Köln&quot; (get-in (panel/decode legacy) [:fields 0 :text])))
+             (is (= text (get-in (panel/decode (panel/encode (panel/parse-source
+                      (str &quot;FIELD CITY 5 3 32 CURSOR &quot; text)))) [:fields 0 :text])))
+             (is (= &quot;Ä&quot; (fs/member-text (fs/encoded-member &quot;Ä&quot; &quot;Cp037&quot;))))
+             (is (thrown? Exception (grid/enter-line &quot;漢&quot;)))
+             (issue (str &quot;CP SET CODEPAGE &quot; next-id)))))))))</pre></details></article><article id='L135'><h2><a href='#L135'>iconv-files</a></h2><small>Test · line 135</small><pre>(iconv-files [])</pre><p>Check explicit ICONV names, record boundaries, byte conversion and failed writes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check explicit ICONV names, record boundaries, byte conversion and failed writes.&quot;} iconv-files
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/data&quot;)))]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             m (cp/logon! h &quot;MAIN&quot; pw)
+             issue #(cp/command! h m %)
+             read-file #(cp/stored-member h m %)
+             text &quot;[Ä]{}\n\nLast\n&quot;
+             src (fs/encoded-member text &quot;Cp037&quot;)]
+         (cp/write-member! h m &quot;IN DATA A&quot; src)
+         (issue &quot;ICONV IN DATA A OUT DATA A (FROMCODE IBM-037 TOCODE IBM-1047&quot;)
+         (let [out (read-file &quot;OUT DATA A&quot;)]
+           (is (= &quot;V&quot; (:recfm out)))
+           (is (= 0xad (bit-and 255 (first (fs/member-bytes out)))))
+           (is (= text (fs/member-text out)))
+           (doseq [args [&quot;= DATA A&quot; &quot;OUT = A&quot; &quot;OUT DATA =&quot; &quot;OUT DATA A&quot; &quot;IN DATA A&quot;]]
+             (is (thrown? Exception (issue (str &quot;ICONV IN DATA A &quot; args &quot; (FROMCODE CP037 TOCODE CP273&quot;)))))
+           (is (= out (read-file &quot;OUT DATA A&quot;))))
+         (issue &quot;CMS ICONV OUT DATA A UTF DATA A ( TOCODE UTF-8 FROMCODE CP1047 )&quot;)
+         (is (= (seq (.getBytes text &quot;UTF-8&quot;)) (seq (fs/member-bytes (read-file &quot;UTF DATA A&quot;)))))
+         (issue &quot;ICONV UTF DATA A BACK DATA A (FROMCODE UTF8 TOCODE CP273 TOCODE CP037&quot;)
+         (is (= (:payload src) (:payload (read-file &quot;BACK DATA A&quot;))))
+         (doseq [args [&quot;FROMCODE CP037&quot; &quot;TOCODE CP273&quot; &quot;FROMCODE CP273 TOCODE CP037&quot;
+                       &quot;FROMCODE CP037 TOCODE BAD&quot; &quot;FROMCODE CP037 TOCODE CP273 EXTRA&quot;]]
+           (is (thrown? Exception (issue (str &quot;ICONV IN DATA A BAD DATA A (&quot; args)))))
+         (cp/write-member! h m &quot;EURO DATA A&quot; (fs/encoded-member &quot;€&quot; &quot;Cp1141&quot;))
+         (is (thrown? Exception (issue &quot;ICONV EURO DATA A BAD DATA A (FROMCODE IBM-1141 TOCODE IBM-037&quot;)))
+         (is (thrown? Exception (read-file &quot;BAD DATA A&quot;)))
+         (is (= src (read-file &quot;IN DATA A&quot;))))))))</pre></details></article><article id='L103'><h2><a href='#L103'>keyboard</a></h2><small>Test · line 103</small><pre>(keyboard [])</pre><p>Deliver OS-generated Option and AltGr brackets through XEDIT, then save and reopen the CMS file.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Deliver OS-generated Option and AltGr brackets through XEDIT, then save and reopen the CMS file.&quot;} keyboard
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/keys&quot;)) pw (char-array &quot;temporary-passphrase&quot;)
+           component (javax.swing.JPanel.) text &quot;{]}[&quot;
+           alt java.awt.event.InputEvent/ALT_DOWN_MASK
+           ctrl java.awt.event.InputEvent/CTRL_DOWN_MASK
+           graph java.awt.event.InputEvent/ALT_GRAPH_DOWN_MASK]
+       (doseq [[page next-id] [[&quot;037&quot; &quot;273&quot;] [&quot;273&quot; &quot;1141&quot;] [&quot;1141&quot; &quot;1047&quot;] [&quot;1047&quot; &quot;037&quot;]]]
+         (with-open [h (cp/open! home)]
+           (when (= page &quot;037&quot;) (cp/password! h &quot;MAIN&quot; pw))
+           (let [m (cp/logon! h &quot;MAIN&quot; pw) issue #(cp/command! h m %)]
+             (is (= page (esa390.CodePage/id)))
+             (doseq [modifiers [alt graph (bit-or ctrl alt) (bit-or graph ctrl alt)]]
+               (issue &quot;WRITE BRACKET DATA A xxxx&quot;)
+               (issue &quot;XEDIT BRACKET DATA A (NOPROF&quot;)
+               (cp/xedit! h m &quot;SET INSERT OFF&quot; nil)
+               (cp/terminal! h m :move (- 167 (:cursor (cp/screen h m))))
+               (doseq [c text]
+                 (let [event (java.awt.event.KeyEvent. component java.awt.event.KeyEvent/KEY_TYPED
+                                                       0 modifiers java.awt.event.KeyEvent/VK_UNDEFINED c)
+                       packet (esa390.controller3270/terminal-key event)]
+                   (is (not (t/shortcut-alt? event)))
+                   (is (= [0 c false false] packet))
+                   (when packet (cp/terminal! h m :stroke :text (str (second packet)) false))))
+               (cp/editor-key! h m :enter)
+               (is (= text (subs (nth (t/display (cp/screen h m)) 2) 7 11)))
+               (cp/xedit! h m &quot;FILE&quot; nil)
+               (is (= text (issue &quot;TYPE BRACKET DATA A&quot;))))
+             (issue (str &quot;CP SET CODEPAGE &quot; next-id)))))))))</pre></details></article><article id='L48'><h2><a href='#L48'>utf8-host</a></h2><small>Test · line 48</small><pre>(utf8-host [])</pre><p>Round-trip German host text and reject lossy replacement without touching the old member.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round-trip German host text and reject lossy replacement without touching the old member.&quot;} utf8-host
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/data&quot;)) pw (char-array &quot;temporary-passphrase&quot;)
+           src (str root &quot;/in&quot;) dest (str root &quot;/out&quot;) text &quot;Grüße € []{}&quot;
+           write! (fn [data] (with-open [f (io/output-stream src)] (.write f ^bytes data)))]
+       (with-open [h (cp/open! home)]
+         (cp/password! h &quot;MAIN&quot; pw)
+         (cp/command! h (cp/logon! h &quot;MAIN&quot; pw) &quot;CP SET CODEPAGE CP1141&quot;))
+       (with-open [h (cp/open! home)]
+         (let [m (cp/logon! h &quot;MAIN&quot; pw) issue #(cp/command! h m %)
+               send! #(transfer/command! h m %)
+               upload (str &quot;UPLOAD EURO DATA A UTF8 REPLACE &quot; src)]
+           (write! (.getBytes text &quot;UTF-8&quot;))
+           (send! upload)
+           (is (= &quot;UTF-8&quot; (:cpfs-codepage (cp/stored-member h m &quot;EURO DATA A&quot;))))
+           (is (= text (issue &quot;TYPE EURO DATA A&quot;)))
+           (is (= text (cd/text (cd/raw text))))
+           (issue &quot;WRITE DEFAULT DATA A Ä€&quot;)
+           (is (= &quot;Cp1141&quot; (:cpfs-codepage (cp/stored-member h m &quot;DEFAULT DATA A&quot;))))
+           (is (= [74 159] (mapv #(bit-and % 255) (fs/member-bytes (cp/stored-member h m &quot;DEFAULT DATA A&quot;)))))
+           (is (thrown? Exception (issue &quot;WRITE DEFAULT DATA A 漢&quot;)))
+           (is (= &quot;Ä€&quot; (issue &quot;TYPE DEFAULT DATA A&quot;)))
+           (is (= [159] (t/ebcdic &quot;€&quot;)))
+           (write! (byte-array [-61 40]))
+           (is (thrown? Exception (send! upload)))
+           (write! (.getBytes &quot;漢&quot; &quot;UTF-8&quot;))
+           (is (thrown? Exception (send! upload)))
+           (send! (str &quot;DOWNLOAD EURO DATA A UTF-8 &quot; dest))
+           (is (= text (slurp dest :encoding &quot;UTF-8&quot;)))
+           (is (= (seq (.getBytes text &quot;UTF-8&quot;)) (seq (fs/member-bytes (cp/stored-member h m &quot;EURO DATA A&quot;)))))
+           (issue &quot;XEDIT EURO DATA A&quot;)
+           (cp/xedit! h m &quot;R Ä€&quot; nil)
+           (cp/xedit! h m &quot;FILE&quot; nil)
+           (is (= [195 132 226 130 172] (mapv #(bit-and % 255) (fs/member-bytes (cp/stored-member h m &quot;EURO DATA A&quot;)))))
+           (issue &quot;XEDIT NEWUTF DATA A (UTF8&quot;)
+           (cp/xedit! h m &quot;I Grüße&quot; nil)
+           (cp/xedit! h m &quot;FILE&quot; nil)
+           (is (= &quot;UTF-8&quot; (:cpfs-codepage (cp/stored-member h m &quot;NEWUTF DATA A&quot;))))
+           (is (= &quot;Grüße&quot; (issue &quot;TYPE NEWUTF DATA A&quot;)))
+           (issue &quot;WRITE HEXCP EXEC A /* REXX */\nsay c2x('Ä€')\nexit 0&quot;)
+           (is (= [&quot;4A9F&quot;] (:output (issue &quot;EXEC HEXCP&quot;))))
+           (issue &quot;WRITE ARGEU C A int main(int n,char **v){printf(\&quot;%s\\n\&quot;,v[1]);return 0;}&quot;)
+           (issue &quot;CC ARGEU A&quot;)
+           (is (= [&quot;Grüße€&quot;] (:response (issue &quot;CRUN ARGEU A Grüße€&quot;))))
+           (issue &quot;CP SET CODEPAGE 037&quot;)))
+       (with-open [h (cp/open! home)]
+         (let [m (cp/logon! h &quot;MAIN&quot; pw)]
+           (cp/command! h m &quot;WRITE USA DATA A Ä&quot;)
+           (is (= &quot;Cp037&quot; (:cpfs-codepage (cp/stored-member h m &quot;USA DATA A&quot;))))
+           (is (thrown? Exception (cp/command! h m &quot;TYPE EURO DATA A&quot;)))
+           (transfer/command! h m (str &quot;DOWNLOAD EURO DATA A UTF8 &quot; dest &quot;.recovered&quot;))
+           (is (= &quot;Ä€&quot; (slurp (str dest &quot;.recovered&quot;) :encoding &quot;UTF-8&quot;)))))))))</pre></details></article></html>

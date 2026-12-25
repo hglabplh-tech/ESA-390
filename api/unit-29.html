@@ -1,179 +1,43 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.command</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.command</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/command.clj</p><a href='unit-35.html'>esa390.cms.pipeline</a> · <a href='unit-40.html'>esa390.commands</a> · <a href='unit-104.html'>esa390.rexx.parse</a><article id='L35'><h2><a href='#L35'>check</a></h2><small>Public · line 35</small><pre>(check [v msg])</pre><p>Validate complete syntax before requesting I/O.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} check
-  &quot;Validate complete syntax before requesting I/O.&quot;
-  [v msg] (when-not v (throw (ex-info msg {:rc 8}))) v)</pre></details></article><article id='L140'><h2><a href='#L140'>execute!</a></h2><small>Public · line 140</small><pre>(execute! [{:keys [me native! device change! program! vars store], :as ctx} line])</pre><p>Dispatch a CMS line with a private option table and optional implicit EXEC search.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} execute!
-  &quot;Dispatch a CMS line with a private option table and optional implicit EXEC search.&quot;
-  [{:keys [me native! device change! program! vars store] :as ctx} line]
-  (let [[raw tail] (cmd/split-line line)
-        state (:cms-options me)
-        verb (get-in state [:synonyms raw] raw)
-        op (if (and (= &quot;OFF&quot; (get state &quot;ABBREV&quot;)) (#{&quot;ACC&quot; &quot;REL&quot; &quot;L&quot; &quot;LISTF&quot; &quot;FL&quot; &quot;ER&quot; &quot;COPYF&quot; &quot;Q&quot; &quot;T&quot;} verb)) verb (aliases verb verb))
-        [a more] (s/split (s/upper-case (s/trim (or tail &quot;&quot;))) #&quot;\s+&quot; 2)
-        normalized (str op (when tail (str &quot; &quot; tail)))]
-    (case op
-      (&quot;CP&quot; &quot;CMS&quot; &quot;MVS&quot;) (cmd/unknown &quot;CMS&quot; op #{})
-      &quot;CLRSCRN&quot; ((:clear! ctx))
-      &quot;LABELDEF&quot; (cond
-                   (empty? a) (:labels state {})
-                   (= more &quot;CLEAR&quot;) (do (change! update :labels dissoc a) :ok)
-                   more (do (change! assoc-in [:labels a] more) :ok)
-                   :else (get-in state [:labels a]))
-      &quot;SAVEFD&quot; (let [dest (id (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))]
-                 (check (empty? (native! (str &quot;FILELIST &quot; dest))) &quot;Target exists&quot;)
-                 (store dest (s/join &quot;\n&quot; (for [[dd file] (sort (:dd state))] (str &quot;FILEDEF &quot; dd &quot; DISK &quot; file)))))
-      &quot;FINDSTAK&quot; (or (some (fn [[i text]] (when (s/includes? (str text) (or tail &quot;&quot;)) (inc i)))
-                           (map-indexed vector @(:queue ctx))) 0)
-      (&quot;NAMES&quot; &quot;NAMEFIND&quot;)
-      (let [book (str (:uid me) &quot; NAMES A&quot;)
-            entries (if (seq (native! (str &quot;FILELIST &quot; book))) (s/split-lines (native! (str &quot;TYPE &quot; book))) [])]
-        (if (= op &quot;NAMES&quot;) (vec entries)
-          (vec (filter #(s/includes? (s/upper-case %) (s/upper-case (or tail &quot;&quot;))) entries))))
-      (&quot;STORMAP&quot; &quot;SUBPMAP&quot;) {:storage (device &quot;QUERY STORAGE&quot;)
-                             :module (select-keys (:loaded me) [:name :entry])
-                             :bytes (count (get-in me [:loaded :bytes]))}
-      (&quot;NUCXLOAD&quot; &quot;PRELOAD&quot;) (let [obj ((:module ctx) a)]
-                                (check (not (or (supported a) (cmd/cp-verbs a))) &quot;Reserved name&quot;)
-                                (check (&lt; (count (:extensions state)) 32) &quot;Too many extensions&quot;)
-                                (change! assoc-in [:extensions a] obj) :ok)
-      &quot;NUCXDROP&quot; (do (check (get-in state [:extensions a]) &quot;Not loaded&quot;)
-                     (change! update :extensions dissoc a) :ok)
-      &quot;NUCXMAP&quot; (vec (sort (keys (:extensions state))))
-      &quot;PIPE&quot; (pipeline ctx tail)
-      &quot;DEFAULTS&quot; (merge options (select-keys state (keys options)))
-      &quot;VALIDATE&quot; (id (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))
-      &quot;MACLIST&quot; (native! (str &quot;FILELIST * XEDIT &quot; (or tail &quot;*&quot;)))
-      &quot;SENDFILE&quot; (let [[n t m to uid extra] (s/split (s/upper-case (or tail &quot;&quot;)) #&quot;\s+&quot;)]
-                   (check (and (= to &quot;TO&quot;) uid (nil? extra)) &quot;SENDFILE name type mode TO userid&quot;)
-                   ((:send-file ctx) (id [n t m] &quot;A&quot;) uid))
-      &quot;HELP&quot; (cmd/help &quot;CMS&quot; supported cmd/cms-reference tail)
-      &quot;QUERY&quot; (if (s/blank? a) (s/join &quot; &quot; (sort queries)) (query ctx a more))
-      (&quot;USERID&quot; &quot;IDENTIFY&quot; &quot;TIME&quot; &quot;DATE&quot; &quot;VMSIZE&quot;) (query ctx op nil)
-      (&quot;GETFMADR&quot; &quot;DEVTYPE&quot;)
-      (let [[addr disk] (check (or (get (:modes me) a) (some #(when (= a (first %)) %) (vals (:modes me)))) &quot;Mode not accessed&quot;)]
-        (if (= op &quot;GETFMADR&quot;) addr
-          (cond-&gt; (select-keys disk [:kind :units :mode :volume])
-            (contains? (:read-modes me) a) (assoc :mode &quot;R&quot;))))
-      &quot;SET&quot; (cond
-              (#{&quot;EMSG&quot; &quot;SMSG&quot;} a) (device normalized)
-              (options a) (do (check (if (= a &quot;CMSTYPE&quot;) (#{&quot;RT&quot; &quot;HT&quot;} more) (#{&quot;ON&quot; &quot;OFF&quot;} more)) &quot;Invalid CMS setting&quot;)
-                              (change! assoc a more) :ok)
-              :else (cmd/unknown &quot;CMS SET&quot; a (set (keys options))))
-      (&quot;FILEDEF&quot; &quot;FINIS&quot;)
-      (cond (s/blank? a) (:dd state {})
-            (or (= op &quot;FINIS&quot;) (= more &quot;CLEAR&quot;))
-            (do (if (= a &quot;*&quot;) (change! assoc :dd {}) (change! update :dd dissoc a)) :ok)
-            (nil? more) (get-in state [:dd a])
-            :else (let [[kind spec] (cmd/split-line more)]
-                    (check (and (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; a) (= kind &quot;DISK&quot;)) &quot;FILEDEF dd DISK name type mode&quot;)
-                    (change! assoc-in [:dd a] (id (s/split (or spec &quot;&quot;) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))) :ok))
-      &quot;LISTIO&quot; (:dd state {})
-      &quot;GLOBAL&quot; (if tail (do (change! assoc-in [:global a] more) :ok) (:global state {}))
-      &quot;GLOBALV&quot; (let [[name value] (s/split (or (second (cmd/split-line tail)) &quot;&quot;) #&quot;\s+&quot; 2)
-                      k (s/upper-case name)]
-                  (case a
-                    &quot;SET&quot; (do (change! assoc-in [:values k] (or value &quot;&quot;)) :ok)
-                    &quot;GET&quot; (let [x (get-in state [:values k] &quot;&quot;)] (if vars (do (p/assign vars k x) :ok) x))
-                    &quot;PUT&quot; (do (check vars &quot;REXX required&quot;) (change! assoc-in [:values k] (p/value vars k)) :ok)
-                    &quot;LIST&quot; (:values state {})
-                    &quot;DELETE&quot; (do (change! update :values dissoc k) :ok)
-                    (cmd/unknown &quot;GLOBALV&quot; a #{})))
-      &quot;SYNONYM&quot; (if (nil? tail) (:synonyms state {})
-                  (do (check (and (seq a) (or (= more &quot;OFF&quot;) (supported more))) &quot;SYNONYM name command|OFF&quot;)
-                      (if (= more &quot;OFF&quot;) (change! update :synonyms dissoc a) (change! assoc-in [:synonyms a] more)) :ok))
-      (&quot;MOVEFILE&quot; &quot;COMPARE&quot; &quot;SORT&quot; &quot;COPYAPP&quot; &quot;COUNT&quot; &quot;STATEW&quot; &quot;FIND&quot; &quot;APPEND&quot;) (file-op ctx op tail)
-      &quot;CREATE&quot; (if (= a &quot;FILE&quot;) (file-op ctx op more) (cmd/unknown &quot;CMS&quot; normalized #{}))
-      &quot;FILEATTR&quot; (query ctx op (s/upper-case (or tail &quot;&quot;)))
-      (&quot;MODMAP&quot; &quot;PROGMAP&quot;) (select-keys (:loaded me) [:name :entry :symbols :size])
-      (&quot;PEEK&quot; &quot;MAKEBUF&quot; &quot;DROPBUF&quot; &quot;DESBUF&quot; &quot;FILESTCK&quot; &quot;STACK&quot; &quot;SENTRIES&quot;) (stack-op ctx op tail)
-      &quot;TELL&quot; (device (str &quot;MSG &quot; tail))
-      &quot;RDRLIST&quot; (device &quot;QUERY RDR&quot;)
-      &quot;READCARD&quot; (if tail ((:read-card ctx) (id (s/split (s/upper-case tail) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))) (device &quot;READ RDR&quot;))
-      &quot;EXECIO&quot; (throw (ex-info &quot;Use EXECIO in REXX&quot; {:rc 8}))
-      (cond
-        (or (spool op) (and (= op &quot;START&quot;) (cmd/spool-devices a))) (device normalized)
-        (or (native op) (s/ends-with? op &quot;.EXEC&quot;) (s/ends-with? op &quot;.XEDIT&quot;)) (native! normalized)
-        (get-in state [:extensions op]) ((:invoke ctx) op (get-in state [:extensions op]) tail)
-        (and program! (not= &quot;OFF&quot; (get state &quot;IMPEX&quot;)) (program! op)) ((:run-program! ctx) op tail)
-        (:fallback ctx) ((:fallback ctx))
-        :else (cmd/unknown &quot;CMS&quot; op cmd/cms-reference)))))</pre></details></article><article id='L80'><h2><a href='#L80'>file-op</a></h2><small>Public · line 80</small><pre>(file-op [{:keys [me native! store stored assert-write]} op args])</pre><p>Run record operations through CPFS. Never erase a source during MOVEFILE until the copy succeeds.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} file-op
-  &quot;Run record operations through CPFS. Never erase a source during MOVEFILE until the copy succeeds.&quot;
-  [{:keys [me native! store stored assert-write]} op args]
-  (let [mode (:current-mode me &quot;A&quot;) words (s/split (s/upper-case (or args &quot;&quot;)) #&quot;\s+&quot;)
-        source (id (take 3 words) mode)
-        read! #(native! (str &quot;TYPE &quot; %))
-        destination #(id (mapv (fn [a b] (if (= b &quot;=&quot;) a b)) (take 3 words) (drop 3 words)) mode)]
-    (case op
-      &quot;CREATE&quot; (do (check (&lt;= (count words) 3) &quot;CREATE FILE name type [mode]&quot;)
-                   (check (empty? (native! (str &quot;FILELIST &quot; source))) &quot;Target exists&quot;) (store source &quot;&quot;))
-      &quot;COUNT&quot; (count (s/split-lines (read! source)))
-      &quot;STATEW&quot; (do (stored source) (assert-write source) (str source &quot; writable&quot;))
-      &quot;FIND&quot; (let [pattern (nth (s/split args #&quot;\s+&quot; 4) 3 nil)]
-               (check pattern &quot;FIND name type mode text&quot;)
-               (vec (keep-indexed (fn [i line] (when (s/includes? line pattern) [(inc i) line]))
-                                  (s/split-lines (read! source)))))
-      (&quot;COMPARE&quot; &quot;MOVEFILE&quot; &quot;COPYAPP&quot; &quot;SORT&quot;)
-      (let [_ (check (= 6 (count words)) &quot;Expected two fully qualified file names&quot;)
-            dest (destination)]
-        (case op
-          &quot;COMPARE&quot; (if (= (read! source) (read! dest)) {:rc 0 :equal true} {:rc 4 :equal false})
-          &quot;MOVEFILE&quot; (do (assert-write source) (native! (str &quot;COPYFILE &quot; source &quot; &quot; dest))
-                         (native! (str &quot;ERASE &quot; source)))
-          &quot;SORT&quot; (do (check (empty? (native! (str &quot;FILELIST &quot; dest))) &quot;Target exists&quot;)
-                     (store dest (s/join &quot;\n&quot; (sort (s/split-lines (read! source))))))
-          &quot;COPYAPP&quot; (let [old (read! dest)] (store dest (str old (when (seq old) &quot;\n&quot;) (read! source))))))
-      &quot;APPEND&quot; (let [text (nth (s/split args #&quot;\s+&quot; 4) 3 nil) old (read! source)]
-                 (check text &quot;APPEND name type mode text&quot;)
-                 (store source (str old (when (seq old) &quot;\n&quot;) text))))))</pre></details></article><article id='L132'><h2><a href='#L132'>filedd</a></h2><small>Public · line 132</small><pre>(filedd [me line])</pre><p>Expand an EXECIO DD operand against the session's current FILEDEF table.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} filedd
-  &quot;Expand an EXECIO DD operand against the session's current FILEDEF table.&quot;
-  [me line]
-  (if-let [[_ head dd rest] (re-matches #&quot;(?i)(EXECIO\s+(?:\*|\d+)\s+DISK[RW]\s+)(\S+)(\s*(?:\d+(?:\s+[FV](?:\s+\d+)?)?\s*)?(?:\(.*)?)&quot; (s/trim line))]
-    (str head (check (get-in me [:cms-options :dd (s/upper-case dd)]) &quot;Undefined FILEDEF&quot;) rest)
-    line))</pre></details></article><article id='L40'><h2><a href='#L40'>id</a></h2><small>Public · line 40</small><pre>(id [tokens mode])</pre><p>Qualify a CMS file name in the active file mode.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} id
-  &quot;Qualify a CMS file name in the active file mode.&quot;
-  [tokens mode]
-  (let [[n t m extra] tokens]
-    (check (and (nil? extra) n t (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; n)
-                (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; t) (re-matches #&quot;[A-Z]1?&quot; (or m mode)))
-           &quot;Expected name type [mode]&quot;)
-    (str n &quot; &quot; t &quot; &quot; (first (or m mode)))))</pre></details></article><article id='L126'><h2><a href='#L126'>pipeline</a></h2><small>Public · line 126</small><pre>(pipeline [{:keys [me], :as ctx} text])</pre><p>Process a checked CMS record pipeline with the current session's device callbacks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} pipeline
-  &quot;Process a checked CMS record pipeline with the current session's device callbacks.&quot;
-  [{:keys [me] :as ctx} text]
-  (pipe/execute! ctx #(id (s/split (s/upper-case (or % &quot;&quot;)) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;)) text))</pre></details></article><article id='L50'><h2><a href='#L50'>query</a></h2><small>Public · line 50</small><pre>(query [{:keys [me device native! stored]} a more])</pre><p>Resolve CMS query operands without consulting operator authority.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} query
-  &quot;Resolve CMS query operands without consulting operator authority.&quot;
-  [{:keys [me device native! stored]} a more]
-  (let [state (:cms-options me)]
-    (case a
-      (&quot;CMSLEVEL&quot; &quot;CMSREL&quot;) &quot;ESA390 CMS 0.52.0&quot;
-      (&quot;USERID&quot; &quot;IDENTIFY&quot;) (:uid me)
-      &quot;SYSTEM&quot; (:system me)
-      &quot;PROFILE&quot; (:profile me)
-      &quot;LANGUAGE&quot; @(:language me)
-      &quot;EMSG&quot; @(:emsg me)
-      &quot;SMSG&quot; (:accept? me)
-      &quot;TIME&quot; (str (java.time.Instant/now))
-      &quot;DATE&quot; (str (java.time.LocalDate/now))
-      (&quot;STORAGE&quot; &quot;VMSIZE&quot;) (device &quot;QUERY STORAGE&quot;)
-      &quot;DISK&quot; (device &quot;QUERY DISK&quot;)
-      (&quot;DISKS&quot; &quot;ACCESSED&quot;) (native! &quot;QUERY DISKS&quot;)
-      &quot;SEARCH&quot; (s/join &quot; &quot; (sort (keys (:modes me))))
-      (&quot;EXEC&quot; &quot;EXECLOAD&quot;) (native! &quot;EXECLIST&quot;)
-      &quot;FILEDEF&quot; (if more (get (:dd state) more) (:dd state {}))
-      &quot;FILEATTR&quot; (let [name (id (s/split (or more &quot;&quot;) #&quot;\s+&quot;) (:current-mode me &quot;A&quot;))
-                       member (stored name)]
-                   (merge {:id name :recfm &quot;F&quot; :lrecl 80}
-                          (when (map? member) (select-keys member [:recfm :lrecl]))))
-      &quot;SYNONYM&quot; (:synonyms state {})
-      &quot;GLOBAL&quot; (:global state {})
-      (&quot;RDR&quot; &quot;PRT&quot; &quot;PUN&quot; &quot;READER&quot; &quot;PRINTER&quot; &quot;PUNCH&quot;) (device (str &quot;QUERY &quot; a))
-      (if (options a) (get state a (options a)) (cmd/unknown &quot;CMS QUERY&quot; a queries)))))</pre></details></article><article id='L111'><h2><a href='#L111'>stack-op</a></h2><small>Public · line 111</small><pre>(stack-op [{:keys [queue me change! native!]} op tail])</pre><p>Use the REXX queue for terminal stack services within a session.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} stack-op
-  &quot;Use the REXX queue for terminal stack services within a session.&quot;
-  [{:keys [queue me change! native!]} op tail]
-  (let [marks (get-in me [:cms-options :marks] [])]
-    (case op
-      &quot;SENTRIES&quot; (count @queue)
-      &quot;PEEK&quot; (first @queue)
-      &quot;STACK&quot; (do (swap! queue conj (or tail &quot;&quot;)) :ok)
-      &quot;FILESTCK&quot; (do (swap! queue into (s/split-lines (native! (str &quot;TYPE &quot; tail)))) :ok)
-      &quot;DESBUF&quot; (do (reset! queue []) (change! assoc :marks []) :ok)
-      &quot;MAKEBUF&quot; (do (change! assoc :marks (conj marks (count @queue))) (inc (count marks)))
-      &quot;DROPBUF&quot; (do (check (seq marks) &quot;No buffer&quot;) (swap! queue #(vec (take (peek marks) %)))
-                    (change! assoc :marks (pop marks)) :ok))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.classic</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.classic</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/classic.clj</p><a href='unit-51.html'>esa390.dasd</a><article id='L43'><h2><a href='#L43'>block</a></h2><small>Public · line 43</small><pre>(block [d index])</pre><p>Read an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block
+  &quot;Read an FBA block.&quot;
+  [^ClassicDisk d index] (unsigned (.block d (int index))))</pre></details></article><article id='L48'><h2><a href='#L48'>block!</a></h2><small>Public · line 48</small><pre>(block! [d index data])</pre><p>Writes an FBA block.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} block!
+  &quot;Writes an FBA block.&quot;
+  [^ClassicDisk d index data] (.block d (int index) (bytes-of data)))</pre></details></article><article id='L30'><h2><a href='#L30'>bytes-of</a></h2><small>Private · line 30</small><pre>(bytes-of [v])</pre><p>Converts the data into a Java byte field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bytes-of
+  &quot;Converts the data into a Java byte field.&quot;
+  [v]
+  (when-not (and (some? v) (every? #(and (integer? %) (&lt;= -128 % 255)) v))
+    (throw (ex-info &quot;Invalid bytes&quot; {})))
+  (byte-array (map unchecked-byte v)))</pre></details></article><article id='L8'><h2><a href='#L8'>ckd?</a></h2><small>Private · line 8</small><pre>(ckd? [kind])</pre><p>Differentiates track-oriented devices from FBA.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} ckd?
+  &quot;Differentiates track-oriented devices from FBA.&quot;
+  [kind] (case kind (:ckd :eckd) true :fba false))</pre></details></article><article id='L67'><h2><a href='#L67'>define-extent</a></h2><small>Public · line 67</small><pre>(define-extent [tracks first-track last-track access])</pre><p>Sets the limits of the permitted disk range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define-extent
+  &quot;Sets the limits of the permitted disk range.&quot;
+  [tracks first-track last-track access]
+  (when-not (and (every? integer? [tracks first-track last-track])
+                 (&lt;= 0 first-track last-track) (&lt; last-track tracks) (#{:r :rw} access))
+    (throw (ex-info &quot;Bad DEFINE EXTENT&quot; {})))
+  {:first first-track :last last-track :access access})</pre></details></article><article id='L13'><h2><a href='#L13'>format!</a></h2><small>Public · line 13</small><pre>(format! [path kind serial units])</pre><p>Initializes a disk image with device type and serial number.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} format!
+  &quot;Initializes a disk image with device type and serial number.&quot;
+  [path kind serial units]
+  (ClassicDisk/format (.toPath (io/file path)) (ckd? kind) serial (int units)))</pre></details></article><article id='L76'><h2><a href='#L76'>locate-record</a></h2><small>Public · line 76</small><pre>(locate-record [extent c h r op])</pre><p>Positioned within the defined range.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} locate-record
+  &quot;Positioned within the defined range.&quot;
+  [extent c h r op]
+  (let [t (+ (* 15 c) h)]
+    (when-not (and (every? integer? [c h r]) (&lt;= 0 h 14) (&lt;= 0 r 255)
+                   (&lt;= (:first extent) t (:last extent))
+                   (or (= op :read) (and (= op :write) (= :rw (:access extent)))))
+      (throw (ex-info &quot;LOCATE RECORD outside extent or access denied&quot; {:cchhr [c h r]})))
+    [c h r]))</pre></details></article><article id='L19'><h2><a href='#L19'>mount</a></h2><small>Public · line 19</small><pre>(mount [path kind writable?])</pre><p>Opens the image with the selected write protection.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
+  &quot;Opens the image with the selected write protection.&quot;
+  ^ClassicDisk [path kind writable?]
+  (ClassicDisk. (.toPath (io/file path)) (ckd? kind) writable?))</pre></details></article><article id='L60'><h2><a href='#L60'>record!</a></h2><small>Public · line 60</small><pre>(record! [d c h r k data])</pre><p>Write the addressed CKD set.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record!
+  &quot;Write the addressed CKD set.&quot;
+  [^ClassicDisk d c h r k data]
+  (.store d (int c) (int h) (int r) (bytes-of k) (bytes-of data)))</pre></details></article><article id='L53'><h2><a href='#L53'>records</a></h2><small>Public · line 53</small><pre>(records [d c h])</pre><p>Read the records of the selected track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
+  &quot;Read the records of the selected track.&quot;
+  [^ClassicDisk d c h]
+  (mapv (fn [^ClassicDisk$Record r] {:id (.id r) :key (unsigned (.key r)) :data (unsigned (.data r))})
+        (.records d (int c) (int h))))</pre></details></article><article id='L25'><h2><a href='#L25'>units</a></h2><small>Public · line 25</small><pre>(units [d])</pre><p>Read the number of unit units.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} units
+  &quot;Read the number of unit units.&quot;
+  [^ClassicDisk d] (.-units d))</pre></details></article><article id='L38'><h2><a href='#L38'>unsigned</a></h2><small>Private · line 38</small><pre>(unsigned [v])</pre><p>Normalizes bytes to 0 to 255.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unsigned
+  &quot;Normalizes bytes to 0 to 255.&quot;
+  [v] (mapv #(bit-and 255 %) v))</pre></details></article></html>

@@ -1,49 +1,85 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.linkage</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.linkage</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/linkage.clj</p><a href='unit-51.html'>esa390.directives</a> · <a href='unit-90.html'>esa390.object-deck</a> · <a href='unit-97.html'>esa390.relocations</a><article id='L31'><h2><a href='#L31'>deck</a></h2><small>Public · line 31</small><pre>(deck [section result])</pre><p>Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} deck
-  &quot;Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.&quot;
-  [section result]
-  (let [parts (or (:sections result) [result])
-        names (mapv #(or (:section %) (keyword section)) parts)
-        output (assoc names 0 (keyword section))
-        ext (apply dissoc (into (sorted-map) (mapcat :externals parts)) names)
-        info (apply merge (map :dummy-info parts))
-        ids (zipmap (concat names (keys ext)) (range 1 65536))
-        _ (d/check (and (&lt;= (+ (count names) (count ext)) 65535)
-                        (apply distinct? (concat output (keys ext)))) &quot;Duplicate or excessive ESD names&quot; names)
-        sd (for [[i p] (map-indexed vector parts)]
-             (esd (inc i) (output i) :SD 0 (if (:read-only p) 10 2) (count (:bytes p))))
-        er (for [[k kind] ext :let [{:keys [alignment length]} (get info k)]]
-             (esd (ids k) k kind (if (= kind :DXD) (dec alignment) 0)
-                  (if (= kind :COM) 2 64) length))
-        ld (for [[i p] (map-indexed vector parts) k (distinct (:entries p))
-                 :when (not= k (output i))]
-             (esd nil k :ENTRY (get-in p [:symbols k]) 64 (inc i)))
-        txt (for [[i p] (map-indexed vector parts)
-                  [j chunk] (map-indexed vector (partition-all 56 (:bytes p)))]
-              (obj/card &quot;TXT&quot; 0 {6 (be 3 (* 56 j)) 11 (be 2 (count chunk))
-                                 15 (be 2 (inc i)) 17 chunk}))
-        _ (d/check (seq txt) &quot;Empty object&quot; section)
-        rel (for [[i p] (map-indexed vector parts) group (partition-all 7 (:relocations p))]
-              (rld ids (inc i) group))
-        end (obj/card &quot;END&quot; 0 {6 (be 3 (:entry result 0))
-                              15 (be 2 (get ids (:entry-section result) 1))})]
-    (map-indexed (fn [i card]
-                   (into (subvec card 0 72)
-                         (obj/ebcdic (String/format java.util.Locale/ROOT &quot;%08d&quot; (to-array [(inc i)])))))
-                 (concat sd er ld txt rel [end]))))</pre></details></article><article id='L8'><h2><a href='#L8'>esd</a></h2><small>Private · line 8</small><pre>(esd [id k kind addr flags length])</pre><p>Packs name, icon type, address and optional length into a 16-byte ESD entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} esd
-  &quot;Packs name, icon type, address and optional length into a 16-byte ESD entry.&quot;
-  [id k kind addr flags length]
-  (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;Invalid OBJ name&quot; k)
-  (let [data (concat (obj/ebcdic (format &quot;%-8s&quot; (name k)))
-                     [({:SD 0 :ENTRY 1 :EXTRN 2 :COM 5 :DXD 6 :WXTRN 10} kind)]
-                     (be 3 addr) [flags] (if length (be 3 length) [64 64 64]))]
-    (obj/card &quot;ESD&quot; 0 (cond-&gt; {11 [0 16] 17 data} id (assoc 15 (be 2 id))))))</pre></details></article><article id='L18'><h2><a href='#L18'>rld</a></h2><small>Private · line 18</small><pre>(rld [ids owner items])</pre><p>Linkes target and section ID with correction type, field width and offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rld
-  &quot;Linkes target and section ID with correction type, field width and offset.&quot;
-  [ids owner items]
-  (let [data (mapcat (fn [{:keys [target width type offset negative?]}]
-                       (let [id (if (= target :code) owner (ids target))]
-                         (d/check id &quot;Unknown relocation target&quot; target)
-                         (concat (be 2 id) (be 2 owner)
-                                 [(+ (* 4 (dec width)) (get {:V 16 :Q 32} type 0)
-                                     (if negative? 2 0))]
-                                 (be 3 offset)))) items)]
-    (obj/card &quot;RLD&quot; 0 {11 (be 2 (count data)) 17 data})))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.ispf-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.ispf-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/ispf_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-90.html'>esa390.mvs.storage</a> · <a href='unit-91.html'>esa390.mvs.supervisor</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L10'><h2><a href='#L10'>dispatch</a></h2><small>Test · line 10</small><pre>(dispatch [])</pre><p>Check dispatch under the tested MVS processor configurations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check dispatch under the tested MVS processor configurations.&quot;} dispatch
+  (doseq [n [1 2]]
+    (let [r (sup/execute (assets/text &quot;MVS/SHARED.ASSEMBLE&quot;) 1048576 println (constantly false) {:cpus n})]
+      (is (= 2 (:rc r)))
+      (is (= 1 (:frames r)))
+      (is (= n (:peak-cpus r)))))
+  (let [v (mem/load-image 1048576 [1 2 3]) updated (assoc v 4097 123)]
+    (is (= 0 (nth v 4097)))
+    (is (= 123 (nth updated 4097)))
+    (is (= 2 (.resident updated)))
+    (is (= {16 48} (mem/release (sorted-map 16 16 48 16) 32 16)))))</pre></details></article><article id='L23'><h2><a href='#L23'>user-session</a></h2><small>Test · line 23</small><pre>(user-session [])</pre><p>Exercise ISPF commands in a signed-in TSO session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise ISPF commands in a signed-in TSO session.&quot;} user-session
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;)
+             _ (cp/command! h main &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+             _ (cp/command! h main &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+             owner (accounts/login h &quot;MVSG&quot;)
+             _ (cp/command! h owner &quot;IPL 250&quot;)
+             pw (char-array &quot;Temporary12345&quot;)
+             _ (cp/tso! h &quot;MVSG&quot; :init owner &quot;ADMIN&quot; pw)
+             m (atom {:cp h :phase :running}) run #(es/issue! m % (fn [f] (f pw)))
+             replies (atom [&quot;3.4&quot; :pf3 :pf3 &quot;Harry&quot;])
+             seen (atom [])
+             driver (fn [view send _]
+                      (swap! seen conj (str (t/display (view))))
+                      (let [answer (first @replies)]
+                        (swap! replies next)
+                        (if (string? answer) (do (send :text answer) (send :press :enter))
+                          (send :press (or answer :clear)))))]
+         (run &quot;TSO MVSG ADMIN&quot;)
+         (binding [rx/*io* {:panel-driver (fn [view send _]
+                                            (is (= 5 (count (:graphics (view)))))
+                                            (send :press :pf3))}]
+           (is (.contains (run &quot;EXEC GRAPH&quot;) &quot;PF3&quot;)))
+         (let [batch (cp/command! h owner &quot;SPAWN PTHREAD 2&quot;)]
+           (is (= 2 (count (set (map :id batch)))))
+           (doseq [{:keys [id]} batch]
+             (loop [left 250]
+               (let [job (cp/command! h owner (str &quot;D JOB &quot; id))]
+                 (if (and (:active job) (pos? left))
+                   (do (Thread/sleep 20) (recur (dec left)))
+                   (is (= [0 1 3] ((juxt :rc :pthreads :tasks) job))))))))
+         (is (.contains (run &quot;PANELC HELLO AS COMPILE&quot;) &quot;COMPILE.STREAM RC=0&quot;))
+         (is (.startsWith (run &quot;TYPE COMPILE.STREAM&quot;) &quot;ESA3270 1&quot;))
+         (is (.contains (run &quot;PANELD COMPILE AS BACK&quot;) &quot;BACK.PANEL RC=0&quot;))
+         (is (thrown? Exception (run &quot;PANELD COMPILE AS BACK&quot;)))
+         (run &quot;ALLOC SHOW.EXEC V 132&quot;)
+         (run &quot;WRITE SHOW.EXEC /* REXX */&quot;)
+         (run &quot;APPEND SHOW.EXEC ADDRESS ISPEXEC 'DISPLAY PANEL(COMPILE)'&quot;)
+         (run &quot;APPEND SHOW.EXEC SAY NAME&quot;)
+         (run &quot;APPEND SHOW.EXEC EXIT RC&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Compiled&quot;) (send :press :enter))}]
+           (is (.contains (run &quot;EXEC SHOW&quot;) &quot;Compiled&quot;)))
+         (run &quot;ALLOC BAD.PANEL V 132&quot;)
+         (run &quot;WRITE BAD.PANEL BAD SYNTAX&quot;)
+         (let [old (run &quot;TYPE COMPILE.STREAM&quot;)]
+           (is (thrown? Exception (run &quot;PANELC BAD AS COMPILE&quot;)))
+           (is (= old (run &quot;TYPE COMPILE.STREAM&quot;))))
+         (run &quot;ALLOC TEST.DATA&quot;) (run &quot;WRITE TEST.DATA Hi there&quot;)
+         (run &quot;APPEND TEST.DATA Line 2&quot;)
+         (is (.contains (run &quot;BROWSE TEST.DATA&quot;) &quot;Hi there\nLine 2&quot;))
+         (run &quot;VSAM DEFINE SALES&quot;)
+         (run &quot;VSAM PUT SALES 0001Hello&quot;)
+         (is (.contains (run &quot;VSAM GET SALES 0001&quot;) &quot;0001Hello&quot;))
+         (run &quot;SPOOL PUN TO ADMIN&quot;)
+         (run &quot;PUNCH CARD1|CARD2&quot;)
+         (is (.contains (run &quot;READ RDR&quot;) &quot;CARD2&quot;))
+         (binding [rx/*io* {:panel-driver driver}]
+           (run &quot;ISPF&quot;)
+           (is (.contains (first @seen) &quot;Primary Option Menu&quot;))
+           (is (.contains (second @seen) &quot;TEST.DATA&quot;))
+           (let [r (run &quot;EXEC HELLO&quot;)]
+             (is (.contains r &quot;Hello Harry&quot;))
+             (is (.contains r &quot;MVSG&quot;))))
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;Saved text&quot;) (send :press :pf12))}]
+           (run &quot;EDIT NEW.DATA&quot;)
+           (is (.contains (run &quot;BROWSE NEW.DATA&quot;) &quot;Saved text&quot;)))
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :press :pf3))}]
+           (is (.contains (run &quot;ASM PANELDEMO&quot;) &quot;:rc 0&quot;)))
+         (run &quot;ADDUSER DEV&quot;)
+         (run &quot;LOGOFF&quot;)
+         (run &quot;TSO MVSG DEV&quot;)
+         (is (not (.contains (run &quot;LISTDS&quot;) &quot;TEST.DATA&quot;)))
+         (is (thrown? Exception (run &quot;BROWSE TEST.DATA&quot;))))))))</pre></details></article></html>

@@ -1,5 +1,7 @@
 # ESA390 0.31.0 · CMS and DOS/VSE
 
+[Card layout and CDABS example](CARDS.md)
+
 ## CMS
 
 Run PANELDEMO in a fresh lab to install ANSWER ASSEMBLE A. This command also refreshes other demo files. To keep your own versions, use a separate lab.

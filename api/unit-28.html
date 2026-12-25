@@ -1,164 +1,90 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms.clj</p><a href='unit-10.html'>esa390.PSW</a><article id='L55'><h2><a href='#L55'>addr</a></h2><small>Private · line 55</small><pre>(addr [cpu v])</pre><p>Select 24 or 31 address bits according to PSW.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} addr
-  &quot;Select 24 or 31 address bits according to PSW.&quot;
-  [cpu v] (if (= 1 (:amode31 (psw/snapshot cpu))) (lo31 v) (lo24 v)))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Private · line 8</small><pre>(check [ok message data])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [ok message data]
-  (when-not ok (throw (ex-info message data))))</pre></details></article><article id='L114'><h2><a href='#L114'>decode-202</a></h2><small>Public · line 114</small><pre>(decode-202 [cpu])</pre><p>Evaluates call type and parameters of SVC 202.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-202
-  &quot;Evaluates call type and parameters of SVC 202.&quot;
-  [cpu]
-  (let [r1 (reg cpu 1) t (hi r1) p (lo24 r1)
-        ia (or (get (:locations cpu) (:pc cpu)) (:ia (psw/snapshot cpu)))]
-    (check (&lt; -1 ia 0x1000000) &quot;SVC 202 must be below 16 MiB&quot; {:ia ia})
-    (check (not= 6 t) &quot;Immediate command is not a SVC 202 call&quot; {:type t})
-    (check (pos? p) &quot;Missing R1 PLIST address&quot; {:r1 r1})
-    (assoc (params cpu t p (get cpu :cms-eplist? (boolean (#{1 3 5 11} t))))
-           :phase :before-svc :ia ia :r1 r1)))</pre></details></article><article id='L78'><h2><a href='#L78'>eplist</a></h2><small>Public · line 78</small><pre>(eplist [cpu a])</pre><p>Decodes the extended parameter list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} eplist
-  &quot;Decodes the extended parameter list.&quot;
-  [cpu a]
-  (check (pos? a) &quot;Missing EPLIST pointer&quot; {:address a})
-  (let [[cmd start end] (map #(word cpu (+ a %)) [0 4 8])]
-    {:address a :eplcmd cmd :eplargbg start :eplargnd end
-     :arguments (text cpu (storage cpu start (- end start)))}))</pre></details></article><article id='L50'><h2><a href='#L50'>hi</a></h2><small>Private · line 50</small><pre>(hi [v])</pre><p>Read the highest byte of the register.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} hi
-  &quot;Read the highest byte of the register.&quot;
-  [v] (unsigned-bit-shift-right v 24))</pre></details></article><article id='L303'><h2><a href='#L303'>install</a></h2><small>Public · line 303</small><pre>(install [cpu])</pre><p>Select this profile before installing VM-specific overrides.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
-  &quot;Select this profile before installing VM-specific overrides.&quot;
-  [cpu]
-  (assoc cpu :svc-catalog catalog :svc-table jump-table))</pre></details></article><article id='L40'><h2><a href='#L40'>lo24</a></h2><small>Private · line 40</small><pre>(lo24 [v])</pre><p>Isolates the lower 24 address bits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} lo24
-  &quot;Isolates the lower 24 address bits.&quot;
-  [v] (bit-and 0xffffff v))</pre></details></article><article id='L45'><h2><a href='#L45'>lo31</a></h2><small>Private · line 45</small><pre>(lo31 [v])</pre><p>Removes the top flag of a 31-bit address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} lo31
-  &quot;Removes the top flag of a 31-bit address.&quot;
-  [v] (bit-and 0x7fffffff v))</pre></details></article><article id='L94'><h2><a href='#L94'>params</a></h2><small>Private · line 94</small><pre>(params [cpu type p extended?])</pre><p>Determines the parameters of the guest call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} params
-  &quot;Determines the parameters of the guest call.&quot;
-  [cpu type p extended?]
-  (let [layout (get cpu :cms-layout
-                    (cond (#{2 5 16 254 255} type) :opaque
-                          (#{0 1 3 4 11 12 13 14} type) :tokens
-                          :else :opaque))
-        base {:call-type type :kind (get call-types type :unknown)
-              :plist p :layout layout :r0 (reg cpu 0)}
-        parsed (case layout
-                 :tokens (let [ts (tokens cpu p)]
-                           (check (not (str/blank? (first ts))) &quot;Missing command&quot; {:plist p})
-                           {:command (first ts) :tokens ts})
-                 :opaque {}
-                 :header {:header (storage cpu p 8)}
-                 (throw (ex-info &quot;Unknown CMS layout&quot; {:layout layout})))]
-    (cond-&gt; (merge base parsed)
-      extended? (assoc :eplist (eplist cpu (reg cpu 0))))))</pre></details></article><article id='L143'><h2><a href='#L143'>pending</a></h2><small>Private · line 143</small><pre>(pending [cpu ir args])</pre><p>Stores a decoded job for later execution.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pending
-  &quot;Stores a decoded job for later execution.&quot;
-  [cpu ir args]
-  (let [call (assoc (:last-svc cpu) :profile :vm-cms :stub? true :args args
-                    :ir ir :gpr (:gpr cpu) :psw (psw/snapshot cpu))]
-    (when (:strict-svc? cpu) (throw (ex-info &quot;CMS execution not implemented&quot; call)))
-    (assoc cpu :last-svc call)))</pre></details></article><article id='L220'><h2><a href='#L220'>pointer</a></h2><small>Private · line 220</small><pre>(pointer [cpu r])</pre><p>Masks a register content to the guest address.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} pointer
-  &quot;Masks a register content to the guest address.&quot;
-  [cpu r] (addr cpu (reg cpu r)))</pre></details></article><article id='L126'><h2><a href='#L126'>program-entry</a></h2><small>Public · line 126</small><pre>(program-entry [cpu])</pre><p>Inspect a CMS-created callee frame. Never infer it from pre-SVC R13.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} program-entry
-  &quot;Inspect a CMS-created callee frame. Never infer it from pre-SVC R13.&quot;
-  [cpu]
-  (let [a (addr cpu (reg cpu 13))
-        _ (check (pos? a) &quot;Missing USERSAVE&quot; {:r13 a})
-        [t user _ _ flags] (storage cpu (+ a 96) 5)
-        cms? (bit-test flags 7)
-        ext? (if cms? (bit-test flags 4)
-                 (get cpu :cms-eplist? (boolean (#{1 3 5 11} t))))]
-    (check (not (bit-test flags 0)) &quot;64-bit linkage not supported&quot; {:flags flags})
-    (cond-&gt; (assoc (params cpu t (addr cpu (reg cpu 1)) ext?)
-                   :phase :callee-entry :usersave a :useuflg user :usemflg flags
-                   :cmscall? cms? :caller-amode (if (bit-test flags 6) 31 24)
-                   :entry-r12 (reg cpu 12) :return-r14 (reg cpu 14) :entry-r15 (reg cpu 15))
-      (bit-test flags 5) (assoc :scblock (reg cpu 2)))))</pre></details></article><article id='L14'><h2><a href='#L14'>reg</a></h2><small>Public · line 14</small><pre>(reg [cpu r])</pre><p>Read the general register indicated.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} reg
-  &quot;Read the general register indicated.&quot;
-  [cpu r]
-  (let [v (get (:gpr cpu) r)]
-    (check (and (integer? v) (&lt;= -2147483648 v 4294967295))
-           &quot;Missing or invalid ESA register&quot; {:register r :value v})
-    (bit-and v 0xffffffff)))</pre></details></article><article id='L23'><h2><a href='#L23'>storage</a></h2><small>Public · line 23</small><pre>(storage [cpu a n])</pre><p>Validates the requested guest area and normalizes its bytes to 0 to 255.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} storage
-  &quot;Validates the requested guest area and normalizes its bytes to 0 to 255.&quot;
-  [cpu a n]
-  (let [mem (:memory cpu)]
-    (check (and (integer? a) (integer? n) (&lt;= 0 n 65536) (&lt;= 0 a (count mem))
-                (&lt;= n (- (count mem) a)))
-           &quot;CMS storage range unavailable&quot; {:address a :length n :size (count mem)})
-    (mapv (fn [i] (let [v (nth mem i)]
-                    (check (and (integer? v) (&lt;= -128 v 255)) &quot;Invalid byte&quot; {:address i})
-                    (bit-and 255 v))) (range a (+ a n)))))</pre></details></article><article id='L225'><h2><a href='#L225'>svc-000</a></h2><small>Public · line 225</small><pre>(svc-000 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 000 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-000
-  &quot;Decodes the registers and parameters for CMS-SVC 000 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:iob (pointer cpu 1) :optional-r0 (reg cpu 0)}))</pre></details></article><article id='L186'><h2><a href='#L186'>svc-001</a></h2><small>Public · line 186</small><pre>(svc-001 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 001 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-001
-  &quot;Decodes the registers and parameters for CMS-SVC 001 and notes the job in the CPU state.&quot;
-  [cpu ir]
-  (let [r0 (reg cpu 0) r1 (reg cpu 1) n (lo31 r0)]
-    (pending cpu ir {:count n :long? (bit-test r0 31)
-                     :ecbs (cond (zero? n) []
-                                 (bit-test r1 31) (wait-list cpu (addr cpu (bit-not r1)))
-                                 :else [{:address (addr cpu r1) :value (word cpu (addr cpu r1))}])})))</pre></details></article><article id='L196'><h2><a href='#L196'>svc-002</a></h2><small>Public · line 196</small><pre>(svc-002 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 002 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-002
-  &quot;Decodes the registers and parameters for CMS-SVC 002 and notes the job in the CPU state.&quot;
-  [cpu ir]
-  (let [r1 (reg cpu 1) a (addr cpu r1)
-        indirect (bit-test r1 31) e (if indirect (addr cpu (word cpu a)) a)]
-    (pending cpu ir (cond-&gt; {:post-code (reg cpu 0) :ecb e :old-value (word cpu e)}
-                      indirect (assoc :ascb (word cpu (+ a 4)) :erret (word cpu (+ a 8)))))))</pre></details></article><article id='L230'><h2><a href='#L230'>svc-003</a></h2><small>Public · line 230</small><pre>(svc-003 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 003 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-003
-  &quot;Decodes the registers and parameters for CMS-SVC 003 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:return-code (reg cpu 15)}))</pre></details></article><article id='L235'><h2><a href='#L235'>svc-004</a></h2><small>Public · line 235</small><pre>(svc-004 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 004 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-004
-  &quot;Decodes the registers and parameters for CMS-SVC 004 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:getmain-list (pointer cpu 1)}))</pre></details></article><article id='L240'><h2><a href='#L240'>svc-005</a></h2><small>Public · line 240</small><pre>(svc-005 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 005 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-005
-  &quot;Decodes the registers and parameters for CMS-SVC 005 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:freemain-list (pointer cpu 1)}))</pre></details></article><article id='L245'><h2><a href='#L245'>svc-006</a></h2><small>Public · line 245</small><pre>(svc-006 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 006 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-006
-  &quot;Decodes the registers and parameters for CMS-SVC 006 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:link-list (pointer cpu 15) :user-r1 (reg cpu 1)}))</pre></details></article><article id='L250'><h2><a href='#L250'>svc-007</a></h2><small>Public · line 250</small><pre>(svc-007 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 007 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-007
-  &quot;Decodes the registers and parameters for CMS-SVC 007 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:xctl-list (pointer cpu 15)}))</pre></details></article><article id='L255'><h2><a href='#L255'>svc-008</a></h2><small>Public · line 255</small><pre>(svc-008 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 008 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-008
-  &quot;Decodes the registers and parameters for CMS-SVC 008 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:load-r0 (reg cpu 0) :dcb-and-flags (reg cpu 1)}))</pre></details></article><article id='L260'><h2><a href='#L260'>svc-009</a></h2><small>Public · line 260</small><pre>(svc-009 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 009 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-009
-  &quot;Decodes the registers and parameters for CMS-SVC 009 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:name (text cpu (storage cpu (pointer cpu 0) 8))}))</pre></details></article><article id='L205'><h2><a href='#L205'>svc-010</a></h2><small>Public · line 205</small><pre>(svc-010 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 010 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-010
-  &quot;Decodes the registers and parameters for CMS-SVC 010 and notes the job in the CPU state.&quot;
-  [cpu ir]
-  (let [r0 (reg cpu 0) r1 (reg cpu 1) get? (bit-test r1 31)]
-    (pending cpu ir (cond-&gt; {:operation (if get? :getmain :freemain)
-                             :subpool (hi r0) :length (lo24 r0)}
-                      (not get?) (assoc :area (lo24 r1))))))</pre></details></article><article id='L214'><h2><a href='#L214'>svc-011</a></h2><small>Public · line 214</small><pre>(svc-011 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 011 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-011
-  &quot;Decodes the registers and parameters for CMS-SVC 011 and notes the job in the CPU state.&quot;
-  [cpu ir]
-  (pending cpu ir {:result-field (reg cpu 0) :options (bit-and 255 (reg cpu 1))}))</pre></details></article><article id='L265'><h2><a href='#L265'>svc-013</a></h2><small>Public · line 265</small><pre>(svc-013 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 013 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-013
-  &quot;Decodes the registers and parameters for CMS-SVC 013 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:abend-r1 (reg cpu 1) :reason-r0 (reg cpu 0)}))</pre></details></article><article id='L270'><h2><a href='#L270'>svc-014</a></h2><small>Public · line 270</small><pre>(svc-014 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 014 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-014
-  &quot;Decodes the registers and parameters for CMS-SVC 014 and notes the job in the CPU state.&quot;
-  [cpu ir] (pending cpu ir {:pica (pointer cpu 1)}))</pre></details></article><article id='L152'><h2><a href='#L152'>svc-202</a></h2><small>Public · line 152</small><pre>(svc-202 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 202 and records the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-202
-  &quot;Decodes the registers and parameters for CMS-SVC 202 and records the job in the CPU state.&quot;
-  [cpu ir]
-  (let [{:keys [command plist eplist] :as args} (decode-202 cpu)]
-    ;; TODO enqueue the requested command, provide linkage and return R15.
-    (pending cpu ir args)))</pre></details></article><article id='L160'><h2><a href='#L160'>svc-203</a></h2><small>Public · line 160</small><pre>(svc-203 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 203 and notes the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-203
-  &quot;Decodes the registers and parameters for CMS-SVC 203 and notes the job in the CPU state.&quot;
-  [cpu ir]
-  ;; No public raw ABI assumed.
-  (pending cpu ir {:phase :before-svc :layout :opaque}))</pre></details></article><article id='L167'><h2><a href='#L167'>svc-204</a></h2><small>Public · line 167</small><pre>(svc-204 [cpu ir])</pre><p>Decodes the registers and parameters for CMS-SVC 204 and records the job in the CPU state.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} svc-204
-  &quot;Decodes the registers and parameters for CMS-SVC 204 and records the job in the CPU state.&quot;
-  [cpu ir]
-  ;; A VM may supply a macro-specific decoder.
-  (let [args (if-let [decode (:cms-decode-204 cpu)] (decode cpu ir)
-               {:phase :before-svc :layout :opaque :r0 (reg cpu 0) :r1 (reg cpu 1)})]
-    (pending cpu ir args)))</pre></details></article><article id='L60'><h2><a href='#L60'>text</a></h2><small>Private · line 60</small><pre>(text [cpu bs])</pre><p>Decodes bytes with the CMS character set.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
-  &quot;Decodes bytes with the CMS character set.&quot;
-  [cpu bs]
-  (String. (byte-array (map unchecked-byte bs)) ^String (get cpu :cms-charset &quot;Cp037&quot;)))</pre></details></article><article id='L66'><h2><a href='#L66'>tokens</a></h2><small>Public · line 66</small><pre>(tokens [cpu a])</pre><p>Read the command fields of the parameter list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} tokens
-  &quot;Read the command fields of the parameter list.&quot;
-  [cpu a]
-  ;; Only for the fenced command PLIST convention. Binary lists are separate.
-  (loop [p a out []]
-    (check (and (&lt; (count out) 4096) (&lt; (count out) (get cpu :cms-scan-limit 256)))
-           &quot;Missing PLIST fence within VM limit&quot; {:plist a})
-    (let [b (storage cpu p 8)]
-      (if (every? #(= 255 %) b)
-        out (recur (+ p 8) (conj out (str/replace (text cpu b) #&quot; +$&quot; &quot;&quot;)))))))</pre></details></article><article id='L275'><h2><a href='#L275'>unknown</a></h2><small>Public · line 275</small><pre>(unknown [cpu ir])</pre><p>Identifies an unknown CMS request.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unknown
-  &quot;Identifies an unknown CMS request.&quot;
-  [cpu ir] (pending cpu ir {:layout :opaque}))</pre></details></article><article id='L176'><h2><a href='#L176'>wait-list</a></h2><small>Private · line 176</small><pre>(wait-list [cpu a])</pre><p>Read the list of events of a WAIT call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} wait-list
-  &quot;Read the list of events of a WAIT call.&quot;
-  [cpu a]
-  (loop [p a out []]
-    (check (&lt; (count out) 1024) &quot;Unterminated ECB list&quot; {:address a})
-    (let [w (word cpu p) e (addr cpu w)
-          result (conj out {:address e :value (word cpu e)})]
-      (if (bit-test w 31) result (recur (+ p 4) result)))))</pre></details></article><article id='L35'><h2><a href='#L35'>word</a></h2><small>Public · line 35</small><pre>(word [cpu a])</pre><p>Read four guestbytes as a full word.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} word
-  &quot;Read four guestbytes as a full word.&quot;
-  [cpu a] (reduce #(+ (* 256 %1) %2) 0 (storage cpu a 4)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cics-install-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cics-install-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cics_install_test.clj</p><a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-60.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.lab</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L52'><h2><a href='#L52'>c-directory</a></h2><small>Test · line 52</small><pre>(c-directory [])</pre><p>Install C and STREAM resources, restart, run a bound screen and remove resources safely.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Install C and STREAM resources, restart, run a bound screen and remove resources safely.&quot;} c-directory
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+           c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot;
+                       &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                       &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+         (is (= &quot;VSE&quot; (:vse (c &quot;CICS RUN CICSC&quot;))))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;CEDA DEFINE PROGRAM(HELLO) SOURCE(CICFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(FORM) STREAM(CLIENT)&quot;)))
+         (is (= :ok (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(FORM) PANEL(CLIENT)&quot;)))
+         (is (thrown? Exception (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(NEWFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE TRANSACTION(TEST) PROGRAM(HELLO) MAPSET(FORM)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE MAPSET(FORM)&quot;)))
+         (c &quot;QUIT&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;456&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 456&quot;] (:output (es/issue! m &quot;CICS START TEST&quot; nil)))))
+         (c &quot;CICS&quot;)
+         (c &quot;CEMT SET TRANS(TEST) DISABLED&quot;)
+         (is (thrown? Exception (c &quot;TEST&quot;)))
+         (c &quot;QUIT&quot;)
+         (is (thrown? Exception (c &quot;CMS CICS START TEST&quot;)))
+         (c &quot;ERASE CLIENT STREAM A&quot;) (c &quot;ERASE CICFORM C A&quot;)
+         (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;) (c &quot;CICS&quot;)
+         (is (= {:program &quot;HELLO&quot; :mapset &quot;FORM&quot; :enabled false} (c &quot;CEMT INQUIRE TRANS(TEST)&quot;)))
+         (c &quot;CEMT SET TRANS(TEST) ENABLED&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;123&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 123&quot;] (:output (c &quot;TEST&quot;)))))
+         (c &quot;CEDA ALTER TRANSACTION(TEST) MAPSET(NONE)&quot;)
+         (c &quot;CEDA DELETE MAPSET(FORM)&quot;)
+         (c &quot;CEDA DELETE TRANSACTION(TEST)&quot;)
+         (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)
+         (is (empty? (c &quot;LIST&quot;)))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>c-preprocessing</a></h2><small>Test · line 94</small><pre>(c-preprocessing [])</pre><p>Verify literal handling, rollback, response codes and unsupported CICS syntax.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify literal handling, rollback, response codes and unsupported CICS syntax.&quot;} c-preprocessing
+  (let [execute #(cics.cguest/execute (str &quot;int main(void){&quot; % &quot;}&quot;) 1048576)]
+    (is (= [&quot;EXEC CICS ABEND;&quot;] (:spool (execute &quot;/* EXEC CICS ABEND; */ puts(\&quot;EXEC CICS ABEND;\&quot;); EXEC CICS RETURN;&quot;))))
+    (is (= 12 (:rc (execute &quot;EXEC CICS ABEND;&quot;))))
+    (is (thrown? Exception (execute &quot;EXEC CICS UNKNOWN;&quot;)))
+    (is (= 13 (:rc (execute (str &quot;char msg[32]=\&quot;test\&quot;; int rc;&quot;
+                                 &quot;EXEC CICS WRITEQ TS QUEUE(\&quot;MESSAGE\&quot;) FROM(msg) LENGTH(32);&quot;
+                                 &quot;EXEC CICS SYNCPOINT ROLLBACK;&quot;
+                                 &quot;EXEC CICS READQ TS QUEUE(\&quot;MESSAGE\&quot;) INTO(msg) LENGTH(32) RESP(rc);&quot;
+                                 &quot;return rc;&quot;)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>deploy</a></h2><small>Test · line 8</small><pre>(deploy [])</pre><p>Deploy CICS to the configured guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Deploy CICS to the configured guest.&quot;} deploy
+ (sandbox
+  (fn [root]
+    (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+          c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+      (try
+        (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot; &quot;VSEDEMO&quot;
+                      &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                      &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+        (is (= 0 (:rc (c &quot;SUBMIT CICBUILD TO VSE&quot;))))
+        (is (.contains (c &quot;RECEIVE VSE&quot;) &quot;INSTALLED CICPAN&quot;))
+        (c &quot;CICS&quot;)
+        (is (= :ok (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CHANGE CLNT MISSING&quot;)))
+        (is (= :ok (c &quot;CHANGE CLNT CICPAN&quot;)))
+        (c &quot;QUIT&quot;) (c &quot;ERASE CICPAN ASSEMBLE A&quot;) (c &quot;ERASE CLIENT STREAM A&quot;)
+        (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;)
+         (is (= :ok (c (str &quot;PANELSRC LOCAL &quot; (slurp &quot;CMS/CLIENT.PANEL&quot;)))))
+         (is (= &quot;LOCAL STREAM&quot; (c &quot;PANELC LOCAL&quot;)))
+         (is (.startsWith (c &quot;PANELGET LOCAL STREAM&quot;) &quot;ESA3270 1&quot;))
+         (is (= &quot;BACK PANEL&quot; (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (is (thrown? Exception (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;PANELC LOCAL AS LOCALMAP&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(LOCAL2) STREAM(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(LOCAL2) PANEL(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCALMAP)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCAL2)&quot;)))
+        (is (= {&quot;CLNT&quot; &quot;CICPAN&quot;} (c &quot;LIST&quot;)))
+        (doseq [[key cmd] [[:enter &quot;SEARCH&quot;] [:pf3 &quot;EXIT&quot;] [:pa1 &quot;CANCEL&quot;]]]
+          (binding [rx/*io* {:panel-driver (fn [screen term! _]
+                              (is (.contains (nth (term/display (screen)) 1) &quot;Customer directory&quot;))
+                              (term! :text &quot;123&quot;) (term! :press key))}]
+            (let [result (c &quot;CLNT&quot;)]
+              (is (= 0 (:rc result)))
+              (is (= cmd (get-in result [:panel :command])))
+              (is (= &quot;CLNT&quot; (get-in result [:eib :trnid]))))))
+        (is (= :ok (c &quot;DROP CLNT&quot;)))
+        (is (empty? (c &quot;LIST&quot;)))
+        (is (thrown? Exception (c &quot;START CLNT&quot;)))
+        (finally (es/stop! m)))))))</pre></details></article></html>

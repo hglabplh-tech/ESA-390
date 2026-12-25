@@ -1,1 +1,1 @@
-packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"esa390.c"},{"l":"esa390.cobol"},{"l":"esa390.dasd"},{"l":"esa390.fortran"}];updateSearchResults();
+packageSearchIndex = [{"l":"All Packages","u":"allpackages-index.html"},{"l":"esa390"},{"l":"esa390.c"},{"l":"esa390.cobol"},{"l":"esa390.dasd"},{"l":"esa390.fortran"}];updateSearchResults();

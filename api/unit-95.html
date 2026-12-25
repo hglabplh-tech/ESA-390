@@ -1,100 +1,84 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.release51-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.release51-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/release51_test.clj</p><a href='unit-43.html'>esa390.controller3270</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-48.html'>esa390.dasd</a> · <a href='unit-57.html'>esa390.es9000</a> · <a href='unit-75.html'>esa390.lab</a> · <a href='unit-114.html'>esa390.subsystem3270</a> · <a href='unit-124.html'>esa390.vsam</a> · <a href='unit-133.html'>esa390.xedit.core</a> · <a href='unit-135.html'>esa390.xedit.host</a> · <a href='unit-136.html'>esa390.xedit.panel</a><article id='L97'><h2><a href='#L97'>media</a></h2><small>Test · line 97</small><pre>(media [])</pre><p>Pack and restore logical media in a storage image.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Pack and restore logical media in a storage image.&quot;} media
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.panel-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.panel-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/panel_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-29.html'>esa390.classic</a> · <a href='unit-38.html'>esa390.cms.script</a> · <a href='unit-49.html'>esa390.cp</a> · <a href='unit-50.html'>esa390.cp-test</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-117.html'>esa390.subsystem3270</a><article id='L89'><h2><a href='#L89'>literal-panel-fields</a></h2><small>Test · line 89</small><pre>(literal-panel-fields [])</pre><p>Check literal panel IDs with a conflicting variable and optional numbered results.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check literal panel IDs with a conflicting variable and optional numbered results.&quot;} literal-panel-fields
+  (let [source (str &quot;address panel\nname='CITY'\n'FIELD NAME 3 3 20 CURSOR Ada'\n&quot;
+                    &quot;'FIELD CITY 3 30 20 - Berlin'\n'SET RETURN DATA ANSWER.'\n'SHOW'\n&quot;
+                    &quot;say field.'name'\nsay field.name\nsay answer.0\nsay answer.1\n&quot;
+                    &quot;'SET RETURN DATA OFF'\n'SHOW'\nsay field.'NAME'\nsay modified.'NAME'&quot;)
+        io (fn [panel _] (:reply (-&gt; (t/blank) (t/write-stream (:stream panel))
+                                      (t/type-text &quot;Eve&quot;) (t/press :enter))))]
+    (binding [rx/*io* {:panel-io io}]
+      (is (= [&quot;Eve&quot; &quot;Berlin&quot; &quot;2&quot; &quot;Berlin&quot; &quot;Eve&quot; &quot;1&quot;]
+             (:output (script/execute :rexx source [] nil)))))))</pre></details></article><article id='L9'><h2><a href='#L9'>macros-and-panels</a></h2><small>Test · line 9</small><pre>(macros-and-panels [])</pre><p>Exercise editor macros and panel interactions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise editor macros and panel interactions.&quot;} macros-and-panels
   (sandbox
    (fn [root]
-     (doseq [kind [:os :mvs :vse]]
-       (let [path (str root &quot;/&quot; (name kind) &quot;.dasd&quot;)]
-         (d/format! path kind &quot;VOL001&quot; 1)
-         (with-open [v (d/mount path)]
-           (d/create! v &quot;TEXT&quot; {:recfm &quot;V&quot; :lrecl 8})
-           (d/write-lines! v &quot;TEXT&quot; [&quot;X  &quot; &quot;&quot; &quot;12345678&quot;])
-           (is (thrown? Exception (d/write-lines! v &quot;TEXT&quot; [&quot;123456789&quot;]))))
-         (with-open [v (d/mount path)]
-           (d/create! v &quot;SHORT&quot; {:recfm &quot;V&quot; :lrecl 132})
-           (d/write-lines! v &quot;SHORT&quot; [&quot;x&quot;])
-           (vs/define! v {:name &quot;DEMO.KSDS&quot; :org :KSDS :keys [4 0] :max 80})
-           (is (= [&quot;DEMO.KSDS&quot;] (mapv :name (vs/listcat v))))
-           (is (= &quot;V&quot; (:recfm (d/info v &quot;TEXT&quot;))))
-           (is (= [&quot;X  &quot; &quot;&quot; &quot;12345678&quot;] (d/lines v &quot;TEXT&quot;))))))
-     (let [archive (.toPath (java.io.File. (str root &quot;/data.zip&quot;)))
-           img (.resolveSibling archive &quot;fixed.3390&quot;)]
-       (with-open [z (java.util.zip.ZipOutputStream. (java.io.FileOutputStream. (.toFile archive)))]
-         (.putNextEntry z (java.util.zip.ZipEntry. &quot;demo.het&quot;))
-         (.write z (.getBytes &quot;fixture&quot; &quot;UTF-8&quot;)))
-       (try
-         (System/setProperty &quot;esa390.image.model&quot; &quot;2&quot;)
-         (System/setProperty &quot;esa390.image.mode&quot; &quot;fixed&quot;)
-         (StorageImage/checkpoint img archive)
-         (is (= (* 2226 15 56664) (.length (.toFile img))))
-         (is (= &quot;HET&quot; (str (.medium (first (StorageImage/list img))))))
-         (finally (System/clearProperty &quot;esa390.image.model&quot;) (System/clearProperty &quot;esa390.image.mode&quot;)))))))</pre></details></article><article id='L14'><h2><a href='#L14'>records</a></h2><small>Test · line 14</small><pre>(records [])</pre><p>Verify record length enforcement and overwrite mode.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify record length enforcement and overwrite mode.&quot;} records
-  (let [row (str (apply str (repeat 79 &quot;A&quot;)) &quot;Z&quot;)
-        e (x/init &quot;A B A&quot; row)
-        v (-&gt; (p/render e) (p/stroke :text &quot;X&quot; false))
-        edit (first (p/receive e v))
-        saved (atom nil)
-        h {:readfile (constantly row) :writefile #(reset! saved %2) :putbuf identity}]
-    (is (:ins? edit))
-    (is (= (str &quot;X&quot; row) (first (:lines edit))))
-    (is (s/includes? (first (t/display v)) &quot;F 80 Col 2&quot;))
-    (is (s/includes? (second (t/display v)) &quot;exceeds&quot;))
-    (is (thrown? Exception (host/save! h edit &quot;&quot; true)))
-    (is (nil? @saved))
-    (let [fixed (first (p/receive e (p/stroke v 8 nil false)))]
-      (host/save! h fixed &quot;&quot; false)
-      (is (= row @saved)))
-    (is (= (str &quot;B&quot; (subs row 1)) (first (:lines (first (p/receive e (p/stroke (p/stroke (p/render e) 155 nil false) :text &quot;B&quot; false)))) ) ) &quot;overwrite&quot;)))</pre></details></article><article id='L52'><h2><a href='#L52'>sessions</a></h2><small>Test · line 52</small><pre>(sessions [])</pre><p>Check parallel session ports and reuse after logoff.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check parallel session ports and reuse after logoff.&quot;} sessions
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)
+               run (fn [line f] (binding [rx/*io* {:panel-driver f}] (cmd line)))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE AUTO XEDIT A 'input New'\nexit rc&quot;)
+           (cmd &quot;WRITE TEST DATA A Old&quot;)
+           (cmd &quot;WRITE SHOW XEDIT A address '3270'\n'field CODE 3 4 5 hidden,cursor'\n'display'\nexit rc&quot;)
+           (cmd &quot;XEDIT TEST DATA A&quot;)
+           (is (= &quot;191 A: AUTO SHOW&quot; (:message (xe &quot;QUERY MACROS&quot;))))
+           (is (= &quot;Old&quot; (cmd &quot;TYPE TEST DATA A&quot;)))
+           (is (= 0 (:rc (xe &quot;AUTO.XEDIT&quot;))))
+           (is (= 0 (:rc (xe &quot;SAVE&quot;))))
+           (is (= &quot;Old\nNew&quot; (cmd &quot;TYPE TEST DATA A&quot;)))
+           (let [r (run &quot;SHOW.XEDIT&quot; (fn [screen term _]
+                                       (term :text &quot;abc&quot;)
+                                       (is (not (.contains (nth (t/display (screen)) 2) &quot;abc&quot;)))
+                                       (term :press :pf3)))]
+             (is (= 0 (:rc r)))
+             (is (= &quot;PF3&quot; (get-in r [:variables &quot;AID&quot;])))
+             (is (= &quot;abc&quot; (get-in r [:variables &quot;FIELD.CODE&quot;])))
+             (is (= &quot;1&quot; (get-in r [:variables &quot;MODIFIED.CODE&quot;])))
+             (is (re-find #&quot;XEDIT&quot; (first (t/display (cp/screen h a))))))
+           (xe &quot;QUIT&quot;)
+           (let [r (run &quot;EXEC RXPANEL&quot;
+                        (fn [screen term _]
+                          (is (= 341 (:cursor (screen))))
+                          (is (thrown? Exception (term :move -2) (term :text &quot;X&quot;)))
+                          (term :move 2) (term :text &quot;Harry&quot;) (term :tab)
+                          (is (thrown? Exception (term :text &quot;A&quot;)))
+                          (term :text &quot;123&quot;) (term :press :enter)))]
+             (is (= [&quot;Name: Harry&quot; &quot;Extension: 123&quot;] (:output r)))
+             (is (= &quot;ENTER&quot; (get-in r [:variables &quot;PANEL.KEY&quot;])))
+             (is (= &quot;7&quot; (get-in r [:variables &quot;PANEL.ROW&quot;]))))
+           (doseq [aid [:clear :pa1 :pf24]]
+             (let [r (run &quot;EXEC RXPANEL&quot; (fn [_ term _] (term :press aid)))]
+               (is (= 0 (:rc r))) (is (empty? (:output r)))))
+           (is (= -3 (:rc (cmd &quot;AUTO.XEDIT&quot;))))))))))</pre></details></article><article id='L54'><h2><a href='#L54'>transient-and-note</a></h2><small>Test · line 54</small><pre>(transient-and-note [])</pre><p>Check transient EXEC loading and NOTE delivery.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check transient EXEC loading and NOTE delivery.&quot;} transient-and-note
   (sandbox
    (fn [root]
-     (let [m (es/machine (lab/create! (str root &quot;/data&quot;)))
-           cmd #(es/issue! m % nil) ids (mapv #(format &quot;U%02d&quot; %) (range 30))
-           sockets (atom [])]
-       (try
-         (cmd &quot;POWER ON&quot;) (cmd &quot;IPL 249&quot;)
-         (doseq [id (conj ids &quot;MAIN&quot;)]
-           (when-not (= id &quot;MAIN&quot;) (cp/admin! (:cp @m) (str &quot;CREATE USER &quot; id &quot; 64K&quot;)))
-           (cp/password! (:cp @m) id (char-array &quot;temporary-passphrase&quot;)))
-         (cmd &quot;NET3270 START 0&quot;)
-         (with-open [busy (ServerSocket. 5001 1 (InetAddress/getByName &quot;127.0.0.1&quot;))]
-           (let [clients (mapv (fn [_] (let [sock (ctl/connect &quot;127.0.0.1&quot; (get-in @m [:listener :port]))]
-                                         (swap! sockets conj sock) (terminal sock))) ids)
-                 ports (set (map #(.getPort %) @sockets))
-                 login (fn [client id]
-                         (client :login) (client id) (client 9) (client &quot;temporary-passphrase&quot;) (client 10)
-                         (client :cms))]
-             (is (= 30 (count ports))) (is (every? #(&lt;= 5002 % 5061) ports))
-             (is (every? true? (mapv deref (mapv #(future (login %1 %2)) clients ids))))
-             (is (= 30 (count @(:live (:cp @m)))))
-             (let [c (first clients)]
-               (c &quot;LOGOFF&quot;) (c 10) (is (c :login))
-               (is (= 29 (count @(:live (:cp @m)))))
-               (is (login c (first ids))))))
-         (finally (doseq [sock @sockets] (.close sock)) (es/stop! m)))
-       (let [image (.toPath (java.io.File. (str root &quot;/data/system.3390&quot;)))
-             dest (.toPath (java.io.File. (str root &quot;/restored&quot;)))]
-         (is (= (StorageImage$Geometry. 1 false) (StorageImage/geometry image)))
-         (StorageImage/restore image dest)
-         (with-open [h (cp/open! (str dest))]
-           (is (= &quot;Alpha&quot; (first (s/split-lines (cp/command! h (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporary-passphrase&quot;)) &quot;TYPE DEMO DATA A&quot;)))))))))))</pre></details></article><article id='L33'><h2><a href='#L33'>terminal</a></h2><small>Public · line 33</small><pre>(terminal [sock])</pre><p>Return a socket driver that sends keystrokes and waits for login or CMS readiness.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} terminal
-  &quot;Return a socket driver that sends keystrokes and waits for login or CMS readiness.&quot;
-  [sock]
-  (let [in (DataInputStream. (.getInputStream sock))
-        out (DataOutputStream. (.getOutputStream sock))
-        screen (atom (t/blank))
-        send! (fn [ev] (when-let [v (ctl/exchange in out ev)] (reset! screen v)))]
-    (fn [event]
-      (cond
-        (keyword? event)
-        (loop [n 600]
-          (send! nil)
-          (cond (s/includes? (str (t/display @screen)) (case event :login &quot;UserID&quot; :cms &quot;CMS READY&quot;)) true
-                (zero? n) (throw (ex-info &quot;Timeout&quot; {:event event :first (first (t/display @screen))}))
-                :else (do (Thread/sleep 25) (recur (dec n)))))
-        (string? event) (doseq [ch event] (send! [0 ch false false]))
-        :else (send! [event (char 0) false false])))))</pre></details></article><article id='L87'><h2><a href='#L87'>viewport</a></h2><small>Test · line 87</small><pre>(viewport [])</pre><p>Scroll across a record wider than the edit viewport.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Scroll across a record wider than the edit viewport.&quot;} viewport
-  (let [e (assoc (x/init &quot;A B A&quot; &quot;&quot;) :recfm &quot;V&quot;)
-        text (apply str (repeat 81 &quot;X&quot;))
-        v (p/stroke (p/render e) :text text false)
-        next (first (p/receive e v))]
-    (is (= text (first (:lines next))))
-    (is (x/overflow next))
-    (is (s/includes? (first (t/display v)) &quot;V 80 Col 82&quot;))))</pre></details></article></html>
+     (with-open [host (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128)
+         (cp/register! host &quot;SCR&quot; :fba file)
+         (cp/admin! host &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! host &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login host &quot;USER&quot;) cmd #(cp/command! host a %)
+               note (fn [key] (binding [rx/*io* {:panel-driver (fn [_ term _]
+                                                (term :text &quot;USER&quot;) (term :tab)
+                                                (term :text &quot;Hello&quot;) (term :press key))}]
+                                (cmd &quot;NOTE&quot;)))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE TEMP EXEC A /* REXX */\nexit 7&quot;)
+           (cmd &quot;EXECLOAD TEMP EXEC A (TRANSIENT&quot;)
+           (cmd &quot;ERASE TEMP EXEC A&quot;)
+           (is (= [&quot;TEMP EXEC A&quot;] (cmd &quot;EXECLIST&quot;)))
+           (is (= 7 (:rc (cmd &quot;TEMP&quot;))))
+           (cmd &quot;EXECDROP TEMP&quot;)
+           (is (empty? (cmd &quot;EXECLIST&quot;)))
+           (is (thrown? Exception (cmd &quot;EXEC TEMP&quot;)))
+           (is (= 0 (:rc (note :pf3))))
+           (is (empty? (cmd &quot;RECEIVE NOTE&quot;)))
+           (is (= 0 (:rc (note :enter))))
+           (is (= &quot;Hello&quot; (:text (first (cmd &quot;RECEIVE NOTE&quot;)))))
+           (cmd &quot;XEDIT TEST DATA A&quot;)
+           (let [received (atom nil)]
+             (cp/attach-display! host a (fn [msg] (reset! received msg) :ok))
+           (cp/interactive! host a &quot;CP MSG USER Direct&quot;)
+           (is (= &quot;Direct&quot; (:text @received))))
+           (is (cp/editing? host a))))))))</pre></details></article></html>

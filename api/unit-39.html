@@ -1,184 +1,102 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.command-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.command-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/command_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-57.html'>esa390.es9000</a> · <a href='unit-75.html'>esa390.lab</a> · <a href='unit-106.html'>esa390.rights</a><article id='L9'><h2><a href='#L9'>local-cms</a></h2><small>Test · line 9</small><pre>(local-cms [])</pre><p>Check CMS ownership, explicit prefixes and REXX return codes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CMS ownership, explicit prefixes and REXX return codes.&quot;} local-cms
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! (lab/create! (str root &quot;/data&quot;)))]
-       (let [m (accounts/login h &quot;MAIN&quot;) admin #(cp/command! h m (str &quot;MSG OPERATOR &quot; %))]
-         (admin &quot;CREATE USER DEV 1M&quot;)
-         (admin &quot;INSTALL CMS DEV ABC&quot;)
-         (let [d (accounts/login h &quot;DEV&quot;) c #(cp/command! h d %)
-               exec (fn [code] (c (str &quot;WRITE TEST EXEC A /* REXX */\n&quot; code)) (c &quot;EXEC TEST&quot;))]
-           (with-redefs [rights/authorize! (fn [&amp; _] (throw (AssertionError. &quot;Unexpected CP authorization&quot;)))]
-             (is (= &quot;DEV&quot; (c &quot;CMS USERID&quot;)))
-             (doseq [line [&quot;CMS CP QUERY USERS&quot; &quot;CMS QUERY USERS&quot; &quot;CP CP QUERY USERS&quot;
-                           &quot;CP CMS USERID&quot; &quot;MVS QUERY USERS&quot; &quot;UNKNOWN&quot;]]
-               (is (thrown-with-msg? Exception #&quot;Unknown command&quot; (c line)) line))
-             (doseq [stmt [&quot;address CMS 'CP QUERY USERS'&quot; &quot;address CP 'CMS USERID'&quot;
-                           &quot;address COMMAND 'CMS QUERY USERS'&quot; &quot;address COMMAND 'CP CP QUERY USERS'&quot;
-                           &quot;address COMMAND 'NOEXIST'&quot; &quot;address CMS\n'QUERY USERS'&quot;]]
-               (is (= -3 (:rc (exec (str stmt &quot;\nexit rc&quot;)))) stmt))
-             (is (= &quot;DEV&quot; (c &quot;QUERY USERID&quot;)))
-             (is (thrown-with-msg? Exception #&quot;CMS&quot; (c &quot;XXBOGUS&quot;)))
-             (is (thrown-with-msg? Exception #&quot;CMS&quot; (c &quot;CMS FORCE MAIN&quot;)))
-             (is (thrown-with-msg? Exception #&quot;CP&quot; (c &quot;CP TYPE TEST EXEC A&quot;)))
-             (is (= :ok (c &quot;WRITE T DATA A beta\nAlpha&quot;)))
-             (c &quot;SORT T DATA A O DATA B&quot;)
-             (is (= &quot;Alpha\nbeta&quot; (c &quot;TYPE O DATA B&quot;)))
-             (is (= 4 (:rc (c &quot;COMPARE T DATA A O DATA B&quot;))))
-             (is (= &quot;191&quot; (c &quot;GETFMADR A&quot;)))
-             (c &quot;FILEDEF INPUT DISK T DATA A&quot;)
-             (is (= &quot;T DATA A&quot; (c &quot;QUERY FILEDEF INPUT&quot;)))
-             (is (nil? (cp/command! h m &quot;QUERY FILEDEF INPUT&quot;)))
-             (is (= 2 (c &quot;COUNT T DATA A&quot;)))
-             (c &quot;ACCESS 191 R1 (RR)&quot;)
-             (is (= &quot;beta\nAlpha&quot; (c &quot;TYPE T DATA R&quot;)))
-             (is (thrown-with-msg? Exception #&quot;Read-only&quot; (c &quot;RENAME T DATA R NO DATA R&quot;)))
-             (is (thrown-with-msg? Exception #&quot;Read-only&quot; (c &quot;ERASE T DATA R&quot;)))
-             (c &quot;RELEASE R&quot;)
-             (is (= &quot;ALPHA&quot; (c &quot;PIPE &lt; T DATA A | upper | sort | take 1 | console&quot;)))
-             (is (= &quot;A!B&quot; (c &quot;PIPE (SEP !) literal 'a!b' ! xlate upper ! console&quot;)))
-             (is (= &quot;2&quot; (c &quot;PIPE &lt; T DATA A | count lines | console&quot;)))
-             (is (= &quot;Al&quot; (c &quot;PIPE &lt; T DATA A | locate /Alpha/ | chop 2 | console&quot;)))
-             (is (= &quot;BETA&quot; (c &quot;PIPE &lt; T DATA A | find beta | xlate upper | console&quot;)))
-             (is (= &quot;XY&quot; (c &quot;PIPE literal 'a|b' | change /a|b/XY/ | console&quot;)))
-             (is (= &quot;Alpha:1&quot; (c &quot;PIPE &lt; T DATA A | sort | take 1 | spec 1-* 1 /:/ next NUMBER next | console&quot;)))
-             (is (= &quot;beta&quot; (c &quot;PIPE &lt; T DATA A | sort | take last 1 | console&quot;)))
-             (is (= &quot;DEV&quot; (c &quot;PIPE CMS USERID | upper | console&quot;)))
-             (is (= &quot;DEV&quot; (c &quot;PIPE CP QUERY USERID | upper | console&quot;)))
-             (is (= [&quot;2&quot; &quot;ALPHA&quot; &quot;0&quot;] (:output (exec &quot;address CMS 'PIPE &lt; T DATA A | upper | sort | stem r.'\nsay r.0\nsay r.1\nsay rc\nexit rc&quot;))))
-             (is (= :ok (c &quot;PIPE literal extra | &gt; PIPEOUT DATA A&quot;)))
-             (is (= :ok (c &quot;PIPE literal second | &gt;&gt; PIPEOUT DATA A&quot;)))
-             (is (= &quot;extra\nsecond&quot; (c &quot;TYPE PIPEOUT DATA A&quot;)))
-             (is (thrown? Exception (c &quot;PIPE LITERAL x | &gt; PIPEOUT DATA A&quot;)))
-             (is (thrown? Exception (c &quot;PIPE LITERAL x | CONSOLE | UPPER&quot;)))
-             (is (= &quot;DEV&quot; (:owner (c &quot;SENDFILE T DATA A TO DEV&quot;))))
-             (is (thrown? Exception (c &quot;READCARD WRONG DATA P&quot;)))
-             (c &quot;READCARD BACK DATA C&quot;)
-             (is (= &quot;beta\nAlpha&quot; (c &quot;TYPE BACK DATA C&quot;)))
-             (is (= [&quot;2&quot; &quot;Alpha&quot;] (:output (exec &quot;address COMMAND 'CMS EXECIO * DISKR INPUT (STEM r. FINIS'\nsay r.0\nsay r.2\nexit rc&quot;))))
-             (is (thrown-with-msg? Exception #&quot;Read-only&quot; (c &quot;WRITE NO DATA P hello&quot;)))
-             (is (thrown? Exception (c &quot;MOVEFILE FILELIST EXEC P NEW EXEC A&quot;)))
-             (is (seq (c &quot;TYPE FILELIST EXEC P&quot;)))
-             (is (empty? (c &quot;FILELIST NEW EXEC A&quot;)))
-             (let [r (exec &quot;address command 'CMS TYPE O DATA B'\naddress command 'CP QUERY USERID'\naddress CMS 'USERID'\naddress CP 'QUERY USERID'\naddress command 'USERID'\nexit rc&quot;)]
-               (is (= 0 (:rc r)))
-               (is (= [&quot;Alpha\nbeta&quot; &quot;DEV&quot; &quot;DEV&quot; &quot;DEV&quot; &quot;DEV&quot;] (:output r))))
-             (is (= -3 (:rc (exec &quot;address CMS 'FORCE MAIN'\nexit rc&quot;))))
-             (is (= -3 (:rc (exec &quot;address CP 'WRITE BAD DATA A foo'\nexit rc&quot;))))
-             (is (= 8 (:rc (exec &quot;address CMS 'WRITE BAD DATA P no'\nexit rc&quot;))))
-             (is (= -3 (:rc (exec &quot;address command 'UNKNOWN'\nexit rc&quot;)))))
-           (is (= 8 (:rc (exec &quot;address COMMAND 'CP FORCE MAIN'\nexit rc&quot;))))
-           (is (= 8 (:rc (exec &quot;address CMS 'PIPE CP FORCE MAIN | upper | stem r.'\nexit rc&quot;))))
-           (is (= &quot;MAIN&quot; (cp/command! h m &quot;USERID&quot;)))
-           (is (thrown? Exception (c &quot;CP QUERY USERS&quot;)))
-           (is (= 8 (:rc (exec &quot;address COMMAND 'Q USERS'\nexit rc&quot;))))
-           (is (= 8 (:rc (exec &quot;'QUERY USERS'\nexit rc&quot;))))
-           (c &quot;WRITE FORCE EXEC A /* REXX */\nexit 42&quot;)
-           (is (= 42 (:rc (c &quot;FORCE MAIN&quot;))))
-           (is (= 42 (:rc (c &quot;CMS FORCE MAIN&quot;))))
-           (is (= 42 (:rc (exec &quot;address COMMAND 'FORCE MAIN'\nexit rc&quot;))))
-           (is (thrown-with-msg? Exception #&quot;CP authorization&quot; (c &quot;CP FORCE MAIN&quot;)))
-           (c &quot;SET IMPCP OFF&quot;)
-           (is (thrown? Exception (c &quot;QUERY USERS&quot;)))
-           (is (= &quot;DEV&quot; (c &quot;CP QUERY USERID&quot;)))
-           (is (= :ok (c &quot;LOGOFF&quot;)))))))))</pre></details></article><article id='L175'><h2><a href='#L175'>main-routing</a></h2><small>Test · line 175</small><pre>(main-routing [])</pre><p>Verify direct and operator-mediated MAIN requests.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify direct and operator-mediated MAIN requests.&quot;} main-routing
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [m (accounts/login h &quot;MAIN&quot;) issue #(cp/command! h m %)
-             policy (issue &quot;Q RIGHTS&quot;)]
-         (is (false? (:full policy)))
-         (is (some #{&quot;QUERY USERS&quot;} (:direct policy)))
-         (is (some #{&quot;CREATE USER&quot;} (:via-operator policy)))
-         (is (thrown-with-msg? Exception #&quot;CP authorization&quot;
-                               (rights/authorize! @(:state h) &quot;MAIN&quot; &quot;CREATE USER DEV 1M&quot; &quot;DIRECT&quot;)))
-         (is (some #{&quot;MAIN&quot;} (issue &quot;QUERY USERS&quot;)))
-         (is (empty? (issue &quot;RECEIVE MSG&quot;)))
-         (is (= :ok (issue &quot;create user dev 1M&quot;)))
-         (is (= [&quot;OPERATOR&quot;] (mapv :from (issue &quot;RECEIVE MSG&quot;))))
-         (is (thrown-with-msg? Exception #&quot;User exists&quot; (issue &quot;CP CREATE USER DEV 1M&quot;)))
-         (is (= 1 (count (issue &quot;RECEIVE MSG&quot;))))
-         (let [dev (accounts/login h &quot;DEV&quot;) run #(cp/command! h dev %)]
-           (is (thrown-with-msg? Exception #&quot;CP authorization&quot; (run &quot;Q USERS&quot;)))
-           (is (empty? (run &quot;RECEIVE MSG&quot;)))
-           (is (= &quot;DEV&quot; (:user (issue &quot;ADMIN GRANT DEV QUERY USERS&quot;))))
-           (is (some #{&quot;MAIN&quot;} (run &quot;Q USERS&quot;)))
-           (is (= {:forced &quot;DEV&quot;} (issue &quot;FORCE DEV&quot;)))
-           (is (= 2 (count (issue &quot;RECEIVE MSG&quot;))))))))))</pre></details></article><article id='L94'><h2><a href='#L94'>tso-lines</a></h2><small>Test · line 94</small><pre>(tso-lines [])</pre><p>Separate MVS console commands from TSO account operations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Separate MVS console commands from TSO account operations.&quot;} tso-lines
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [main (accounts/login h &quot;MAIN&quot;)
-             _ (cp/command! h main &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
-             _ (cp/command! h main &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
-             owner (accounts/login h &quot;MVSG&quot;) sys #(cp/command! h owner %)
-             _ (sys &quot;IPL 250&quot;)
-             pw (char-array &quot;Temporary12345&quot;)
-             _ (cp/tso! h &quot;MVSG&quot; :init owner &quot;ADMIN&quot; pw)
-             m (atom {:cp h :phase :running}) run #(es/issue! m % (fn [f] (f pw)))]
-         (is (= :quiesced (sys &quot;QUIESCE&quot;)))
-         (is (thrown-with-msg? Exception #&quot;quiesced&quot; (sys &quot;S IEFBR14&quot;)))
-         (is (= :ready (sys &quot;RESET RESUME&quot;)))
-         (is (thrown-with-msg? Exception #&quot;CP authorization&quot; (sys &quot;FORCE USER MAIN&quot;)))
-         (is (thrown-with-msg? Exception #&quot;CP authorization&quot; (sys &quot;QUERY USERS&quot;)))
-         (is (thrown-with-msg? Exception #&quot;numeric-job-id&quot; (sys &quot;MVS FORCE USER MAIN&quot;)))
-         (is (= &quot;MVSG&quot; (:user (cp/command! h main &quot;GRANT MVSG QUERY USERS&quot;))))
-         (is (some #{&quot;MAIN&quot;} (sys &quot;QUERY USERS&quot;)))
-         (doseq [line [&quot;MVS QUERY USERS&quot; &quot;MVS CP QUERY USERS&quot; &quot;CP DISPLAY IPLINFO&quot; &quot;CMS USERID&quot;]]
-           (is (thrown-with-msg? Exception #&quot;Unknown command&quot; (sys line)) line))
-         (is (= &quot;MAIN&quot; (cp/command! h main &quot;QUERY USERID&quot;)))
-         (sys &quot;SET CPU=2&quot;)
-         (is (= 2 (:cpus (sys &quot;D CPU&quot;))))
-         (is (= &quot;MVS001&quot; (:serial (sys &quot;MVS DISPLAY IPLINFO&quot;))))
-         (is (thrown-with-msg? Exception #&quot;MVS&quot; (sys &quot;WRITE X DATA A notCMS&quot;)))
-         (is (thrown-with-msg? Exception #&quot;MVS&quot; (sys &quot;UNKNOWN&quot;)))
-         (run &quot;TSO MVSG ADMIN&quot;)
-         (run &quot;ADDUSER DEV&quot;) (run &quot;LOGOFF&quot;) (run &quot;TSO MVSG DEV&quot;)
-         (with-redefs [rights/authorize! (fn [&amp; _] (throw (AssertionError. &quot;Unexpected CP authority&quot;)))]
-           (is (s/includes? (run &quot;CP QUERY USERID&quot;) &quot;MVSG&quot;))
-           (is (s/includes? (run &quot;MVS USERID&quot;) &quot;DEV&quot;))
-           (is (thrown? Exception (run &quot;CP QUERY USERS&quot;)))
-           (is (thrown-with-msg? Exception #&quot;not authorized&quot; (run &quot;QUERY USERS&quot;)))
-           (is (thrown-with-msg? Exception #&quot;TSO QUERY&quot; (run &quot;MVS QUERY USERS&quot;)))
-           (is (thrown? Exception (run &quot;DELUSER ADMIN&quot;)))
-           (is (thrown-with-msg? Exception #&quot;TSO&quot; (run &quot;UNKNOWN&quot;)))
-           (run &quot;ALLOC FI(OUT) DA(TEST.DATA) NEW RECFM(V) LRECL(80)&quot;)
-           (run &quot;ALLOC CMD.EXEC V 132&quot;)
-           (run &quot;WRITE CMD.EXEC /* REXX */&quot;)
-           (doseq [stmt [&quot;address MVS 'USERID'&quot; &quot;address CP 'QUERY USERID'&quot; &quot;address command 'CP QUERY SYSTEM'&quot;
-                         &quot;address command 'MVS USERID'&quot; &quot;rows.0=2&quot; &quot;rows.1='Hello'&quot; &quot;rows.2='Two'&quot;
-                         &quot;address MVS 'EXECIO * DISKW OUT (STEM rows. FINIS'&quot; &quot;exit rc&quot;]]
-             (run (str &quot;APPEND CMD.EXEC &quot; stmt)))
-           (let [v (run &quot;EXEC CMD&quot;)]
-             (is (s/includes? v &quot;DEV\nMVSG\nMVS\nDEV&quot;))
-             (is (s/includes? v &quot;RC 0&quot;)))
-           (run &quot;ALLOC ROUTE.EXEC V 132&quot;)
-           (run &quot;WRITE ROUTE.EXEC /* REXX */&quot;)
-           (doseq [stmt [&quot;address MVS 'QUERY USERS'&quot; &quot;say 'LOCAL='rc&quot;
-                         &quot;address COMMAND 'QUERY USERS'&quot; &quot;say 'AUTO='rc&quot;
-                         &quot;address COMMAND 'MVS QUERY USERS'&quot; &quot;say 'PREFIX='rc&quot;
-                         &quot;address CP 'LISTDS'&quot; &quot;exit rc&quot;]]
-             (run (str &quot;APPEND ROUTE.EXEC &quot; stmt)))
-           (let [out (run &quot;EXEC ROUTE&quot;)]
-             (doseq [expected [&quot;LOCAL=-3&quot; &quot;AUTO=8&quot; &quot;PREFIX=-3&quot; &quot;RC -3&quot;]]
-               (is (s/includes? out expected) out)))
-           (is (s/includes? (run &quot;BROWSE TEST.DATA&quot;) &quot;Hello\nTwo&quot;))
-           (run &quot;SEND DEV CaseSensitive&quot;)
-           (is (s/includes? (run &quot;LISTBC&quot;) &quot;CaseSensitive&quot;))
-           (is (s/includes? (run &quot;RECEIVE&quot;) &quot;CaseSensitive&quot;))
-           (run &quot;XMIT DEV DATASET(TEST.DATA)&quot;)
-           (is (s/includes? (run &quot;RECEIVE&quot;) &quot;Hello&quot;))
-           (let [mapping [:users &quot;MVSG&quot; :disks &quot;250&quot; :mode]]
-             (swap! (:state h) assoc-in mapping &quot;R&quot;)
-             (try (is (s/includes? (run &quot;BROWSE TEST.DATA&quot;) &quot;Hello&quot;))
-                  (is (thrown-with-msg? Exception #&quot;Read-only&quot; (run &quot;WRITE TEST.DATA broken&quot;)))
-                  (is (thrown-with-msg? Exception #&quot;Read-only&quot; (run &quot;DELETE TEST.DATA&quot;)))
-                  (finally (swap! (:state h) assoc-in mapping &quot;RW&quot;))))
-           (run &quot;FREE FI(OUT)&quot;)
-           (run &quot;ALLOC FILE(OUT) DATASET(TEST.DATA) SHR&quot;)
-           (is (s/includes? (run &quot;EXEC CMD&quot;) &quot;RC 8&quot;))
-           (run &quot;COPY TEST.DATA BACK.DATA&quot;)
-           (run &quot;RENAME BACK.DATA SAFE.DATA&quot;)
-           (is (s/includes? (run &quot;BROWSE SAFE.DATA&quot;) &quot;Hello&quot;))
-           (is (s/includes? (run &quot;LISTALC&quot;) &quot;OUT&quot;))
-           (run &quot;LOGOFF&quot;) (run &quot;TSO MVSG DEV&quot;)
-           (is (not (s/includes? (run &quot;LISTALC&quot;) &quot;OUT&quot;)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cmsfs</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cmsfs</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cmsfs.clj</p><a href='unit-29.html'>esa390.classic</a><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [ok msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok msg] (when-not ok (throw (ex-info msg {}))))</pre></details></article><article id='L89'><h2><a href='#L89'>crc</a></h2><small>Private · line 89</small><pre>(crc [b])</pre><p>Calculates the checksum of the stored data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} crc
+  &quot;Calculates the checksum of the stored data.&quot;
+  [b] (let [c (CRC32.)] (.update c ^bytes b) (.getValue c)))</pre></details></article><article id='L28'><h2><a href='#L28'>encoded-member</a></h2><small>Public · line 28</small><pre>(encoded-member [s charset])</pre><p>Creates the saved representation of a CMS file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encoded-member
+  &quot;Creates the saved representation of a CMS file.&quot;
+  [s charset]
+  (check (#{&quot;Cp037&quot; &quot;Cp273&quot; &quot;Cp1141&quot; &quot;Cp1047&quot; &quot;UTF-8&quot;} charset) &quot;Invalid host encoding&quot;)
+  {:cpfs-codepage charset
+   :payload (.encodeToString (java.util.Base64/getEncoder) (transcode s charset))})</pre></details></article><article id='L55'><h2><a href='#L55'>guest-text</a></h2><small>Public · line 55</small><pre>(guest-text [text])</pre><p>Round-trip through actual EBCDIC bytes before exposing UTF-8 data to CMS.
+   Reject lossy conversions before opening a buffer or committing a disk generation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} guest-text
+  &quot;Round-trip through actual EBCDIC bytes before exposing UTF-8 data to CMS.
+   Reject lossy conversions before opening a buffer or committing a disk generation.&quot;
+  [text]
+  (let [page (esa390.CodePage/name)]
+    (String. ^bytes (transcode text page) ^String page)))</pre></details></article><article id='L36'><h2><a href='#L36'>member-bytes</a></h2><small>Public · line 36</small><pre>(member-bytes [member])</pre><p>Read the binary file content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} member-bytes
+  &quot;Read the binary file content.&quot;
+  [member]
+  (.decode (java.util.Base64/getDecoder) ^String (:payload member)))</pre></details></article><article id='L42'><h2><a href='#L42'>member-text</a></h2><small>Public · line 42</small><pre>(member-text [member])</pre><p>Decodes the stored file content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} member-text
+  &quot;Decodes the stored file content.&quot;
+  [member]
+  (if (map? member)
+    (let [charset (:cpfs-codepage member)]
+      (check (#{&quot;Cp037&quot; &quot;Cp273&quot; &quot;Cp1141&quot; &quot;Cp1047&quot; &quot;UTF-8&quot;} charset) &quot;Invalid CPFS encoding&quot;)
+      (if (= charset &quot;UTF-8&quot;)
+        (str (.decode (.newDecoder java.nio.charset.StandardCharsets/UTF_8)
+                      (ByteBuffer/wrap (member-bytes member))))
+        (String. ^bytes (member-bytes member) ^String charset)))
+    member))</pre></details></article><article id='L121'><h2><a href='#L121'>operate</a></h2><small>Public · line 121</small><pre>(operate [{:keys [kind start length mode path]} op filename text])</pre><p>Runs the selected file system operation within the minidisk section.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operate
+  &quot;Runs the selected file system operation within the minidisk section.&quot;
+  [{:keys [kind start length mode path]} op filename text]
+  (let [write? (#{:init :write :erase :rename} op) stride (quot length 2)
+        cap (min 4194304 (* 512 (dec stride)))]
+    (check (and (= kind :fba) (&gt;= start 2) (&gt;= length 4)) &quot;CPFS requires FBA minidisk after label, at least four blocks&quot;)
+    (check (or (not write?) (= mode &quot;RW&quot;)) &quot;Read-only&quot;)
+    (when filename (check (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}&quot; filename) &quot;Invalid file ID&quot;))
+    (with-open [v (d/mount path :fba (boolean write?))]
+      (if (= op :init)
+        (do (check (every? #(every? zero? (d/block v %)) (range start (+ start length))) &quot;Requires blank minidisk&quot;)
+            (save v start cap 0 {}) :ok)
+        (let [[gen fs] (last (sort-by first (keep #(read-slot v % cap) [start (+ start stride)])))]
+          (check fs &quot;No readable CPFS generation&quot;)
+          (case op
+            :list (vec (sort (keys fs)))
+            (:read :stored) (let [member (or (fs filename) (throw (ex-info &quot;File not found&quot; {})))]
+                              (if (= op :stored) member
+                                (let [text (member-text member)]
+                                  (if (and (map? member) (not= (esa390.CodePage/name) (:cpfs-codepage member)))
+                                    (guest-text text) text))))
+            :rename (do (check (and (fs filename) (not (fs text))
+                                    (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}&quot; text)) &quot;Invalid rename, missing source or existing target&quot;)
+                        (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
+                              (assoc (dissoc fs filename) text (fs filename))) :ok)
+            (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
+                                       (if (= op :write) (assoc fs filename (replacement (fs filename) text)) (dissoc fs filename))) :ok)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-slot</a></h2><small>Private · line 94</small><pre>(read-slot [v p capacity])</pre><p>Checks and reads a storage space of the file system.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} read-slot
+  &quot;Checks and reads a storage space of the file system.&quot;
+  [v p capacity]
+  (let [b (ByteBuffer/wrap (.block ^esa390.dasd.ClassicDisk v (int p)))]
+    (when (= magic (.getInt b))
+      (let [gen (.getLong b) n (.getInt b) sum (.getLong b)]
+        (when (&lt;= 1 n capacity)
+          (let [buf (byte-array n)]
+            (doseq [i (range (quot (+ n 511) 512))]
+              (System/arraycopy (.block ^esa390.dasd.ClassicDisk v (int (+ p i 1))) 0 buf (* i 512) (min 512 (- n (* i 512)))))
+            (when (= sum (crc buf)) [gen (edn/read-string (String. buf &quot;UTF-8&quot;))])))))))</pre></details></article><article id='L69'><h2><a href='#L69'>replacement</a></h2><small>Private · line 69</small><pre>(replacement [old v])</pre><p>Replaces a file entry while maintaining its assignment.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} replacement
+  &quot;Replaces a file entry while maintaining its assignment.&quot;
+  [old v]
+  (cond (and (map? v) (contains? v :transfer)) (:transfer v)
+        (and (map? v) (contains? v :guest-text))
+        (merge (when (map? old) old)
+               (save-text (:guest-text v) (or (:cpfs-codepage old) (esa390.CodePage/name))))
+        (and (map? v) (:editor-data v))
+        (let [attrs (:attrs v)
+              charset (or (:cpfs-codepage old) (:storage-encoding attrs) (esa390.CodePage/name))]
+          (merge (save-text (:editor-data v) charset) (select-keys attrs [:recfm :lrecl])))
+        (and (map? old) (string? v)) (merge old (save-text v (:cpfs-codepage old)))
+        :else v))</pre></details></article><article id='L107'><h2><a href='#L107'>save</a></h2><small>Private · line 107</small><pre>(save [v p cap generation files])</pre><p>Writes a new consistent file system status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save
+  &quot;Writes a new consistent file system status.&quot;
+  [v p cap generation files]
+  (let [b (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str files)) &quot;UTF-8&quot;)
+        n (alength b)]
+    (check (&lt;= n cap) &quot;CMS minidisk full&quot;)
+    (doseq [i (range (quot (+ n 511) 512))]
+      (let [data (byte-array 512)]
+        (System/arraycopy b (* i 512) data 0 (min 512 (- n (* i 512))))
+        (.block ^esa390.dasd.ClassicDisk v (int (+ p i 1)) data)))
+    (.block ^esa390.dasd.ClassicDisk v (int p)
+            (.array (doto (ByteBuffer/allocate 512) (.putInt magic) (.putLong generation) (.putInt n) (.putLong (crc b)))))))</pre></details></article><article id='L63'><h2><a href='#L63'>save-text</a></h2><small>Private · line 63</small><pre>(save-text [text charset])</pre><p>Keep storage encoding independent of the current single-byte terminal page.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} save-text
+  &quot;Keep storage encoding independent of the current single-byte terminal page.&quot;
+  [text charset]
+  (encoded-member (if (= charset &quot;UTF-8&quot;) (guest-text text) text) charset))</pre></details></article><article id='L14'><h2><a href='#L14'>transcode</a></h2><small>Public · line 14</small><pre>(transcode [s charset])</pre><p>Converts text between the specified character sets.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} transcode
+  &quot;Converts text between the specified character sets.&quot;
+  [s charset]
+  (try
+    (let [cs (java.nio.charset.Charset/forName charset)
+          enc (.encode (.newEncoder cs) (java.nio.CharBuffer/wrap ^String s))
+          bs (byte-array (.remaining enc))]
+      (.get enc bs)
+      (check (= s (String. bs cs)) (str &quot;Non-reversible conversion to &quot; charset))
+      bs)
+    (catch java.nio.charset.CharacterCodingException _
+      (throw (ex-info (str &quot;Character not representable in &quot; charset &quot;. No file written&quot;) {})))))</pre></details></article></html>

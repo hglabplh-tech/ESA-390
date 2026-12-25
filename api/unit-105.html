@@ -1,327 +1,208 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.runtime</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.runtime</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/runtime.clj</p><a href='unit-22.html'>esa390.cc</a> · <a href='unit-65.html'>esa390.graphics</a> · <a href='unit-71.html'>esa390.interpreter</a> · <a href='unit-101.html'>esa390.rexx.expression</a> · <a href='unit-102.html'>esa390.rexx.files</a> · <a href='unit-103.html'>esa390.rexx.panel</a> · <a href='unit-104.html'>esa390.rexx.parse</a> · <a href='unit-115.html'>esa390.svc</a> · <a href='unit-118.html'>esa390.tcpip</a><article id='L194'><h2><a href='#L194'>advance-loop</a></h2><small>Private · line 194</small><pre>(advance-loop [evalx vars insert {:keys [body header state], :as node}])</pre><p>Test UNTIL after the body, then increment and test TO, FOR and WHILE before entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} advance-loop
-  &quot;Test UNTIL after the body, then increment and test TO, FOR and WHILE before entry.&quot;
-  [evalx vars insert {:keys [body header state] :as node}]
-  (let [{:keys [id limit step remaining kind condition] :as frame}
-        (or state (loop-state evalx vars header))]
-    (when-not (and state (= kind &quot;UNTIL&quot;) (logical? evalx condition))
-      (when (and state id) (p/assign vars id (+ step (bigdec (p/value vars id)))))
-      (when (and (or (nil? limit) ((if (neg? step) &gt;= &lt;=) (bigdec (p/value vars id)) limit))
-                 (or (nil? remaining) (pos? remaining))
-                 (or (not= kind &quot;WHILE&quot;) (logical? evalx condition)))
-        (insert (conj body (assoc node :state (cond-&gt; frame remaining (update :remaining dec)))))))))</pre></details></article><article id='L30'><h2><a href='#L30'>clauses</a></h2><small>Public · line 30</small><pre>(clauses [source])</pre><p>Separates the program into executable clauses.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} clauses
-  &quot;Separates the program into executable clauses.&quot;
-  [source]
-  (let [pieces (re-seq #&quot;(?s)/\*.*?\*/|'(?:''|[^'])*'|\&quot;(?:\&quot;\&quot;|[^\&quot;])*\&quot;|[^'\&quot;;/\n]+|.&quot; (remove-comments source))]
-    (loop [xs pieces line &quot;&quot; out []]
-      (if-let [x (first xs)]
-        (cond (s/starts-with? x &quot;/*&quot;) (recur (next xs) (str line &quot; &quot;) out)
-              (and (= x &quot;\n&quot;) (s/ends-with? (s/trimr line) &quot;,&quot;))
-              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) &quot; &quot;) out)
-              (#{&quot;;&quot; &quot;\n&quot;} x) (recur (next xs) &quot;&quot; (cond-&gt; out (not (s/blank? line)) (conj (s/trim line))))
-              :else (recur (next xs) (str line x) out))
-        (cond-&gt; out (not (s/blank? line)) (conj (s/trim line)))))))</pre></details></article><article id='L108'><h2><a href='#L108'>command-clause</a></h2><small>Private · line 108</small><pre>(command-clause [ctx env tokens evaluate])</pre><p>Evaluate a command expression with an optional one-shot WITH OUTPUT STEM name.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} command-clause
-  &quot;Evaluate a command expression with an optional one-shot WITH OUTPUT STEM name.&quot;
-  [ctx env tokens evaluate]
-  (let [suffix (vec (take-last 4 tokens))
-        with? (and (= 4 (count suffix)) (= [&quot;WITH&quot; &quot;OUTPUT&quot; &quot;STEM&quot;] (subvec suffix 0 3)))]
-    (if with?
-      (let [id (peek suffix)
-            target (try (return-stem (if (p/quoted? id) (p/unquote-text id) id))
-                        (catch Exception ex
-                          (p/assign (:vars ctx) &quot;RC&quot; 8)
-                          ((:say ctx) (.getMessage ex))
-                          nil))]
-        (when target (issue ctx env (evaluate (drop-last 4 tokens)) target)))
-      (issue ctx env (evaluate tokens) nil))))</pre></details></article><article id='L207'><h2><a href='#L207'>control!</a></h2><small>Private · line 207</small><pre>(control! [{:keys [vars pending], :as ctx} insert node])</pre><p>Schedule the selected branch or resume a loop on the VM instruction queue.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} control!
-  &quot;Schedule the selected branch or resume a loop on the VM instruction queue.&quot;
-  [{:keys [vars pending] :as ctx} insert node]
-  (let [evalx #(e/evaluate ctx %)]
-    (cond
-      (:test node) (when-let [branch (if (logical? evalx (:test node)) (:yes node) (:no node))]
-                     (insert [branch]))
-      (:header node) (advance-loop evalx vars insert node)
-      :else (insert (:body node)))))</pre></details></article><article id='L256'><h2><a href='#L256'>entry</a></h2><small>Private · line 256</small><pre>(entry [lines])</pre><p>Skip consecutive labels and retain any instruction on the label line.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} entry
-  &quot;Skip consecutive labels and retain any instruction on the label line.&quot;
-  [lines]
-  (loop [[line &amp; more] lines]
-    (when line
-      (let [[_ tag &amp; tail :as tokens] (if (string? line) (p/tokens line) line)]
-        (if (= tag &quot;:&quot;) (recur (prepend tail more)) (cons tokens more))))))</pre></details></article><article id='L355'><h2><a href='#L355'>execute</a></h2><small>Public · line 355</small><pre>(execute [image source argv command])</pre><p>Executes the clauses in the REXX runtime context.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
-  &quot;Executes the clauses in the REXX runtime context.&quot;
-  [image source argv command]
-  (let [output (atom []) queue (or (:queue *io*) (atom []))
-        vars (atom {&quot;RC&quot; &quot;0&quot;}) program (clauses source)
-        stop (atom nil) pending (atom program)
-        io *io*
-        tcp-context (tcp/make-context)
-        ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form &quot;SCIENTIFIC&quot;})
-                       :source-lines (vec (s/split-lines source)) :rng (java.util.Random.)
-                       :internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
-                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
-                                                                 (when (= tag &quot;:&quot;) [k (drop i program)]))) program))
-                       :env (atom (or (:default-env io) (:initial-env io) &quot;CMS&quot;)) :prior (atom (or (:default-env io) (:initial-env io) &quot;CMS&quot;)) :positions (atom {})
-                       :arguments (or (:arguments io) (if (seq argv) [(s/join &quot; &quot; argv)] []))
-                       :source-id (or (:source-id io) &quot;CMS COMMAND INLINE EXEC A&quot;)
-                       :say (fn [x] (swap! output conj x) (when-let [f (:say io)] (f x)))
-                       :pull (fn [use-queue]
-                               (if (and use-queue (seq @queue))
-                                 (let [v (first @queue)] (swap! queue #(vec (next %))) v)
-                                 (or ((get io :input read-line)) (throw (ex-info &quot;End of input&quot; {})))))})
-        fetch (fn [cpu _] (cc/put-r cpu 0 (if (or @stop (empty? @pending)) 0 10)))
-        step (fn [cpu _] (let [line (first @pending)]
-                           (swap! pending next)
-                           (try (perform ctx line)
-                                (catch Exception e
-                                  (if-let [value (::exit (ex-data e))] (reset! stop value)
-                                    (throw (ex-info (str &quot;REXX &quot; (.getMessage e)) {:clause line} e)))))
-                           cpu))
-        cpu (-&gt; (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
-                (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))
-        end (try (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})
-                 (finally (tcp/close-all! tcp-context)))]
-    {:rc (try (Integer/parseInt (or @stop &quot;0&quot;)) (catch NumberFormatException _ 0))
-     :result @stop :output @output :variables @vars :steps (:steps end) :language :rexx}))</pre></details></article><article id='L221'><h2><a href='#L221'>exposure</a></h2><small>Private · line 221</small><pre>(exposure [caller local names])</pre><p>Resolve names left to right in the new scope, including indirect lists and stem tails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} exposure
-  &quot;Resolve names left to right in the new scope, including indirect lists and stem tails.&quot;
-  [caller local names]
-  (let [expose! (fn [id]
-                  (p/check (p/variable? id) &quot;Invalid EXPOSE name&quot;)
-                  (let [key (p/resolve-name local id)]
-                    (if (s/ends-with? key &quot;.&quot;)
-                      (swap! local into (filter #(s/starts-with? (first %) key) @caller))
-                      (let [dot (.indexOf key &quot;.&quot;)
-                            stem (when (pos? dot) (subs key 0 (inc dot)))]
-                        (when-let [value (get @caller key (get @caller stem))]
-                          (swap! local assoc key value))))
-                    key))]
-    (loop [[id &amp; more] names out #{}]
-      (cond
-        (nil? id) out
-        (= id &quot;(&quot;)
-        (let [[name close &amp; tail] more
-              _ (p/check (= close &quot;)&quot;) &quot;Expected (name) in EXPOSE&quot;)
-              key (expose! name)
-              ids (re-seq #&quot;\S+&quot; (s/upper-case (get @local key key)))]
-          (recur tail (into (conj out key) (map expose! ids))))
-        :else (recur more (conj out (expose! id)))))))</pre></details></article><article id='L138'><h2><a href='#L138'>instruction</a></h2><small>Private · line 138</small><pre>(instruction [lines])</pre><p>Consume exactly one instruction, binding ELSE to the nearest unmatched IF.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} instruction
-  &quot;Consume exactly one instruction, binding ELSE to the nearest unmatched IF.&quot;
-  [lines]
-  (let [[op a &amp; more :as ts] (p/check (first lines) &quot;Missing instruction&quot;)
-        rest-lines (next lines)]
-    (cond
-      (= a &quot;=&quot;) [ts rest-lines]
-      (= op &quot;IF&quot;)
-      (let [[test then] (parts (next ts) #{&quot;THEN&quot;})
-            [header after] (if (seq then) [then rest-lines] [(first rest-lines) (next rest-lines)])
-            _ (p/check (= &quot;THEN&quot; (first header)) &quot;IF requires THEN&quot;)
-            [yes tail] (instruction (prepend (next header) after))
-            [no remaining] (if (= &quot;ELSE&quot; (ffirst tail))
-                             (instruction (prepend (next (first tail)) (next tail))) [nil tail])]
-        [{:test test :yes yes :no no} remaining])
-      (= op &quot;DO&quot;)
-      (loop [xs rest-lines body []]
-        (let [[k id &amp; extra] (p/check (first xs) &quot;DO without END&quot;)]
-          (if (and (= k &quot;END&quot;) (not= id &quot;=&quot;))
-            (do (p/check (and (empty? extra) (or (nil? id) (and (= &quot;=&quot; (first more)) (= a id))))
-                         &quot;Mismatched END&quot;)
-                [{:header (next ts) :body body} (next xs)])
-            (let [[item tail] (instruction xs)] (recur tail (conj body item))))))
-      (#{&quot;ELSE&quot; &quot;END&quot; &quot;THEN&quot;} op) (throw (ex-info &quot;Unexpected control keyword&quot; {:keyword op}))
-      :else (let [[item tail] (parts ts #{&quot;ELSE&quot;})] [item (prepend tail rest-lines)]))))</pre></details></article><article id='L265'><h2><a href='#L265'>invoke-internal</a></h2><small>Private · line 265</small><pre>(invoke-internal [{:keys [vars labels depth budget], :as ctx} name args mode])</pre><p>Save the caller in its suspended invocation. Each frame owns its arguments, continuation,
-  loop state, ADDRESS settings and return slot. The external data queue stays shared.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} invoke-internal
-  &quot;Save the caller in its suspended invocation. Each frame owns its arguments, continuation,
-  loop state, ADDRESS settings and return slot. The external data queue stays shared.&quot;
-  [{:keys [vars labels depth budget] :as ctx} name args mode]
-  (p/check (&lt; depth 64) &quot;REXX internal nesting limit (64)&quot;)
-  (let [[head &amp; body :as lines] (entry (labels name))
-        private? (and (= &quot;PROCEDURE&quot; (first head)) (not= &quot;=&quot; (second head)))
-        local (if private? (atom {}) vars)
-        exposed (when (and private? (next head))
-                  (p/check (and (= &quot;EXPOSE&quot; (second head)) (seq (drop 2 head))) &quot;Expected PROCEDURE EXPOSE names&quot;)
-                  (exposure vars local (drop 2 head)))
-        pending (atom (if private? body lines))
-        returned (atom nil)
-        frame (assoc ctx :vars local :arguments args :pending pending :returned returned
-                     :numeric (atom @(:numeric ctx)) :env (atom @(:env ctx)) :prior (atom @(:prior ctx)) :depth (inc depth))]
-    (try
-      (while (and (nil? @returned) (seq @pending))
-        (p/check (pos? (swap! budget dec)) &quot;REXX internal instruction limit&quot;)
-        (let [line (first @pending)]
-          (swap! pending next)
-          (perform frame line)))
-      (when-not @returned (throw (ex-info &quot;End of EXEC&quot; {::exit &quot;0&quot;})))
-      (let [value (first @returned)]
-        (when (= mode :function) (p/check (some? value) &quot;Function returned no data&quot;))
-        value)
-      (finally (restore-exposed! vars local exposed)))))</pre></details></article><article id='L52'><h2><a href='#L52'>issue</a></h2><small>Private · line 52</small><pre>(issue [{:keys [command vars say command-return], :as ctx} env line explicit])</pre><p>Directs the text to the selected ADDRESS environment.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} issue
-  &quot;Directs the text to the selected ADDRESS environment.&quot;
-  [{:keys [command vars say command-return] :as ctx} env line explicit]
-  (let [line (s/triml line)
-        [_ setting] (when (= env &quot;COMMAND&quot;)
-                      (re-matches #&quot;(?i)SET\s+RETURN\s+DATA\s+(\S+)\s*&quot; line))]
-    (if setting
-      (try
-        (p/check (nil? explicit) &quot;SET RETURN DATA does not accept WITH OUTPUT&quot;)
-        (reset! command-return (when-not (= &quot;OFF&quot; (s/upper-case setting)) (return-stem setting)))
-        (p/assign vars &quot;RC&quot; 0)
-        (catch Exception ex (p/assign vars &quot;RC&quot; 8) (say (.getMessage ex))))
-      (let [line (s/triml line)
-        [_ stage request stem] (when (and (not (:pipe-engine ctx)) (#{&quot;CMS&quot; &quot;COMMAND&quot;} env) (not= &quot;MVS&quot; (:initial-env ctx)))
-                                 (re-matches #&quot;(?i)PIPE\s+(CP|CMS)\s+([^|]+?)\s*\|\s*STEM\s+(\S+)\s*&quot; line))
-        env (if stage (s/upper-case stage) env)
-        line (or request line)
-        [_ prefix body] (when (= env &quot;COMMAND&quot;) (re-matches #&quot;(?is)(CP|CMS|MVS|TSO)\s+(.+)&quot; line))
-        env (if prefix (s/upper-case prefix) env)
-        line (or body line)
-        result (try
-                 (when (and explicit stem) (throw (ex-info &quot;Choose WITH OUTPUT or PIPE STEM, not both&quot; {})))
-                 (cond (and (= &quot;MVS&quot; (:initial-env ctx)) (#{&quot;COMMAND&quot; &quot;TSO&quot; &quot;MVS&quot;} env)
-                            (:execio ctx) (re-find #&quot;(?i)^EXECIO\s&quot; line)) {:rc ((:execio ctx) ctx line)}
-                       (and (= &quot;MVS&quot; (:initial-env ctx)) (= &quot;CMS&quot; env)) {:rc -3 :error &quot;CMS Unknown command (unavailable in TSO)&quot;}
-                       (= &quot;TCPIP&quot; env) (if (:tcpip-enabled ctx) (tcp/issue (:tcp-context ctx) line) {:rc 8 :error &quot;TCPIP unavailable&quot;})
-                       (= &quot;GRAPHICS&quot; env) (graphics/issue ctx line)
-                       (#{&quot;PANEL&quot; &quot;3270&quot;} env) (panel/issue ctx line)
-                       (= env &quot;XEDIT&quot;) (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
-                       (and (:route-command ctx) (or (#{&quot;ISPF&quot; &quot;ISPEXEC&quot;} env) (and (#{&quot;MVS&quot; &quot;TSO&quot;} env) (= &quot;MVS&quot; (:initial-env ctx))))) ((:route-command ctx) env line vars)
-                       (not (#{&quot;CP&quot; &quot;CMS&quot; &quot;COMMAND&quot;} env)) {:rc -3 :error (str env &quot; Unknown command &quot; line)}
-                       (and (not= env &quot;CP&quot;) (re-find #&quot;(?i)^EXECIO\s&quot; line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
-                       (:route-command ctx) ((:route-command ctx) env line vars)
-                       :else (command (if (= env &quot;CP&quot;) (str &quot;CP &quot; line) line)))
-                 (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-        (let [host? (contains? #{&quot;CP&quot; &quot;CMS&quot; &quot;COMMAND&quot; &quot;TSO&quot; &quot;MVS&quot; &quot;ISPF&quot; &quot;ISPEXEC&quot; &quot;XEDIT&quot; &quot;TCPIP&quot;} env)
-              trap (when (and host? (contains? #{&quot;CP&quot; &quot;CMS&quot; &quot;COMMAND&quot; &quot;TSO&quot; &quot;MVS&quot;} env)) @(:trap ctx))
-              named (or explicit stem (when host? @command-return))
-              target (or named trap (when host? &quot;CMDRESULT.&quot;))
-              data (cond (:error result) (:error result)
-                         (or (nil? result) (= result :ok)) nil
-                         (and (map? result) (:rc result)) (or (:output result) (:response result) (:lines result) (:message result) (:text result))
-                         :else result)
-              rows (cond (sequential? data) data (or (nil? data) (= &quot;&quot; data)) [] :else [data])
-              lines (vec (mapcat #(if (= &quot;&quot; %) [&quot;&quot;] (s/split-lines (str %))) rows))]
-          (when target (p/collect! vars target lines (and (nil? named) (some? trap))))
-          ;; Default capture preserves historical screen output; explicit destinations suppress it.
-          (when (and (nil? named) (nil? trap) (some? data) (not (:language result))
-                     ;; A metadata-only message is available in the stem, but was not echoed
-                     ;; in earlier versions (notably XEDIT's per-command status messages).
-                     (or (:error result) (not (and (map? result) (:rc result)))
-                         (:output result) (:response result)))
-            (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
-        (p/assign vars &quot;RC&quot; (get result :rc 0))))))</pre></details></article><article id='L165'><h2><a href='#L165'>logical?</a></h2><small>Private · line 165</small><pre>(logical? [evalx tokens])</pre><p>Require a REXX logical value.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} logical?
-  &quot;Require a REXX logical value.&quot;
-  [evalx tokens]
-  (= &quot;1&quot; (p/check (#{&quot;0&quot; &quot;1&quot;} (evalx tokens)) &quot;Logical expression required&quot;)))</pre></details></article><article id='L171'><h2><a href='#L171'>loop-state</a></h2><small>Private · line 171</small><pre>(loop-state [evalx vars header])</pre><p>Evaluate the initializer and loop bounds once, in source order.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} loop-state
-  &quot;Evaluate the initializer and loop bounds once, in source order.&quot;
-  [evalx vars header]
-  (let [[id eq &amp; init] header
-        controlled (= eq &quot;=&quot;)
-        [spec [kind &amp; condition]] (parts (if controlled init header) #{&quot;WHILE&quot; &quot;UNTIL&quot;})
-        count-value (fn [expr] (let [n (bigdec (evalx expr))]
-                                 (p/check (and (not (neg? n)) (== n (bigint n))) &quot;Invalid repetition count&quot;)
-                                 (bigint n)))
-        options (if controlled
-                  (loop [tokens spec key &quot;START&quot; out {}]
-                    (let [[expr [k &amp; tail]] (parts tokens #{&quot;TO&quot; &quot;BY&quot; &quot;FOR&quot;})
-                          _ (p/check (and (seq expr) (not (contains? out key))) &quot;Invalid DO option&quot;)
-                          result (assoc out key (if (= key &quot;FOR&quot;) (count-value expr) (bigdec (evalx expr))))]
-                      (if k (recur tail k result) result)))
-                  (when (and (seq spec) (not= spec [&quot;FOREVER&quot;])) {&quot;FOR&quot; (count-value spec)}))]
-    (when controlled
-      (p/check (p/variable? id) &quot;Invalid control variable&quot;)
-      (p/assign vars id (get options &quot;START&quot;)))
-    {:id (when controlled id) :limit (get options &quot;TO&quot;) :step (get options &quot;BY&quot; 1M)
-     :remaining (get options &quot;FOR&quot;) :kind kind :condition condition}))</pre></details></article><article id='L124'><h2><a href='#L124'>parts</a></h2><small>Private · line 124</small><pre>(parts [tokens keywords])</pre><p>Split at a top-level keyword, leaving parenthesized expressions intact.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} parts
-  &quot;Split at a top-level keyword, leaving parenthesized expressions intact.&quot;
-  [tokens keywords]
-  (loop [[x &amp; more :as xs] tokens depth 0 out []]
-    (if (or (nil? x) (and (zero? depth) (keywords x))) [out xs]
-      (recur more (+ depth (case x &quot;(&quot; 1 &quot;)&quot; -1 0)) (conj out x)))))</pre></details></article><article id='L293'><h2><a href='#L293'>perform</a></h2><small>Private · line 293</small><pre>(perform [{:keys [vars queue say env prior pending stop labels], :as ctx} line])</pre><p>Processes the current clause.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} perform
-  &quot;Processes the current clause.&quot;
-  [{:keys [vars queue say env prior pending stop labels] :as ctx} line]
-  (let [[op a &amp; more :as ts] (cond (string? line) (p/tokens line) (vector? line) line) tail (next ts) evalx #(e/evaluate ctx %)
-        insert #(swap! pending (fn [xs] (concat % xs)))]
-    (cond
-      (map? line) (control! ctx insert line)
-      (= a &quot;:&quot;) (when (seq more) (insert [(s/join &quot; &quot; more)]))
-      (and (= a &quot;=&quot;) (p/variable? op)) (p/assign vars op (evalx more))
-      :else
-      (case op
-        &quot;SAY&quot; (say (evalx tail))
-        &quot;PARSE&quot; (p/parse! ctx evalx tail)
-        (&quot;PULL&quot; &quot;ARG&quot;) (p/parse! ctx evalx (concat [&quot;UPPER&quot; op] tail))
-        &quot;PUSH&quot; (let [x (evalx tail)] (swap! queue #(into [x] %)))
-        &quot;QUEUE&quot; (swap! queue conj (evalx tail))
-        &quot;DROP&quot; (doseq [id tail] (p/assign vars id nil))
-        &quot;INTERPRET&quot; (insert (clauses (evalx tail)))
-        &quot;CALL&quot; (p/assign vars &quot;RESULT&quot; (e/evaluate (assoc ctx :subroutine a) (concat [a &quot;(&quot;] more [&quot;)&quot;])))
-        &quot;PROCEDURE&quot; (throw (ex-info &quot;PROCEDURE must begin an internal routine&quot; {}))
-        &quot;NUMERIC&quot; (let [settings (:numeric ctx)
-                        {:keys [digits fuzz]} @settings
-                        n #(if (seq more) (Integer/parseInt (evalx more)) %)]
-                    (case a
-                      &quot;DIGITS&quot; (let [d (n 9)]
-                                 (p/check (&lt; fuzz d 10001) &quot;Invalid NUMERIC DIGITS&quot;)
-                                 (swap! settings assoc :digits d))
-                      &quot;FUZZ&quot; (let [v (n 0)]
-                               (p/check (&lt;= 0 v (dec digits)) &quot;Invalid NUMERIC FUZZ&quot;)
-                               (swap! settings assoc :fuzz v))
-                      &quot;FORM&quot; (let [form (case (first more)
-                                          nil &quot;SCIENTIFIC&quot;
-                                          &quot;VALUE&quot; (s/upper-case (evalx (next more)))
-                                          (first more))]
-                               (p/check (#{&quot;SCIENTIFIC&quot; &quot;ENGINEERING&quot;} form) &quot;Invalid NUMERIC FORM&quot;)
-                               (swap! settings assoc :form form))
-                      (throw (ex-info &quot;Unknown NUMERIC setting&quot; {}))))
-        &quot;NOP&quot; nil
-        &quot;SIGNAL&quot; (reset! pending (p/check (get labels a) &quot;Unknown label&quot;))
-        &quot;RETURN&quot; (if-let [slot (:returned ctx)]
-                   (reset! slot [(when a (evalx tail))])
-                   (reset! stop (if a (evalx tail) &quot;0&quot;)))
-        &quot;EXIT&quot; (let [value (if a (evalx tail) &quot;0&quot;)]
-                 (if (:returned ctx) (throw (ex-info &quot;EXIT&quot; {::exit value})) (reset! stop value)))
-        (&quot;IF&quot; &quot;DO&quot;)
-        (let [[node tail] (instruction (cons ts (map #(if (string? %) (p/tokens %) %) @pending)))]
-          (reset! pending tail)
-          (control! ctx insert node))
-        (&quot;END&quot; &quot;ELSE&quot; &quot;THEN&quot;) (throw (ex-info &quot;Unexpected control keyword&quot; {:keyword op}))
-        (&quot;LEAVE&quot; &quot;ITERATE&quot;)
-        (let [target (drop-while #(not (and (:state %) (or (nil? a) (= a (get-in % [:state :id]))))) @pending)]
-          (p/check (seq target) &quot;No matching repetitive DO&quot;)
-          (reset! pending (if (= op &quot;LEAVE&quot;) (next target) target)))
-        &quot;ADDRESS&quot; (cond
-                    (nil? a) (let [old @env] (reset! env @prior) (reset! prior old))
-                    (and (not= a &quot;VALUE&quot;) (seq more)) (command-clause ctx (s/upper-case (if (p/quoted? a) (p/unquote-text a) a)) more evalx)
-                    :else (let [target (s/upper-case (cond (= a &quot;VALUE&quot;) (evalx more)
-                                                           (p/quoted? a) (p/unquote-text a) :else a))]
-                            (reset! prior @env) (reset! env target)))
-        (command-clause ctx @env ts evalx)))))</pre></details></article><article id='L132'><h2><a href='#L132'>prepend</a></h2><small>Private · line 132</small><pre>(prepend [tokens clauses])</pre><p>Return inline tokens to the clause stream without retokenizing literals.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} prepend
-  &quot;Return inline tokens to the clause stream without retokenizing literals.&quot;
-  [tokens clauses]
-  (if (seq tokens) (cons (vec tokens) clauses) clauses))</pre></details></article><article id='L392'><h2><a href='#L392'>print-line</a></h2><small>Public · line 392</small><pre>(print-line [x])</pre><p>Outputs a line over the active output channel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} print-line
-  &quot;Outputs a line over the active output channel.&quot;
-  [x] (println x) (flush))</pre></details></article><article id='L14'><h2><a href='#L14'>remove-comments</a></h2><small>Private · line 14</small><pre>(remove-comments [source])</pre><p>Removes nested comments without evaluating limiters in strings.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} remove-comments
-  &quot;Removes nested comments without evaluating limiters in strings.&quot;
-  [source]
-  (let [out (StringBuilder.)]
-    (loop [xs (seq (re-seq #&quot;(?s)/\*|\*/|['\&quot;]|[^/*'\&quot;]+|.&quot; source)) depth 0 quote nil]
-      (if-let [x (first xs)]
-        (cond
-          quote (do (.append out x) (recur (next xs) depth (when-not (= x quote) quote)))
-          (= x &quot;/*&quot;) (do (.append out &quot; &quot;) (recur (next xs) (inc depth) nil))
-          (= x &quot;*/&quot;) (do (p/check (pos? depth) &quot;Unexpected comment end&quot;) (recur (next xs) (dec depth) nil))
-          (pos? depth) (recur (next xs) depth nil)
-          :else (do (.append out x) (recur (next xs) depth (when (#{&quot;'&quot; &quot;\&quot;&quot;} x) x))))
-        (do (p/check (and (zero? depth) (nil? quote)) &quot;Unclosed REXX comment or quote&quot;)
-            (str out))))))</pre></details></article><article id='L246'><h2><a href='#L246'>restore-exposed!</a></h2><small>Private · line 246</small><pre>(restore-exposed! [caller local names])</pre><p>Propagate assignments and drops to the immediate caller as a private scope unwinds.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} restore-exposed!
-  &quot;Propagate assignments and drops to the immediate caller as a private scope unwinds.&quot;
-  [caller local names]
-  (when (seq names)
-    (let [stems (filter #(s/ends-with? % &quot;.&quot;) names)
-          shared? (fn [k] (or (names k) (some #(s/starts-with? k %) stems)))]
-      (swap! caller (fn [m] (into (apply dissoc m (filter shared? (keys m)))
-                                  (filter #(shared? (key %)) @local)))))))</pre></details></article><article id='L44'><h2><a href='#L44'>return-stem</a></h2><small>Private · line 44</small><pre>(return-stem [name])</pre><p>Validate a command result destination without overwriting panel metadata.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-22&quot;} return-stem
-  &quot;Validate a command result destination without overwriting panel metadata.&quot;
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.files</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.files</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/files.clj</p><a href='unit-107.html'>esa390.rexx.parse</a><article id='L140'><h2><a href='#L140'>columns</a></h2><small>Private · line 140</small><pre>(columns [row bounds])</pre><p>Clip a half-open column range to the actual length of a short record.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} columns
+  &quot;Clip a half-open column range to the actual length of a short record.&quot;
+  [row bounds]
+  (if-let [[a b] bounds] (subs row (min a (count row)) (min b (count row))) row))</pre></details></article><article id='L167'><h2><a href='#L167'>cp-response</a></h2><small>Private · line 167</small><pre>(cp-response [{:keys [queue vars route-command]} {:keys [string]}])</pre><p>Consume one queued command only when STRING is absent and preserve the CP status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} cp-response
+  &quot;Consume one queued command only when STRING is absent and preserve the CP status.&quot;
+  [{:keys [queue vars route-command]} {:keys [string]}]
+  (p/check route-command &quot;No CP host&quot;)
+  (let [cmd (or string (first @queue))]
+    (p/check (not (s/blank? cmd)) &quot;Missing CP command&quot;)
+    (when-not string (swap! queue #(vec (rest %))))
+    (let [r (route-command &quot;CP&quot; cmd vars)
+          v (if (and (map? r) (contains? r :rc))
+              (or (:output r) (:response r) (:lines r) (:message r) (:text r) (:error r)) r)]
+      [(or (:rc r) 0)
+       (vec (mapcat #(s/split-lines (str %)) (cond (or (nil? v) (= :ok v)) [] (sequential? v) v :else [v])))])))</pre></details></article><article id='L155'><h2><a href='#L155'>deliver!</a></h2><small>Private · line 155</small><pre>(deliver! [{:keys [vars queue]} {:keys [skip stem var lifo fifo search]} data])</pre><p>Store the stem count at index zero. Stack searches put the position first.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} deliver!
+  &quot;Store the stem count at index zero. Stack searches put the position first.&quot;
+  [{:keys [vars queue]} {:keys [skip stem var lifo fifo search]} data]
+  (cond skip nil
+        stem (do (p/assign vars (str stem &quot;0&quot;) (count data))
+                 (doseq [[i row] (map-indexed vector data)]
+                   (p/assign vars (str stem (inc i)) row)))
+        var (p/assign vars var (or (first data) &quot;&quot;))
+        (or lifo (and search (not fifo))) (swap! queue #(into (vec (reverse data)) %))
+        :else (swap! queue into data)))</pre></details></article><article id='L247'><h2><a href='#L247'>execio</a></h2><small>Public · line 247</small><pre>(execio [{:keys [positions cards], :as ctx} line])</pre><p>Run one validated REXX transfer. Zero-count CP still issues the command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} execio
+  &quot;Run one validated REXX transfer. Zero-count CP still issues the command.&quot;
+  [{:keys [positions cards] :as ctx} line]
+  (let [{:keys [id n finis op write?] :as req} (parse-request line)
+        rc (cond (and (= n 0) (not= op &quot;CP&quot;)) 0
+                 write? (write-records! ctx req)
+                 :else (read-records! ctx req))]
+    (when (and finis id) (swap! positions dissoc [:record id] id))
+    (when (and finis cards (= op &quot;CARD&quot;)) (reset! cards []))
+    rc))</pre></details></article><article id='L7'><h2><a href='#L7'>file-id</a></h2><small>Public · line 7</small><pre>(file-id [name])</pre><p>Normalizes the CMS file specification.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-id
+  &quot;Normalizes the CMS file specification.&quot;
   [name]
-  (let [stem (p/stem-name name)]
-    (p/check (not (#{&quot;PANEL.&quot; &quot;FIELD.&quot; &quot;MODIFIED.&quot;} stem)) &quot;Reserved panel stem&quot;)
-    stem))</pre></details></article><article id='L397'><h2><a href='#L397'>summary</a></h2><small>Public · line 397</small><pre>(summary [r])</pre><p>Summarizes the result of execution.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} summary
-  &quot;Summarizes the result of execution.&quot;
-  [r] (or (:console-text (meta r)) (if (:language r) (str &quot;RC &quot; (:rc r)) r)))</pre></details></article></html>
+  (let [[fnm ft fm &amp; extra] (s/split (s/upper-case (s/trim name)) #&quot;[.\s]+&quot;)]
+    (p/check (and (nil? extra) (every? #(and % (re-matches #&quot;[A-Z0-9$#@]{1,8}&quot; %)) [fnm ft])
+                  (re-matches #&quot;[A-Z]&quot; (or fm &quot;A&quot;))) &quot;Expected CMS filename filetype [mode]&quot;)
+    (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;))))</pre></details></article><article id='L146'><h2><a href='#L146'>matches?</a></h2><small>Private · line 146</small><pre>(matches? [{:keys [search zone]} row])</pre><p>Apply the search zone before testing a prefix, substring or exclusion.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} matches?
+  &quot;Apply the search zone before testing a prefix, substring or exclusion.&quot;
+  [{:keys [search zone]} row]
+  (let [[mode pattern] search part (columns row zone)]
+    (case mode :find (s/starts-with? part pattern)
+               :locate (s/includes? part pattern)
+               :avoid (not (s/includes? part pattern)))))</pre></details></article><article id='L22'><h2><a href='#L22'>number</a></h2><small>Private · line 22</small><pre>(number [x default])</pre><p>Use the default for an omitted operand and parse decimal text otherwise.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
+  &quot;Use the default for an omitted operand and parse decimal text otherwise.&quot;
+  [x default] (if (s/blank? x) default (Integer/parseInt x)))</pre></details></article><article id='L82'><h2><a href='#L82'>options</a></h2><small>Private · line 82</small><pre>(options [text initial])</pre><p>Parse operands separately from case-sensitive search and STRING data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} options
+  &quot;Parse operands separately from case-sensitive search and STRING data.&quot;
+  [text initial]
+  (loop [rest text opts initial]
+    (let [[key tail] (token rest)
+          [arg more] (token tail)
+          k (keyword (s/lower-case key))]
+      (p/check (not (contains? opts k)) (str &quot;Repeated EXECIO option &quot; key))
+      (case key
+        (&quot;&quot; &quot;)&quot;) (do (p/check (s/blank? tail) &quot;Unexpected trailing options&quot;) opts)
+        &quot;STRING&quot; (assoc opts :string (or tail &quot;&quot;))
+        (&quot;FIFO&quot; &quot;LIFO&quot; &quot;SKIP&quot; &quot;FINIS&quot;) (recur tail (assoc opts k true))
+        (&quot;VAR&quot; &quot;STEM&quot;) (do (p/check (p/variable? arg) &quot;Invalid REXX name&quot;)
+                           (recur more (assoc opts k arg)))
+        &quot;RECFM&quot; (do (p/check (#{&quot;F&quot; &quot;V&quot;} arg) &quot;Expected RECFM F or V&quot;)
+                    (recur more (assoc opts k arg)))
+        &quot;LRECL&quot; (recur more (assoc opts k (positive arg)))
+        &quot;TRUNC&quot; (if (re-matches #&quot;\d+&quot; arg)
+                  (recur more (assoc opts k (positive arg)))
+                  (recur tail (assoc opts k true)))
+        (&quot;ZONE&quot; &quot;MARGINS&quot;)
+        (let [[end after] (token more) a (positive arg) b (if (= end &quot;*&quot;) Integer/MAX_VALUE (positive end))]
+          (p/check (&lt;= a b) &quot;Reversed column range&quot;)
+          (recur after (assoc opts k [(dec a) b])))
+        (&quot;FIND&quot; &quot;LOCATE&quot; &quot;AVOID&quot;)
+        (let [end (when (seq tail) (s/index-of tail (first tail) 1))]
+          (p/check (and end (&gt; end 1) (not (:search opts))) &quot;Expected one delimited search&quot;)
+          (recur (subs tail (inc end)) (assoc opts :search [k (subs tail 1 end)])))
+        (throw (ex-info (str &quot;Unknown EXECIO option &quot; key) {}))))))</pre></details></article><article id='L113'><h2><a href='#L113'>parse-request</a></h2><small>Private · line 113</small><pre>(parse-request [line])</pre><p>Check operand combinations before consuming input or modifying a file.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} parse-request
+  &quot;Check operand combinations before consuming input or modifying a file.&quot;
+  [line]
+  (let [[head tail] (s/split line #&quot;\(&quot; 2)
+        [_ amount op args] (re-matches #&quot;EXECIO\s+(\*|\d+)\s+(DISKR|DISKW|CP|PRINT|PUNCH|CARD)(?:\s+(.+))?&quot; (s/upper-case (s/trim head)))
+        disk? (#{&quot;DISKR&quot; &quot;DISKW&quot;} op)
+        write? (#{&quot;DISKW&quot; &quot;PUNCH&quot; &quot;PRINT&quot;} op)
+        [_ fnm ft fm start fmt len] (when disk? (re-matches #&quot;(\S+)\s+(\S+)(?:\s+([A-Z]))?(?:\s+(\d+)(?:\s+([FV])(?:\s+(\d+))?)?)?&quot; (or args &quot;&quot;)))
+        raw (or tail &quot;&quot;)
+        opts (options (if (re-find #&quot;(?i)(?:^|\s)STRING(?:\s|$)&quot; raw) raw (s/replace raw #&quot;\)\s*$&quot; &quot;&quot;))
+                      (cond-&gt; {} fmt (assoc :recfm fmt) len (assoc :lrecl (positive len))))
+        {:keys [var stem string fifo lifo skip zone search recfm lrecl trunc]} opts
+        n (when-not (= amount &quot;*&quot;) (number amount 0))]
+    (p/check (and op (if disk? fnm (nil? args))) &quot;Invalid EXECIO operands&quot;)
+    (p/check (or (nil? n) (&lt;= 0 n 65536)) &quot;Invalid EXECIO count&quot;)
+    (p/check (&lt;= (count (filter identity [var stem skip fifo lifo])) 1) &quot;Conflicting EXECIO destinations&quot;)
+    (p/check (or (not var) (= n 1)) &quot;VAR requires one record&quot;)
+    (p/check (or (nil? string) (= op &quot;CP&quot;) (and write? (= n 1) (not (or stem var)))) &quot;Invalid STRING source&quot;)
+    (p/check (or (not write?) (not (or skip search zone fifo lifo))) &quot;Read option on output&quot;)
+    (p/check (or (not zone) search) &quot;ZONE requires a search&quot;)
+    (p/check (not (and search var)) &quot;Search requires STEM or stack&quot;)
+    (p/check (or (= op &quot;DISKW&quot;) (not (or recfm lrecl))) &quot;Format requires DISKW&quot;)
+    (p/check (or (not (true? trunc)) write?) &quot;TRUNC requires a length&quot;)
+    (assoc opts :op op :write? write? :n n :id (when disk? (file-id (str fnm &quot; &quot; ft &quot; &quot; (or fm &quot;A&quot;))))
+           :offset (when start (dec (positive start))))))</pre></details></article><article id='L68'><h2><a href='#L68'>positive</a></h2><small>Private · line 68</small><pre>(positive [x])</pre><p>Reject zero before converting a one-based position to a storage offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} positive
+  &quot;Reject zero before converting a one-based position to a storage offset.&quot;
+  [x]
+  (p/check (and x (re-matches #&quot;[0-9]+&quot; x) (pos? (number x 0))) &quot;Expected positive integer&quot;)
+  (number x 0))</pre></details></article><article id='L181'><h2><a href='#L181'>read-records!</a></h2><small>Private · line 181</small><pre>(read-records! [{:keys [positions read-file cards reader empty-records?], :as ctx} {:keys [op id n offset search margins trunc finis], :as req}])</pre><p>Advance by records consumed, including skipped rows up to a search hit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} read-records!
+  &quot;Advance by records consumed, including skipped rows up to a search hit.&quot;
+  [{:keys [positions read-file cards reader empty-records?] :as ctx}
+                      {:keys [op id n offset search margins trunc finis] :as req}]
+  (let [[rc rows] (case op
+                    &quot;CP&quot; (cp-response ctx req)
+                    &quot;CARD&quot; (do (p/check (and cards reader) &quot;No reader&quot;)
+                               (when (empty? @cards) (reset! cards (vec (reader))))
+                               [0 @cards])
+                    &quot;DISKR&quot; (let [v (read-file id)]
+                              (p/check (or v empty-records?) (str &quot;File not found: &quot; id))
+                              [0 (if v (s/split v #&quot;\n&quot; -1) [])]))
+        start (or offset (if id (get @positions [:record id] 0) 0))
+        batch (take (or n (count rows)) (drop start rows))
+        hit (when search (first (keep-indexed #(when (matches? req %2) %1) batch)))
+        used (if hit (inc hit) (count batch))
+        render #(columns (columns % margins) (when trunc [0 trunc]))
+        _ (p/check (&lt;= used 65536) &quot;EXECIO transfer limit&quot;)
+        data (cond hit [(render (nth batch hit)) (str used (when id (str &quot; &quot; (+ start used))))]
+                   search [] :else (mapv render batch))]
+    (when-not (= n 0) (deliver! ctx req data))
+    (when id (swap! positions assoc [:record id] (+ start used)))
+    (when (= op &quot;CARD&quot;) (swap! cards #(if finis [] (vec (drop used %)))))
+    (cond (not= rc 0) rc (and search (nil? hit)) 3 (and n (&lt; used n)) 2 :else 0)))</pre></details></article><article id='L16'><h2><a href='#L16'>records</a></h2><small>Private · line 16</small><pre>(records [read id])</pre><p>Read the record sequence.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} records
+  &quot;Read the record sequence.&quot;
+  [read id]
+  (if-let [v (read id)] (vec (s/split v #&quot;\n&quot; -1)) []))</pre></details></article><article id='L27'><h2><a href='#L27'>stream</a></h2><small>Public · line 27</small><pre>(stream [{:keys [read-file write-file positions say pull]} op [name data start]])</pre><p>Processes the REXX stream operation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stream
+  &quot;Processes the REXX stream operation.&quot;
+  [{:keys [read-file write-file positions say pull]} op [name data start]]
+  (if (s/blank? name)
+    (case op (&quot;LINEOUT&quot; &quot;CHAROUT&quot;) (do (say (or data &quot;&quot;)) &quot;0&quot;)
+          (&quot;LINEIN&quot; &quot;CHARIN&quot;) (pull false) (throw (ex-info &quot;Missing stream&quot; {})))
+    (let [id (file-id name) v (read-file id) lines (if v (vec (s/split v #&quot;\n&quot; -1)) [])
+          txt (or v &quot;&quot;) offset (get @positions id 0)
+          seek #(swap! positions assoc id %)
+          close #(swap! positions dissoc id)
+          linepos (fn [n] (min (count lines) (count (s/split (subs txt 0 (min n (count txt))) #&quot;\n&quot; -1))))
+          index (fn [n] (reduce + 0 (map #(inc (count %)) (take n lines))))]
+      (case op
+        &quot;STREAM&quot; (case (s/upper-case (or data &quot;S&quot;))
+                   &quot;C&quot; (case (s/upper-case start)
+                         (&quot;CLOSE&quot; &quot;RESET&quot; &quot;OPEN&quot; &quot;OPEN READ&quot; &quot;OPEN WRITE&quot;) (do (close) &quot;READY&quot;)
+                         &quot;OPEN WRITE REPLACE&quot; (do (write-file id &quot;&quot;) (close) &quot;READY&quot;)
+                         &quot;QUERY EXISTS&quot; (if v id &quot;&quot;)
+                         &quot;QUERY SIZE&quot; (str (count txt))
+                         &quot;ERROR&quot;)
+                   (if v &quot;READY&quot; &quot;UNKNOWN&quot;))
+        &quot;LINES&quot; (str (if (&gt; offset (count txt)) 0 (max 0 (- (count lines) (dec (linepos offset))))))
+        &quot;CHARS&quot; (str (max 0 (- (count txt) offset)))
+        &quot;LINEIN&quot; (let [pos (if (s/blank? data) offset (index (dec (number data 1))))
+                       end (or (s/index-of txt &quot;\n&quot; pos) (count txt))]
+                   (cond (= start &quot;0&quot;) (do (seek pos) &quot;&quot;)
+                         (or (nil? v) (&gt; pos (count txt))) &quot;&quot;
+                         :else (do (seek (inc end)) (subs txt pos end))))
+        &quot;CHARIN&quot; (let [pos (min (count txt) (dec (number data (inc offset))))
+                       n (number start 1) end (min (count txt) (+ n pos))]
+                   (seek end) (subs txt pos end))
+        &quot;LINEOUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
+                    (let [i (dec (number start (inc (count lines))))]
+                      (p/check (&lt;= 0 i (count lines)) &quot;Invalid record number&quot;)
+                      (write-file id (s/join &quot;\n&quot; (assoc lines i data))) &quot;0&quot;))
+        &quot;CHAROUT&quot; (if (nil? data) (do (close) &quot;0&quot;)
+                    (let [pos (dec (number start (inc (count txt))))]
+                      (p/check (&lt;= 0 pos (count txt)) &quot;Invalid character position&quot;)
+                      (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) &quot;0&quot;))))))</pre></details></article><article id='L75'><h2><a href='#L75'>token</a></h2><small>Private · line 75</small><pre>(token [text])</pre><p>Separate the next option from the remaining text without folding its data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} token
+  &quot;Separate the next option from the remaining text without folding its data.&quot;
+  [text]
+  (let [[word tail] (s/split (s/triml (or text &quot;&quot;)) #&quot;\s+&quot; 2)]
+    [(s/upper-case word) tail]))</pre></details></article><article id='L207'><h2><a href='#L207'>write-records!</a></h2><small>Private · line 207</small><pre>(write-records! [{:keys [vars queue read-file write-file attributes write-records publish]} {:keys [n id op offset stem var string recfm lrecl trunc margins]}])</pre><p>Validate the entire output before publishing a job or replacing a file slice.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} write-records!
+  &quot;Validate the entire output before publishing a job or replacing a file slice.&quot;
+  [{:keys [vars queue read-file write-file attributes write-records publish]}
+                       {:keys [n id op offset stem var string recfm lrecl trunc margins]}]
+  (let [stack? (not (or stem var string))
+        size (or n (if stem (number (p/value vars (str stem &quot;0&quot;)) 0) (count @queue)))
+        _ (p/check (&lt;= 0 size 65536) &quot;EXECIO transfer limit&quot;)
+        source (cond stem (map #(p/value vars (str stem (inc %))) (range size))
+                     var [(p/value vars var)] string [string] :else (take size @queue))
+        rows (when id (records read-file id))
+        i (or offset (count rows))
+        old (when (and attributes (seq rows)) (attributes id))
+        fmt (or recfm (:recfm old) &quot;V&quot;)
+        width (case op &quot;PRINT&quot; 132 &quot;PUNCH&quot; 80 (or lrecl (:lrecl old) (when (= fmt &quot;F&quot;) 80)))
+        limit (if (true? trunc) width trunc)
+        _ (p/check (or (not trunc) limit) &quot;Specify TRUNC length&quot;)
+        _ (p/check (or (not width) (&lt;= width 65535)) &quot;LRECL too large&quot;)
+        _ (p/check (or (not (seq rows)) (not (or recfm lrecl))
+                       (and (= fmt (:recfm old)) (= width (:lrecl old)))) &quot;Cannot change existing record format&quot;)
+        _ (p/check (or (not width) (&lt;= (* size width) 16777216) (not= fmt &quot;F&quot;)) &quot;Fixed output too large&quot;)
+        format-row (fn [r]
+                     (let [v (columns (columns (str r) margins) (when limit [0 (min limit (or width limit))]))]
+                       (p/check (not (s/includes? v &quot;\n&quot;)) &quot;Embedded line break&quot;)
+                       (p/check (or (nil? width) (&lt;= (count v) width)) &quot;Record too long&quot;)
+                       (if (= fmt &quot;F&quot;) (str v (.repeat &quot; &quot; (- width (count v)))) v)))
+        data (mapv format-row source)
+        cnt (count data)]
+    (when (pos? cnt)
+      (if id
+        (let [_ (p/check (&lt;= i (count rows)) &quot;Invalid start record&quot;)
+              text (s/join &quot;\n&quot; (concat (take i rows) data (drop (+ i cnt) rows)))]
+          (if (or recfm lrecl)
+            (do (p/check write-records &quot;Record attributes unavailable&quot;)
+                (write-records id text (cond-&gt; {:recfm fmt} width (assoc :lrecl width))))
+            (write-file id text)))
+        (do (p/check publish &quot;No spool device&quot;) (publish op data)))
+      (when stack? (swap! queue #(vec (drop cnt %)))))
+    (if (&lt; cnt size) 2 0)))</pre></details></article></html>

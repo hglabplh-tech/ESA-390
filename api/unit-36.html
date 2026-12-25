@@ -1,129 +1,142 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.script</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.script</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/script.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-22.html'>esa390.cc</a> · <a href='unit-68.html'>esa390.host-io</a> · <a href='unit-71.html'>esa390.interpreter</a> · <a href='unit-105.html'>esa390.rexx.runtime</a> · <a href='unit-115.html'>esa390.svc</a><article id='L38'><h2><a href='#L38'>compile-script</a></h2><small>Public · line 38</small><pre>(compile-script [language source])</pre><p>Creates the command sequence for the scripting machine.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} compile-script
-  &quot;Creates the command sequence for the scripting machine.&quot;
-  [language source]
-  (let [rx (= language :rexx) code (atom []) labels (atom {}) loops (atom []) err (atom nil)
-        pos #(count @code) emit #(swap! code conj %) mark #(do (when (contains? @labels %) (throw (ex-info &quot;Duplicate label&quot; {:label %}))) (swap! labels assoc % (pos)))
-        fail #(throw (ex-info &quot;Unsupported script syntax&quot; {:line %}))]
-    (letfn [(stmt [line]
-              (let [u (s/upper-case line) [a b] (s/split line #&quot;\s+&quot; 2) op (s/upper-case a)
-                    [_ name expr] (re-matches #&quot;(?i)(&amp;?[A-Z@$#][A-Z0-9@$#_]*)\s*=\s*(.+)&quot; line)]
-                (cond
-                  (or (empty? line) (and (not rx) (s/starts-with? line &quot;*&quot;))
-                      (and rx (re-matches #&quot;/\*.*\*/&quot; line))) nil
-                  (and (not rx) (s/starts-with? op &quot;-&quot;)) (do (mark op) (when b (stmt b)))
-                  (and rx (s/ends-with? op &quot;:&quot;)) (do (mark (subs op 0 (dec (count op)))) (when b (stmt b)))
-                  (= op &quot;&amp;TRACE&quot;) nil
-                  (= op &quot;&amp;ERROR&quot;) (reset! err b)
-                  (#{&quot;&amp;EXIT&quot; &quot;EXIT&quot; &quot;RETURN&quot;} op) (emit [0 (or b &quot;0&quot;)])
-                  (#{&quot;&amp;GOTO&quot; &quot;SIGNAL&quot;} op) (emit [6 (s/upper-case b)])
-                  (#{&quot;&amp;TYPE&quot; &quot;SAY&quot;} op) (emit [8 b])
-                  (and rx (re-find #&quot;^(PARSE +)?ARG &quot; u))
-                  (doseq [[i k] (map-indexed vector (s/split (s/replace-first u #&quot;^(PARSE +)?ARG +&quot; &quot;&quot;) #&quot;\s+&quot;))]
-                    (emit [1 k (str &quot;&amp;&quot; (inc i))]))
-                  (and rx (= op &quot;DO&quot;))
-                  (let [[_ k lo hi] (re-matches #&quot;(?i)DO\s+(\w+)\s*=\s*(\S+)\s+TO\s+(\S+)&quot; line)]
-                    (when-not k (fail line))
-                    (emit [1 (keyname k) lo]) (swap! loops conj [(pos) (keyname k)]) (emit [7 k 12 hi nil]))
-                  (and rx (= op &quot;END&quot;))
-                  (let [[idx k] (peek @loops)]
-                    (when-not idx (fail line))
-                    (swap! loops pop) (emit [2 k k &quot;1&quot;]) (emit [6 idx]) (swap! code assoc-in [idx 4] (pos)))
-                  (#{&quot;&amp;IF&quot; &quot;IF&quot;} op)
-                  (let [[_ x pred y action] (re-matches #&quot;(?i)(\S+)\s+(\S+)\s+(\S+)\s+(?:THEN\s+)?(.+)&quot; (or b &quot;&quot;))
-                        idx (pos) mask (masks (s/upper-case (or pred &quot;&quot;)))]
-                    (when-not mask (fail line))
-                    (emit [7 x mask y nil]) (stmt action) (swap! code assoc-in [idx 4] (pos)))
-                  name
-                  (let [k (keyname name) [x &amp; more] (tokens expr)]
-                    (if-not more (emit [1 k x])
-                      (do (when (odd? (count more)) (fail line))
-                          (doseq [[i [op y]] (map-indexed vector (partition 2 more))]
-                            (emit [(or (arithmetic op) (fail line)) k (if (zero? i) x (str &quot;&amp;&quot; k)) y])))))
-                  (s/starts-with? op &quot;&amp;&quot;) (fail line)
-                  :else (emit [9 (if rx (s/replace-first line #&quot;(?i)^ADDRESS\s+CMS\s+&quot; &quot;&quot;) line)]))))]
-      (let [lines (vec (s/split-lines source))]
-        (loop [i 0 ends []]
-          (cond
-            (= i (ffirst ends))
-            (let [[_ idx var] (first ends)]
-              (when var (emit [3 var (str &quot;&amp;&quot; var) &quot;1&quot;]))
-              (emit [6 idx])
-              (when (= 7 (first (@code idx))) (swap! code assoc-in [idx 4] (pos)))
-              (recur i (rest ends)))
-            (&lt; i (count lines))
-            (let [line (s/trim (lines i))
-                  [_ scope test] (re-matches #&quot;(?i)&amp;LOOP\s+(\S+)\s+(.+)&quot; line)]
-              (if-not scope (do (stmt line) (recur (inc i) ends))
-                (let [end (if (s/starts-with? scope &quot;-&quot;)
-                            (some #(when (= (s/upper-case scope)
-                                            (s/upper-case (first (s/split (s/trim (lines %)) #&quot;\s+&quot;))))
-                                     (inc %)) (range (inc i) (count lines)))
-                            (+ 1 i (Integer/parseInt scope)))
-                      _ (when-not (and end (&lt; (inc i) end) (&lt;= end (or (ffirst ends) (count lines)))) (fail line))
-                      [t x pred y] (tokens test)
-                      conditional (#{&quot;WHILE&quot; &quot;UNTIL&quot;} (s/upper-case t))
-                      var (when-not (or conditional (= t &quot;*&quot;)) (str &quot;#ITER&quot; i))
-                      _ (when var (emit [1 var t]))
-                      idx (pos)]
-                  (cond var (emit [7 (str &quot;&amp;&quot; var) 2 &quot;0&quot; nil])
-                        conditional (let [mask (or (masks (s/upper-case pred)) (fail line))]
-                                      (emit [7 x (if (= &quot;UNTIL&quot; (s/upper-case t)) (bit-xor 14 mask) mask) y nil]))
-                        :else (emit [6 (inc idx)]))
-                  (recur (inc i) (cons [end idx var] ends))))))))
-      (when (seq @loops) (fail &quot;Missing END&quot;))
-      (emit [0 &quot;0&quot;])
-      (let [handler (if @err (pos) -1)]
-        (when @err (stmt @err) (emit [0 &quot;&amp;RETCODE&quot;]))
-        {:error handler :code (mapv (fn [[op x :as ins]]
-                                     (if (and (= op 6) (string? x))
-                                       [6 (or (@labels x) (fail x))] ins)) @code)}))))</pre></details></article><article id='L165'><h2><a href='#L165'>execute</a></h2><small>Public · line 165</small><pre>(execute [language source argv command])</pre><p>Select the execution path for REXX or EXEC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
-  &quot;Select the execution path for REXX or EXEC.&quot;
-  [language source argv command]
-  (if (= language :rexx) (rx/execute @engine source argv command)
-    (execute-legacy language source argv command)))</pre></details></article><article id='L124'><h2><a href='#L124'>execute-legacy</a></h2><small>Private · line 124</small><pre>(execute-legacy [language source argv command])</pre><p>Runs the older script over the assembly runtime.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} execute-legacy
-  &quot;Runs the older script over the assembly runtime.&quot;
-  [language source argv command]
-  (let [{:keys [code error]} (compile-script language source)
-        rx (= language :rexx)
-        vars (atom (into {&quot;N&quot; (str (count argv)) &quot;RC&quot; &quot;0&quot; &quot;RETCODE&quot; &quot;0&quot;}
-                         (map-indexed #(vector (str (inc %1)) %2) argv)))
-        out (atom []) value (fn [x] (cond (quoted x) (subs x 1 (dec (count x)))
-                                        (s/starts-with? x &quot;&amp;&quot;) (get @vars (keyname x) &quot;&quot;)
-                                        (and rx (re-matches #&quot;(?i)[a-z@$#][a-z0-9_@$#]*&quot; x)) (get @vars (keyname x) x) :else x))
-        expand #(s/join &quot; &quot; (map value (tokens %)))
-        at #(nth code (cc/reg % 8))
-        fetch (fn [cpu _]
-                (let [[op a b c d] (at cpu) state (cc/put-r cpu 0 op)]
-                  (case op
-                    0 (cc/put-r state 1 (int32 (value a)))
-                    1 state
-                    (2 3 4 5) (-&gt; state (cc/put-r 1 (int32 (value b))) (cc/put-r 2 (int32 (value c))))
-                    6 (cc/put-r state 3 a)
-                    7 (let [x (value a) y (value c)
-                            cmp (try (compare (int32 x) (int32 y)) (catch NumberFormatException _ (compare x y)))]
-                        (-&gt; state (cc/put-r 1 cmp) (cc/put-r 2 0) (cc/put-r 3 d) (cc/put-r 9 b)))
-                    8 state
-                    9 (cc/put-r state 3 error))))
-        save (fn [cpu _] (let [[op k x] (at cpu)]
-                           (swap! vars assoc k (if (= op 1) (value x) (str (cc/reg cpu 1)))) cpu))
-        host (fn [cpu _]
-               (let [[op a] (at cpu) line (expand a)]
-                 (if (= op 8) (do (swap! out conj line) cpu)
-                   (let [result (try (command line) (catch Exception e {:rc 8 :error (.getMessage e)}))
-                         rc (get result :rc 0)]
-                     (swap! vars assoc &quot;RC&quot; (str rc) &quot;RETCODE&quot; (str rc))
-                     (swap! out conj (str result)) (cc/put-r cpu 15 rc)))))
-        image @engine
-        cpu (-&gt; (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
-                (svc/install 232 fetch) (svc/install 233 save) (svc/install 234 host)
-                (svc/install 235 (fn [cpu _] (assoc cpu :halted? true))))
-        end (vm/run (:instructions image) {:cpu cpu :max-steps 100000})]
-    {:rc (cc/reg end 1) :output @out :variables @vars :steps (:steps end) :language language}))</pre></details></article><article id='L119'><h2><a href='#L119'>int32</a></h2><small>Private · line 119</small><pre>(int32 [v])</pre><p>Limits a numerical value to the 32-bit format.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} int32
-  &quot;Limits a numerical value to the 32-bit format.&quot;
-  [v] (Integer/parseInt (str v)))</pre></details></article><article id='L33'><h2><a href='#L33'>keyname</a></h2><small>Private · line 33</small><pre>(keyname [x])</pre><p>Normalizes the variable key.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} keyname
-  &quot;Normalizes the variable key.&quot;
-  [x] (s/upper-case (s/replace-first x #&quot;^&amp;&quot; &quot;&quot;)))</pre></details></article><article id='L28'><h2><a href='#L28'>quoted</a></h2><small>Private · line 28</small><pre>(quoted [x])</pre><p>Processes quote values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} quoted
-  &quot;Processes quote values.&quot;
-  [x] (and (&gt; (count x) 1) (#{\' \&quot;} (first x)) (= (first x) (last x))))</pre></details></article><article id='L23'><h2><a href='#L23'>tokens</a></h2><small>Private · line 23</small><pre>(tokens [x])</pre><p>Decomposes a script line into operands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} tokens
-  &quot;Decomposes a script line into operands.&quot;
-  [x] (re-seq #&quot;'[^']*'|\&quot;[^\&quot;]*\&quot;|\S+&quot; (or x &quot;&quot;)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.module</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.module</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/module.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-24.html'>esa390.cc</a> · <a href='unit-32.html'>esa390.cms.decode</a> · <a href='unit-79.html'>esa390.linkage</a> · <a href='unit-93.html'>esa390.object-deck</a> · <a href='unit-100.html'>esa390.relocations</a><article id='L25'><h2><a href='#L25'>binary</a></h2><small>Private · line 25</small><pre>(binary [v])</pre><p>Code the byte sequence as base64 for the CMS text format.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} binary
+  &quot;Code the byte sequence as base64 for the CMS text format.&quot;
+  [v] (.encodeToString (Base64/getEncoder) (d/raw v)))</pre></details></article><article id='L40'><h2><a href='#L40'>cards</a></h2><small>Public · line 40</small><pre>(cards [s])</pre><p>Break down the deck into individual object cards. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cards
+  &quot;Break down the deck into individual object cards. See docs/OBJECT-DECK.md.&quot;
+  [s]
+  (check (s/starts-with? s &quot;ESATEXT1 &quot;) &quot;Not a CMS binary TEXT file&quot;)
+  (let [data (unbinary (subs s 9))]
+    (check (and (seq data) (zero? (mod (count data) 80))) &quot;Expected 80-byte records&quot;)
+    (let [rows (mapv (fn [c]
+                       (let [kind (text (subvec c 1 4)) n (number c 10 2)]
+                         (check (and (= 2 (c 0)) (#{&quot;ESD&quot; &quot;TXT&quot; &quot;RLD&quot; &quot;END&quot;} kind)) &quot;Bad deck card&quot;)
+                         (when-not (= kind &quot;END&quot;) (check (&lt;= 1 n 56) &quot;Invalid OBJ data length&quot;))
+                         {:kind kind :id (number c 14 2) :addr (number c 5 3)
+                          :data (when-not (= kind &quot;END&quot;) (subvec c 16 (+ 16 n)))}))
+                     (map vec (partition 80 data)))]
+      (check (and (= &quot;END&quot; (:kind (last rows))) (= 1 (count (filter #(= &quot;END&quot; (:kind %)) rows)))) &quot;Missing or duplicate END&quot;)
+      rows)))</pre></details></article><article id='L10'><h2><a href='#L10'>check</a></h2><small>Public · line 10</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L139'><h2><a href='#L139'>encode</a></h2><small>Public · line 139</small><pre>(encode [{:keys [entry bytes symbols]}])</pre><p>Serializes the bound module. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
+  &quot;Serializes the bound module. See docs/OBJECT-DECK.md.&quot;
+  [{:keys [entry bytes symbols]}]
+  (str &quot;ESAMOD1 &quot; entry &quot; &quot; (binary bytes) &quot;\n&quot;
+       (s/join &quot;\n&quot; (map (fn [[k v]] (str k &quot; &quot; v)) (sort symbols)))))</pre></details></article><article id='L176'><h2><a href='#L176'>ir-file</a></h2><small>Public · line 176</small><pre>(ir-file [image deck])</pre><p>Stores executable IR including object deck for later binding with GENMOD.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ir-file
+  &quot;Stores executable IR including object deck for later binding with GENMOD.&quot;
+  [image deck]
+  (check (and (nil? (:sections image)) (seq (:instructions image))
+              (empty? (:externals image))) &quot;IR requires a single self-contained section&quot;)
+  (str &quot;ESAIR1 &quot; (pr-str [deck (:locations image) (:instructions image)])))</pre></details></article><article id='L77'><h2><a href='#L77'>link</a></h2><small>Public · line 77</small><pre>(link [sources capacity])</pre><p>Binds text sections and determines the entry address. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link
+  &quot;Binds text sections and determines the entry address. See docs/OBJECT-DECK.md.&quot;
+  [sources capacity]
+  (let [decks (mapv cards sources)
+        all (for [[idx rows] (map-indexed vector decks) row rows] (assoc row :deck idx))
+        syms (mapcat #(symbols (:deck %) %) (filter #(= &quot;ESD&quot; (:kind %)) all))
+        sections (filter #(#{0 4 5} (:kind %)) syms)
+        [size table] (reduce (fn [[n tab] {:keys [id length] :as sec}]
+                               (let [a (* 8 (quot (+ n 7) 8))]
+                                 (check (not (tab id)) &quot;Duplicate ESDID&quot;)
+                                 [(+ a length) (assoc tab id (assoc sec :base a))])) [0 {}] sections)
+        _ (check (&lt;= 1 size (min 0xfffffe capacity)) &quot;Insufficient CMS storage&quot;)
+        resolve-pos (fn [id offset n]
+                      (let [{:keys [base length origin]} (check (table id) &quot;Unknown section&quot;)
+                            a (- offset origin)]
+                        (check (&lt;= 0 a (- length n)) &quot;Address outside section&quot;)
+                        (+ base a)))
+        names (reduce (fn [m {:keys [kind id owner origin name]}]
+                        (if (or (#{2 10} kind) (empty? name)) m
+                          (do (check (not (contains? m name)) (str &quot;Duplicate symbol &quot; name))
+                              (assoc m name (if (= kind 1) (resolve-pos owner origin 0) (:base (table id)))))))
+                      {} syms)
+        refs (reduce (fn [m {:keys [kind id name origin]}]
+                       (case kind 1 m
+                             (2 10) (assoc m id (or (names name) (when (= kind 10) 0)
+                                                   (throw (ex-info (str &quot;Unresolved external &quot; name) {:unresolved name}))))
+                             (assoc m id (- (:base (table id)) origin)))) {} syms)
+        used (java.util.BitSet.)
+        mem (reduce (fn [v {:keys [deck addr id data]}]
+                      (let [a (resolve-pos [deck id] addr (count data)) end (+ a (count data))
+                            next (.nextSetBit used a)]
+                        (check (or (neg? next) (&gt;= next end)) &quot;Overlapping TXT&quot;)
+                        (.set used a end)
+                        (patch v a data))) (vec (repeat size 0)) (filter #(= &quot;TXT&quot; (:kind %)) all))
+        relocated
+        (reduce (fn [v {:keys [deck data]}]
+                  (check (zero? (mod (count data) 8)) &quot;Only full RLD fields supported&quot;)
+                  (reduce (fn [v row]
+                            (let [x (vec row) flags (x 4) n (inc (bit-and 3 (quot flags 4)))
+                                  _ (check (zero? (bit-and flags 225)) &quot;Unsupported RLD flags&quot;)
+                                  a (resolve-pos [deck (number x 2 2)] (number x 5 3) n)
+                                  delta (check (refs [deck (number x 0 2)]) &quot;Unknown RLD reference&quot;)
+                                  result ((if (bit-test flags 1) - +) (number v a n) delta)]
+                              (patch v a (rel/be n result)))) v (partition 8 data)))
+                mem (filter #(= &quot;RLD&quot; (:kind %)) all))
+        end (last (first decks)) entry (resolve-pos [0 (:id end)] (:addr end) 2)]
+    (check (and (even? entry) (.get used entry)) &quot;Invalid entry point&quot;)
+    {:entry entry :bytes relocated :symbols names :binary? true}))</pre></details></article><article id='L163'><h2><a href='#L163'>link-runtime</a></h2><small>Public · line 163</small><pre>(link-runtime [sources capacity])</pre><p>Prefer caller-supplied decks. Supply a 24-bit FORTRAN DSQRT adapter only for a missing strong reference.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} link-runtime
+  &quot;Prefer caller-supplied decks. Supply a 24-bit FORTRAN DSQRT adapter only for a missing strong reference.&quot;
+  [sources capacity]
+  (try (link sources capacity)
+       (catch clojure.lang.ExceptionInfo e
+         (if (= &quot;DSQRT&quot; (:unresolved (ex-data e)))
+           (let [;; R1 points at a list of addresses. Clear the last-argument flag.
+                 code &quot;DSQRT CSECT\n L 1,0(1)\n SLL 1,8\n SRL 1,8\n LD 0,0(1)\n SQDR 0,0\n BR 14\n END DSQRT&quot;
+                 deck (object-file &quot;DSQRT&quot; (asm/assemble code))]
+             (link (conj (vec sources) deck) capacity))
+           (throw e)))))</pre></details></article><article id='L15'><h2><a href='#L15'>number</a></h2><small>Private · line 15</small><pre>(number [v p n])</pre><p>Read a numeric field of cards. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number
+  &quot;Read a numeric field of cards. See docs/OBJECT-DECK.md.&quot;
+  [v p n] (cc/number-of (subvec v p (+ p n))))</pre></details></article><article id='L157'><h2><a href='#L157'>object-file</a></h2><small>Public · line 157</small><pre>(object-file [member image])</pre><p>Creates an FB80 deck for CMS and VSE linkage editor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-file
+  &quot;Creates an FB80 deck for CMS and VSE linkage editor.&quot;
+  [member image]
+  (text-file (mapcat identity (linkage/deck member image))))</pre></details></article><article id='L70'><h2><a href='#L70'>patch</a></h2><small>Private · line 70</small><pre>(patch [mem addr values])</pre><p>Apply the address corrections to the loaded text. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} patch
+  &quot;Apply the address corrections to the loaded text. See docs/OBJECT-DECK.md.&quot;
+  [mem addr values]
+  (check (&lt;= 0 addr (- (count mem) (count values))) &quot;Patch outside load area&quot;)
+  (reduce-kv #(assoc %1 (+ addr %2) %3) mem values))</pre></details></article><article id='L184'><h2><a href='#L184'>read-ir</a></h2><small>Public · line 184</small><pre>(read-ir [payload capacity])</pre><p>Checks the IR against the machine bytes and creates an index by command address.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-ir
+  &quot;Checks the IR against the machine bytes and creates an index by command address.&quot;
+  [payload capacity]
+  (check (s/starts-with? payload &quot;ESAIR1 &quot;) &quot;Invalid IR header&quot;)
+  (let [[deck offsets rows] (edn/read-string (subs payload 7))
+        {:keys [bytes entry] :as image} (link [deck] capacity)
+        program (zipmap offsets rows)]
+    (check (and (vector? rows) (= (count offsets) (count rows) (count program))
+                (contains? program entry)) &quot;Invalid IR locations&quot;)
+    (doseq [[a ir] program]
+      (check (and (integer? a) (even? a) (&lt;= 0 a (dec (count bytes))) (vector? ir))
+             &quot;Invalid IR address&quot;)
+      (let [raw (subvec bytes a (+ a (decode/size (bytes a))))]
+        (check (= raw (d/encode ir)) &quot;IR does not match object code&quot;)
+        (check (= ir (decode/decode raw)) &quot;Invalid IR opcode&quot;)))
+    (assoc image :ir program)))</pre></details></article><article id='L146'><h2><a href='#L146'>read-module</a></h2><small>Public · line 146</small><pre>(read-module [payload capacity])</pre><p>Read and check the persisted module. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} read-module
+  &quot;Read and check the persisted module. See docs/OBJECT-DECK.md.&quot;
+  [payload capacity]
+  (let [[head &amp; rows] (s/split-lines payload) [tag start b] (s/split head #&quot; &quot;)]
+    (check (= &quot;ESAMOD1&quot; tag) &quot;Invalid module header&quot;)
+    (let [bytes (unbinary b)
+          labels (into {} (for [line rows :let [[_ k v] (re-matches #&quot;([A-Z@#$][A-Z0-9@#$]{0,7}) (\d+)&quot; line)]]
+                            (do (check k &quot;Invalid symbol record&quot;) [k (Integer/parseInt v)])))]
+      (validate {:bytes bytes :entry (Integer/parseInt start) :symbols labels :binary? true} capacity))))</pre></details></article><article id='L57'><h2><a href='#L57'>symbols</a></h2><small>Private · line 57</small><pre>(symbols [idx {:keys [id data]}])</pre><p>Captures the external symbols of the deck. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} symbols
+  &quot;Captures the external symbols of the deck. See docs/OBJECT-DECK.md.&quot;
+  [idx {:keys [id data]}]
+  (check (zero? (mod (count data) 16)) &quot;Short ESD&quot;)
+  (loop [xs (partition 16 data) next-id id out []]
+    (if-let [row (first xs)]
+      (let [v (vec row) k (v 8) ld (= k 1)
+            sym {:name (text (subvec v 0 8)) :kind k :id [idx next-id] :origin (number v 9 3)
+                 :length (number v 13 3) :owner [idx (number v 13 3)]}]
+        (check (#{0 1 2 4 5 10} k) &quot;Unsupported ESD type&quot;)
+        (recur (next xs) (if ld next-id (inc next-id)) (conj out sym))) out)))</pre></details></article><article id='L20'><h2><a href='#L20'>text</a></h2><small>Private · line 20</small><pre>(text [v])</pre><p>Decodes the character field of an object map. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes the character field of an object map. See docs/OBJECT-DECK.md.&quot;
+  [v] (s/trim (String. (d/raw v) &quot;Cp037&quot;)))</pre></details></article><article id='L35'><h2><a href='#L35'>text-file</a></h2><small>Public · line 35</small><pre>(text-file [bs])</pre><p>Packages 80-byte binary cards as base64 behind ESATEXT1.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text-file
+  &quot;Packages 80-byte binary cards as base64 behind ESATEXT1.&quot;
+  [bs] (str &quot;ESATEXT1 &quot; (binary bs)))</pre></details></article><article id='L30'><h2><a href='#L30'>unbinary</a></h2><small>Private · line 30</small><pre>(unbinary [s])</pre><p>Reconstructed bytes from Base64. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unbinary
+  &quot;Reconstructed bytes from Base64. See docs/OBJECT-DECK.md.&quot;
+  [s] (mapv #(bit-and 255 %) (.decode (Base64/getDecoder) ^String s)))</pre></details></article><article id='L127'><h2><a href='#L127'>validate</a></h2><small>Public · line 127</small><pre>(validate [image capacity])</pre><p>Checks the charged module before running. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} validate
+  &quot;Checks the charged module before running. See docs/OBJECT-DECK.md.&quot;
+  [image capacity]
+  (let [{:keys [entry bytes]} image]
+    (check (and (integer? entry) (even? entry) (&lt;= 0 entry (- (count bytes) 2))
+                (&lt;= (count bytes) capacity)) &quot;Invalid MODULE size or entry&quot;)
+    (let [n (decode/size (bytes entry))]
+      (check (&lt;= (+ entry n) (count bytes)) &quot;Short entry instruction&quot;)
+      (decode/decode (subvec bytes entry (+ entry n))))
+    image))</pre></details></article></html>

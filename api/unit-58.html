@@ -1,47 +1,27 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.execio-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.execio-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/execio_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-46.html'>esa390.cp</a> · <a href='unit-47.html'>esa390.cp-test</a> · <a href='unit-75.html'>esa390.lab</a> · <a href='unit-102.html'>esa390.rexx.files</a><article id='L11'><h2><a href='#L11'>cms-transfers</a></h2><small>Test · line 11</small><pre>(cms-transfers [])</pre><p>Check CMS records, CP replies and spool routing in a private session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CMS records, CP replies and spool routing in a private session.&quot;} cms-transfers
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! (lab/create! (str root &quot;/data&quot;)))]
-       (let [m (accounts/login h &quot;MAIN&quot;) admin #(cp/command! h m (str &quot;MSG OPERATOR &quot; %))]
-         (admin &quot;CREATE USER DEV 1M&quot;)
-         (admin &quot;INSTALL CMS DEV ABC&quot;)
-         (let [d (accounts/login h &quot;DEV&quot;)
-               c #(cp/command! h d %)
-               run (fn [body]
-                     (c (str &quot;WRITE IO EXEC A /* REXX */\naddress CMS\n&quot; body &quot;\nexit rc&quot;))
-                     (c &quot;EXEC IO&quot;))
-               out #(:output (run %))]
-           (is (= 0 (:rc (run &quot;'EXECIO 1 DISKW T DATA A (STRING abc Def'&quot;))))
-           (is (= 0 (:rc (run &quot;v='Two'\n'EXECIO 1 DISKW T DATA A (VAR v FINIS'&quot;))))
-           (is (= &quot;abc Def\nTwo&quot; (c &quot;TYPE T DATA A&quot;)))
-           (is (= [&quot;Two&quot; &quot;abc Def&quot;] (out &quot;'EXECIO 1 DISKR T DATA (SKIP'\n'EXECIO 1 DISKR T DATA (VAR v FINIS'\nsay v\n'EXECIO 1 DISKR T DATA (VAR v'\nsay v&quot;)))
-           (is (= [&quot;2&quot; &quot;abc Def&quot; &quot;1 1&quot;] (out &quot;'EXECIO * DISKR T DATA (ZONE 5 * FIND /Def/ STEM r.'\nsay r.0\nsay r.1\nsay r.2&quot;)))
-           (is (= [&quot;Two&quot; &quot;1 2&quot;] (out &quot;'EXECIO * DISKR T DATA A 2 (LOCATE /wo/ STEM r.'\nsay r.1\nsay r.2&quot;)))
-           (is (= 3 (:rc (run &quot;'EXECIO * DISKR T DATA (FIND /def/ STEM r.'&quot;))))
-           (is (= [&quot;DEV&quot;] (out &quot;'EXECIO * CP (STEM r. STRING QUERY USERID'\nsay r.1&quot;)))
-           (is (= [&quot;Two&quot; &quot;abc Def&quot;] (out &quot;'EXECIO * DISKR T DATA (LIFO'\nparse pull a\nparse pull b\nsay a\nsay b&quot;)))
-           (is (= [&quot;abc Def&quot; &quot;Two&quot;] (out &quot;'EXECIO * DISKR T DATA (FIFO'\nparse pull a\nparse pull b\nsay a\nsay b&quot;)))
-           (is (= 0 (:rc (run &quot;'EXECIO 1 DISKW FIX DATA A 1 F 5 (STRING Ab'&quot;))))
-           (is (= &quot;Ab   &quot; (c &quot;TYPE FIX DATA A&quot;)))
-           (is (= {:recfm &quot;F&quot; :lrecl 5} (select-keys (cp/stored-member h d &quot;FIX DATA A&quot;) [:recfm :lrecl])))
-           (is (= 8 (:rc (run &quot;'EXECIO 1 DISKW FIX DATA A (STRING abcdef'&quot;))))
-           (is (= 0 (:rc (run &quot;'EXECIO 1 DISKW FIX DATA A (TRUNC STRING abcdef'&quot;))))
-           (is (= &quot;Ab   \nabcde&quot; (c &quot;TYPE FIX DATA A&quot;)))
-           (is (= 0 (:rc (run &quot;'EXECIO 1 DISKW V DATA A (RECFM V LRECL 5 TRUNC 3 STRING abcdef'&quot;))))
-           (is (= &quot;abc&quot; (c &quot;TYPE V DATA A&quot;)))
-           (is (= 8 (:rc (run &quot;'EXECIO 1 DISKW V DATA A (BOGUS STRING bad'&quot;))))
-           (is (= &quot;abc&quot; (c &quot;TYPE V DATA A&quot;)))
-           (c &quot;SPOOL PUN TO DEV&quot;)
-           (is (= 0 (:rc (run &quot;'EXECIO * DISKR T DATA (STEM x.'\n'EXECIO * PUNCH (STEM x. FINIS'&quot;))))
-           (is (= [&quot;abc Def&quot;] (out &quot;'EXECIO 1 CARD (VAR v'\nsay v&quot;)))
-           (is (= [&quot;Two&quot;] (out &quot;'EXECIO 1 CARD (VAR v FINIS'\nsay v&quot;)))
-           (is (= 0 (:rc (run &quot;'EXECIO 1 PRINT (STRING A|B'&quot;))))
-           (is (= [&quot;A|B&quot;] (:lines (c &quot;READ PRT&quot;))))))))))</pre></details></article><article id='L52'><h2><a href='#L52'>validation</a></h2><small>Test · line 52</small><pre>(validation [])</pre><p>Reject incompatible options before stack consumption and check short reads.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Reject incompatible options before stack consumption and check short reads.&quot;} validation
-  (let [q (atom [&quot;keep&quot;]) ctx {:queue q :positions (atom {}) :read-file (constantly &quot;A\nB&quot;)}]
-    (doseq [line [&quot;1 DISKR T D (FIFO LIFO&quot; &quot;1 DISKR T D (ZONE 5 1 FIND /X/&quot;
-                  &quot;1 DISKR T D (FIND /X&quot; &quot;1 DISKR T D (STEM x. VAR v&quot;
-                  &quot;1 DISKW T D (RECFM X&quot; &quot;* DISKW T D (VAR x&quot; &quot;1 DISKR T D (MISSPELLED&quot;]]
-      (is (thrown? Exception (files/execio ctx (str &quot;EXECIO &quot; line)))))
-    (is (= 0 (files/execio ctx &quot;EXECIO 0 DISKR NONE DATA (FINIS&quot;)))
-    (is (= 2 (files/execio ctx &quot;EXECIO 3 DISKR T D (SKIP FINIS&quot;)))
-    (is (= [&quot;keep&quot;] @q))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.eprop</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.eprop</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/eprop.clj</p><a href='unit-38.html'>esa390.cms.script</a> · <a href='unit-108.html'>esa390.rexx.runtime</a> · <a href='unit-109.html'>esa390.rights</a><article id='L26'><h2><a href='#L26'>execute</a></h2><small>Public · line 26</small><pre>(execute [id args source forward])</pre><p>Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Runs the shared A-disk source without guest I/O. The only output is MSG OPERATOR.&quot;
+  [id args source forward]
+  (let [failed (atom false)
+        route (fn [env line _]
+                (let [[_ cmd] (re-matches #&quot;(?i)MSG\s+OPERATOR\s+([^\r\n]+)&quot; (s/trim line))]
+                  (try
+                    (when-not (and (= env &quot;CP&quot;) cmd (&lt;= (count line) 4096))
+                      (throw (ex-info &quot;Only ADDRESS CP MSG OPERATOR is allowed&quot; {})))
+                    (let [reply (forward cmd)]
+                      (when-not (zero? (:rc reply)) (reset! failed true))
+                      (if (zero? (:rc reply)) (:result reply) reply))
+                    (catch Exception e (reset! failed true) (throw e)))))]
+    (binding [rx/*io* {:initial-env &quot;CP&quot; :input (constantly nil)
+                       :source-id (str &quot;CMS COMMAND &quot; id &quot; EXEC A&quot;)
+                       :arguments (if args [args] []) :route-command route}]
+      (let [res (script/execute :rexx source [] (constantly {:rc 8}))]
+        {:rc (if @failed 8 (:rc res)) :exec id :output (:output res)}))))</pre></details></article><article id='L14'><h2><a href='#L14'>request</a></h2><small>Public · line 14</small><pre>(request [db actor body])</pre><p>Checks sender and explicit EXEC names. input text is never used as REXX source text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} request
+  &quot;Checks sender and explicit EXEC names. input text is never used as REXX source text.&quot;
+  [db actor body]
+  (let [[_ member args] (re-matches #&quot;(?i)(?:EXEC\s+)?([A-Z0-9@$#]{1,8})(?:[ \t]+([^\r\n]*))?&quot; (s/trim body))
+        id (some-&gt; member s/upper-case)]
+    (when-not (and id (&lt;= (count body) 4096)
+                   (rights/allowed? db actor &quot;SMSG EPROP&quot; [] &quot;DIRECT&quot;)
+                   (rights/allowed? db actor &quot;EXEC EPROP&quot; [id] &quot;DIRECT&quot;))
+      (throw (ex-info &quot;EPROP EXEC denied&quot; {})))
+    [id args]))</pre></details></article></html>

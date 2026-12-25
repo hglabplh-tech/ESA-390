@@ -1,7 +1,7 @@
 ;; assembly.clj — Assembly runs and address counters.
 ;; docs/OBJECT-DECK.md
 (ns esa390.assembly
-  (:require [esa390.sections :as sections] [esa390.source :as source] [esa390.controls :as ctrl] [esa390.macros :as macros] [esa390.address-resolution :as addr] [esa390.literal-pools :as pools]
+  (:require [esa390.cards :as cards] [esa390.sections :as sections] [esa390.source :as source] [esa390.controls :as ctrl] [esa390.macros :as macros] [esa390.address-resolution :as addr] [esa390.literal-pools :as pools]
             [esa390.relocations :as rel]  [esa390.parser :as p] [esa390.directives :as d]
             [esa390.object-deck :as obj] [clojure.string :as s]))
 
@@ -88,7 +88,7 @@
         base (when using (integer-value st (first args)))]
     (d/check (seq regs) "Register fehlt" args)
     (reduce (fn [state [i r]]
-              (let [n (integer-value st (s/replace r #"(?i)^R" ""))]
+              (let [n (integer-value st (s/replace r #"(?i)^R(?=[0-9]+$)" ""))]
                 (d/check (<= 0 n 15) "Register ungültig" r)
                 (if using (-> state (assoc-in [:bases n] (+ base (* 4096 i)))
                     (assoc-in [:base-domains n] (or (second (addr/expression st (first args))) :code)))
@@ -195,6 +195,6 @@
   ([input] (assemble input {}))
   ([input opts]
    (let [rows (if (string? input)
-                (-> (macros/expand input (:copies opts)) source/synonyms p/parse-source)
+                (-> (macros/expand (cards/preprocess input (:source-format opts :auto)) (:copies opts)) source/synonyms p/parse-source)
                 input)]
      (sections/assemble (sections/split rows) #(build %1 opts %2)))))

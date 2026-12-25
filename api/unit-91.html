@@ -1,170 +1,129 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.panel-stream</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.panel-stream</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/panel_stream.clj</p><a href='unit-16.html'>esa390.attributes3270</a> · <a href='unit-114.html'>esa390.subsystem3270</a><article id='L125'><h2><a href='#L125'>addr</a></h2><small>Public · line 125</small><pre>(addr [v i])</pre><p>Determines the screen address.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} addr
-  &quot;Determines the screen address.&quot;
-  [v i]
-  (check (= 17 (v i)) &quot;Expected SBA&quot;)
-  (let [a (.indexOf t/codes (v (inc i))) b (.indexOf t/codes (v (+ i 2)))]
-    (check (and (&lt;= 0 a 29) (&lt;= 0 b)) &quot;Invalid address&quot;) (+ (* 64 a) b)))</pre></details></article><article id='L63'><h2><a href='#L63'>bind-key</a></h2><small>Public · line 63</small><pre>(bind-key [bindings arg])</pre><p>Assigns a command to the function key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} bind-key
-  &quot;Assigns a command to the function key.&quot;
-  [bindings arg]
-  (let [[k action] (s/split arg #&quot;\s+&quot; 2) key (s/upper-case k)]
-    (check (and (contains? t/aids (keyword (s/lower-case key))) (not (s/blank? action))
-                (&lt;= (count action) 255)) &quot;Invalid AID or command&quot;)
-    (assoc bindings key (printable action))))</pre></details></article><article id='L55'><h2><a href='#L55'>build</a></h2><small>Public · line 55</small><pre>(build [fields])</pre><p>Creates the panel model.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build
-  &quot;Creates the panel model.&quot;
-  [fields]
-  (let [ids (keep :id fields)]
-    (check (= (count ids) (count (set ids))) &quot;Duplicate field name&quot;)
-    (t/build-panel fields)))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
-  &quot;Raise the supplied error when a precondition fails.&quot;
-  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L216'><h2><a href='#L216'>convert!</a></h2><small>Public · line 216</small><pre>(convert! [read-file write-file op arg])</pre><p>Writes the requested counter form of PANEL or STREAM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} convert!
-  &quot;Writes the requested counter form of PANEL or STREAM.&quot;
-  [read-file write-file op arg]
-  (let [[spec target] (s/split (s/upper-case arg) #&quot;\s+AS\s+&quot; 2)
-        compile? (= op &quot;COMPILE&quot;) in (if compile? &quot;PANEL&quot; &quot;STREAM&quot;) out (if compile? &quot;STREAM&quot; &quot;PANEL&quot;)
-        src (file-spec spec in) dest (if target (file-spec target out) (s/replace src #&quot; \w+ &quot; (str &quot; &quot; out &quot; &quot;)))
-        value (check (read-file src) (str &quot;Missing &quot; src))
-        data (if compile? (encode (parse-source value)) (source (decode value)))]
-    (when-not compile? (check (nil? (read-file dest)) &quot;PANEL exists. Use AS newname [mode]&quot;))
-    (write-file dest data) dest))</pre></details></article><article id='L177'><h2><a href='#L177'>decode</a></h2><small>Public · line 177</small><pre>(decode [text])</pre><p>Reconstruct the model from the stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode
-  &quot;Reconstruct the model from the stream.&quot;
-  [text]
-  (try
-    (let [lines (s/split-lines text)
-          raw? (not= &quot;ESA3270 1&quot; (first lines))
-          records (if raw? [(str &quot;DATA &quot; (s/replace text #&quot;\s+&quot; &quot;&quot;))] (next lines))
-          {:keys [ids bindings bytes]}
-          (reduce (fn [m line]
-                    (let [[op a b] (s/split line #&quot; &quot; 3)]
-                      (case op
-                        &quot;DATA&quot; (do (check (and (nil? b) (re-matches #&quot;(?:[a-fA-F0-9]{2})+&quot; a)
-                                               (&lt;= (+ (count (:bytes m)) (/ (count a) 2)) 16384)) &quot;Bad hex&quot;)
-                                   (update m :bytes into (map #(Integer/parseInt % 16) (re-seq #&quot;..&quot; a))))
-                        &quot;ID&quot; (let [i (parse-long a)]
-                               (check (and i (&lt;= 0 i) (not (get-in m [:ids i]))
-                                           (re-matches #&quot;[A-Z][A-Z0-9_]{0,30}&quot; b)) &quot;Bad ID&quot;)
-                               (assoc-in m [:ids i] b))
-                        &quot;KEY&quot; (update m :bindings bind-key (str a &quot; &quot; b))
-                        (throw (ex-info &quot;Bad record&quot; {})))))
-                  {:bytes [] :bindings (sorted-map) :ids {}} records)
-          panel {:fields (decode-bytes bytes ids) :bindings bindings}
-          checked (parse-source (source panel))]
-      (check (= bytes (:stream (build (:fields checked)))) &quot;Cannot reconstruct fields&quot;)
-      checked)
-    (catch Exception e (throw (ex-info (str &quot;Invalid STREAM &quot; (.getMessage e)) {} e)))))</pre></details></article><article id='L133'><h2><a href='#L133'>decode-bytes</a></h2><small>Public · line 133</small><pre>(decode-bytes [v ids])</pre><p>Decomposes the stored byte sequence into panel data.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-bytes
-  &quot;Decomposes the stored byte sequence into panel data.&quot;
-  [v ids]
-  (check (and (&lt;= 3 (count v) 16384) (= [245 195] (subvec v 0 2))) &quot;Expected F5 C3&quot;)
-  (loop [i 2 fields []]
-    (if (= i (count v))
-      (do (check (every? #(&lt; % (count fields)) (keys ids)) &quot;Unknown ID index&quot;)
-          (check (= v (:stream (build fields))) &quot;Noncanonical or unsupported stream&quot;)
-          fields)
-      (let [p (mod (inc (addr v i)) t/size)
-            tag (v (+ i 3))
-            _ (check (#{29 41} tag) &quot;Expected SF/SFE&quot;)
-            j (if (= tag 41) (+ i 5 (* 2 (v (+ i 4)))) (+ i 5))
-            attrs (if (= tag 41) (into (sorted-map) (map vec (partition 2 (subvec v (+ i 5) j)))) {})
-            a (.indexOf t/codes (if (= tag 41) (attrs 192) (v (+ i 4))))
-            cursor (= 19 (v j)) start (if cursor (inc j) j)
-            end (loop [j start] (if (&gt;= (v j) 64) (recur (inc j)) j))
-            w (mod (- (addr v end) p) t/size)
-            input (not (bit-test a 5)) id (ids (count fields))
-            f {:id (or id (when (or (seq attrs) (odd? a) (bit-test a 4) (= 4 (bit-and a 12)) input (not= w (- end start))) (str &quot;F&quot; (inc (count fields)))))
-               :row (inc (quot p 80)) :col (inc (mod p 80)) :width w
-               :xa (dissoc attrs 192) :mdt (odd? a) :selectable (= 4 (bit-and a 12))
-               :skip (and (not input) (bit-test a 4)) :input input :numeric (and input (bit-test a 4)) :cursor cursor
-               :bright (= 8 (bit-and a 12)) :hidden (= 12 (bit-and a 12))
-               :text (decode-text (subvec v start end))}]
-        (check (and (&lt;= 1 w 80) (not (neg? a))) &quot;Invalid field width or attribute&quot;)
-        (recur (+ end 5) (conj fields f))))))</pre></details></article><article id='L13'><h2><a href='#L13'>decode-text</a></h2><small>Public · line 13</small><pre>(decode-text [bs])</pre><p>Decodes the characters of the panel stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-text
-  &quot;Decodes the characters of the panel stream.&quot;
-  [bs] (String. (byte-array (map unchecked-byte bs)) &quot;Cp037&quot;))</pre></details></article><article id='L72'><h2><a href='#L72'>define-style</a></h2><small>Public · line 72</small><pre>(define-style [styles spec])</pre><p>Puts a named, reusable attribute bundle in the local panel definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define-style
-  &quot;Puts a named, reusable attribute bundle in the local panel definition.&quot;
-  [styles spec]
-  (let [[k opts] (s/split (s/upper-case spec) #&quot;\s+&quot; 2)]
-    (check (and opts (re-matches #&quot;[A-Z][A-Z0-9_]*&quot; k)) &quot;Expected attribute name and options&quot;)
-    (assoc styles k (s/replace opts #&quot;\s+&quot; &quot;,&quot;))))</pre></details></article><article id='L114'><h2><a href='#L114'>encode</a></h2><small>Public · line 114</small><pre>(encode [{:keys [fields bindings]}])</pre><p>Serializes fields and key assignments as STREAM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
-  &quot;Serializes fields and key assignments as STREAM.&quot;
-  [{:keys [fields bindings]}]
-  (check (seq fields) &quot;Empty panel&quot;)
-  (s/join &quot;\n&quot; (concat [&quot;ESA3270 1&quot;]
-                       (for [bs (partition-all 32 (:stream (build fields)))]
-                         (str &quot;DATA &quot; (apply str (map #(format &quot;%02X&quot; %) bs))))
-                       (keep-indexed (fn [i f] (when (:id f) (str &quot;ID &quot; i &quot; &quot; (:id f)))) fields)
-                       (keys-text bindings))))</pre></details></article><article id='L25'><h2><a href='#L25'>field</a></h2><small>Public · line 25</small><pre>(field [cmd arg])</pre><p>Processes the definition of a screen field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} field
-  &quot;Processes the definition of a screen field.&quot;
-  [cmd arg]
-  (let [named (#{&quot;FIELD&quot; &quot;OUTPUT&quot;} cmd)
-        [id spec] (if named (s/split arg #&quot;\s+&quot; 2) [nil arg])
-        [row col tail] (rest (re-matches #&quot;(\d+)\s+(\d+)\s(.*)&quot; spec))
-        [width opts value] (if named (rest (re-matches #&quot;(\d+)(?:\s+(\S+)(?:\s(.*))?)?&quot; (or tail &quot;&quot;))) [(str (count tail)) &quot;-&quot; tail])
-        [opts value] (loop [o opts v value]
-                       (if-let [[_ flag rest] (and named v (re-matches #&quot;(?i)([A-Z]+\([A-Z0-9-]+\))(?:\s(.*))?&quot; v))]
-                         (recur (str o &quot;,&quot; flag) rest) [o v]))
-        flags (set (s/split (s/upper-case (or opts &quot;-&quot;)) #&quot;,&quot;))
-        f {:row (parse-long row) :col (parse-long col) :width (parse-long width)
-            :text (printable (or value &quot;&quot;)) :input (and (= cmd &quot;FIELD&quot;) (not (some flags [&quot;PROTECTED&quot; &quot;SKIP&quot; &quot;TYPE(OUTPUT)&quot;])))
-           :xa (xa/parse flags) :mdt (flags &quot;MDT&quot;) :skip (flags &quot;SKIP&quot;) :selectable (flags &quot;SELECTABLE&quot;) :id (some-&gt; id s/upper-case)
-           :bright (or (= cmd &quot;TITLE&quot;) (flags &quot;BRIGHT&quot;) (flags &quot;INTENS(HIGH)&quot;))
-           :numeric (flags &quot;NUMERIC&quot;) :hidden (or (flags &quot;HIDDEN&quot;) (flags &quot;INTENS(NON)&quot;)) :cursor (flags &quot;CURSOR&quot;)}]
-    (check (and (#{&quot;FIELD&quot; &quot;OUTPUT&quot; &quot;TEXT&quot; &quot;TITLE&quot;} cmd)
-                (or (not named) (re-matches #&quot;[A-Z][A-Z0-9_]{0,30}&quot; (:id f)))
-                (&lt;= (count (filter flags [&quot;INTENS(LOW)&quot; &quot;INTENS(HIGH)&quot; &quot;INTENS(NON)&quot;])) 1)
-                (not (and (:selectable f) (or (:bright f) (:hidden f))))
-                (or (:input f) (not (some flags [&quot;UNPROT&quot; &quot;TYPE(INPUT)&quot;])) )
-                (or named (empty? (:xa f)))
-                (or (:input f) (not (or (:numeric f) (:cursor f) (get (:xa f) 193))))
-                (not (and (:hidden f) (or (:bright f) (seq (:text f)))))
-                (or (not (:numeric f)) (re-matches #&quot;[0-9]*&quot; (:text f)))
-                (every? integer? [(:row f) (:col f) (:width f)])
-                (&lt;= 1 (:width f) 80)) &quot;Invalid field, flags or text&quot;)
-    f))</pre></details></article><article id='L205'><h2><a href='#L205'>file-spec</a></h2><small>Public · line 205</small><pre>(file-spec [arg type])</pre><p>Resolves the CMS file specification for conversion.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-spec
-  &quot;Resolves the CMS file specification for conversion.&quot;
-  [arg type]
-  (let [[name a b c] (s/split (s/upper-case (s/trim arg)) #&quot;\s+&quot;)
-        [mode extra] (if (= a type) [b c] [a b])
-        name (s/replace name (re-pattern (str &quot;\\.&quot; type &quot;$&quot;)) &quot;&quot;)]
-    (check (and (not extra) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; name)
-                (re-matches #&quot;[A-Z]&quot; (or mode &quot;A&quot;))) &quot;Expected name [mode]&quot;)
-    (str name &quot; &quot; type &quot; &quot; (or mode &quot;A&quot;))))</pre></details></article><article id='L109'><h2><a href='#L109'>keys-text</a></h2><small>Public · line 109</small><pre>(keys-text [bindings])</pre><p>Formats the key assignment as source text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} keys-text
-  &quot;Formats the key assignment as source text.&quot;
-  [bindings] (for [[k v] (sort bindings)] (str &quot;KEY &quot; k &quot; &quot; v)))</pre></details></article><article id='L88'><h2><a href='#L88'>parse-source</a></h2><small>Public · line 88</small><pre>(parse-source [text])</pre><p>Read the textual PANEL definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse-source
-  &quot;Read the textual PANEL definition.&quot;
-  [text]
-  (let [result (reduce
-                (fn [m [i raw]]
-                  (let [line (s/triml raw) [cmd arg] (s/split line #&quot;\s+&quot; 2) op (s/upper-case cmd)]
-                    (try
-                      (cond (or (empty? line) (s/starts-with? line &quot;*&quot;)) m
-                            (= op &quot;)ATTR&quot;) (assoc m :definitions true)
-                            (= op &quot;)BODY&quot;) (assoc m :definitions false)
-                            (= op &quot;)END&quot;) m
-                            (:definitions m) (update m :styles define-style line)
-                            (= op &quot;ATTR&quot;) (update m :styles define-style arg)
-                            (= op &quot;KEY&quot;) (update m :bindings bind-key arg)
-                            :else (let [fs (conj (:fields m) (styled (:styles m) op arg))]
-                                    (build fs) (assoc m :fields fs)))
-                      (catch Exception e (throw (ex-info (str &quot;PANEL line &quot; (inc i) &quot; &quot; (.getMessage e)) {} e))))))
-                {:styles {} :fields [] :bindings (sorted-map)} (map-indexed vector (s/split-lines text)))]
-    (check (seq (:fields result)) &quot;Empty panel&quot;) (dissoc result :styles :definitions)))</pre></details></article><article id='L18'><h2><a href='#L18'>printable</a></h2><small>Public · line 18</small><pre>(printable [v])</pre><p>Check the displayability of the signs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} printable
-  &quot;Check the displayability of the signs.&quot;
-  [v]
-  (let [bs (t/ebcdic v)]
-    (check (and (= v (decode-text bs)) (every? #(&gt;= % 64) bs)) &quot;Invalid CP037 text&quot;) v))</pre></details></article><article id='L162'><h2><a href='#L162'>source</a></h2><small>Public · line 162</small><pre>(source [{:keys [fields bindings]}])</pre><p>Creates the readable PANEL source.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} source
-  &quot;Creates the readable PANEL source.&quot;
-  [{:keys [fields bindings]}]
-  (s/join &quot;\n&quot;
-    (concat
-      (for [{:keys [id input row col width text bright hidden numeric cursor xa mdt skip selectable]} fields
-            :let [flags (s/join &quot;,&quot; (concat (xa/options xa) (remove nil? [(when mdt &quot;MDT&quot;) (when skip &quot;SKIP&quot;) (when selectable &quot;SELECTABLE&quot;) (when numeric &quot;NUMERIC&quot;) (when bright &quot;BRIGHT&quot;)
-                                                  (when hidden &quot;HIDDEN&quot;) (when cursor &quot;CURSOR&quot;)])))] ]
-        (if id
-          (str (if input &quot;FIELD &quot; &quot;OUTPUT &quot;) id &quot; &quot; row &quot; &quot; col &quot; &quot; width &quot; &quot;
-               (or (not-empty flags) &quot;-&quot;) (when (seq text) (str &quot; &quot; text)))
-          (str (if bright &quot;TITLE &quot; &quot;TEXT &quot;) row &quot; &quot; col &quot; &quot; text)))
-      (keys-text bindings))))</pre></details></article><article id='L80'><h2><a href='#L80'>styled</a></h2><small>Public · line 80</small><pre>(styled [styles op arg])</pre><p>Solves a named attribute exclusively in the option field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} styled
-  &quot;Solves a named attribute exclusively in the option field.&quot;
-  [styles op arg]
-  (let [[_ head key tail] (and (#{&quot;FIELD&quot; &quot;OUTPUT&quot;} op)
-                               (re-matches #&quot;(?i)(\S+\s+\d+\s+\d+\s+\d+\s+)ATTR\(([A-Z0-9_]+)\)(.*)&quot; arg))]
-    (field op (if key (str head (check (styles (s/upper-case key)) &quot;Undefined attribute&quot;) tail) arg))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/supervisor.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-24.html'>esa390.cc</a> · <a href='unit-25.html'>esa390.cdevices</a> · <a href='unit-74.html'>esa390.interpreter</a> · <a href='unit-90.html'>esa390.mvs.storage</a> · <a href='unit-118.html'>esa390.svc</a> · <a href='unit-127.html'>esa390.vsam</a><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [x msg])</pre><p>If the guest order breaks off in a controlled manner in the case of an invalid parameter.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;If the guest order breaks off in a controlled manner in the case of an invalid parameter.&quot;
+  [x msg] (when-not x (throw (ex-info msg {}))) x)</pre></details></article><article id='L92'><h2><a href='#L92'>dispatch</a></h2><small>Private · line 92</small><pre>(dispatch [program initial memory cpus quantum cancelled? executor])</pre><p>Selects the highest ready priorities, grants available locks and rotates equal-priority TCBs.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} dispatch
+  &quot;Selects the highest ready priorities, grants available locks and rotates equal-priority TCBs.&quot;
+  [program initial memory cpus quantum cancelled? executor]
+  (let [locks (:locks initial) done (:ended initial)]
+    (loop [queue [initial] next-id 2 steps 0 rc 0 rounds 0 peak 0]
+      (check (not (cancelled?)) &quot;Job cancelled&quot;)
+      (check (&lt; steps 1000000) &quot;MVS instruction limit&quot;)
+      (if (empty? queue)
+        {:rc rc :tasks (dec next-id) :pthreads (count @(:threads initial)) :instructions steps :dispatches rounds :peak-cpus peak
+         :frames (.resident ^esa390.mvs.storage.Frames @memory) :free-bytes (reduce + (vals @(:free initial)))}
+        (let [active (-&gt;&gt; (sort-by :priority &gt; queue)
+                          (filter (fn [c]
+                                    (cond (:joining c) (contains? @done (:joining c))
+                                          (:waiting c) (bit-test (event {:memory @memory} (:waiting c)) 30)
+                                          (:blocked c) (not (contains? @locks (:blocked c)))
+                                          :else true))))
+              chosen (reduce (fn [v c]
+                               (cond (= cpus (count v)) (reduced v)
+                                     (and (:blocked c) (get @locks (:blocked c))) v
+                                     :else (do (when-let [key (:blocked c)] (swap! locks assoc key (:tid c)))
+                                               (conj v (if-let [child (:joining c)]
+                                                         (-&gt; c (dissoc :joining) (cc/put-r 0 (@done child)))
+                                                         c))))) [] active)
+              _ (check (seq chosen) &quot;WAIT deadlock&quot;)
+              ids (set (map :tid chosen)) pending (filterv #(not (ids (:tid %))) queue)
+              signal (atom false) run #(slice program memory % quantum signal)
+              results (if (= 1 (count chosen)) [(run (first chosen))]
+                        (mapv (fn [f] (try (.get f) (catch java.util.concurrent.ExecutionException e (throw (.getCause e)))))
+                              (.invokeAll executor (mapv (fn [c] (reify java.util.concurrent.Callable (call [_] (run c)))) chosen))))
+              [ready next-id] (reduce
+                                (fn [[v id] c]
+                                  (cond
+                                    (:halted? c)
+                                    (do (swap! done assoc (:tid c) (get c :thread-result (:exit c)))
+                                        (swap! locks #(into {} (remove (fn [[_ owner]] (= owner (:tid c))) %))) [v id])
+                                    (:attach c)
+                                    (let [base (dissoc c :attach :pthread)]
+                                      (when (:pthread c) (swap! (:threads c) conj id))
+                                      (check (&lt;= id 256) &quot;ATTACH limit&quot;)
+                                      [(conj v (cc/put-r base 1 id)
+                                             (assoc base :tid id :pc (:attach c) :steps 0
+                                                    :psw (psw/new-psw (psw/snapshot c)))) (inc id)])
+                                    :else [(conj v c) id])) [pending next-id] results)]
+          (recur ready next-id (+ steps (reduce + (map #(- (:steps %1) (:steps %2)) results chosen)))
+                 (apply max rc (map #(:exit % 0) results)) (inc rounds) (max peak (count chosen))))))))</pre></details></article><article id='L13'><h2><a href='#L13'>event</a></h2><small>Private · line 13</small><pre>(event [cpu p])</pre><p>Read an aligned ECB in the common address space.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} event
+  &quot;Read an aligned ECB in the common address space.&quot;
+  [cpu p]
+  (check (and (&gt;= p 0) (zero? (mod p 4))) &quot;Invalid ECB&quot;)
+  (cc/number-of (cc/read-b cpu p 4)))</pre></details></article><article id='L139'><h2><a href='#L139'>execute</a></h2><small>Public · line 139</small><pre>(execute [source storage output cancelled? &amp; [{:keys [cpus quantum services-extra], :or {cpus 2, quantum 64}}]])</pre><p>Builds one address space and runs TCBs on one to four real Java workers with independent PSWs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} execute
+  &quot;Builds one address space and runs TCBs on one to four real Java workers with independent PSWs.&quot;
+  [source storage output cancelled? &amp; [{:keys [cpus quantum services-extra]
+                                       :or {cpus 2 quantum 64}}]]
+  (check (and (&lt;= 1 cpus 4) (&lt;= 1 quantum 4096)) &quot;Invalid dispatcher settings&quot;)
+  (let [{:keys [instructions bytes locations entry sections]}
+        (asm/assemble source {:copies {&quot;PANEL&quot; (assets/text &quot;src/esa390/PANEL.mac&quot;)
+                                      &quot;TASK&quot; (assets/text &quot;MVS/TASK.mac&quot;)
+                                      &quot;VSAM&quot; (assets/text &quot;src/esa390/VSAM.mac&quot;)}})
+        start (.indexOf locations entry) heap (* 8 (quot (+ (count bytes) 7) 8))
+        _ (check (and (nil? sections) (&gt;= start 0) (&lt;= heap storage)) &quot;Invalid MVS load module&quot;)
+        initial (assoc (vm/initial-state) :pc start :priority 128 :locks (atom {})
+                       :strict-svc? true :svc-table (merge services services-extra)
+                       :entries locations :program-locations (conj locations (count bytes))
+                       :free (atom (sorted-map heap (- storage heap))) :allocated (atom {})
+                       :threads (atom #{}) :joined (atom #{}) :ended (atom {}) :wto output :tid 1)
+        memory (atom (storage/load-image storage bytes))
+        executor (java.util.concurrent.Executors/newFixedThreadPool cpus)]
+    (swap! (:psw initial) assoc :problem 1)
+    (try (dispatch instructions initial memory cpus quantum cancelled? executor)
+         (finally (.shutdownNow executor)))))</pre></details></article><article id='L62'><h2><a href='#L62'>instruction</a></h2><small>Private · line 62</small><pre>(instruction [program cpu memory])</pre><p>Shares immutable memory snapshots. Retry a conflicting store from the saved PSW. Never replay a supervisor call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} instruction
+  &quot;Shares immutable memory snapshots. Retry a conflicting store from the saved PSW. Never replay a supervisor call.&quot;
+  [program cpu memory]
+  (check (&lt; (:pc cpu) (count program)) &quot;Expected EXIT SVC&quot;)
+  (let [svc? (= :SVC (first (program (:pc cpu))))
+        run #(vm/step program (assoc cpu :memory %))]
+    (if svc?
+      (locking memory
+        (let [out (run @memory)]
+          (reset! memory (:memory out))
+          (assoc out :dispatch true)))
+      (let [before @memory snapshot (psw/snapshot cpu) after (run before)]
+        (if (identical? before (:memory after)) after
+          (locking memory
+            (let [out (if (identical? before @memory) after
+                        (do (reset! (:psw cpu) snapshot) (run @memory)))]
+              (reset! memory (:memory out)) out)))))))</pre></details></article><article id='L20'><h2><a href='#L20'>service</a></h2><small>Private · line 20</small><pre>(service [cpu [_ _ _ code]])</pre><p>Processes an SVC request using the local register conventions from MVS/README.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} service
+  &quot;Processes an SVC request using the local register conventions from MVS/README.md.&quot;
+  [cpu [_ _ _ code]]
+  (let [p (cc/reg cpu 1) n (cc/reg cpu 0) ok (cc/put-r cpu 15 0)]
+    (case code
+      1 (if (bit-test (event cpu p) 30) ok (assoc ok :waiting p))
+      2 (do (event cpu p) (cc/write-b ok p (cc/octets (bit-or 0x40000000 (bit-and n 0x3fffffff)))))
+      3 (assoc cpu :halted? true :exit (bit-and 4095 (cc/reg cpu 15)))
+      (4 5 120) (cd/storage-service cpu [nil nil nil code])
+      11 (let [ms (System/currentTimeMillis)]
+           (-&gt; ok (cc/put-r 0 (quot (mod ms 86400000) 10)) (cc/put-r 1 (quot ms 86400000))))
+      13 (throw (ex-info (str &quot;ABEND &quot; n) {:code n}))
+      35 (do (check (and (&lt;= 1 n 126) (&gt;= p 0)) &quot;WTO address or length&quot;)
+             ((:wto cpu) (String. (byte-array (map unchecked-byte (cc/read-b cpu p n))) (esa390.CodePage/name))) ok)
+      180 (let [idx (.indexOf (:entries cpu) p)]
+            (if (neg? idx) (cc/put-r cpu 15 22) (assoc ok :attach idx :pthread true)))
+      181 (cond (= p (:tid cpu)) (cc/put-r cpu 15 35)
+                (not (contains? @(:threads cpu) p)) (cc/put-r cpu 15 3)
+                (contains? @(:joined cpu) p) (cc/put-r cpu 15 22)
+                :else (do (swap! (:joined cpu) conj p) (assoc ok :joining p)))
+      182 (assoc cpu :halted? true :exit 0 :thread-result n)
+      183 (cc/put-r ok 1 (:tid cpu))
+      42 (let [idx (.indexOf (:entries cpu) p)]
+           (check (&gt;= idx 0) &quot;Invalid ATTACH entry&quot;)
+           (assoc ok :attach idx))
+      44 (do (check (&lt;= 0 n 255) &quot;Invalid CHAP priority&quot;) (assoc ok :priority n))
+      56 (let [owner (get @(:locks cpu) p)]
+           (cond (= owner (:tid cpu)) (cc/put-r cpu 15 8)
+                 owner (assoc ok :blocked p)
+                 :else (do (swap! (:locks cpu) assoc p (:tid cpu)) ok)))
+      48 (if (= (get @(:locks cpu) p) (:tid cpu))
+           (do (swap! (:locks cpu) dissoc p) ok) (cc/put-r cpu 15 8))
+      62 (if (contains? @(:ended cpu) p)
+           (do (swap! (:ended cpu) dissoc p) ok)
+           (cc/put-r cpu 15 8)))))</pre></details></article><article id='L81'><h2><a href='#L81'>slice</a></h2><small>Private · line 81</small><pre>(slice [program memory cpu quantum signal])</pre><p>Run up to one quantum on a worker. Yield at interrupts, contention and service boundaries.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} slice
+  &quot;Run up to one quantum on a worker. Yield at interrupts, contention and service boundaries.&quot;
+  [program memory cpu quantum signal]
+  (loop [c (dissoc cpu :waiting :blocked) left quantum]
+    (let [out (instruction program c memory)]
+      (if (or (:halted? out) (:dispatch out) (= left 1) @signal)
+        (do (when (:dispatch out) (reset! signal true))
+            (dissoc out :memory :dispatch))
+        (recur out (dec left))))))</pre></details></article></html>

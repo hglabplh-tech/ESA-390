@@ -1262,14 +1262,15 @@
 (defn- ^{:static true :edit "2026-12-20"} assemble-file!
   "Read the CMS source file and write the selected outputs."
   [cp tok line]
-  (let [[_ source mode option out dest] (re-matches
-        #"ASSEMBLE\s+([A-Z0-9@$#]+)(?:\s+ASSEMBLE)?(?:\s+([A-Z]))?(?:\s*\(\s*(TEXT|TXT|IR|INTERPRETER|BOTH)(?:\s+OUTPUT\s+([A-Z0-9@$#]+)(?:\s+([A-Z]))?)?\s*\)?)?"
+  (let [[_ source mode option layout out dest] (re-matches
+        #"ASSEMBLE\s+([A-Z0-9@$#]+)(?:\s+ASSEMBLE)?(?:\s+([A-Z]))?(?:\s*\(\s*(TEXT|TXT|IR|INTERPRETER|BOTH)(?:\s+(FIXED|FREE|AUTO))?(?:\s+OUTPUT\s+([A-Z0-9@$#]+)(?:\s+([A-Z]))?)?\s*\)?)?"
         (s/upper-case (s/trim line)))
-        _ (ensure! source "ASSEMBLE name [ASSEMBLE mode] (TEXT|TXT|IR|INTERPRETER|BOTH [OUTPUT name [mode]]")
+        _ (ensure! source "ASSEMBLE name [ASSEMBLE mode] (TEXT|TXT|IR|INTERPRETER|BOTH [FIXED|FREE|AUTO] [OUTPUT name [mode]]")
         name (name! source) target (name! (or out name)) drive (or dest "A")
         src (if mode (cms-command cp tok (str "TYPE " name " ASSEMBLE " mode))
                 (cms-read cp tok name "ASSEMBLE"))
-        image (asm/assemble src {:copies {"PANEL" (hio/read-text (io/resource "esa390/PANEL.mac"))}})
+        image (asm/assemble src {:source-format (case layout "FIXED" :fixed "FREE" :free :auto)
+                                 :copies {"PANEL" (hio/read-text (io/resource "esa390/PANEL.mac"))}})
         deck (module/object-file name image)
         types (case option ("IR" "INTERPRETER") ["IR"] "BOTH" ["TEXT" "IR"] "TXT" ["TXT"] ["TEXT"])
         files (mapv #(str target " " % " " drive) types)
@@ -1313,7 +1314,7 @@
                      (if ir?
                        (do (ensure! (= 1 (count names)) "LOAD name (IR")
                            (module/read-ir (read-deck a) capacity))
-                       (module/link decks capacity))))))
+                       (module/link-runtime decks capacity))))))
       "LOADMOD" (do (ensure! (empty? args) "LOADMOD name")
                     (new-load cp tok (name! a) (module/read-module (cms-read cp tok a "MODULE") capacity)))
       ("MODUL" "MODULE" "GENMOD")

@@ -1,4 +1,4 @@
-# PL/I on ESA/390 0.81.9
+# PL/I on ESA/390 0.82.0
 
 This teaching compiler targets the ESA/390 guest runtime. It accepts a
 subset of PL/I. It does not produce standalone IBM Enterprise PL/I binaries.

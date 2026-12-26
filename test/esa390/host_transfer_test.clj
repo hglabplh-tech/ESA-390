@@ -1,0 +1,132 @@
+;; host_transfer_test.clj — Exercise real REXX commands, directory adoption and grants.
+;; HOST.md
+(ns esa390.host-transfer-test
+  (:require [clojure.test :refer :all] [clojure.java.io :as io] [clojure.edn :as edn]
+            [esa390.cp :as cp] [esa390.lab :as lab] [esa390.accounts :as accounts]
+            [esa390.cp-test :refer [sandbox]])
+  (:import [java.nio.file Files]))
+
+
+(defn- ^{:static true :edit "2026-12-26"} execute
+  "Run a CMS EXEC in the selected session and return the final REXX result."
+  [h t body]
+  (cp/command! h t (str "WRITE HTEST EXEC A /* REXX */\n" body "\nexit rc"))
+  (cp/command! h t "EXEC HTEST"))
+
+
+(deftest ^{:doc "Check ADMIN round trips and isolate a delegated user."} live
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           up (io/file home "host-upload") down (io/file home "host-download")
+           inbox (io/file up "DEV")]
+       (.mkdirs inbox) (.mkdirs down)
+       (spit (io/file up "A.PLI") "first")
+       (spit (io/file up "Z.PLI") "last")
+       (spit (io/file inbox "A.PLI") "private")
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER DEV 1M")
+         (cp/admin! h "INSTALL CMS DEV AB")
+         (cp/admin! h "INSTALL CMS OPERATOR AB")
+         (let [m (accounts/login h "MAIN") d (accounts/login h "DEV")
+               o (accounts/login h "OPERATOR")
+               call (fn [t s] (:rc (execute h t (str "address HOST '" s "'"))))
+               upload "UPLOAD FILE PLI A TEXT A.PLI"]
+           (is (= ["2 A.PLI Z.PLI"] (:output (execute h m "address HOST\n'DIR *.PLI (STEM F.'\nsay f.0 f.1 f.2"))))
+           (is (= 0 (call o "EXISTS A.PLI")))
+           (is (= ["2 Z.PLI"] (:output (execute h m "address HOST 'DIR *.PLI' with output stem items.\nsay items.0 items.2"))))
+           (is (= ["0"] (:output (execute h m "address HOST\n'DIR *.PLI (STEM F.'\n'DIR *.ABC (STEM F.'\nsay f.0"))))
+           (is (= 8 (call m "UPLOAD LOST DATA A TEXT nonexistent")))
+           (is (= 8 (call m "DOWNLOAD LOST DATA A TEXT nonexistent")))
+           (is (= 16 (call m "UPLOAD FILE")))
+           (spit (io/file up "Test Name.txt") "MiXeD")
+           (is (= 0 (call m "UPLOAD MIX DATA A TEXT \"Test Name.txt\"")))
+           (is (= "MiXeD" (cp/command! h m "TYPE MIX DATA A")))
+           (spit (io/file up "encoding") "☃")
+           (is (= 20 (call m "UPLOAD ENCODE DATA A TEXT encoding")))
+           (is (= 0 (call m "UPLOAD UTF DATA A BINARY encoding")))
+           (is (= 0 (call m "DOWNLOAD UTF DATA A BINARY raw")))
+           (is (= "☃" (slurp (io/file down "raw"))))
+           (is (= 8 (call m "EXISTS missing")))
+           (is (= 0 (call m upload)))
+           (is (= 4 (call m upload)))
+           (is (= 0 (call m "DOWNLOAD FILE PLI A TEXT copy.pli")))
+           (is (= 0 (call m "EXISTS DOWNLOAD copy.pli")))
+           (is (= "first" (slurp (io/file down "copy.pli"))))
+           (is (= 4 (call m "DOWNLOAD FILE PLI A TEXT copy.pli")))
+           (is (= 12 (call m "UPLOAD FILE PLI A TEXT REPLACE Z.PLI")))
+           (is (= 12 (call m "EXISTS ../cp.edn")))
+           (is (= 12 (call m "DOWNLOAD FILE PLI A TEXT ../cp.edn")))
+           (is (= 16 (call m "SHELL ls")))
+           (is (= 12 (call d upload)))
+           (is (= 0 (:rc (cp/command! h m "CP MSG OPERATOR GRANT DEV HOST UPLOAD"))))
+           (is (= 0 (call d upload)))
+           (cp/command! h d "ACCESS 192 B (RR")
+           (is (= 12 (call d "UPLOAD OTHER PLI B TEXT A.PLI")))
+           (is (thrown? Exception (cp/admin! h "GRANT DEV HOST DOWNLOAD")))
+           (is (= "private" (cp/command! h d "TYPE FILE PLI A")))
+           (is (= 8 (call d "UPLOAD OTHER PLI A TEXT Z.PLI")))
+           (doseq [line ["DIR *" "EXISTS A.PLI" "DOWNLOAD FILE PLI A TEXT leak"
+                         "UPLOAD NEW PLI P TEXT A.PLI" "UPLOAD FILE PLI A TEXT REPLACE A.PLI"
+                         "UPLOAD X PLI A TEXT ../Z.PLI"]]
+             (is (= 12 (call d line)) line))
+           (cp/admin! h "REVOKE DEV HOST UPLOAD")
+           (is (= 12 (call d upload)))
+           (cp/command! h m (str "WRITE HOSTPLI EXEC A " (slurp "CMS/HOSTPLI.EXEC")))
+           (is (= 0 (:rc (cp/command! h m "EXEC HOSTPLI"))))
+           (is (= "last" (cp/command! h m "TYPE Z PLI A")))
+           (when-not (.startsWith (System/getProperty "os.name") "Windows")
+             (Files/createSymbolicLink (.toPath (io/file up "alias")) (.toPath (io/file home "cp.edn"))
+                                       (make-array java.nio.file.attribute.FileAttribute 0))
+             (is (= 12 (call m "UPLOAD X PLI A TEXT alias"))))))))))
+
+
+(deftest ^{:doc "Upgrade a versioned state once and preserve administrator settings."} adoption
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state")) file (io/file home "cp.edn")
+           old (dissoc (edn/read-string (slurp file)) :host-transfer)]
+       (spit file (pr-str old))
+       (with-open [h (cp/open! home)]
+         (is (= #{"MAIN" "OPERATOR"} (get-in @(:state h) [:host-transfer :users]))))
+       (let [db (edn/read-string (slurp file)) custom {:enabled false :upload-root "other"}]
+         (is (= old (dissoc db :host-transfer)))
+         (spit file (pr-str (assoc db :host-transfer custom)))
+         (with-open [h (cp/open! home)]
+           (is (= custom (:host-transfer @(:state h))))
+           (is (= 12 (:rc (execute h (accounts/login h "MAIN") "address HOST 'DIR *'"))))))))))
+
+
+(deftest ^{:doc "Check custom roots, durable upload grants and principal-specific replacement."} restart
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           file (io/file home "cp.edn")
+           in (.getCanonicalFile (io/file root "incoming files"))
+           out (.getCanonicalFile (io/file root "outgoing files"))
+           policy {:enabled true :users #{"MAIN"} :upload-root (str in)
+                   :download-root (str out) :allow-replace true}]
+       (.mkdirs (io/file in "DEV")) (.mkdirs out)
+       (spit (io/file in "DEV" "local") "user")
+       (spit (io/file in "local") "administrator")
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER DEV 1M")
+         (cp/admin! h "INSTALL CMS DEV AB")
+         (cp/admin! h "GRANT DEV HOST UPLOAD"))
+       (spit file (pr-str (assoc (edn/read-string (slurp file)) :host-transfer policy)))
+       (with-open [h (cp/open! home)]
+         (let [m (accounts/login h "MAIN") d (accounts/login h "DEV")
+               call (fn [t s] (:rc (execute h t (str "address HOST '" s "'"))))]
+           (is (= policy (:host-transfer @(:state h))))
+           (is (= 0 (call d "UPLOAD ITEM DATA A TEXT local")))
+           (is (= "user" (cp/command! h d "TYPE ITEM DATA A")))
+           (is (= 12 (call d "UPLOAD ITEM DATA A TEXT REPLACE local")))
+           (is (= 12 (call d (str "UPLOAD ITEM2 DATA A TEXT " (io/file in "local")))))
+           (cp/command! h m "WRITE ITEM DATA A old")
+           (is (= 0 (call m "UPLOAD ITEM DATA A TEXT REPLACE local")))
+           (is (= "administrator" (cp/command! h m "TYPE ITEM DATA A")))
+           (is (= 0 (call m "DOWNLOAD ITEM DATA A TEXT saved")))
+           (is (= "administrator" (slurp (io/file out "saved"))))
+           (cp/admin! h "REVOKE DEV HOST UPLOAD")))
+       (with-open [h (cp/open! home)]
+         (is (= 12 (:rc (execute h (accounts/login h "DEV") "address HOST 'UPLOAD TEST DATA A local'")))))))))

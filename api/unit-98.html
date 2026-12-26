@@ -1,32 +1,84 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.pli</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.pli</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/pli.clj</p><a href='unit-14.html'>esa390.assembly</a><article id='L40'><h2><a href='#L40'>callable</a></h2><small>Public · line 40</small><pre>(callable [source])</pre><p>Build an inline assembler routine. R0 counts values and R1 initially addresses the PLIST.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} callable
-  &quot;Build an inline assembler routine. R0 counts values and R1 initially addresses the PLIST.&quot;
-  [source]
-  (let [listing (compile-source source :cms)]
-    (s/join &quot;\n&quot; (concat [&quot;PLSTUB   LR 2,1&quot; &quot;         LA 1,PLSOURCE&quot; &quot;         SVC 254&quot;
-                           &quot;         BR 14&quot; &quot;         DS 0F&quot;]
-                          (map #(s/replace % &quot;PLSOURCE DC F'&quot; &quot;PLSOURCE DC F'-&quot;)
-                               (butlast (drop 7 (s/split-lines listing))))))))</pre></details></article><article id='L7'><h2><a href='#L7'>compile-source</a></h2><small>Public · line 7</small><pre>(compile-source [source target])</pre><p>Check a PL/I unit and wrap its portable source in a target-specific loader.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} compile-source
-  &quot;Check a PL/I unit and wrap its portable source in a target-specific loader.&quot;
-  [source target]
-  (esa390.pli.Pli. source)
-  (let [data (.getBytes (str &quot;PLI1\u0000&quot; source) &quot;UTF-8&quot;)
-        _ (when (&gt; (alength data) 65536) (throw (ex-info &quot;PL/I payload limit&quot; {})))
-        hex (.formatHex (java.util.HexFormat/of) data)
-        listing (s/join &quot;\n&quot;
-                  (concat [&quot;PLMAIN CSECT&quot; &quot;         USING PLMAIN,12&quot; &quot;         AMODE 31&quot;
-                           &quot;         RMODE 24&quot; &quot;         LA 1,PLSOURCE&quot; &quot;         SVC 254&quot;
-                           (str &quot;         SVC &quot; ({:cms 246 :mvs 3 :vse 14} target))
-                           (str &quot;PLSOURCE DC F'&quot; (alength data) &quot;'&quot;)]
-                          (for [part (partition-all 52 hex)] (str &quot;         DC X'&quot; (apply str part) &quot;'&quot;))
-                          [&quot;         END PLMAIN&quot;]))]
-    (asm/assemble listing)
-    listing))</pre></details></article><article id='L32'><h2><a href='#L32'>link-units</a></h2><small>Public · line 32</small><pre>(link-units [objects])</pre><p>Bind portable source objects in order, first entry first, before publishing a deck.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} link-units
-  &quot;Bind portable source objects in order, first entry first, before publishing a deck.&quot;
-  [objects]
-  (when-not (and (seq objects) (every? #(s/starts-with? % &quot;ESAPLIO1\n&quot;) objects))
-    (throw (ex-info &quot;PLILINK requires PLIOBJ members&quot; {})))
-  (compile-source (s/join &quot;\n&quot; (map #(subs % 9) objects)) :cms))</pre></details></article><article id='L25'><h2><a href='#L25'>object-unit</a></h2><small>Public · line 25</small><pre>(object-unit [source])</pre><p>Validate a unit while deferring declared external references until PLILINK.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} object-unit
-  &quot;Validate a unit while deferring declared external references until PLILINK.&quot;
-  [source]
-  (esa390.pli.Pli. source true)
-  (str &quot;ESAPLIO1\n&quot; source))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.panel-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.panel-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/panel_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-39.html'>esa390.cms.script</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-124.html'>esa390.subsystem3270</a><article id='L89'><h2><a href='#L89'>literal-panel-fields</a></h2><small>Test · line 89</small><pre>(literal-panel-fields [])</pre><p>Check literal panel IDs with a conflicting variable and optional numbered results.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check literal panel IDs with a conflicting variable and optional numbered results.&quot;} literal-panel-fields
+  (let [source (str &quot;address panel\nname='CITY'\n'FIELD NAME 3 3 20 CURSOR Ada'\n&quot;
+                    &quot;'FIELD CITY 3 30 20 - Berlin'\n'SET RETURN DATA ANSWER.'\n'SHOW'\n&quot;
+                    &quot;say field.'name'\nsay field.name\nsay answer.0\nsay answer.1\n&quot;
+                    &quot;'SET RETURN DATA OFF'\n'SHOW'\nsay field.'NAME'\nsay modified.'NAME'&quot;)
+        io (fn [panel _] (:reply (-&gt; (t/blank) (t/write-stream (:stream panel))
+                                      (t/type-text &quot;Eve&quot;) (t/press :enter))))]
+    (binding [rx/*io* {:panel-io io}]
+      (is (= [&quot;Eve&quot; &quot;Berlin&quot; &quot;2&quot; &quot;Berlin&quot; &quot;Eve&quot; &quot;1&quot;]
+             (:output (script/execute :rexx source [] nil)))))))</pre></details></article><article id='L9'><h2><a href='#L9'>macros-and-panels</a></h2><small>Test · line 9</small><pre>(macros-and-panels [])</pre><p>Exercise editor macros and panel interactions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise editor macros and panel interactions.&quot;} macros-and-panels
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128) (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;) (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %) xe #(cp/xedit! h a % nil)
+               run (fn [line f] (binding [rx/*io* {:panel-driver f}] (cmd line)))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE AUTO XEDIT A 'input New'\nexit rc&quot;)
+           (cmd &quot;WRITE TEST DATA A Old&quot;)
+           (cmd &quot;WRITE SHOW XEDIT A address '3270'\n'field CODE 3 4 5 hidden,cursor'\n'display'\nexit rc&quot;)
+           (cmd &quot;XEDIT TEST DATA A&quot;)
+           (is (= &quot;191 A: AUTO SHOW&quot; (:message (xe &quot;QUERY MACROS&quot;))))
+           (is (= &quot;Old&quot; (cmd &quot;TYPE TEST DATA A&quot;)))
+           (is (= 0 (:rc (xe &quot;AUTO.XEDIT&quot;))))
+           (is (= 0 (:rc (xe &quot;SAVE&quot;))))
+           (is (= &quot;Old\nNew&quot; (cmd &quot;TYPE TEST DATA A&quot;)))
+           (let [r (run &quot;SHOW.XEDIT&quot; (fn [screen term _]
+                                       (term :text &quot;abc&quot;)
+                                       (is (not (.contains (nth (t/display (screen)) 2) &quot;abc&quot;)))
+                                       (term :press :pf3)))]
+             (is (= 0 (:rc r)))
+             (is (= &quot;PF3&quot; (get-in r [:variables &quot;AID&quot;])))
+             (is (= &quot;abc&quot; (get-in r [:variables &quot;FIELD.CODE&quot;])))
+             (is (= &quot;1&quot; (get-in r [:variables &quot;MODIFIED.CODE&quot;])))
+             (is (re-find #&quot;XEDIT&quot; (first (t/display (cp/screen h a))))))
+           (xe &quot;QUIT&quot;)
+           (let [r (run &quot;EXEC RXPANEL&quot;
+                        (fn [screen term _]
+                          (is (= 341 (:cursor (screen))))
+                          (is (thrown? Exception (term :move -2) (term :text &quot;X&quot;)))
+                          (term :move 2) (term :text &quot;Harry&quot;) (term :tab)
+                          (is (thrown? Exception (term :text &quot;A&quot;)))
+                          (term :text &quot;123&quot;) (term :press :enter)))]
+             (is (= [&quot;Name: Harry&quot; &quot;Extension: 123&quot;] (:output r)))
+             (is (= &quot;ENTER&quot; (get-in r [:variables &quot;PANEL.KEY&quot;])))
+             (is (= &quot;7&quot; (get-in r [:variables &quot;PANEL.ROW&quot;]))))
+           (doseq [aid [:clear :pa1 :pf24]]
+             (let [r (run &quot;EXEC RXPANEL&quot; (fn [_ term _] (term :press aid)))]
+               (is (= 0 (:rc r))) (is (empty? (:output r)))))
+           (is (= -3 (:rc (cmd &quot;AUTO.XEDIT&quot;))))))))))</pre></details></article><article id='L54'><h2><a href='#L54'>transient-and-note</a></h2><small>Test · line 54</small><pre>(transient-and-note [])</pre><p>Check transient EXEC loading and NOTE delivery.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check transient EXEC loading and NOTE delivery.&quot;} transient-and-note
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 128)
+         (cp/register! host &quot;SCR&quot; :fba file)
+         (cp/admin! host &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! host &quot;ASSIGN DISK USER 191 SCR 2 122 RW&quot;)
+         (let [a (accounts/login host &quot;USER&quot;) cmd #(cp/command! host a %)
+               note (fn [key] (binding [rx/*io* {:panel-driver (fn [_ term _]
+                                                (term :text &quot;USER&quot;) (term :tab)
+                                                (term :text &quot;Hello&quot;) (term :press key))}]
+                                (cmd &quot;NOTE&quot;)))]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE TEMP EXEC A /* REXX */\nexit 7&quot;)
+           (cmd &quot;EXECLOAD TEMP EXEC A (TRANSIENT&quot;)
+           (cmd &quot;ERASE TEMP EXEC A&quot;)
+           (is (= [&quot;TEMP EXEC A&quot;] (cmd &quot;EXECLIST&quot;)))
+           (is (= 7 (:rc (cmd &quot;TEMP&quot;))))
+           (cmd &quot;EXECDROP TEMP&quot;)
+           (is (empty? (cmd &quot;EXECLIST&quot;)))
+           (is (thrown? Exception (cmd &quot;EXEC TEMP&quot;)))
+           (is (= 0 (:rc (note :pf3))))
+           (is (empty? (cmd &quot;RECEIVE NOTE&quot;)))
+           (is (= 0 (:rc (note :enter))))
+           (is (= &quot;Hello&quot; (:text (first (cmd &quot;RECEIVE NOTE&quot;)))))
+           (cmd &quot;XEDIT TEST DATA A&quot;)
+           (let [received (atom nil)]
+             (cp/attach-display! host a (fn [msg] (reset! received msg) :ok))
+           (cp/interactive! host a &quot;CP MSG USER Direct&quot;)
+           (is (= &quot;Direct&quot; (:text @received))))
+           (is (cp/editing? host a))))))))</pre></details></article></html>

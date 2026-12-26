@@ -3,7 +3,7 @@
 (ns esa390.es9000
   (:gen-class)
   (:require [esa390.vm-version :as version] [esa390.app-icon :as icon] [esa390.controller3270 :as ctrl] [esa390.commands :as commands] [esa390.host-io :as hio] [clojure.java.io :as io] [esa390.state :as store] [esa390.mvs.ispf :as ispf] [esa390.login :as signin] [esa390.cms.grid :as grid] [esa390.rights :as rights] [esa390.syslog :as log] [cics.session :as session] [esa390.transfer :as transfer] [esa390.lab :as lab] [esa390.assets :as assets] [esa390.rexx.runtime :as rx] [esa390.ipl :as ipl] [esa390.cp :as cp] [esa390.display :as display]
-            [esa390.console :as console] [cics.region :as region] [clojure.string :as s])
+            [esa390.host-transfer] [esa390.console :as console] [cics.region :as region] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel JTextField JTextArea JScrollPane JButton JLabel JPasswordField
             JOptionPane SwingUtilities WindowConstants BorderFactory]
            [java.awt BorderLayout Color Font FlowLayout]

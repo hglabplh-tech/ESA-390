@@ -1,5 +1,7 @@
 # CP privileges · ESA390 0.31.0
 
+See [ADDRESS HOST](HOST.md) for the separate, restricted CMS REXX interface added in 0.82.0.
+
 ## Smallest complete example
 
 MAIN via the operator service or a full operator can change rights even if the recipient is currently logged in. For the example, DEV and TEST must already exist. In a fresh installation they can be created under MAIN.

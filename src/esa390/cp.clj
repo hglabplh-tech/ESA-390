@@ -100,10 +100,16 @@
                          (store/replace! tmp (.toPath local))
                          (finally (Files/deleteIfExists tmp)))))
               boot (when image (ipl/load! image))
-              data (cond-> data (.isFile local) (assoc :ipl-installed true))]
+              data (cond-> data
+                     (.isFile local) (assoc :ipl-installed true)
+                     ;; Adopt once under directory.lock. Never override an explicit policy.
+                     (not (contains? data :host-transfer))
+                     (assoc :host-transfer {:enabled true :users #{"MAIN" "OPERATOR"}
+                                            :upload-root "host-upload" :download-root "host-download"
+                                            :allow-replace false}))]
           (esa390.CodePage/open (get data :codepage "037"))
           (try
-            (when (or (nil? directory) (not= (:ipl-installed directory) (:ipl-installed data)))
+            (when (or (not (contains? directory :host-transfer)) (not= (:ipl-installed directory) (:ipl-installed data)))
               (store/write! file data))
             (let [runtime (store/start! root data marker)
                   host (->CP file (atom data) (atom {}) ch lock
@@ -890,6 +896,8 @@
         external rx/*io*
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :cards (:execio-cards (session cp tok))
+            :host-command (fn [line]
+                            ((requiring-resolve 'esa390.host-transfer/issue) cp tok line))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
             :publish #(publish-records! cp tok %1 %2)
             :attributes (fn [id] (let [m (stored-member cp tok id)]

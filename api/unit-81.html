@@ -1,168 +1,68 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.list-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.list-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/list_test.clj</p><a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-79.html'>esa390.lab</a> · <a href='unit-122.html'>esa390.subsystem3270</a><article id='L152'><h2><a href='#L152'>cp-user-lists</a></h2><small>Test · line 152</small><pre>(cp-user-lists [])</pre><p>Directory and online-user aliases share existing privileges; FORCE invalidates only the victim token.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Directory and online-user aliases share existing privileges; FORCE invalidates only the victim token.&quot;} cp-user-lists
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [pw (char-array &quot;user-list-test&quot;)
-             _ (doseq [id [&quot;MAIN&quot; &quot;OPERATOR&quot;]] (cp/password! h id pw))
-             main (cp/logon! h &quot;MAIN&quot; pw)
-             cmd #(cp/command! h main %)]
-         (doseq [id [&quot;U1&quot; &quot;U2&quot; &quot;OFFLINE&quot;]]
-           (cmd (str &quot;CREATE USER &quot; id &quot; 1M&quot;))
-           (cp/password! h id pw))
-         (let [u1 (cp/logon! h &quot;U1&quot; pw) u2 (cp/logon! h &quot;U2&quot; pw)
-               operator (cp/logon! h &quot;OPERATOR&quot; pw)
-               ordinary #(cp/command! h u1 %)
-               op #(cp/command! h operator %)]
-           (is (= (cmd &quot;QUERY USERS&quot;) (cmd &quot;CP LIST USERS&quot;) (cmd &quot;LIST USERS&quot;)))
-           (is (some #{&quot;OFFLINE&quot;} (cmd &quot;LIST USERS&quot;)))
-           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot; &quot;U1       - 2001&quot; &quot;U2       - 2002&quot;] (cmd &quot;Q NAMES&quot;) (cmd &quot;QUERY ONLINE&quot;)
-                  (cmd &quot;CP QUERY LOGGED ON&quot;) (cmd &quot;LIST LOGGEDON USERS&quot;)))
-           (is (false? (:online? (cmd &quot;QUERY USER OFFLINE&quot;))))
-           (is (true? (:online? (cmd &quot;QUERY USER U1&quot;))))
-           (doseq [request [&quot;CP LIST USERS&quot; &quot;LIST USERS&quot; &quot;QUERY ONLINE&quot; &quot;CP FORCE USER U2&quot;]]
-             (is (thrown-with-msg? Exception #&quot;CP authorization&quot; (ordinary request))))
-           (cmd &quot;GRANT U1 QUERY NAMES&quot;)
-           (is (= (cmd &quot;Q NAMES&quot;) (ordinary &quot;QUERY LOGGEDON&quot;)))
-           (is (= {:forced &quot;U1&quot;} (op &quot;CP FORCE USER U1&quot;)))
-           (is (thrown? Exception (ordinary &quot;QUERY USERID&quot;)))
-           (is (= &quot;U2&quot; (cp/command! h u2 &quot;QUERY USERID&quot;)))
-           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot; &quot;U2       - 2002&quot;] (cmd &quot;QUERY ONLINE&quot;)))
-           (is (some #{&quot;U1&quot;} (cmd &quot;LIST USERS&quot;)))
-           (is (= {:forced &quot;U2&quot;} (cmd &quot;FORCE USER U2&quot;)))
-           (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2003&quot;] (cmd &quot;CP QUERY NAMES&quot;)))
-           (is (thrown? Exception (cmd &quot;CP FORCE USER U2&quot;)))))))))</pre></details></article><article id='L69'><h2><a href='#L69'>fullscreen-filelist</a></h2><small>Test · line 69</small><pre>(fullscreen-filelist [])</pre><p>Interactively scroll a full directory, run row commands and return from XEDIT with the same selection.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Interactively scroll a full directory, run row commands and return from XEDIT with the same selection.&quot;} fullscreen-filelist
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! (lab/create! (str root &quot;/new&quot;)))]
-       (let [pw (char-array &quot;File list test&quot;)
-             _ (cp/password! h &quot;MAIN&quot; pw)
-             tok (cp/logon! h &quot;MAIN&quot; pw)
-             c #(cp/command! h tok %)
-             view #(cp/interactive! h tok %)
-             b #(get-in @(:live h) [tok :editor])
-             screen #(cp/screen h tok)
-             key #(cp/editor-key! h tok %)
-             stroke #(cp/terminal! h tok :stroke % nil false)
-             text #(cp/terminal! h tok :text %)
-             command (fn [line] (stroke 36) (text line) (key :enter))]
-         (doseq [i (range 1 43)] (c (format &quot;WRITE R%03d DATA B data-%d&quot; i i)))
-         (is (= 42 (count (c &quot;FILELIST R* DATA B&quot;))))
-         (is (not (cp/editing? h tok)))
-         (is (clojure.string/includes? (view &quot;FILELIST R* DATA B&quot;) &quot;FILE LIST R* DATA B&quot;))
-         (is (= 1 (:pos (b))))
-         (is (= 19 (count (filter #(clojure.string/includes? % &quot; DATA&quot;) (subvec (t/display (screen)) 2 21)))))
-         (is (clojure.string/includes? (last (t/display (screen))) &quot;7=ERASE&quot;))
-         ;; Type a prefix then scroll without executing it or losing it.
-         (text &quot;TYPE&quot;)
-         (dotimes [_ 24] (stroke 40))
-         (is (= 25 (:pos (b))))
-         (is (= &quot;R025 DATA B&quot; (get (:lines (b)) (dec (:pos (b))))))
-         (is (&gt; (:top (b)) 1))
-         (is (= &quot;TYPE&quot; (get-in (b) [:prefixes &quot;R001 DATA B&quot;])))
-         (is (= 42 (count (c &quot;FILELIST R* DATA B&quot;))))
-         (is (= 0 (:rc (key 5))))
-         (is (= &quot;R025 DATA B&quot; (:id (b))))
-         (cp/xedit! h tok &quot;REPLACE updated&quot; nil)
-         (is (= 0 (:rc (cp/xedit! h tok &quot;FILE&quot; nil))))
-         (is (= &quot;R* DATA B&quot; (:directory (b))))
-         (is (= 25 (:pos (b))))
-         (is (= &quot;updated&quot; (c &quot;TYPE R025 DATA B&quot;)))
-         (is (= 0 (:rc (key 7))))
-         (is (= 41 (count (c &quot;FILELIST R* DATA B&quot;))))
-         (is (empty? (c &quot;FILELIST R025 DATA B&quot;)))
-         (is (= &quot;data-26&quot; (c &quot;TYPE R026 DATA B&quot;)))
-         (is (= &quot;R026 DATA B&quot; (get (:lines (b)) (dec (:pos (b))))))
-         (is (= 0 (:rc (command &quot;SET 'PF7' TYPE&quot;))))
-         (is (clojure.string/includes? (last (t/display (screen))) &quot;7=TYPE&quot;))
-         ;; PF7 on command line must not run a row command.
-         (is (= 0 (:rc (key 7))))
-         (is (clojure.string/includes? (:message (b)) &quot;Place cursor&quot;))
-         (stroke 38)
-         (let [id (get (:lines (b)) (dec (:pos (b))))]
-           (is (= 0 (:rc (key 7))))
-           (is (= 41 (count (c &quot;FILELIST R* DATA B&quot;))))
-           (is (= [(c (str &quot;TYPE &quot; id))] (:last-output (b)))))
-         (is (= 0 (:rc (command &quot;SET PF 7 ERASE&quot;))))
-         (stroke 33) (is (= 41 (count (c &quot;FILELIST R* DATA B&quot;))))
-         (stroke 34) (is (= 41 (count (c &quot;FILELIST R* DATA B&quot;))))
-         (command &quot;TOP&quot;)
-         ;; Move from command area directly to first file prefix, invoke draft.
-         (cp/terminal! h tok :move (- 161 (:cursor (screen))))
-         (is (= 0 (:rc (key :enter))))
-         (is (= [&quot;data-1&quot;] (:last-output (b))))
-         (text &quot;COPY NEW DATA A&quot;)
-         (is (= 0 (:rc (key :enter))))
-         (is (= &quot;data-1&quot; (c &quot;TYPE NEW DATA A&quot;)))
-         (is (= 0 (:rc (key 3))))
-         (is (not (cp/editing? h tok)))
-         ;; Same filename on two disks: execute exact selected mode, not the first search hit.
-         (c &quot;WRITE RUNME EXEC A /* REXX */\nsay 'A';exit 9&quot;)
-         (c &quot;WRITE RUNME EXEC B /* REXX */\nparse arg v;say 'B' v;exit 4&quot;)
-         (view &quot;FILELIST RUNME EXEC B&quot;)
-         (text &quot;EXEC hello&quot;)
-         (let [r (key :enter)]
-           (is (= 4 (:rc r)))
-           (is (= [&quot;B hello&quot;] (:output r))))
-         (is (= &quot;RUNME EXEC B&quot; (first (:lines (b)))))
-         ;; A blank row must not erase the still-selected file.
-         (cp/terminal! h tok :move (- 321 (:cursor (screen))))
-         (is (= 0 (:rc (key 7))))
-         (is (= [&quot;RUNME EXEC B&quot;] (:lines (b))))
-         (is (clojure.string/includes? (:message (b)) &quot;Place cursor&quot;))
-         (is (= 0 (:rc (key 3))))
-         (is (not (cp/editing? h tok))))))))</pre></details></article><article id='L8'><h2><a href='#L8'>listing</a></h2><small>Test · line 8</small><pre>(listing [])</pre><p>Check file listing and selection behavior.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check file listing and selection behavior.&quot;} listing
- (sandbox
-  (fn [root]
-   (with-open [h (cp/open! (lab/create! (str root &quot;/new&quot;)))]
-    (cp/password! h &quot;MAIN&quot; (char-array &quot;File list test&quot;))
-    (let [a (cp/logon! h &quot;MAIN&quot; (char-array &quot;File list test&quot;))
-          c #(cp/command! h a %) x #(cp/xedit! h a % nil)
-          prefix (fn [cmd] (cp/terminal! h a :move (- 161 (:cursor (cp/screen h a))))
-                    (cp/terminal! h a :text cmd) (cp/editor-key! h a :enter))]
-      (c &quot;WRITE FIRST DATA B alpha&quot;)
-      (is (= 0 (:rc (c &quot;FILE LIST B&quot;))))
-      (is (.contains (first (t/display (cp/screen h a))) &quot;FILE LIST B&quot;))
-      (is (= 0 (:rc (prefix &quot;COPY * (NEW DATA A)&quot;))))
-      (is (= &quot;alpha&quot; (c &quot;TYPE NEW DATA A&quot;)))
-      (is (pos? (:rc (x &quot;PFX 1 COPY * (NEW DATA A)&quot;))))
-      (is (= 0 (:rc (x &quot;PFX 1 X *&quot;))))
-      (is (= &quot;FIRST DATA B&quot; (get-in @(:live h) [a :editor :id])))
-      (c &quot;WRITE CMD EXEC A /* REXX */\naddress CP 'QUERY USERID'\naddress COMMAND 'CMS QUERY SYSTEM'\naddress COMMAND 'XEDIT REPLACE beta'\nexit rc&quot;)
-      (is (= 0 (:rc (c &quot;EXEC CMD&quot;))))
-      (x &quot;FILE&quot;)
-      (is (= &quot;beta&quot; (c &quot;TYPE FIRST DATA B&quot;)))
-      (is (= 0 (:rc (prefix &quot;ERASE *&quot;))))
-      (is (= [] (c &quot;FILELIST B&quot;)))
-      (x &quot;QUIT&quot;) (is (not (cp/editing? h a))))))))</pre></details></article><article id='L34'><h2><a href='#L34'>non-operator-lists</a></h2><small>Test · line 34</small><pre>(non-operator-lists [])</pre><p>Verify listing access without operator authority.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify listing access without operator authority.&quot;} non-operator-lists
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (cp/password! h &quot;MAIN&quot; (char-array &quot;File list test&quot;))
-       (let [main (cp/logon! h &quot;MAIN&quot; (char-array &quot;File list test&quot;))]
-         (cp/command! h main &quot;MSG OPERATOR CREATE USER DEV 1M&quot;)
-         (cp/command! h main &quot;MSG OPERATOR INSTALL CMS DEV ABC&quot;)
-         (cp/password! h &quot;DEV&quot; (char-array &quot;File list test&quot;))
-         (let [tok (cp/logon! h &quot;DEV&quot; (char-array &quot;File list test&quot;))
-               c #(cp/command! h tok %)]
-           (doseq [m [&quot;A&quot; &quot;B&quot; &quot;C&quot;]] (c (str &quot;WRITE DEMO DATA &quot; m &quot; hello&quot;)))
-           (doseq [m [&quot;A&quot; &quot;B&quot; &quot;C&quot; &quot;P&quot;]]
-             (let [rows (c (str &quot;FILELIST &quot; m))]
-               (is (seq rows))
-               (doseq [op [&quot;list file&quot; &quot;list files&quot; &quot;listfile&quot; &quot;listfiles&quot; &quot;filelist&quot;]]
-                 (is (= rows (c (str op &quot; &quot; m &quot;1&quot;)))))
-               (is (= 0 (:rc (c (str &quot;FILE LIST &quot; m &quot;1&quot;)))))
-               (cp/xedit! h tok &quot;QUIT&quot; nil)))
-           (is (= [&quot;DEMO DATA A&quot; &quot;DEMO DATA B&quot; &quot;DEMO DATA C&quot;] (c &quot;LISTFILE D%M* DATA *&quot;)))
-           (is (= (c &quot;LIST FILES&quot;) (c &quot;FILELIST * * *&quot;)))
-           (is (= 0 (:rc (c &quot;FILE LIST&quot;))))
-           (is (= (c &quot;LIST FILES&quot;) (get-in @(:live h) [tok :editor :lines])))
-           (cp/xedit! h tok &quot;QUIT&quot; nil)
-           (is (thrown? Exception (c &quot;ERASE FILELIST EXEC P&quot;)))
-           (cp/interactive! h tok &quot;FILELIST FILELIST EXEC P&quot;)
-           (is (pos? (:rc (cp/editor-key! h tok 7))))
-           (is (= [&quot;FILELIST EXEC P&quot;] (get-in @(:live h) [tok :editor :lines])))
-           (cp/editor-key! h tok 3)
-           (is (thrown? Exception (c &quot;WRITE BAD DATA P no&quot;)))
-           (c &quot;RELEASE B&quot;)
-           (is (thrown? Exception (c &quot;LIST FILES B1&quot;)))
-           (is (not-any? #(.endsWith % &quot; B&quot;) (c &quot;LIST FILES&quot;)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.lab</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.lab</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/lab.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-37.html'>esa390.cms.module</a> · <a href='unit-40.html'>esa390.cmsfs</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-97.html'>esa390.panel-stream</a><article id='L34'><h2><a href='#L34'>create!</a></h2><small>Public · line 34</small><pre>(create! [dir])</pre><p>Create the CP laboratory with its disks.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Create the CP laboratory with its disks.&quot;
+  [dir]
+  (let [root (.getAbsoluteFile (io/file dir))
+      _ (hio/call! (fn []
+                      (when-not (.exists root)
+                        (Files/createDirectory (.toPath root) (make-array java.nio.file.attribute.FileAttribute 0)))
+                      (when (seq (remove #{&quot;.DS_Store&quot;} (.list root)))
+                        (throw (ex-info &quot;Expected empty state directory or existing cp.edn&quot; {})))
+                      (Files/createFile (.toPath (io/file root &quot;.initializing&quot;)) (make-array java.nio.file.attribute.FileAttribute 0))))
+      file (str (io/file root &quot;main191.fba&quot;))
+      mapping {:kind :fba :mode &quot;RW&quot; :path file :start 2 :length 1022}
+      write #(fs/operate mapping :write %1 %2)]
+  (disk/format! file :fba &quot;LAB001&quot; 1024)
+  (fs/operate mapping :init nil nil)
+  (with-open [host (cp/open! (str root))]
+    (cp/register! host &quot;LAB001&quot; :fba file)
+    (cp/admin! host &quot;ASSIGN DISK MAIN 191 LAB001 2 1022 RW&quot;)
+    (doseq [member [&quot;GRAPH&quot; &quot;TOTAL&quot; &quot;HELLO&quot; &quot;RECORDS&quot; &quot;TEMPLATE&quot; &quot;RXPANEL&quot;]]
+      (write (str member &quot; EXEC&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.EXEC&quot;))))
+    (doseq [m [&quot;PROFILE&quot; &quot;STAMP&quot;]] (write (str m &quot; XEDIT&quot;) (assets/text (str &quot;CMS/&quot; m &quot;.XEDIT&quot;))))
+    (doseq [[id value] (demo-files)] (write id value))
+    (doseq [member [&quot;CARDS&quot; &quot;HIGH&quot; &quot;DDFILE&quot;]]
+      (write (str member &quot; C&quot;) (assets/text (str &quot;CMS/&quot; member &quot;.C&quot;))))
+    (write &quot;CIO JCL&quot; (assets/text &quot;MVS/CIO.JCL&quot;))
+    (write &quot;CDEMO C&quot; (assets/text &quot;CMS/CDEMO.C&quot;))
+    (write &quot;CALLC C&quot; (assets/text &quot;CMS/CALLC.C&quot;))
+    (write &quot;CMSG EXEC&quot; (assets/text &quot;CMS/CMSG.EXEC&quot;))
+    (write &quot;CBUILD JCL&quot; (assets/text &quot;VSE/CBUILD.JCL&quot;))
+    (write &quot;CBATCH JCL&quot; (assets/text &quot;MVS/CBATCH.JCL&quot;))
+    (write &quot;DEMO DATA&quot; &quot;Alpha\nBeta\nGamma\nDelta\nOmega&quot;)
+    (write &quot;BUILD EXEC&quot; (assets/text &quot;CMS/BUILD.EXEC&quot;))
+    (write &quot;COUNT EXEC&quot; (assets/text &quot;CMS/COUNT.REXX&quot;))
+    (write &quot;PROFILE EXEC&quot; &quot;/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG OFF'\nexit rc&quot;)
+    (write &quot;ANSWER TEXT&quot; (module/text-file (hio/call! (fn [] (with-open [in (io/input-stream (or (assets/resource &quot;examples/ANSWER.TEXT&quot;) &quot;examples/ANSWER.TEXT&quot;))] (.readAllBytes in))))))
+    (write &quot;ANSWER ASSEMBLE&quot; (assets/text &quot;examples/answer.asm&quot;))
+    (write &quot;DOT ASSEMBLE&quot; (assets/text &quot;examples/fortran.asm&quot;))
+    (cp/admin! host &quot;INSTALL CMS MAIN ABC&quot;)
+    (cp/admin! host &quot;INSTALL CMS EPROP AB&quot;))
+    (hio/call! (fn [] (Files/delete (.toPath (io/file root &quot;.initializing&quot;)))))
+    (str root)))</pre></details></article><article id='L9'><h2><a href='#L9'>demo-files</a></h2><small>Public · line 9</small><pre>(demo-files [])</pre><p>Collects the supplied sample files.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} demo-files
+  &quot;Collects the supplied sample files.&quot;
+  []
+  (let [source (assets/text &quot;CMS/CLIENT.PANEL&quot;)]
+    (into {&quot;COLORS PANEL&quot; (assets/text &quot;CMS/COLORS.PANEL&quot;)
+     &quot;COLORS EXEC&quot; (assets/text &quot;CMS/COLORS.EXEC&quot;)
+     &quot;COLORS STREAM&quot; (ps/encode (ps/parse-source (assets/text &quot;CMS/COLORS.PANEL&quot;)))
+     &quot;CLIENT PANEL&quot; source &quot;CLIENT STREAM&quot; (ps/encode (ps/parse-source source))
+     &quot;CLIENT EXEC&quot; (assets/text &quot;CMS/CLIENT.EXEC&quot;)
+     &quot;CLIENT ASSEMBLE&quot; (assets/text &quot;examples/client.asm&quot;)}
+          (for [member [&quot;HOSTPLI.EXEC&quot; &quot;PLPROC.PLI&quot; &quot;PLMAIN.PLI&quot; &quot;PLUS.PLI&quot; &quot;PLMIX.PLI&quot; &quot;PLF77.FORTRAN&quot; &quot;PLASM.ASSEMBLE&quot; &quot;PLFROMC.C&quot; &quot;PLLOOP.PLI&quot; &quot;PLNUM.PLI&quot; &quot;PLMEM.PLI&quot; &quot;PLKEY.PLI&quot; &quot;PLPANEL.PLI&quot; &quot;PLDEMO.PLI&quot; &quot;PLBATCH.PLI&quot; &quot;PLLIB.PLI&quot; &quot;PLSTR.PLI&quot; &quot;PLSOCK.PLI&quot; &quot;PLVSAM.PLI&quot; &quot;PLMVS.JCL&quot; &quot;PLVSE.JCL&quot; &quot;CBTX.COBOL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;C90BATCH.C&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot; &quot;COBCALL.COBOL&quot; &quot;COBSUB.COBOL&quot; &quot;COBARGS.COPY&quot; &quot;COBITEM.COPY&quot; &quot;COBNUM.COBOL&quot; &quot;COBTABLE.COBOL&quot; &quot;COBFILE.COBOL&quot; &quot;COBDEMO.COBOL&quot; &quot;COBREAD.COBOL&quot; &quot;DOT77.FORTRAN&quot; &quot;DEMO77.FORTRAN&quot; &quot;ENTRY77.FORTRAN&quot; &quot;IO77.FORTRAN&quot; &quot;FMT77.FORTRAN&quot; &quot;PIPEDEMO.EXEC&quot; &quot;TCPDEMO.C&quot; &quot;TCPDEMO.EXEC&quot; &quot;SOCKDEMO.EXEC&quot; &quot;CICSC.C&quot; &quot;CICFORM.C&quot; &quot;CICSMVS.JCL&quot; &quot;CICSVSE.JCL&quot; &quot;PAIR.PANEL&quot; &quot;SHOWPAIR.C&quot; &quot;STEMCALL.C&quot; &quot;RETVAL.EXEC&quot; &quot;GETPAIR.EXEC&quot; &quot;CAPTURE.EXEC&quot; &quot;CMDSTEM.EXEC&quot; &quot;ASMCALL.C&quot; &quot;CALLASM.ASSEMBLE&quot; &quot;CADD.C&quot; &quot;ASMSVC.EXEC&quot; &quot;ASMIVSE.JCL&quot;
+                        &quot;POSIX.JCL&quot; &quot;NATIVE.JCL&quot; &quot;PROCESS.JCL&quot; &quot;PROCCTL.JCL&quot; &quot;SYNC.JCL&quot; &quot;SHMEM.JCL&quot; &quot;PIPEIPC.JCL&quot; &quot;MSGQUE.JCL&quot; &quot;NIPCSRV.JCL&quot; &quot;NIPCCLI.JCL&quot; &quot;NIPCCLR.JCL&quot; &quot;CLOCK.JCL&quot; &quot;ASMIX.JCL&quot;]]
+            [(.replace member &quot;.&quot; &quot; &quot;) (assets/text (str (cond ( #{&quot;PLMVS.JCL&quot; &quot;PLVSE.JCL&quot; &quot;FTTXM.JCL&quot; &quot;FTTXV.JCL&quot; &quot;F77M.JCL&quot; &quot;F77V.JCL&quot; &quot;CBTXM.JCL&quot; &quot;CBTXV.JCL&quot; &quot;COBMVS.JCL&quot; &quot;COBVSE.JCL&quot;} member) &quot;CMS/&quot; (#{&quot;CICSVSE.JCL&quot; &quot;ASMIVSE.JCL&quot;} member) &quot;VSE/&quot; (.endsWith member &quot;.JCL&quot;) &quot;MVS/&quot; :else &quot;CMS/&quot;) member))]))))</pre></details></article><article id='L24'><h2><a href='#L24'>install-demo!</a></h2><small>Public · line 24</small><pre>(install-demo! [host tok])</pre><p>Install sample files in the lab.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install-demo!
+  &quot;Install sample files in the lab.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [[id data] (demo-files) :when (not (existing (str id &quot; A&quot;)))]
+        (cp/command! host tok (str &quot;WRITE &quot; id &quot; A &quot; data)))
+      &quot;CLIENT demo installed. Existing files preserved.&quot;)))</pre></details></article><article id='L77'><h2><a href='#L77'>vse-demo!</a></h2><small>Public · line 77</small><pre>(vse-demo! [host tok])</pre><p>Provides the VSE sample jobs on the CMS disk.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} vse-demo!
+  &quot;Provides the VSE sample jobs on the CMS disk.&quot;
+  [host tok]
+  (locking host
+    (let [existing (set (cp/command! host tok &quot;FILELIST A&quot;))]
+      (doseq [member [&quot;CICBUILD.JCL&quot; &quot;CICPAN.ASSEMBLE&quot; &quot;COMPILE.JCL&quot; &quot;HELLOV.ASSEMBLE&quot; &quot;RUNV.JCL&quot; &quot;COPYJOB.JCL&quot; &quot;VCOPY.ASSEMBLE&quot; &quot;VSJOB.JCL&quot; &quot;VSPACK.JCL&quot; &quot;VCLIENT.ASSEMBLE&quot; &quot;FETCH.JCL&quot;]
+              :let [id (clojure.string/replace member &quot;.&quot; &quot; &quot;)] :when (not (existing (str id &quot; A&quot;)))]
+        (cp/write-member! host tok (str id &quot; A&quot;) (assets/text (str &quot;VSE/&quot; member))))
+      &quot;VSE examples installed. Existing files preserved.&quot;)))</pre></details></article></html>

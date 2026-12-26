@@ -1,49 +1,40 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vm_version_test.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-76.html'>esa390.ipl</a> · <a href='unit-132.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>config-gate</a></h2><small>Test · line 47</small><pre>(config-gate [])</pre><p>Check the read-only launch gate and the locked recheck.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the read-only launch gate and the locked recheck.&quot;} config-gate
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.tso-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.tso-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/tso_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-57.html'>esa390.display</a> · <a href='unit-124.html'>esa390.subsystem3270</a><article id='L8'><h2><a href='#L8'>login-screen</a></h2><small>Test · line 8</small><pre>(login-screen [])</pre><p>Inspect the TSO login panel for the requested guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Inspect the TSO login panel for the requested guest.&quot;} login-screen
+  (let [p (display/tso-panel &quot;MVSG&quot;)
+        screen (-&gt; (t/write-stream (t/blank) (:stream p)) (t/type-text &quot;DEV&quot;) t/tab (t/type-text &quot;Secret123456&quot;))
+        r (t/panel-result p (:reply (t/press screen :enter)))]
+    (is (= &quot;DEV&quot; (get-in r [:values :user])))
+    (is (= &quot;Secret123456&quot; (get-in r [:values :pass])))
+    (is (not (.contains (str (t/display screen)) &quot;Secret&quot;)))))</pre></details></article><article id='L17'><h2><a href='#L17'>profiles</a></h2><small>Test · line 17</small><pre>(profiles [])</pre><p>Verify TSO profile handling across account sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify TSO profile handling across account sessions.&quot;} profiles
   (sandbox
    (fn [root]
-     (with-open [h (cp/open! root)]
-       (is (= ver/expected (:configuration-version @(:state h)))))
-     (let [f (io/file root &quot;cp.edn&quot;) db (edn/read-string (slurp f))]
-       (is (nil? (ver/config-conflict root)))
-       (spit f (pr-str (dissoc db :configuration-version)))
-       (is (nil? (ver/config-conflict root)))
-       (is (= db (edn/read-string (slurp f))))
-       (doseq [old [(assoc db :configuration-version nil) (assoc db :configuration-version &quot;future&quot;)]]
-         (spit f (pr-str old))
-         (is (string? (ver/config-conflict root)))
-         (is (thrown? Exception (cp/open! root)))
-         (is (= old (edn/read-string (slurp f)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>gate</a></h2><small>Test · line 10</small><pre>(gate [])</pre><p>Verify persistent identity and refusal before any IPL call or checkpoint.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify persistent identity and refusal before any IPL call or checkpoint.&quot;} gate
-  (sandbox
-   (fn [root]
-     (let [m (es/machine root) cmd #(es/issue! m % nil)
-           image (io/file root &quot;cp249.ckd&quot;) conf (io/file root &quot;cp.edn&quot;)
-           state (io/file root &quot;state.edn&quot;) read! #(edn/read-string (slurp %))]
-       (cmd &quot;POWER ON&quot;) (cmd &quot;IPL 249&quot;)
-       (try (is (= :running (:phase @m)))
-            (finally (es/stop! m)))
-       (let [db (read! conf) marker (read! state) stamp (:vm-version-utc db)]
-         (is (= ver/current (:vm-version db) (:vm-version marker) (ver/image-version image)))
-         (is (= stamp (:vm-version-utc marker)))
-         (is (instance? java.time.Instant (java.time.Instant/parse stamp)))
-         (cmd &quot;POWER ON&quot;)
-         (doseq [[file value] [[conf (assoc db :vm-version &quot;future&quot;)]
-                               [conf (dissoc db :vm-version)]
-                               [conf (assoc db :version 2)]
-                               [state (assoc marker :vm-version &quot;future&quot;)]
-                               [state (assoc marker :vm-version-utc &quot;other&quot;)]]]
-           (spit file (pr-str value))
-           (let [before (mapv slurp [conf state])]
-             (with-redefs [ipl/load! (fn [_] (throw (AssertionError. &quot;early IPL&quot;)))]
-               (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;))))
-             (is (= :ready (:phase @m)))
-             (is (= before (mapv slurp [conf state]))))
-           (spit conf (pr-str db)) (spit state (pr-str marker)))
-         (with-open [d (disk/mount (str image) :ckd true)]
-           (disk/record! d 0 0 3 [1] [2]))
-         (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;)))
-         (is (thrown? Exception (ipl/load! image)))
-         (with-open [d (disk/mount (str image) :ckd true)] (ver/stamp-image! d))
-         (cmd &quot;IPL 249&quot;)
-         (try (is (= stamp (:vm-version-utc @(:state (:cp @m)))))
-              (finally (es/stop! m)))
-         (is (&gt; (:generation (read! state)) (:generation marker))))))))</pre></details></article></html>
+     (let [pw (char-array &quot;Temporary12345&quot;)]
+       (with-open [h (cp/open! root)]
+         (let [main (accounts/login h &quot;MAIN&quot;)
+               _ (cp/command! h main &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+               _ (cp/command! h main &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+               g (accounts/login h &quot;MVSG&quot;)
+               call #(cp/tso! h &quot;MVSG&quot; %1 %2 %3 %4)]
+           (cp/command! h g &quot;IPL 250&quot;)
+           (is (thrown? Exception (call :init main &quot;ADMIN&quot; pw)))
+           (is (= :ok (call :init g &quot;ADMIN&quot; pw)))
+           (is (thrown? Exception (call :init g &quot;AGAIN&quot; pw)))
+           (is (thrown? Exception (call :login nil &quot;ADMIN&quot; (char-array &quot;wrong&quot;))))
+           (let [a (:token (call :login nil &quot;ADMIN&quot; pw)) admin #(call :command a % nil)]
+             (is (= :ok (call :command a &quot;ADDUSER DEV&quot; pw)))
+             (is (thrown? Exception (admin &quot;ALTUSER ADMIN NOSPECIAL&quot;)))
+             (is (not (.contains (str (admin &quot;LISTUSER *&quot;)) &quot;credential&quot;)))
+             (let [d (:token (call :login nil &quot;DEV&quot; pw)) dev #(call :command d % nil)]
+               (is (thrown? Exception (dev &quot;ALTUSER DEV SPECIAL&quot;)))
+               (is (thrown? Exception (dev &quot;CP QUERY USERS&quot;)))
+               (is (= &quot;DEV&quot; (:id (dev &quot;PROFILE&quot;))))
+               (is (= :ok (admin &quot;ALTUSER DEV REVOKE&quot;)))
+               (is (thrown? Exception (dev &quot;PROFILE&quot;)))
+               (is (thrown? Exception (call :login nil &quot;DEV&quot; pw)))
+               (admin &quot;ALTUSER DEV RESUME&quot;)
+               (is (thrown? Exception (dev &quot;PROFILE&quot;)))
+               (is (= &quot;DEV&quot; (:id (call :login nil &quot;DEV&quot; pw))))
+               (admin &quot;DELUSER DEV&quot;)
+               (is (thrown? Exception (call :login nil &quot;DEV&quot; pw)))))))
+       (with-open [h (cp/open! root)]
+         (cp/command! h (accounts/login h &quot;MVSG&quot;) &quot;IPL 250&quot;)
+         (is (= &quot;ADMIN&quot; (:id (cp/tso! h &quot;MVSG&quot; :login nil &quot;ADMIN&quot; pw)))))))))</pre></details></article></html>

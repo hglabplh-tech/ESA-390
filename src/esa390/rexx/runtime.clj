@@ -62,16 +62,25 @@
         (p/assign vars "RC" 0)
         (catch Exception ex (p/assign vars "RC" 8) (say (.getMessage ex))))
       (let [line (s/triml line)
+        [_ listing dest] (when (= env "HOST")
+                           (re-matches #"(?is)(DIR(?:\s+.*?)?)\s+\(STEM\s+(\S+)\s*" line))
         [_ stage request stem] (when (and (not (:pipe-engine ctx)) (#{"CMS" "COMMAND"} env) (not= "MVS" (:initial-env ctx)))
                                  (re-matches #"(?i)PIPE\s+(CP|CMS)\s+([^|]+?)\s*\|\s*STEM\s+(\S+)\s*" line))
         env (if stage (s/upper-case stage) env)
-        line (or request line)
+        line (or listing request line)
         [_ prefix body] (when (= env "COMMAND") (re-matches #"(?is)(CP|CMS|MVS|TSO)\s+(.+)" line))
         env (if prefix (s/upper-case prefix) env)
         line (or body line)
         result (try
-                 (when (and explicit stem) (throw (ex-info "Choose WITH OUTPUT or PIPE STEM, not both" {})))
-                 (cond (and (= "MVS" (:initial-env ctx)) (#{"COMMAND" "TSO" "MVS"} env)
+                 (when (and explicit (or stem dest)) (throw (ex-info "Choose WITH OUTPUT or PIPE STEM, not both" {})))
+                 (cond (= env "HOST")
+                       (if-let [host (:host-command ctx)]
+                         (let [name (when dest (return-stem dest))
+                               reply (host line)]
+                           (when name (p/collect! vars name (or (:lines reply) []) false))
+                           (if name (dissoc reply :lines) reply))
+                         {:rc 12 :error "HOST unavailable"})
+                       (and (= "MVS" (:initial-env ctx)) (#{"COMMAND" "TSO" "MVS"} env)
                             (:execio ctx) (re-find #"(?i)^EXECIO\s" line)) {:rc ((:execio ctx) ctx line)}
                        (and (= "MVS" (:initial-env ctx)) (= "CMS" env)) {:rc -3 :error "CMS Unknown command (unavailable in TSO)"}
                        (= "TCPIP" env) (if (:tcpip-enabled ctx) (tcp/issue (:tcp-context ctx) line) {:rc 8 :error "TCPIP unavailable"})
@@ -84,7 +93,7 @@
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP"} env)
+        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env)
               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
               named (or explicit stem (when host? @command-return))
               target (or named trap (when host? "CMDRESULT."))

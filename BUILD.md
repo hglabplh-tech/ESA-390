@@ -1,15 +1,15 @@
-# ESA/390 0.81.9 · Portable Java build
+# ESA/390 0.82.0 · Portable Java build
 
 ## Run the distribution
 
 Use Java 21. Run the same command in Terminal, PowerShell or Command Prompt.
 
-    java -jar ESA390-0.81.9.jar
+    java -jar ESA390-0.82.0.jar
 
 Add --text for a terminal console. To reuse an existing state, pass
 --state-dir followed by its absolute path. Close any process using that state first.
 
-    java -jar ESA390-0.81.9.jar --text --state-dir "/absolute/path/to/state"
+    java -jar ESA390-0.82.0.jar --text --state-dir "/absolute/path/to/state"
 
 The default packaged location is ~/.esa390/cp-home unless overridden.
 See [state management](STATE.md). The root JAR is prebuilt. It includes
@@ -21,7 +21,7 @@ Use a full JDK 21 in the directory containing project.clj. No dependency
 download is needed. The first command builds. The second runs the result.
 
     java Build.java
-    java -jar target/ESA390-0.81.9.jar
+    java -jar target/ESA390-0.82.0.jar
 
 Alternatively build and launch in one step.
 

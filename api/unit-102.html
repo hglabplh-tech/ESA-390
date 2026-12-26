@@ -1,8 +1,77 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.privileged</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.privileged</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/privileged.clj</p><a href='unit-10.html'>esa390.PSW</a><article id='L16'><h2><a href='#L16'>authorize!</a></h2><small>Public · line 16</small><pre>(authorize! [cpu op])</pre><p>Checks for each protected command PSW and current CP rights.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} authorize!
-  &quot;Checks for each protected command PSW and current CP rights.&quot;
-  [cpu op]
-  (when (restricted op)
-    (when-not (and (zero? (:problem (psw/snapshot cpu)))
-                   (when-let [allowed? (:operator-check cpu)] (true? (allowed?))))
-      (throw (ex-info &quot;Privileged operation&quot; {:interrupt :privileged-operation
-                                              :code 2 :mnemonic op :pc (:pc cpu)})))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.pli18-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.pli18-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/pli18_test.clj</p><a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-136.html'>esa390.vsam</a><article id='L98'><h2><a href='#L98'>editing</a></h2><small>Test · line 98</small><pre>(editing [])</pre><p>Check picture statements, input decoding and explicit heap limits.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check picture statements, input decoding and explicit heap limits.&quot;} editing
+  (is (= [&quot;0012.34CR&quot; &quot;AB-42&quot; &quot;1.25E+03&quot;]
+         (unit (str &quot;PUT SKIP EDIT(-12.34)(P'(4)9.99CR');&quot;
+                    &quot;PUT EDIT('AB42')(P'AA-99');&quot;
+                    &quot;PUT EDIT(1250)(P'9.99E+99');&quot;))))
+  (is (= [&quot;123&quot;] (unit &quot;DCL V PIC '99T'; V='12C'; PUT LIST(V+0);&quot;)))
+  (is (= [&quot;1250&quot;] (unit &quot;DCL V PIC '9.99E+99'; V='1.25E+03'; PUT LIST(V+0);&quot;)))
+  (is (thrown? Exception (unit &quot;PUT LIST(PIC(1000,'999'));&quot;)))
+  (is (thrown? Exception (unit &quot;DCL N CHAR(65536) CTL; DCL I FIXED; DO I=1 TO 65; ALLOC N; END;&quot;))))</pre></details></article><article id='L82'><h2><a href='#L82'>floating</a></h2><small>Test · line 82</small><pre>(floating [])</pre><p>Check radix tiers, extended real functions and adjustable precision.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check radix tiers, extended real functions and adjustable precision.&quot;} floating
+  (is (= [&quot;1234567890123456789012345678901234&quot;]
+         (unit &quot;DCL V FLOAT DEC(34); V=1234567890123456789012345678901234; PUT LIST(V);&quot;)))
+  (is (= [&quot;1.414213562373095048801688724209698 1 0 3&quot;]
+         (unit &quot;DCL V FLOAT DEC(34); V=SQRT(2); PUT LIST(V,SIND(90),COSD(90),ROUND(LOG10(1000),8));&quot;)))
+  (is (= [&quot;2.718281828459045235360287471352662 1&quot;]
+         (unit &quot;DCL V FLOAT DEC(34); V=EXP(1); PUT LIST(V,ROUND(LOG(V),30));&quot;)))
+  (is (= [&quot;1 1.000000000000000000000000000001&quot;]
+         (unit &quot;DCL A FLOAT HEX(6); DCL B FLOAT DEC(34); A=1+1E-30; B=1+1E-30; PUT LIST(A,B);&quot;)))
+  (is (= [&quot;123.45 5 2 3&quot;]
+         (unit &quot;DCL P FIXED INIT(5); DCL S FIXED INIT(2); DCL V DEC(P,S); V=123.456; PUT LIST(V,PRECISION(V),SCALE(V),STORAGE(V));&quot;)))
+  (is (= [&quot;1.5 0.125&quot;] (unit &quot;DCL V FIXED BIN(15,3); V=1.6; PUT LIST(V,2**(-3));&quot;)))
+  (is (thrown? Exception (unit &quot;PUT LIST(LOG(0));&quot;)))
+  (is (thrown? Exception (unit &quot;PUT LIST(TAND(90));&quot;))))</pre></details></article><article id='L46'><h2><a href='#L46'>keyed</a></h2><small>Test · line 46</small><pre>(keyed [])</pre><p>Exercise a mounted KSDS and enforce read-only assignments.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise a mounted KSDS and enforce read-only assignments.&quot;} keyed
+  (sandbox
+   (fn [root]
+     (let [path (str root &quot;/vsam.vol&quot;)]
+       (d/format! path :mvs &quot;PLTEST&quot; 2)
+       (with-open [v (d/mount path)]
+         (vs/define! v {:name &quot;CLIENTS&quot; :org :KSDS :max 80 :keys [4 0]})
+         (let [dd {&quot;F&quot; {:volume v :name &quot;CLIENTS&quot; :vsam true :status &quot;OLD&quot;}}
+               source (slurp &quot;CMS/PLKEY.PLI&quot;)]
+           (is (= [&quot;0002Bob&quot; &quot;0002 0002Ben&quot; &quot;0002Ben&quot;] (run-unit source dd)))
+           (is (thrown? Exception (run-unit source (assoc-in dd [&quot;F&quot; :status] &quot;SHR&quot;))))
+           (is (thrown? Exception (run-unit &quot;T:PROC; DCL F FILE UPDATE; OPEN FILE(F); REWRITE FILE(F) KEY('0002') FROM('9999Bad'); END;&quot; dd)))
+           (with-open [h (vs/open v &quot;CLIENTS&quot;)]
+             (is (= 1 (count (vs/scan h))))
+             (is (= &quot;0002Ben&quot; (.stripTrailing (vs/text (vs/fetch h &quot;0002&quot;))))))))))))</pre></details></article><article id='L24'><h2><a href='#L24'>numeric</a></h2><small>Test · line 24</small><pre>(numeric [])</pre><p>Check typed arithmetic, signed packed bytes, editing and diagnostics.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check typed arithmetic, signed packed bytes, editing and diagnostics.&quot;} numeric
+  (is (= [&quot;12345678901234567890123456789.03&quot; &quot;12345D 3     123.45CR&quot; &quot;16777216 16777217&quot;
+          &quot;0.3333333333333333333333333333333333&quot;] (run-unit (slurp &quot;CMS/PLNUM.PLI&quot;) {})))
+  (is (= [&quot;0.3 0.01 0.125&quot;] (unit &quot;PUT LIST(.1+.2,1E-2,2**(-3));&quot;)))
+  (is (= [&quot;-123.45 00123D&quot;] (unit &quot;DCL N FIXED DEC(5,2); N=-1.23; PUT LIST(UNPACKED('12345D',2),PACKEDHEX(N));&quot;)))
+  (is (= [&quot;0012L 12.30&quot;] (unit &quot;PUT LIST(PIC(-123,'(4)9T'),PIC(12.3,'99.99'));&quot;)))
+  (is (= [&quot;9223372036854775807&quot;] (unit &quot;DCL V FIXED BIN(63); V=9223372036854775807; PUT LIST(V);&quot;)))
+  (doseq [stmt [&quot;DCL N FIXED BIN(7); N=128;&quot; &quot;DCL D DEC(3,2); D=10;&quot;
+                &quot;DCL N FLOAT BIN(24);N=1E40;&quot; &quot;DCL N FLOAT BIN(24);N=1E-80;&quot;
+                &quot;PUT LIST(1/0);&quot; &quot;PUT LIST(SQRT(-1));&quot; &quot;PUT LIST(UNPACKED('1A2C',1));&quot;]]
+    (is (thrown? Exception (unit stmt)) stmt)))</pre></details></article><article id='L63'><h2><a href='#L63'>panels</a></h2><small>Test · line 63</small><pre>(panels [])</pre><p>Use actual 3270 AID replies with a blank middle field in source and stream panels.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Use actual 3270 AID replies with a blank middle field in source and stream panels.&quot;} panels
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/password! host &quot;MAIN&quot; pw)
+             tok (cp/logon! host &quot;MAIN&quot; pw)
+             cmd #(cp/command! host tok %)]
+         (cmd (str &quot;WRITE PLPANEL PLI A &quot; (slurp &quot;CMS/PLPANEL.PLI&quot;)))
+         (cmd &quot;PLI PLPANEL A (BOTH&quot;)
+         (doseq [compiled? [false true]]
+           (when compiled? (cmd &quot;PANELC PAIR A AS PAIR A&quot;) (cmd &quot;ERASE PAIR PANEL A&quot;))
+           (binding [rx/*io* {:panel-driver (fn [_ send _]
+                                              (send :text &quot;Ada&quot;) (send :tab) (send :tab)
+                                              (send :text &quot;Berlin&quot;) (send :press :enter))}]
+             (is (= [&quot;ENTER 3&quot; &quot;FIRST=Ada&quot; &quot;LAST=&quot; &quot;CITY=Berlin&quot; &quot;Berlin&quot;]
+                    (:response (cmd &quot;RUN PLPANEL&quot;)))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>run-unit</a></h2><small>Private · line 9</small><pre>(run-unit [text files])</pre><p>Run a PL/I unit with assigned DDs and return captured lines.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} run-unit
+  &quot;Run a PL/I unit with assigned DDs and return captured lines.&quot;
+  [text files]
+  (let [out (atom []) driver (cd/batch files #(swap! out conj %))]
+    (.run (esa390.pli.Pli. text) driver
+          (reify java.util.function.BooleanSupplier (getAsBoolean [_] false)))
+    @out))</pre></details></article><article id='L37'><h2><a href='#L37'>storage</a></h2><small>Test · line 37</small><pre>(storage [])</pre><p>Enforce explicit lifetimes, aliases and generation order.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Enforce explicit lifetimes, aliases and generation order.&quot;} storage
+  (is (= [&quot;8&quot; &quot;42 4&quot; &quot;2 99.99&quot; &quot;1 12.34&quot; &quot;0&quot;] (run-unit (slurp &quot;CMS/PLMEM.PLI&quot;) {})))
+  (doseq [stmt [&quot;DCL P PTR; DCL N FIXED BASED(P); ALLOC N; FREE N; FREE N;&quot;
+                &quot;DCL P PTR; DCL Q PTR; DCL N FIXED BASED(P); ALLOC N; Q=P; FREE N; PUT LIST(Q-&gt;N);&quot;
+                &quot;DCL N FIXED CONTROLLED; PUT LIST(N);&quot;
+                &quot;DCL I FIXED; DCL P PTR; DCL N FIXED BASED(P); P=ADDR(I); FREE N;&quot;]]
+    (is (thrown? Exception (unit stmt)) stmt)))</pre></details></article><article id='L18'><h2><a href='#L18'>unit</a></h2><small>Private · line 18</small><pre>(unit [text])</pre><p>Run a statement sequence with no external devices.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} unit
+  &quot;Run a statement sequence with no external devices.&quot;
+  [text]
+  (run-unit (str &quot;T:PROC OPTIONS(MAIN);&quot; text &quot; END T;&quot;) {}))</pre></details></article></html>

@@ -1,4 +1,6 @@
-# ESA/390 0.81.9
+# ESA/390 0.82.0
+
+[REXX ADDRESS HOST and upload privileges](HOST.md)
 
 [PL/I compiler, built-ins and examples](PLI.md)
 [PL/I regression guide](PLI-TESTS.md)

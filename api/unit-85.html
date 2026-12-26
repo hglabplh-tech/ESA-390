@@ -1,95 +1,66 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.macros</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.macros</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/macros.clj</p><a href='unit-45.html'>esa390.conditions</a> · <a href='unit-55.html'>esa390.directives</a> · <a href='unit-64.html'>esa390.expressions</a><article id='L35'><h2><a href='#L35'>arguments</a></h2><small>Private · line 35</small><pre>(arguments [params args])</pre><p>Assigns position and key parameters.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} arguments
-  &quot;Assigns position and key parameters.&quot;
-  [params args]
-  (let [positional (map first (filter #(nil? (second %)) params))]
-    (loop [env (into {} params) keys positional [x &amp; xs] args]
-      (if-not x (update-vals env #(or % &quot;&quot;))
-        (let [[a v] (s/split x #&quot;=&quot; 2)
-              k (if v (str &quot;&amp;&quot; (s/upper-case a)) (first keys))]
-          (d/check (contains? env k) &quot;Unbekannter Makroparameter&quot; x)
-          (recur (assoc env k (or v a)) (if v keys (next keys)) xs))))))</pre></details></article><article id='L47'><h2><a href='#L47'>body-lines</a></h2><small>Private · line 47</small><pre>(body-lines [body initial globals])</pre><p>Determines the fuselage lines to be expanded.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} body-lines
-  &quot;Determines the fuselage lines to be expanded.&quot;
-  [body initial globals]
-  (let [targets (into {} (keep-indexed (fn [i x] (let [a (first (words x))]
-                                                   (when (s/starts-with? a &quot;.&quot;) [(s/upper-case a) i]))) body))]
-    (loop [pc 0 env initial out [] budget 10000]
-      (d/check (pos? budget) &quot;Makro-Schrittgrenze&quot; pc)
-      (if (&gt;= pc (count body)) out
-        (let [line (nth body pc) [a b c] (words line)
-              seq? (s/starts-with? a &quot;.&quot;)
-              raw (if seq? (second (s/split (s/trim line) #&quot;\s+&quot; 2)) line)
-              [op arg] (s/split (s/trim raw) #&quot;\s+&quot; 2)
-              op (s/upper-case op)
-              set-op (s/upper-case (or b &quot;&quot;))
-              jump (fn [x] (or (targets (s/upper-case x)) (throw (ex-info &quot;Sprungziel fehlt&quot; {:target x}))))
-              [next-pc bindings result]
-              (cond
-                (= op &quot;MEXIT&quot;) [(count body) env out]
-                (= op &quot;ANOP&quot;) [(inc pc) env out]
-                (= op &quot;AGO&quot;) [(conds/branch (subst env arg) jump (inc pc)) env out]
-                (= op &quot;AIF&quot;)
-                (let [[_ expression dest] (re-matches #&quot;\((.*)\)\s*(\.\w+)&quot; (subst env arg))]
-                  (d/check dest &quot;Invalid AIF&quot; arg)
-                  [(if (conds/test-value expression) (jump dest) (inc pc)) env out])
-                (#{&quot;GBLA&quot; &quot;GBLB&quot; &quot;GBLC&quot;} op)
-                (let [ks (mapv s/upper-case (fields arg))
-                      values (merge (zipmap ks (repeat (if (= op &quot;GBLC&quot;) &quot;&quot; &quot;0&quot;)))
-                                    (select-keys @globals ks))]
-                  (swap! globals merge values)
-                  [(inc pc) (merge env values) out])
-                (#{&quot;LCLA&quot; &quot;LCLB&quot; &quot;LCLC&quot;} op)
-                [(inc pc) (merge env (zipmap (map s/upper-case (fields arg)) (repeat (if (= op &quot;LCLC&quot;) &quot;&quot; &quot;0&quot;)))) out]
-                (#{&quot;SETA&quot; &quot;SETB&quot; &quot;SETC&quot;} set-op)
-                (let [v (subst env c)
-                      value (case set-op
-                              &quot;SETC&quot; (s/replace v #&quot;^'|'$&quot; &quot;&quot;)
-                              &quot;SETB&quot; (if (conds/test-value v) &quot;1&quot; &quot;0&quot;)
-                              &quot;SETA&quot; (str (expr/absolute v)))]
-                  (when (contains? @globals (s/upper-case a))
-                    (swap! globals assoc (s/upper-case a) value))
-                  [(inc pc) (assoc env (s/upper-case a) value) out])
-                :else [(inc pc) env (conj out (subst env raw))])]
-          (recur next-pc bindings result (dec budget)))))))</pre></details></article><article id='L92'><h2><a href='#L92'>expand</a></h2><small>Public · line 92</small><pre>(expand [source copies])</pre><p>Replaces macro calls before assembly.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} expand
-  &quot;Replaces macro calls before assembly.&quot;
-  [source copies]
-  (let [globals (atom {})]
-   (loop [[line &amp; more] (s/split-lines source) defs {} out [] budget 10000]
-    (d/check (pos? budget) &quot;Zu viele Makroaufrufe&quot; budget)
-    (if-not line (s/join &quot;\n&quot; out)
-      (let [[a b c] (words line) op (s/upper-case a)
-            labelled (and b (not (defs op)) (defs (s/upper-case b)))
-            macro (or (defs op) labelled)]
-        (cond
-          (re-find #&quot;^\s*(?:$|[;*])&quot; line) (recur more defs out budget)
-          (= op &quot;MACRO&quot;)
-          (let [[parts tail] (split-with #(not= &quot;MEND&quot; (s/upper-case (first (words %)))) more)]
-            (d/check (and (seq parts) (seq tail)) &quot;MEND oder Prototyp fehlt&quot; line)
-            (recur (rest tail) (conj defs (prototype (first parts) (vec (remove #(re-find #&quot;^\s*($|[;*])&quot; %) (rest parts))))) out budget))
-          (and (= op &quot;COPY&quot;) (get copies (s/upper-case b)))
-          (recur (concat (s/split-lines (get copies (s/upper-case b))) more) defs out (dec budget))
-          macro
-          (let [args (fields (if labelled c (second (s/split (s/trim line) #&quot;\s+&quot; 2))))
-                env (assoc (arguments (:params macro) args)
-                           &quot;&amp;SYSNDX&quot; (format &quot;%04d&quot; (- 10001 budget))
-                           &quot;&amp;SYSLIST&quot; (s/join &quot;,&quot; args)
-                           &quot;&amp;SYSMAC&quot; (if labelled (s/upper-case b) op))
-                _ (d/check (or (not labelled) (:label macro)) &quot;Makro akzeptiert kein Label&quot; line)
-                env (cond-&gt; env (:label macro) (assoc (:label macro) (if labelled a &quot;&quot;)))]
-            (recur (concat (body-lines (:body macro) env globals) more) defs out (dec budget)))
-          :else (recur more defs (conj out line) budget)))))))</pre></details></article><article id='L12'><h2><a href='#L12'>fields</a></h2><small>Private · line 12</small><pre>(fields [x])</pre><p>Separates the fields of the macro call.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} fields
-  &quot;Separates the fields of the macro call.&quot;
-  [x] (if (s/blank? x) [] (d/split-fields x)))</pre></details></article><article id='L25'><h2><a href='#L25'>prototype</a></h2><small>Private · line 25</small><pre>(prototype [header body])</pre><p>Read the macroprototype.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} prototype
-  &quot;Read the macroprototype.&quot;
-  [header body]
-  (let [[a b c] (words header) labelled (s/starts-with? a &quot;&amp;&quot;)
-        params (fields (if labelled c (second (s/split (s/trim header) #&quot;\s+&quot; 2))))]
-    [(s/upper-case (if labelled b a))
-     {:label (when labelled (s/upper-case a)) :body body
-      :params (mapv #(let [[k v] (s/split % #&quot;=&quot; 2)] [(s/upper-case k) v]) params)}]))</pre></details></article><article id='L17'><h2><a href='#L17'>subst</a></h2><small>Private · line 17</small><pre>(subst [env line])</pre><p>Replaces formal parameters with current values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} subst
-  &quot;Replaces formal parameters with current values.&quot;
-  [env line]
-  (s/replace line #&quot;(?i)&amp;[A-Z@#$][A-Z0-9@#$]*\.?&quot;
-             #(let [k (s/upper-case (s/replace % #&quot;\.$&quot; &quot;&quot;))]
-                (or (get env k) (throw (ex-info &quot;Makrovariable fehlt&quot; {:name k}))))))</pre></details></article><article id='L7'><h2><a href='#L7'>words</a></h2><small>Private · line 7</small><pre>(words [line])</pre><p>Tokenize the macro line.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} words
-  &quot;Tokenize the macro line.&quot;
-  [line] (s/split (s/trim line) #&quot;\s+&quot; 3))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.login</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.login</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/login.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-44.html'>esa390.commands</a> · <a href='unit-97.html'>esa390.panel-stream</a> · <a href='unit-124.html'>esa390.subsystem3270</a><article id='L66'><h2><a href='#L66'>anonymous</a></h2><small>Public · line 66</small><pre>(anonymous [line])</pre><p>Handle a single public CP query without creating a VM or calling a privileged dispatcher.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} anonymous
+  &quot;Handle a single public CP query without creating a VM or calling a privileged dispatcher.&quot;
+  [line]
+  (let [cmd (s/replace (s/upper-case (s/trim line)) #&quot;^CP\s+&quot; &quot;&quot;)]
+    (case cmd
+      (&quot;&quot; &quot;LOGIN&quot; &quot;LOGON&quot; &quot;LOGOFF&quot;) nil
+      &quot;HELP&quot; &quot;QUERY SYSTEM   QUERY TIME   QUERY USERID   LOGON&quot;
+      (&quot;Q SYSTEM&quot; &quot;QUERY SYSTEM&quot;) &quot;ES9000 VM/CP&quot;
+      (&quot;Q TIME&quot; &quot;QUERY TIME&quot;) (str (java.time.LocalTime/now))
+      (&quot;Q USERID&quot; &quot;QUERY USERID&quot;) &quot;NOT LOGGED ON&quot;
+      (if (commands/cp-line? cmd) &quot;RC 8 AUTHENTICATION REQUIRED&quot; &quot;RC -3 UNKNOWN CP COMMAND&quot;))))</pre></details></article><article id='L40'><h2><a href='#L40'>ask!</a></h2><small>Public · line 40</small><pre>(ask! [driver panel preset])</pre><p>Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} ask!
+  &quot;Exchanges a local 3270 stream and its AID response. Clear cancels without submitting.&quot;
+  [driver panel preset]
+  (let [state (atom (t/write-stream (t/blank) (:stream panel)))
+        input (fn [action &amp; args] (apply swap! state (case action :text t/type-text :move t/move
+                                                       :backspace t/backspace :press t/press :tab t/tab) args))]
+    (try
+      (when preset (input :text preset) (when (&lt; (count preset) 8) (input :tab)))
+      (driver #(deref state) input nil)
+      (when-let [reply (:reply @state)]
+        (let [r (t/panel-result panel reply)]
+          (when (= :enter (:key r)) (:values r))))
+      (finally (reset! state nil)))))</pre></details></article><article id='L79'><h2><a href='#L79'>credentials!</a></h2><small>Public · line 79</small><pre>(credentials! [driver panel preset])</pre><p>Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} credentials!
+  &quot;Enter the promptless CP screen only on a completely empty VM logon. LOGON restores the mask.&quot;
+  [driver panel preset]
+  (loop [message nil preset preset]
+    (if message
+      (let [screen (t/build-panel [{:row 2 :col 2 :width 76 :text message}
+                                   {:row 23 :col 2 :width 76 :id :line :input true :cursor true}])
+            v (ask! driver screen nil)]
+        (recur (when v (anonymous (get v :line &quot;&quot;))) nil))
+      (when-let [v (ask! driver panel preset)]
+        (if (and (:vm-login panel) (s/blank? (:user v)) (empty? (:pass v)))
+          (recur &quot;&quot; nil) v)))))</pre></details></article><article id='L12'><h2><a href='#L12'>panel</a></h2><small>Public · line 12</small><pre>(panel [source])</pre><p>Accepts only two input fields and rejects executable bindings or password transformations.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} panel
+  &quot;Accepts only two input fields and rejects executable bindings or password transformations.&quot;
+  [source]
+  (let [{:keys [fields bindings]} (ps/parse-source (or source (template)))
+        inputs (into {} (for [f fields :when (:input f)] [(:id f) f]))
+        u (inputs &quot;USER&quot;) p (inputs &quot;PASS&quot;)]
+    (ps/check (and (empty? bindings) (= #{&quot;USER&quot; &quot;PASS&quot;} (set (keys inputs)))
+                   (= 8 (:width u)) (:cursor u) (not (:hidden u)) (:hidden p)
+                   (&lt;= 12 (:width p) 54) (not (get (:xa p) 227))
+                   (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
+              &quot;Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN&quot;)
+    (let [built (ps/build fields)]
+      (update (assoc built :vm-login true) :inputs #(hash-map :user (% &quot;USER&quot;) :pass (% &quot;PASS&quot;))))))</pre></details></article><article id='L55'><h2><a href='#L55'>password!</a></h2><small>Public · line 55</small><pre>(password! [driver f])</pre><p>Collects a non-display credential through a 3270 field, then clears the temporary array.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} password!
+  &quot;Collects a non-display credential through a 3270 field, then clears the temporary array.&quot;
+  [driver f]
+  (let [panel (t/build-panel [{:row 8 :col 12 :width 40 :text &quot;ES9000   /   Password&quot;}
+                              {:row 11 :col 12 :width 54 :id :pass :cursor true :input true :hidden true :xa {194 15}}
+                              {:row 16 :col 12 :width 46 :text &quot;ENTER Confirm    ESC Cancel&quot;}])]
+    (when-let [values (ask! driver panel nil)]
+      (let [chars (.toCharArray (get values :pass &quot;&quot;))]
+        (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))</pre></details></article><article id='L27'><h2><a href='#L27'>session-panel</a></h2><small>Public · line 27</small><pre>(session-panel [source])</pre><p>Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} session-panel
+  &quot;Validate a saved logon definition on use. Preserve the snapshot and use the bundled screen if it is incompatible.&quot;
+  [source]
+  (if (nil? source)
+    (panel nil)
+    (try
+      (panel source)
+      (catch Exception e
+        (binding [*out* *err*]
+          (println &quot;3270: saved login panel rejected. Using VMLOGIN.PANEL.&quot; (.getName (class e))))
+        (panel nil)))))</pre></details></article><article id='L7'><h2><a href='#L7'>template</a></h2><small>Public · line 7</small><pre>(template [])</pre><p>Reads the editable teaching-system login definition packaged with the VM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} template
+  &quot;Reads the editable teaching-system login definition packaged with the VM.&quot;
+  [] (assets/text &quot;CMS/VMLOGIN.PANEL&quot;))</pre></details></article></html>

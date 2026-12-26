@@ -1,5 +1,7 @@
 # ESA/390 0.65.0 · Command output in REXX stems
 
+See [ADDRESS HOST](HOST.md) for the separate, restricted CMS REXX interface added in 0.82.0.
+
 [Documentation](DOCUMENTATION.md) · [Returns](RETURNS.md) · [CMS/CP/MVS command routing](COMMAND-LINES.md)
 
 Host commands from REXX now always have a numbered result stem, even without OUTTRAP. Each returned line is a string. The count is stem.0, followed by stem.1, stem.2 and so on. The special variable RC remains independent and must be saved before another host command. The new syntax is an ESA/390 REXX extension; it is not a claim that every IBM REXX interpreter supports it.

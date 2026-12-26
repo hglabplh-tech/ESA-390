@@ -1,28 +1,49 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.literal-pools</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.literal-pools</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/literal_pools.clj</p><a href='unit-55.html'>esa390.directives</a><article id='L7'><h2><a href='#L7'>emit-pool</a></h2><small>Private · line 7</small><pre>(emit-pool [rows pending])</pre><p>Outputs the pre-marked literals at the collection point.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} emit-pool
-  &quot;Outputs the pre-marked literals at the collection point.&quot;
-  [rows pending]
-  (if (empty? pending) rows
-    (into (conj rows (d/parse nil :DS &quot;0D&quot;))
-          (sort-by (comp - :align first :data) pending))))</pre></details></article><article id='L15'><h2><a href='#L15'>expand</a></h2><small>Public · line 15</small><pre>(expand [rows])</pre><p>Replaces literal references with symbols and inserts the pools.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} expand
-  &quot;Replaces literal references with symbols and inserts the pools.&quot;
-  [rows]
-  (loop [[row &amp; more] rows out [] pool [] names {} id 0]
-    (cond
-      (nil? row) (emit-pool out pool)
-      (#{:LTORG :END} (:directive row))
-      (let [end? (= :END (:directive row))
-            prefix (if end? out (conj out row))]
-        (recur more (cond-&gt; (emit-pool prefix pool) end? (conj row)) [] {} id))
-      (:operands row)
-      (let [[args pending lookup counter]
-            (reduce
-             (fn [[args p m i] x]
-               (if-not (s/starts-with? x &quot;=&quot;) [(conj args x) p m i]
-                 (if-let [name (get m x)] [(conj args name) p m i]
-                   (let [name (str &quot;@@LIT&quot; i)
-                         entry (d/parse (keyword name) :DC (subs x 1))]
-                     (d/check (= 1 (count (:data entry))) &quot;Ein Literal erwartet&quot; x)
-                     [(conj args name) (conj p (assoc entry :literal x)) (assoc m x name) (inc i)]))))
-             [[] pool names id] (:operands row))]
-        (recur more (conj out (assoc row :operands args)) pending lookup counter))
-      :else (recur more (conj out row) pool names id))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.linkage</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.linkage</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/linkage.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-96.html'>esa390.object-deck</a> · <a href='unit-107.html'>esa390.relocations</a><article id='L31'><h2><a href='#L31'>deck</a></h2><small>Public · line 31</small><pre>(deck [section result])</pre><p>Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} deck
+  &quot;Assigns ESD IDs in section order and does not number ESD, TXT, RLD and END until after the merging.&quot;
+  [section result]
+  (let [parts (or (:sections result) [result])
+        names (mapv #(or (:section %) (keyword section)) parts)
+        output (assoc names 0 (keyword section))
+        ext (apply dissoc (into (sorted-map) (mapcat :externals parts)) names)
+        info (apply merge (map :dummy-info parts))
+        ids (zipmap (concat names (keys ext)) (range 1 65536))
+        _ (d/check (and (&lt;= (+ (count names) (count ext)) 65535)
+                        (apply distinct? (concat output (keys ext)))) &quot;Duplicate or excessive ESD names&quot; names)
+        sd (for [[i p] (map-indexed vector parts)]
+             (esd (inc i) (output i) :SD 0 (if (:read-only p) 10 2) (count (:bytes p))))
+        er (for [[k kind] ext :let [{:keys [alignment length]} (get info k)]]
+             (esd (ids k) k kind (if (= kind :DXD) (dec alignment) 0)
+                  (if (= kind :COM) 2 64) length))
+        ld (for [[i p] (map-indexed vector parts) k (distinct (:entries p))
+                 :when (not= k (output i))]
+             (esd nil k :ENTRY (get-in p [:symbols k]) 64 (inc i)))
+        txt (for [[i p] (map-indexed vector parts)
+                  [j chunk] (map-indexed vector (partition-all 56 (:bytes p)))]
+              (obj/card &quot;TXT&quot; 0 {6 (be 3 (* 56 j)) 11 (be 2 (count chunk))
+                                 15 (be 2 (inc i)) 17 chunk}))
+        _ (d/check (seq txt) &quot;Empty object&quot; section)
+        rel (for [[i p] (map-indexed vector parts) group (partition-all 7 (:relocations p))]
+              (rld ids (inc i) group))
+        end (obj/card &quot;END&quot; 0 {6 (be 3 (:entry result 0))
+                              15 (be 2 (get ids (:entry-section result) 1))})]
+    (map-indexed (fn [i card]
+                   (into (subvec card 0 72)
+                         (obj/ebcdic (String/format java.util.Locale/ROOT &quot;%08d&quot; (to-array [(inc i)])))))
+                 (concat sd er ld txt rel [end]))))</pre></details></article><article id='L8'><h2><a href='#L8'>esd</a></h2><small>Private · line 8</small><pre>(esd [id k kind addr flags length])</pre><p>Packs name, icon type, address and optional length into a 16-byte ESD entry.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} esd
+  &quot;Packs name, icon type, address and optional length into a 16-byte ESD entry.&quot;
+  [id k kind addr flags length]
+  (d/check (re-matches #&quot;[A-Z@#$][A-Z0-9@#$]{0,7}&quot; (name k)) &quot;Invalid OBJ name&quot; k)
+  (let [data (concat (obj/ebcdic (format &quot;%-8s&quot; (name k)))
+                     [({:SD 0 :ENTRY 1 :EXTRN 2 :COM 5 :DXD 6 :WXTRN 10} kind)]
+                     (be 3 addr) [flags] (if length (be 3 length) [64 64 64]))]
+    (obj/card &quot;ESD&quot; 0 (cond-&gt; {11 [0 16] 17 data} id (assoc 15 (be 2 id))))))</pre></details></article><article id='L18'><h2><a href='#L18'>rld</a></h2><small>Private · line 18</small><pre>(rld [ids owner items])</pre><p>Linkes target and section ID with correction type, field width and offset.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rld
+  &quot;Linkes target and section ID with correction type, field width and offset.&quot;
+  [ids owner items]
+  (let [data (mapcat (fn [{:keys [target width type offset negative?]}]
+                       (let [id (if (= target :code) owner (ids target))]
+                         (d/check id &quot;Unknown relocation target&quot; target)
+                         (concat (be 2 id) (be 2 owner)
+                                 [(+ (* 4 (dec width)) (get {:V 16 :Q 32} type 0)
+                                     (if negative? 2 0))]
+                                 (be 3 offset)))) items)]
+    (obj/card &quot;RLD&quot; 0 {11 (be 2 (count data)) 17 data})))</pre></details></article></html>

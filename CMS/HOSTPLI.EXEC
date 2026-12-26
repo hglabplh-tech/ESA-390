@@ -1,0 +1,18 @@
+/* REXX - Import missing PL/I sources from the host upload directory. */
+address HOST
+'DIR *.PLI (STEM FILES.'
+if rc <> 0 then exit rc
+errors = 0
+do i = 1 to files.0
+  file = files.i
+  parse var file fn '.' ft
+  'UPLOAD' fn ft 'A TEXT' file
+  resultcode = rc
+  if resultcode = 4 then say 'Skipped existing' file
+  else do
+    say file 'RC='resultcode
+    if resultcode <> 0 then errors = errors + 1
+  end
+end
+if errors > 0 then exit 8
+exit 0

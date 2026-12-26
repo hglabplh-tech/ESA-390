@@ -6,7 +6,7 @@
 
 (def ^{:static true :edit "2026-12-20"} operations
   "The value sets the number of user identifiers to be checked. LINK checks the source and the receiver."
-  {"QUERY NAMES" 0 "QUERY USERS" 0 "QUERY TIME" 0 "QUERY USERID" 0 "QUERY USER" 1
+  {"HOST UPLOAD" 0 "QUERY NAMES" 0 "QUERY USERS" 0 "QUERY TIME" 0 "QUERY USERID" 0 "QUERY USER" 1
    "CREATE USER" 1 "CHANGE USER" 1 "DROP USER" 1 "FORCE USER" 1 "PASSWORD" 1
    "INSTALL CMS" 1 "INSTALL VSE" 1 "INSTALL VSAM" 1 "INSTALL MVS" 1 "INSTALL CICS" 1
    "ASSIGN DISK" 1 "DROP DISK" 1 "LINK DISK" 2 "DETACH DISK" 1
@@ -59,7 +59,7 @@
     (when-not (and n (<= (count targets) n)
                    (every? #(re-matches #"(?:[A-Z0-9@$#]{1,8}|\*)" %) targets)
                    (or (empty? via) (and (not (and (= op "PASSWORD") (= route "EPROP"))) (= 2 (count via)) (#{"DIRECT" "MSG" "EPROP"} route)
-                                         (not (#{"SMSG EPROP" "EXEC EPROP" "MSG OPERATOR" "CICS STATUS" "SYSLOG ALL"} op)))))
+                                         (not (#{"HOST UPLOAD" "SMSG EPROP" "EXEC EPROP" "MSG OPERATOR" "CICS STATUS" "SYSLOG ALL"} op)))))
       (throw (ex-info "Invalid privilege, target or VIA route" {})))
     [op (vec (take n (concat targets (repeat "*")))) route]))
 

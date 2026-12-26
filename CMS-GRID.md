@@ -41,7 +41,7 @@ A1, B1, C1 and P1 alias the corresponding mounted letters. The emulator has no s
     RELEASE C1
     ACCESS 193 C1
 
-COPYFILE and RENAME refuse existing destinations. RENAME stays on the same disk. Always specify the disk on WRITE when the first word of the data resembles a mode. UPLOAD and DOWNLOAD take explicit paths in the guest command line.
+COPYFILE and RENAME refuse existing destinations. RENAME stays on the same disk. Always specify the disk on WRITE when the first word of the data resembles a mode. Use the trusted console for UPLOAD and DOWNLOAD or the restricted [REXX HOST environment](HOST.md).
 
 ## Full-screen XEDIT
 

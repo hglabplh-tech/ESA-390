@@ -41,7 +41,7 @@
        (catch CharacterCodingException _ nil)))
 
 
-(defn- ^{:static true :edit "2026-12-20"} pack
+(defn ^{:static true :edit "2026-12-26"} pack
   "Packages local bytes as a CMS file depending on the transfer mode."
   [bs id mode]
   (let [text (when-not (= mode "BINARY") (utf8 bs))
@@ -63,7 +63,7 @@
                   (let [deck (module/text-file bs)] (module/cards deck) deck)))]))
 
 
-(defn- ^{:static true :edit "2026-12-20"} unpack
+(defn ^{:static true :edit "2026-12-26"} unpack
   "Reconstructs the selected local byte stream from the CMS sets."
   [member mode]
   (let [data (fs/member-text member)
@@ -85,7 +85,7 @@
   (some #{id} (cp/command! host tok (str "FILELIST " (last id)))))
 
 
-(defn- ^{:static true :edit "2026-12-20"} publish!
+(defn ^{:static true :edit "2026-12-26"} publish!
   "Publish the prepared file."
   [path bs]
   ;; Write first, then move without REPLACE_EXISTING. A failed transfer leaves no partial destination.

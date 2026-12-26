@@ -1,66 +1,85 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.sections</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.sections</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/sections.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-105.html'>esa390.relocations</a><article id='L57'><h2><a href='#L57'>assemble</a></h2><small>Public · line 57</small><pre>(assemble [parts build])</pre><p>Link the results of the individual assembler sections.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
-  &quot;Link the results of the individual assembler sections.&quot;
-  [parts build]
-  (let [names (set (keep :name parts))
-        raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)
-        exported (reduce (fn [m p]
-                           (reduce (fn [a [sym dom]]
-                                     (if (and (= dom :code) (not= sym (:section p))
-                                              (not (.startsWith (name sym) &quot;@@LIT&quot;)))
-                                       (do (d/check (not (contains? a sym)) &quot;Duplicate symbol&quot; sym)
-                                           (assoc a sym [(:section p) (get-in p [:symbols sym])]))
-                                       a)) m (:domains p))) {} raw)
-        sections (mapv #(dissoc (rel/patch (assoc % :exports exported)) :exports) raw)
-        target (first (:args (:end (first parts))))
-        owners (if (and target (not (re-matches #&quot;\d+&quot; target)))
-                 (filter #(contains? (:symbols %) (keyword (s/upper-case target))) sections)
-                 [(first sections)])
-        _ (d/check (= 1 (count owners)) &quot;Ambiguous or missing entry&quot; target)
-        owner (first owners)
-        entry (cond (nil? target) 0 (re-matches #&quot;\d+&quot; target) (Long/parseLong target)
-                    :else (get-in owner [:symbols (keyword (s/upper-case target))]))]
-    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes owner))))) &quot;Invalid END address&quot; target)
-    (cond-&gt; (assoc (first sections) :entry entry :entry-section (:section owner)
-                   :ended (boolean (:end (first parts))))
-      (&gt; (count parts) 1) (assoc :sections sections))))</pre></details></article><article id='L7'><h2><a href='#L7'>counters</a></h2><small>Private · line 7</small><pre>(counters [rows])</pre><p>Manages the counters of the sections.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} counters
-  &quot;Manages the counters of the sections.&quot;
-  [rows]
-  (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
-        [order groups _]
-        (reduce (fn [[order groups k] r]
-                  (if (= :LOCTR (:directive r))
-                    (let [n (:label r)]
-                      (d/check n &quot;LOCTR requires a name&quot; r)
-                      (if (contains? groups n) [order groups n]
-                        [(conj order n) (assoc groups n [(d/parse n :DS &quot;0D&quot;)]) n]))
-                    [order (update groups k conj r) k]))
-                [[main] {main []} main] rows)]
-    (mapcat groups order)))</pre></details></article><article id='L43'><h2><a href='#L43'>dummy</a></h2><small>Public · line 43</small><pre>(dummy [st {:keys [label args directive]}])</pre><p>Calculates the field offsets of the DSECT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dummy
-  &quot;Calculates the field offsets of the DSECT.&quot;
-  [st {:keys [label args directive]}]
-  (d/check (and label (not (contains? (:externals st) label))) &quot;Duplicate or missing dummy name&quot; label)
-  (let [[length alignment]
-        (reduce (fn [[size a] x]
-                  (let [{:keys [align repeat length type]} (d/data-spec x)]
-                    [(+ size (mod (- size) align) (* repeat (or length (d/widths type 1)))) (max a align)]))
-                [0 1] args)]
-    (d/check (&lt;= 0 length 0xffffff) &quot;Invalid external dummy length&quot; args)
-    (-&gt; st (assoc-in [:externals label] directive)
-        (assoc-in [:dummy-info label] {:length length :alignment alignment}))))</pre></details></article><article id='L23'><h2><a href='#L23'>split</a></h2><small>Public · line 23</small><pre>(split [rows])</pre><p>Separates the source text at section changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split
-  &quot;Separates the source text at section changes.&quot;
-  [rows]
-  (let [[order groups _ end]
-        (reduce (fn [[order groups k end] r]
-                  (d/check (nil? end) &quot;Input after END&quot; r)
-                  (cond
-                    (= :END (:directive r)) [order groups k r]
-                    (#{:CSECT :RSECT :START} (:directive r))
-                    (let [n (or (:label r) :DEFAULT)]
-                      (cond
-                        (contains? groups n) [order groups n]
-                        (nil? k) [[n] {n (conj (get groups nil []) r)} n]
-                        :else [(conj order n) (assoc groups n [r]) n]))
-                    :else [order (update groups k (fnil conj []) r) k]))
-                [[] {} nil nil] rows)
-        names (if (seq order) order [nil])]
-    (mapv (fn [n] {:name n :rows (vec (counters (groups n))) :end end}) names)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rights</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rights</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rights.clj</p><article id='L80'><h2><a href='#L80'>allowed?</a></h2><small>Public · line 80</small><pre>(allowed? [db uid op targets route])</pre><p>Check the current role and exact rule under the CP monitor. No prefix or partial word hits.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} allowed?
+  &quot;Check the current role and exact rule under the CP monitor. No prefix or partial word hits.&quot;
+  [db uid op targets route]
+  (boolean
+   (or (privileged? db uid)
+       (and (main-delegated? db uid)
+            (or (main-direct op) (and (= route &quot;MSG&quot;) (via-operator op))))
+       (some (fn [[action scope via]]
+               (and (= op action) (= (count targets) (count scope))
+                    (or (and (= via &quot;ANY&quot;) (not= route &quot;EPROP&quot;)) (= via route))
+                    (every? true? (map #(or (= &quot;*&quot; %1) (= %1 %2)) scope targets))))
+             (get-in db [:users uid :grants])))))</pre></details></article><article id='L94'><h2><a href='#L94'>authorize!</a></h2><small>Public · line 94</small><pre>(authorize! [db uid cmd route])</pre><p>Checks the actual CP command to be executed, including optional USER, in accordance with FORCE.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} authorize!
+  &quot;Checks the actual CP command to be executed, including optional USER, in accordance with FORCE.&quot;
+  [db uid cmd route]
+  (when (= route &quot;SMSG&quot;) (throw (ex-info &quot;Use MSG OPERATOR&quot; {})))
+  (let [[a b c d e :as words] (s/split cmd #&quot;\s+&quot;)
+        op (operation words)
+        targets (case op
+                  &quot;FORCE USER&quot; [(if (and (= b &quot;USER&quot;) c) c b)]
+                  &quot;PASSWORD&quot; [b]
+                  &quot;LINK DISK&quot; [c e]
+                  (if (= 1 (operations op)) [c] []))
+        sensitive? (not (or (= a &quot;QUERY&quot;) (= a &quot;FORCE&quot;)))
+        protected? (some #(or (#{&quot;MAIN&quot; &quot;OPERATOR&quot; &quot;SYSLOG&quot;} %)
+                              (privileged? db %) (seq (get-in db [:users % :grants]))) targets)]
+    (when-not (or (privileged? db uid)
+                  (and (main-delegated? db uid) (allowed? db uid op targets route))
+                  (and (operations op) (every? some? targets)
+                       (or (not sensitive?) (not protected?))
+                       (allowed? db uid op targets route)))
+      (throw (ex-info &quot;CP authorization error - Operator privilege required&quot; {:rc 8 :operation op :route route})))
+    op))</pre></details></article><article id='L67'><h2><a href='#L67'>change</a></h2><small>Public · line 67</small><pre>(change [db verb uid tokens])</pre><p>Apply GRANT or REVOKE to the directory status.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} change
+  &quot;Apply GRANT or REVOKE to the directory status.&quot;
+  [db verb uid tokens]
+  (when-not (and (get-in db [:users uid]) (not (#{&quot;SYSLOG&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;EPROP&quot;} uid)))
+    (throw (ex-info &quot;Unknown or reserved account&quot; {})))
+  (let [grant? (= verb &quot;GRANT&quot;)]
+    (if (= [&quot;ALL&quot;] (vec tokens))
+      (update-in db [:users uid] #(if grant? (assoc % :role &quot;OPERATOR&quot;)
+                                     (assoc % :role &quot;USER&quot; :grants #{})))
+      (let [rule (parse-rule tokens)]
+        (update-in db [:users uid :grants] (fnil (if grant? conj disj) #{}) rule)))))</pre></details></article><article id='L117'><h2><a href='#L117'>describe-user</a></h2><small>Public · line 117</small><pre>(describe-user [db uid])</pre><p>Lists the valid rules without login details or private guest information.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} describe-user
+  &quot;Lists the valid rules without login details or private guest information.&quot;
+  [db uid]
+  (when-not (get-in db [:users uid]) (throw (ex-info &quot;Unknown user&quot; {})))
+  {:user uid :full (boolean (privileged? db uid))
+   :direct (when (main-delegated? db uid) (vec (sort main-direct)))
+   :via-operator (when (main-delegated? db uid) (vec (sort via-operator)))
+   :grants (vec (sort (for [[op scope route] (get-in db [:users uid :grants])]
+                        (s/join &quot; &quot; (concat [op] scope (when-not (= route &quot;ANY&quot;) [&quot;VIA&quot; route]))))))})</pre></details></article><article id='L22'><h2><a href='#L22'>main-delegated?</a></h2><small>Public · line 22</small><pre>(main-delegated? [db uid])</pre><p>Require the configured MAIN delegation and the protected operator account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} main-delegated?
+  &quot;Require the configured MAIN delegation and the protected operator account.&quot;
+  [db uid]
+  (and (= uid &quot;MAIN&quot;) (= &quot;OPERATOR&quot; (get-in db [:users uid :delegate]))
+       (privileged? db &quot;OPERATOR&quot;) (true? (get-in db [:users &quot;OPERATOR&quot; :protected]))))</pre></details></article><article id='L41'><h2><a href='#L41'>operation</a></h2><small>Public · line 41</small><pre>(operation [[a b c]])</pre><p>Canonical action shared by dispatch and authorization.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} operation
+  &quot;Canonical action shared by dispatch and authorization.&quot;
+  [[a b c]]
+  (cond (#{&quot;PASSWORD&quot; &quot;GRANT&quot; &quot;REVOKE&quot;} a) a
+        (= a &quot;FORCE&quot;) &quot;FORCE USER&quot;
+        (= [a b c] [&quot;SET&quot; &quot;LOGIN&quot; &quot;SCREEN&quot;]) &quot;SET LOGIN SCREEN&quot;
+        :else (str a &quot; &quot; b)))</pre></details></article><article id='L50'><h2><a href='#L50'>parse-rule</a></h2><small>Private · line 50</small><pre>(parse-rule [tokens])</pre><p>Normalizes a rule. Missing targets are stored as explicit wild cards.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} parse-rule
+  &quot;Normalizes a rule. Missing targets are stored as explicit wild cards.&quot;
+  [tokens]
+  (let [password? (= &quot;PASSWORD&quot; (first tokens))
+        op (if password? &quot;PASSWORD&quot; (s/join &quot; &quot; (take 2 tokens)))
+        args (drop (if password? 1 2) tokens)
+        [targets via] (split-with #(not= &quot;VIA&quot; %) args)
+        n (operations op)
+        route (or (second via) &quot;ANY&quot;)]
+    (when-not (and n (&lt;= (count targets) n)
+                   (every? #(re-matches #&quot;(?:[A-Z0-9@$#]{1,8}|\*)&quot; %) targets)
+                   (or (empty? via) (and (not (and (= op &quot;PASSWORD&quot;) (= route &quot;EPROP&quot;))) (= 2 (count via)) (#{&quot;DIRECT&quot; &quot;MSG&quot; &quot;EPROP&quot;} route)
+                                         (not (#{&quot;HOST UPLOAD&quot; &quot;SMSG EPROP&quot; &quot;EXEC EPROP&quot; &quot;MSG OPERATOR&quot; &quot;CICS STATUS&quot; &quot;SYSLOG ALL&quot;} op)))))
+      (throw (ex-info &quot;Invalid privilege, target or VIA route&quot; {})))
+    [op (vec (take n (concat targets (repeat &quot;*&quot;)))) route]))</pre></details></article><article id='L16'><h2><a href='#L16'>privileged?</a></h2><small>Public · line 16</small><pre>(privileged? [db uid])</pre><p>Only the operator role confers unrestricted direct privileges.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} privileged?
+  &quot;Only the operator role confers unrestricted direct privileges.&quot;
+  [db uid]
+  (= &quot;OPERATOR&quot; (get-in db [:users uid :role])))</pre></details></article><article id='L128'><h2><a href='#L128'>retire-smsg</a></h2><small>Public · line 128</small><pre>(retire-smsg [db])</pre><p>Removes old Operator SMSG rules when opened without re-interpreting them into new rights.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} retire-smsg
+  &quot;Removes old Operator SMSG rules when opened without re-interpreting them into new rights.&quot;
+  [db]
+  (reduce-kv (fn [state uid spec]
+               (if (:grants spec)
+                 (update-in state [:users uid :grants]
+                            #(set (remove (fn [[op _ via]] (or (= op &quot;SMSG OPERATOR&quot;) (= via &quot;SMSG&quot;))) %)))
+                 state))
+             db (:users db)))</pre></details></article></html>

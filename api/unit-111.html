@@ -1,6 +1,6 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.expression</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.expression</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/expression.clj</p><a href='unit-109.html'>esa390.rexx.builtins</a> · <a href='unit-112.html'>esa390.rexx.files</a> · <a href='unit-114.html'>esa390.rexx.parse</a> · <a href='unit-128.html'>esa390.tcpip</a><article id='L51'><h2><a href='#L51'>c2x</a></h2><small>Private · line 51</small><pre>(c2x [x])</pre><p>Outputs the active EBCDIC bytes as hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} c2x
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rexx.expression</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rexx.expression</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rexx/expression.clj</p><a href='unit-109.html'>esa390.rexx.builtins</a> · <a href='unit-112.html'>esa390.rexx.files</a> · <a href='unit-114.html'>esa390.rexx.parse</a> · <a href='unit-130.html'>esa390.tcpip</a><article id='L51'><h2><a href='#L51'>c2x</a></h2><small>Private · line 51</small><pre>(c2x [x])</pre><p>Outputs the active EBCDIC bytes as hex digits.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} c2x
   &quot;Outputs the active EBCDIC bytes as hex digits.&quot;
-  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (p/encode-bytes x))))</pre></details></article><article id='L119'><h2><a href='#L119'>calc</a></h2><small>Private · line 119</small><pre>(calc [ctx op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
+  [x] (s/upper-case (.formatHex (java.util.HexFormat/of) (p/encode-bytes x))))</pre></details></article><article id='L129'><h2><a href='#L129'>calc</a></h2><small>Private · line 129</small><pre>(calc [ctx op a b])</pre><p>Calculates the result of the operator application.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} calc
   &quot;Calculates the result of the operator application.&quot;
   [ctx op a b]
   (let [{:keys [digits fuzz]} (if (:numeric ctx) @(:numeric ctx) {:digits 9 :fuzz 0})
@@ -29,6 +29,16 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (bi/validate! f args)
   (case f
+      (&quot;RXREGISTER&quot; &quot;RXENV&quot;)
+      (str (if-let [control (:environment-control ctx)]
+             (control (if (= f &quot;RXREGISTER&quot;) (str &quot;REGISTER ENVIRONMENT &quot; (s/join &quot; &quot; args)) x))
+             12))
+      &quot;RXCMD&quot; (get-in ctx [:rx-request :command] &quot;&quot;)
+      &quot;RXNAME&quot; (get-in ctx [:rx-request :name] &quot;&quot;)
+      &quot;RXWORD&quot; (str (if-let [cell (get-in ctx [:rx-request :word])] @cell 0))
+      &quot;RXSET&quot; (if-let [cell (get-in ctx [:rx-request :word])]
+                (try (reset! cell (Integer/parseInt (str x))) &quot;0&quot;
+                     (catch NumberFormatException _ &quot;16&quot;)) &quot;12&quot;)
       &quot;SOCKET&quot; (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) &quot;45 EOPNOTSUPP SOCKET unavailable&quot;)
       (&quot;DIAG&quot; &quot;DIAGRC&quot;) (let [verbose (= &quot;?&quot; y)
                                params (if verbose (into [x] (drop 2 args)) args)]
@@ -81,7 +91,7 @@
   (let [v (.toBigIntegerExact (bi/decimal x))]
     (p/check (or n (not (neg? v))) &quot;Negative D2X requires a width&quot;)
     (when n (p/check (&lt;= 0 (num n) 65536) &quot;Bad width&quot;))
-    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L146'><h2><a href='#L146'>evaluate</a></h2><small>Public · line 146</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
+    (width (s/upper-case (.toString (if (neg? v) (.mod v (.shiftLeft BigInteger/ONE (* 4 (num n)))) v) 16)) n)))</pre></details></article><article id='L156'><h2><a href='#L156'>evaluate</a></h2><small>Public · line 156</small><pre>(evaluate [ctx tokens])</pre><p>Evaluates the expression with the variable stock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
   &quot;Evaluates the expression with the variable stock.&quot;
   [ctx tokens]
   (let [ts (atom (seq tokens)) next-token #(first @ts)

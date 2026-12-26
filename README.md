@@ -1,4 +1,6 @@
-# ESA/390 0.82.0
+# ESA/390 0.82.1
+
+[Programmable REXX ADDRESS environments](RXENV.md)
 
 [REXX ADDRESS HOST and upload privileges](HOST.md)
 

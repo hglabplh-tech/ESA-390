@@ -130,7 +130,7 @@ public final class GuestC {
                + " memmove memcmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
-               + " sscanf perror cics_call panel rexx rexx_stem guest_command system return_count pthread_create"
+               + " sscanf perror cics_call panel rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid pli_call asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
@@ -957,6 +957,19 @@ public final class GuestC {
           heap.put(a[3], 4, result[0]);
           return word(0);
         }
+      case "rxregister":
+        if (taskId != 0 || (a.length != 4 && a.length != 5)) return word(16);
+        String registration = "REGISTER ENVIRONMENT " + heap.string(x) + " " + heap.string(y)
+            + " " + heap.string(z) + " " + heap.string(a[3]) + (a.length == 5 ? " " + a[4] : "");
+        return word(Integer.parseInt(device.invoke("rxenv", "RXENV", registration)[0]));
+      case "rxword":
+      case "rxset":
+        if (taskId != 0 || a.length != (id.equals("rxset") ? 1 : 0)) return word(16);
+        return word(Integer.parseInt(device.invoke(id, "RXENV", Integer.toString(x))[0]));
+      case "rxenv":
+        // Never allow a background task to mutate the foreground command scope.
+        if (taskId != 0 || a.length != 1 || x == 0) return word(16);
+        return word(Integer.parseInt(device.invoke("rxenv", "RXENV", heap.string(x))[0]));
       case "return_count":
         return word(returned);
       case "system":

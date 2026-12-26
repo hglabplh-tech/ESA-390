@@ -171,7 +171,7 @@
 
 (defn ^{:static true :edit "2026-12-21"} device
   "Bind standard streams and spool names to a guest. Delegate private filenames to its resolver."
-  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster]}]
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster rx-control rx-request]}]
   (reify Streams$Device
     (namedIpc [_] named-ipc)
     (openVsam [_ id write] (when cluster (cluster id write)))
@@ -188,6 +188,12 @@
               id (s/upper-case name)]
           (when-not (#{"system" "available"} op) (check (re-matches #"[A-Z0-9@$#]{1,8}" id) "Invalid member"))
           (into-array String (map str (case op
+                                        "rxenv" [(if rx-control (rx-control stem) 12)]
+                                        "rxword" [(if-let [cell (:word rx-request)] @cell 0)]
+                                        "rxset" [(if-let [cell (:word rx-request)]
+                                                   (do (reset! cell (Integer/parseInt stem)) 0) 12)]
+                                        "rxcmd" [(or (:command rx-request) "")]
+                                        "rxname" [(or (:name rx-request) "")]
                                         "system" [(if mvs 0 8)]
                                         "available" [(if guest-command 0 8)]
                                         "command" (command-result guest-command id stem)

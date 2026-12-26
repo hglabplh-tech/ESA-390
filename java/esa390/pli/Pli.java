@@ -421,7 +421,8 @@ public final class Pli {
     }
     boolean valid =
         switch (name) {
-          case "PANEL",
+          case "RXREGISTER" -> n == 4 || n == 5;
+          case "RXSET", "RXENV", "PANEL",
                   "PANELVALUE",
                   "PANELNAME",
                   "PANELGET",
@@ -436,7 +437,7 @@ public final class Pli {
               n == 1;
           case "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
           case "DECIMAL", "DEC", "BIN", "BINARY" -> n >= 1 && n <= 3;
-          case "PANELCOUNT", "PANELAID", "PANELRC", "HEAPUSED", "HEAPFREE", "NULL", "PI" -> n == 0;
+          case "RXWORD", "RXCMD", "RXNAME", "PANELCOUNT", "PANELAID", "PANELRC", "HEAPUSED", "HEAPFREE", "NULL", "PI" -> n == 0;
           case "SUBSTR", "INDEX" -> n == 2 || n == 3;
           case "TRANSLATE" -> n == 1 || n == 3;
           case "TCPOPEN",
@@ -2528,6 +2529,18 @@ public final class Pli {
       Object v = enter(f.vm, name, a, f, args);
       return proto == null || proto.result == null ? v : proto.result.coerce(v, f);
     }
+    if (name.equals("RXWORD") || name.equals("RXSET"))
+      return Integer.parseInt(f.vm.device.invoke(name.equals("RXWORD") ? "rxword" : "rxset",
+          "RXENV", a.length == 0 ? "" : Integer.toString(integer(a[0])))[0]);
+    if (name.equals("RXREGISTER")) {
+      String request = "REGISTER ENVIRONMENT " + str(a[0]) + " " + str(a[1]) + " "
+          + str(a[2]) + " " + str(a[3]) + (a.length == 5 ? " " + integer(a[4]) : "");
+      return Integer.parseInt(f.vm.device.invoke("rxenv", "RXENV", request)[0]);
+    }
+    if (name.equals("RXENV"))
+      return Integer.parseInt(f.vm.device.invoke("rxenv", "RXENV", str(a[0]))[0]);
+    if (name.equals("RXCMD") || name.equals("RXNAME"))
+      return f.vm.device.invoke(name.equals("RXCMD") ? "rxcmd" : "rxname", "RXENV", "")[0];
     if (name.startsWith("PANEL")) return f.vm.panel(name, a);
     switch (name) {
       case "HEAPUSED":

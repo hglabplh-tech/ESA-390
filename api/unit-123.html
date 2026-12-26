@@ -1,73 +1,118 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.stream-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.stream-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/stream_test.clj</p><a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-97.html'>esa390.panel-stream</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-124.html'>esa390.subsystem3270</a><article id='L85'><h2><a href='#L85'>color-names</a></h2><small>Test · line 85</small><pre>(color-names [])</pre><p>Map named colors to their terminal attribute values.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Map named colors to their terminal attribute values.&quot;} color-names
-  (doseq [[name k v] [[&quot;Blue&quot; 66 241] [&quot;YELLOW&quot; 66 246] [&quot;Pink&quot; 66 243]
-                      [&quot;Ext-Olive&quot; 225 100] [&quot;EXT-PINK&quot; 225 218]]]
-    (let [field (ps/field &quot;OUTPUT&quot; (str &quot;F 4 5 10 COLOR(&quot; name &quot;) BGCOLOR(ext-olive) OK&quot;))]
-      (is (= {k v 226 100} (:xa field)))))
-  (is (thrown? Exception (ps/field &quot;FIELD&quot; &quot;A 1 1 4 COLOR(OLIVE)&quot;)))
-  (is (thrown? Exception (ps/field &quot;FIELD&quot; &quot;A 1 1 4 COLOR(EXT-UNKNOWN)&quot;))))</pre></details></article><article id='L24'><h2><a href='#L24'>cross-language</a></h2><small>Test · line 24</small><pre>(cross-language [])</pre><p>Exercise the panel interface across guest languages.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise the panel interface across guest languages.&quot;} cross-language
-  (sandbox
-   (fn [root]
-     (let [dir (lab/create! (str root &quot;/lab&quot;))]
-       (with-open [host (cp/open! dir)]
-         (cp/password! host &quot;MAIN&quot; (char-array &quot;TempUser1234&quot;))
-         (let [tok (cp/logon! host &quot;MAIN&quot; (char-array &quot;TempUser1234&quot;))
-               cmd #(cp/command! host tok %)]
-           (is (= &quot;CLIENT STREAM A&quot; (cmd &quot;PANELC CLIENT A&quot;)))
-           (is (thrown? Exception (cmd &quot;PANELD CLIENT A&quot;)))
-           (is (= &quot;CLONE PANEL A&quot; (cmd &quot;PANELD CLIENT A AS CLONE A&quot;)))
-           (cmd &quot;PANELC CLONE&quot;)
-           (is (= (cmd &quot;TYPE CLIENT STREAM A&quot;) (cmd &quot;TYPE CLONE STREAM A&quot;)))
-           (doseq [[key expected] [[:enter &quot;SEARCH&quot;] [:pa1 &quot;CANCEL&quot;] [:pf5 &quot;REFRESH&quot;]]]
-             (binding [rx/*io* {:panel-driver (fn [screen term _]
-                                                (is (s/includes? ((t/display (screen)) 9) &quot;Enter customer details&quot;))
-                                                (term :text &quot;456&quot;) (term :tab) (term :text &quot;Glab&quot;) (term :press key))}]
-               (let [r (cmd &quot;EXEC CLIENT&quot;)]
-                 (is (= 0 (:rc r)))
-                 (is (= expected (get-in r [:variables &quot;PANEL.COMMAND&quot;])))
-                 (when (= key :enter) (is (= &quot;Input: 456 Glab&quot; (second (:output r))))))))
-           (cmd &quot;WRITE CHECK EXEC A /* REXX */\naddress panel\n'compile CLIENT A AS TEST A'\n'decode TEST A'\n'display TEST A'\nexit rc&quot;)
-           (binding [rx/*io* {:panel-driver (fn [_ term _] (term :press :pf3))}]
-             (is (= &quot;EXIT&quot; (get-in (cmd &quot;EXEC CHECK&quot;) [:variables &quot;PANEL.COMMAND&quot;]))))
-           (is (= (cmd &quot;TYPE TEST PANEL A&quot;) (cmd &quot;TYPE CLONE PANEL A&quot;)))
-           (let [job (cp/launch! host tok (cmd &quot;TYPE CLIENT ASSEMBLE A&quot;))]
-             (loop [i 100]
-               (when (and (pos? i) (not (.isDone job)) (not (s/includes? ((t/display (cp/screen host tok)) 1) &quot;Customer directory&quot;)))
-                 (Thread/sleep 10) (recur (dec i))))
-             (is (s/includes? ((t/display (cp/screen host tok)) 1) &quot;Customer directory&quot;))
-             (cp/terminal! host tok :press :pf3)
-             (let [result (.get job 3 java.util.concurrent.TimeUnit/SECONDS)]
-               (is (= 3 (get-in result [:gpr 5])))
-               (is (= 4 (get-in result [:gpr 0])))
-               (is (= 0 (get-in result [:gpr 15])))))))))))</pre></details></article><article id='L61'><h2><a href='#L61'>extended-attributes</a></h2><small>Test · line 61</small><pre>(extended-attributes [])</pre><p>Decode extended 3270 field attributes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Decode extended 3270 field attributes.&quot;} extended-attributes
-  (let [model (ps/parse-source (slurp &quot;CMS/COLORS.PANEL&quot;))
-        stream (ps/encode model)
-        screen (t/write-stream (t/blank) (:stream (ps/build (:fields model))))
-        p (:cursor screen)]
-    (is (= stream (ps/encode (ps/decode stream))))
-    (is (= 244 (get (t/style screen p) 65)))
-    (is (= 255 (get (t/style screen p) 66)))
-    (is (thrown? Exception (t/press screen :enter)))
-    (is (:reply (t/press screen :pf3)))
-    (is (= &quot;ABC&quot; (get-in (t/panel-result (ps/build (:fields model))
-                           (:reply (t/press (t/type-text screen &quot;abc&quot;) :enter))) [:values &quot;NAME&quot;]))))
-  (doseq [idx (range 256)]
-    (let [source (str &quot;OUTPUT SAMPLE 4 2 10 COLOR(&quot; idx &quot;),BGCOLOR(&quot; (- 255 idx) &quot;) Text&quot;)
-          stream (ps/encode (ps/parse-source source))]
-      (is (= stream (ps/encode (ps/parse-source (ps/source (ps/decode stream))))))))
-  (doseq [flag [&quot;COLOR(256)&quot; &quot;BGCOLOR(-1)&quot; &quot;HILITE(BLINK),REVERSE&quot; &quot;COLOR(1),COLOR(RED)&quot;]]
-    (is (thrown? Exception (ps/parse-source (str &quot;FIELD X 1 1 8 &quot; flag)))))
-  (let [a (t/write-stream (t/blank) [245 195 41 2 192 64 66 242 40 65 241 193 40 0 0 194])
-        b (t/write-stream a [241 194 17 64 64 44 1 66 244])]
-    (is (= {66 242 65 241} (t/style a 1)))
-    (is (= {66 244} (t/style b 2)))))</pre></details></article><article id='L10'><h2><a href='#L10'>reversibility</a></h2><small>Test · line 10</small><pre>(reversibility [])</pre><p>Round-trip panel source through the 3270 stream codec.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round-trip panel source through the 3270 stream codec.&quot;} reversibility
-  (doseq [text [(slurp &quot;CMS/CLIENT.PANEL&quot;)
-                &quot;FIELD PIN 1 1 5 HIDDEN,CURSOR\nOUTPUT MSG 24 33 15 - OK\nKEY PA3 BACK\nKEY PF24 EDIT FILE&quot;
-                &quot;OUTPUT MESSAGE 10 5 12 -   status  \nTEXT 24 76 Hello\nFIELD VALUE 1 5 4 NUMERIC 1234&quot;]]
-    (let [stream (ps/encode (ps/parse-source text)) de (ps/decode stream)
-          hex (apply str (map second (re-seq #&quot;DATA ([A-F0-9]+)&quot; stream)))]
-      (is (= stream (ps/encode (ps/parse-source (ps/source de)))))
-      (is (= (:stream (ps/build (:fields de))) (:stream (ps/build (:fields (ps/decode hex))))))
-      (is (thrown? Exception (ps/decode (subs hex 0 (- (count hex) 2)))))))
-  (doseq [text [&quot;TEXT 1 1 hello\nTEXT 1 4 hi&quot; &quot;FIELD N 2 3 5 NUMERIC abc&quot;
-                &quot;TEXT 1 1 OK\nKEY PF25 EXIT&quot; &quot;OUTPUT MSG 2 3 5 CURSOR&quot; &quot;FIELD A 1 1 2 -\nFIELD A 2 1 2 -&quot;]]
-    (is (thrown? Exception (ps/parse-source text)))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/state.clj</p><a href='unit-52.html'>esa390.dasd</a> · <a href='unit-72.html'>esa390.host-io</a><article id='L103'><h2><a href='#L103'>archive!</a></h2><small>Public · line 103</small><pre>(archive! [root db])</pre><p>Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} archive!
+  &quot;Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.&quot;
+  [^Path root db]
+  (let [registered (into {} (for [[id v] (:volumes db)]
+                              [id (.normalize (.toAbsolutePath (.toPath (io/file (:path v)))))]))
+        entries (into {} (for [[id ^Path p] registered]
+                           [(if (= root (.getParent p)) (str (.getFileName p)) (str &quot;external-&quot; id &quot;.dasd&quot;)) p]))
+        files (into entries
+                    (for [f (.listFiles (.toFile root))
+                          :when (and (.isFile f) (not (Files/isSymbolicLink (.toPath f)))
+                                     (re-matches #&quot;(?:[A-Za-z0-9_@$#.-]+\.(?:het|aws|vsam|os|vse|mvs)|cp249\.ckd|SYSLOG(?:\.1)?\.LOG|state\.edn|cics\.img|[A-Z0-9@$#]+-CICS\.img|.+\.mvs\.[0-9a-f-]{36}\.dasd)&quot; (.getName f)))]
+                      [(.getName f) (.toPath f)]))
+        rebased (reduce-kv (fn [d k ^Path p] (assoc-in d [:volumes k :path]
+                                             (str (.resolve root (if (= root (.getParent p)) (str (.getFileName p)) (str &quot;external-&quot; k &quot;.dasd&quot;))))))
+                           db registered)
+        target (.resolve root &quot;shutdown.zip&quot;)]
+    (when (or (not= (count entries) (count registered))
+              (some #{&quot;shutdown.zip&quot; &quot;cp.edn&quot; &quot;state.edn&quot; &quot;directory.lock&quot;} (keys entries)))
+      (throw (ex-info &quot;Volume name collision in portable archive&quot; {})))
+    (hio/call!
+     (fn []
+       (let [tmp (Files/createTempFile root &quot;.checkpoint-&quot; &quot;.tmp&quot; (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (with-open [zip (ZipOutputStream. (io/output-stream (.toFile tmp)))]
+             (.putNextEntry zip (ZipEntry. &quot;cp.edn&quot;))
+             (.write zip (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str rebased)) &quot;UTF-8&quot;))
+             (.closeEntry zip)
+             (doseq [q [:reader :punch :printer]]
+               (.putNextEntry zip (ZipEntry. (str &quot;queue.&quot; (name q))))
+               (.write zip (.getBytes (pr-str (filterv #(= q (:queue %)) (vals (:spool db)))) &quot;UTF-8&quot;))
+               (.closeEntry zip))
+             (doseq [[name ^Path p] files]
+               (.putNextEntry zip (ZipEntry. name))
+               (Files/copy p zip)
+               (.closeEntry zip)))
+           (replace! tmp target)
+           (esa390.dasd.StorageImage/checkpoint (.resolve root &quot;system.3390&quot;) target)
+           (finally (Files/deleteIfExists tmp))))))))</pre></details></article><article id='L143'><h2><a href='#L143'>finish!</a></h2><small>Public · line 143</small><pre>(finish! [{:keys [timer root archive], :as runtime} db])</pre><p>Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} finish!
+  &quot;Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.&quot;
+  [{:keys [timer root archive] :as runtime} db]
+  (.shutdown timer)
+  (.awaitTermination timer 30 TimeUnit/SECONDS)
+  (HostIO/watch root nil)
+  (locking (:gate runtime)
+    (write! (.resolve ^Path root &quot;cp.edn&quot;) db)
+    (mark! runtime)
+    (tick! runtime :stopped)
+    (when @archive (archive! root db))))</pre></details></article><article id='L12'><h2><a href='#L12'>location</a></h2><small>Public · line 12</small><pre>(location [args default])</pre><p>Parses a CLI override, JVM property, environment variable or per-user location file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} location
+  &quot;Parses a CLI override, JVM property, environment variable or per-user location file.&quot;
+  [args default]
+  (let [a (vec (remove #{&quot;--text&quot;} args))
+        cli (cond (empty? a) nil
+                  (and (= 2 (count a)) (= &quot;--state-dir&quot; (first a))) (second a)
+                  (and (= 1 (count a)) (not (s/starts-with? (first a) &quot;--&quot;))) (first a)
+                  :else (throw (ex-info &quot;Usage: [--text] [--state-dir DIRECTORY]&quot; {})))
+        config (io/file (System/getProperty &quot;user.home&quot;) &quot;.esa390&quot; &quot;state-dir.txt&quot;)
+        path (or cli (System/getProperty &quot;esa390.state.dir&quot;) (System/getenv &quot;ESA390_STATE_DIR&quot;)
+                 (when (.isFile config) (s/trim (hio/read-text config :encoding &quot;UTF-8&quot;))) default)]
+    (when (s/blank? path) (throw (ex-info &quot;Empty state directory&quot; {})))
+    (.getCanonicalPath (io/file path))))</pre></details></article><article id='L69'><h2><a href='#L69'>mark!</a></h2><small>Public · line 69</small><pre>(mark! [runtime])</pre><p>Updates the change generation. No CP lock is acquired from a physical I/O thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} mark!
+  &quot;Updates the change generation. No CP lock is acquired from a physical I/O thread.&quot;
+  [runtime] (.incrementAndGet ^AtomicLong (:counter runtime)))</pre></details></article><article id='L49'><h2><a href='#L49'>relocate</a></h2><small>Public · line 49</small><pre>(relocate [db root])</pre><p>External images stay external unless a portable archive is restored.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} relocate
+  &quot;External images stay external unless a portable archive is restored.&quot;
+  [db ^Path root]
+  (let [base (:state-root db)
+        rebase (fn [value]
+                 (let [p (.normalize (.toAbsolutePath (.toPath (io/file value))))
+                       old (when base (.normalize (.toAbsolutePath (.toPath (io/file base)))))
+                       local (.resolve root (.getFileName p))]
+                   (cond
+                     (and old (.startsWith p old)) (str (.resolve root (.relativize old p)))
+                     (and (nil? base) (.isFile (.toFile local))) (str local)
+                     :else value)))
+        vols (into {} (for [[k v] (:volumes db)] [k (update v :path rebase)]))]
+    (-&gt; db (assoc :volumes vols :state-root (str root))
+        (update :users (fn [users]
+                         (into {} (for [[uid u] users]
+                                    [uid (if-let [m (:mvs u)]
+                                           (assoc-in u [:mvs :path] (get-in vols [(:serial m) :path])) u)])))))))</pre></details></article><article id='L27'><h2><a href='#L27'>replace!</a></h2><small>Public · line 27</small><pre>(replace! [temp target])</pre><p>Forces a staged file before atomic publication. Flushes the parent directory where supported.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} replace!
+  &quot;Forces a staged file before atomic publication. Flushes the parent directory where supported.&quot;
+  [^Path temp ^Path target]
+  (with-open [f (FileChannel/open temp (into-array StandardOpenOption [StandardOpenOption/WRITE]))]
+    (.force f true))
+  (Files/move temp target (into-array StandardCopyOption [StandardCopyOption/ATOMIC_MOVE StandardCopyOption/REPLACE_EXISTING]))
+  (try (with-open [d (FileChannel/open (.getParent target) (into-array StandardOpenOption [StandardOpenOption/READ]))]
+         (.force d true))
+       (catch java.io.IOException _ nil)))</pre></details></article><article id='L84'><h2><a href='#L84'>start!</a></h2><small>Public · line 84</small><pre>(start! [root db marker])</pre><p>Starts a daemon metadata tick after the directory lock has been acquired.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} start!
+  &quot;Starts a daemon metadata tick after the directory lock has been acquired.&quot;
+  [^Path root db marker]
+  (let [last-n (get marker :generation 0)
+        period (Long/parseLong (or (System/getProperty &quot;esa390.tick.ms&quot;) &quot;1000&quot;))
+        _ (when-not (&lt;= 50 period 60000) (throw (ex-info &quot;Tick must be 50..60000 ms&quot; {})))
+        timer (Executors/newSingleThreadScheduledExecutor
+               (reify ThreadFactory (newThread [_ task] (doto (Thread. task &quot;ESA390-checkpoint&quot;) (.setDaemon true)))))
+        runtime {:root root :stamp (select-keys db [:vm-version :vm-version-utc]) :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
+                 :closing (atom false) :archive (atom false) :gate (Object.)}]
+    (tick! runtime :running)
+    (HostIO/watch root (:counter runtime))
+    (.scheduleWithFixedDelay timer ^Runnable
+      (fn [] (try (tick! runtime :running)
+                  (catch Exception e (binding [*out* *err*] (println &quot;State tick failed&quot; (.getMessage e))))))
+      period period TimeUnit/MILLISECONDS)
+    runtime))</pre></details></article><article id='L74'><h2><a href='#L74'>tick!</a></h2><small>Public · line 74</small><pre>(tick! [{:keys [counter saved root], :as runtime} phase])</pre><p>Coalesces device closes and metadata commits into a monotonic state marker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} tick!
+  &quot;Coalesces device closes and metadata commits into a monotonic state marker.&quot;
+  [{:keys [counter saved root] :as runtime} phase]
+  (locking runtime
+    (let [n (.get ^AtomicLong counter)]
+      (when (or (not= n @saved) (not= :running phase))
+        (write! (.resolve ^Path root &quot;state.edn&quot;) (assoc (:stamp runtime) :generation n :phase phase :utc (str (java.time.Instant/now))))
+        (reset! saved n)))))</pre></details></article><article id='L38'><h2><a href='#L38'>write!</a></h2><small>Public · line 38</small><pre>(write! [target data])</pre><p>Publishes a complete EDN document on the metadata lane.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} write!
+  &quot;Publishes a complete EDN document on the metadata lane.&quot;
+  [^Path target data]
+  (hio/call!
+   (fn []
+     (let [tmp (Files/createTempFile (.getParent target) &quot;.esa-&quot; &quot;.tmp&quot; (make-array java.nio.file.attribute.FileAttribute 0))]
+       (try (spit (.toFile tmp) (binding [*print-length* nil *print-level* nil] (pr-str data)) :encoding &quot;UTF-8&quot;)
+            (replace! tmp target)
+            (finally (Files/deleteIfExists tmp)))))))</pre></details></article></html>

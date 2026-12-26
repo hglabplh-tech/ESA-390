@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cdevices</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cdevices</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cdevices.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-39.html'>esa390.cms.script</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-80.html'>esa390.jcl</a> · <a href='unit-93.html'>esa390.mvs.storage</a> · <a href='unit-97.html'>esa390.panel-stream</a> · <a href='unit-113.html'>esa390.rexx.panel</a> · <a href='unit-114.html'>esa390.rexx.parse</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-124.html'>esa390.subsystem3270</a> · <a href='unit-136.html'>esa390.vsam</a><article id='L254'><h2><a href='#L254'>batch</a></h2><small>Public · line 254</small><pre>(batch [files emit &amp; [mvs lookup named-ipc]])</pre><p>Restrict batch access to assigned DDs, SYSIN and the job output collector.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} batch
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cdevices</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cdevices</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cdevices.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-39.html'>esa390.cms.script</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-80.html'>esa390.jcl</a> · <a href='unit-93.html'>esa390.mvs.storage</a> · <a href='unit-97.html'>esa390.panel-stream</a> · <a href='unit-113.html'>esa390.rexx.panel</a> · <a href='unit-114.html'>esa390.rexx.parse</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-126.html'>esa390.subsystem3270</a> · <a href='unit-138.html'>esa390.vsam</a><article id='L260'><h2><a href='#L260'>batch</a></h2><small>Public · line 260</small><pre>(batch [files emit &amp; [mvs lookup named-ipc]])</pre><p>Restrict batch access to assigned DDs, SYSIN and the job output collector.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} batch
   &quot;Restrict batch access to assigned DDs, SYSIN and the job output collector.&quot;
   [files emit &amp; [mvs lookup named-ipc]]
   (device {:emit emit :mvs mvs :named-ipc named-ipc :exec #(linked-exec % lookup emit (if mvs {:initial-env &quot;MVS&quot; :default-env &quot;COMMAND&quot; :tcpip-enabled true} {:tcpip-enabled true}))
@@ -65,7 +65,7 @@
           rows (cond (or (nil? result) (= :ok result)) []
                      (sequential? result) result :else [result])]
       (into [(or (:rc r) 0)] (mapcat #(if (= &quot;&quot; %) [&quot;&quot;] (s/split-lines (str %))) rows)))
-    (catch Exception e [(or (:rc (ex-data e)) 8) (or (.getMessage e) &quot;Command failed&quot;)])))</pre></details></article><article id='L308'><h2><a href='#L308'>command-words</a></h2><small>Public · line 308</small><pre>(command-words [program tail])</pre><p>Keep empty quoted operands and embedded spaces. No shell is involved.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} command-words
+    (catch Exception e [(or (:rc (ex-data e)) 8) (or (.getMessage e) &quot;Command failed&quot;)])))</pre></details></article><article id='L314'><h2><a href='#L314'>command-words</a></h2><small>Public · line 314</small><pre>(command-words [program tail])</pre><p>Keep empty quoted operands and embedded spaces. No shell is involved.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} command-words
   &quot;Keep empty quoted operands and embedded spaces. No shell is involved.&quot;
   [program tail]
   (loop [chars (seq tail) quoted false token nil words [program]]
@@ -76,7 +76,7 @@
         (recur (next chars) false nil (if token (conj words token) words))
         :else (recur (next chars) quoted (str token ch) words))
       (do (check (not quoted) &quot;Unclosed quote in CRUN&quot;)
-          (into-array String (if token (conj words token) words))))))</pre></details></article><article id='L219'><h2><a href='#L219'>dataset</a></h2><small>Public · line 219</small><pre>(dataset [{:keys [volume name status vsam spool dummy], :as dd} mode data emit])</pre><p>Resolve a checked sequential DD or a VSAM scan/append stream on an already mounted volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} dataset
+          (into-array String (if token (conj words token) words))))))</pre></details></article><article id='L225'><h2><a href='#L225'>dataset</a></h2><small>Public · line 225</small><pre>(dataset [{:keys [volume name status vsam spool dummy], :as dd} mode data emit])</pre><p>Resolve a checked sequential DD or a VSAM scan/append stream on an already mounted volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} dataset
   &quot;Resolve a checked sequential DD or a VSAM scan/append stream on an already mounted volume.&quot;
   [{:keys [volume name status vsam spool dummy] :as dd} mode data emit]
   (check dd &quot;Unknown DD&quot;)
@@ -108,9 +108,9 @@
         (doseq [row (:spool (jcl/output! (cond-&gt; dd append? (assoc :status &quot;MOD&quot;)) rows))] (emit row))
         (when-not (or append? spool) (byte-array 0)))
       (or (s/starts-with? mode &quot;w&quot;) append?) (byte-array 0)
-      :else (join-records (jcl/input dd) bin))))</pre></details></article><article id='L172'><h2><a href='#L172'>device</a></h2><small>Public · line 172</small><pre>(device [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster]}])</pre><p>Bind standard streams and spool names to a guest. Delegate private filenames to its resolver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} device
+      :else (join-records (jcl/input dd) bin))))</pre></details></article><article id='L172'><h2><a href='#L172'>device</a></h2><small>Public · line 172</small><pre>(device [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster rx-control rx-request]}])</pre><p>Bind standard streams and spool names to a guest. Delegate private filenames to its resolver.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} device
   &quot;Bind standard streams and spool names to a guest. Delegate private filenames to its resolver.&quot;
-  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster]}]
+  [{:keys [emit input reader publish resolve panel exec mvs cics named-ipc guest-command cluster rx-control rx-request]}]
   (reify Streams$Device
     (namedIpc [_] named-ipc)
     (openVsam [_ id write] (when cluster (cluster id write)))
@@ -127,6 +127,12 @@
               id (s/upper-case name)]
           (when-not (#{&quot;system&quot; &quot;available&quot;} op) (check (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; id) &quot;Invalid member&quot;))
           (into-array String (map str (case op
+                                        &quot;rxenv&quot; [(if rx-control (rx-control stem) 12)]
+                                        &quot;rxword&quot; [(if-let [cell (:word rx-request)] @cell 0)]
+                                        &quot;rxset&quot; [(if-let [cell (:word rx-request)]
+                                                   (do (reset! cell (Integer/parseInt stem)) 0) 12)]
+                                        &quot;rxcmd&quot; [(or (:command rx-request) &quot;&quot;)]
+                                        &quot;rxname&quot; [(or (:name rx-request) &quot;&quot;)]
                                         &quot;system&quot; [(if mvs 0 8)]
                                         &quot;available&quot; [(if guest-command 0 8)]
                                         &quot;command&quot; (command-result guest-command id stem)
@@ -192,7 +198,7 @@
     (do (check (and (pos? length) (zero? (mod (alength data) length))) &quot;Partial binary record&quot;)
         (mapv #(java.util.Arrays/copyOfRange data (int %) (int (+ % length))) (range 0 (alength data) length)))
     (mapv #(do (check (&lt;= (count %) length) &quot;Record too long&quot;)
-               (d/encode % (if variable? (count %) length))) (lines data))))</pre></details></article><article id='L322'><h2><a href='#L322'>service</a></h2><small>Public · line 322</small><pre>(service [driver &amp; [cancelled?]])</pre><p>Run a normal or callable length-prefixed C payload in a private checked arena.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} service
+               (d/encode % (if variable? (count %) length))) (lines data))))</pre></details></article><article id='L328'><h2><a href='#L328'>service</a></h2><small>Public · line 328</small><pre>(service [driver &amp; [cancelled?]])</pre><p>Run a normal or callable length-prefixed C payload in a private checked arena.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} service
   &quot;Run a normal or callable length-prefixed C payload in a private checked arena.&quot;
   [driver &amp; [cancelled?]]
   (let [words *command-words*
@@ -230,7 +236,7 @@
             (mapcat (fn [{:keys [id text]}]
                       [(s/upper-case (name id)) (or (get (:values reply) id text) &quot;&quot;)])
                     (sort-by (juxt :row :col) (filter #(and (:input %) (not (:hidden %))) fields))))
-      (rp/filled fields (:values reply) false)))))</pre></details></article><article id='L275'><h2><a href='#L275'>storage-service</a></h2><small>Public · line 275</small><pre>(storage-service [cpu [_ _ _ code]])</pre><p>Allocate aligned storage below (4) or above (120) the line. Release with 5 or 120 and zero length.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} storage-service
+      (rp/filled fields (:values reply) false)))))</pre></details></article><article id='L281'><h2><a href='#L281'>storage-service</a></h2><small>Public · line 281</small><pre>(storage-service [cpu [_ _ _ code]])</pre><p>Allocate aligned storage below (4) or above (120) the line. Release with 5 or 120 and zero length.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} storage-service
   &quot;Allocate aligned storage below (4) or above (120) the line. Release with 5 or 120 and zero length.&quot;
   [cpu [_ _ _ code]]
   (let [p (cc/reg cpu 1) n (cc/reg cpu 0) above (= code 120)

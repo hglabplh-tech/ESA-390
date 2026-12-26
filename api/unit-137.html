@@ -1,37 +1,49 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse.clj</p><a href='unit-33.html'>esa390.cms.decode</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-125.html'>esa390.svc</a><article id='L7'><h2><a href='#L7'>eoj</a></h2><small>Public · line 7</small><pre>(eoj [cpu _])</pre><p>Quit the guest job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} eoj
-  &quot;Quit the guest job.&quot;
-  [cpu _] (assoc cpu :halted? true :termination :eoj))</pre></details></article><article id='L24'><h2><a href='#L24'>install</a></h2><small>Public · line 24</small><pre>(install [cpu devices])</pre><p>Connects the VSE services to the virtual CPU.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
-  &quot;Connects the VSE services to the virtual CPU.&quot;
-  [cpu devices]
-  (assoc cpu :devices devices :svc-catalog catalog
-         :svc-table (assoc (zipmap (range 256) (repeat #'unsupported)) 14 #'eoj)))</pre></details></article><article id='L31'><h2><a href='#L31'>record-service</a></h2><small>Public · line 31</small><pre>(record-service [operation dd])</pre><p>Optional VM extension, not an IBM SVC. Bind a logical file to a private code.
-   R1 = buffer address, R0 = zero-based record index for read, R15 = 0 or EOF 4.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record-service
-  &quot;Optional VM extension, not an IBM SVC. Bind a logical file to a private code.
-   R1 = buffer address, R0 = zero-based record index for read, R15 = 0 or EOF 4.&quot;
-  [operation dd]
-  (fn [cpu _]
-    (let [{:keys [volume name]} (get-in cpu [:devices dd])
-          {:keys [lrecl count]} (d/info volume name)
-          p (bit-and (nth (:gpr cpu) 1) (if (= 1 (:amode31 @(:psw cpu))) 0x7fffffff 0xffffff))
-          idx (bit-and 0xffffffff (nth (:gpr cpu) 0))
-          mem (vec (:memory cpu))
-          end (+ p lrecl)]
-      (when (&gt; end (clojure.core/count mem))
-        (throw (ex-info &quot;Record buffer outside guest memory&quot; {:address p :size lrecl})))
-      (case operation
-        :read (if (&gt;= idx count) (assoc-in cpu [:gpr 15] 4)
-                (let [data (.record ^esa390.dasd.Volume volume name (int idx))]
-                  (-&gt; cpu (assoc-in [:gpr 15] 0)
-                      (assoc :memory (reduce-kv #(assoc %1 (+ p %2) (bit-and 255 %3)) mem (vec data))))))
-        :append (do (d/store! volume name [(byte-array (map unchecked-byte (subvec mem p end)))] true)
-                    (assoc-in cpu [:gpr 15] 0))))))</pre></details></article><article id='L53'><h2><a href='#L53'>run</a></h2><small>Public · line 53</small><pre>(run [program devices opts])</pre><p>Executes the VSE host program.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} run
-  &quot;Executes the VSE host program.&quot;
-  [program devices opts]
-  (let [guest (install (merge (vm/initial-state) (:cpu opts)) devices)
-        ready (reduce-kv svc/install guest (get opts :services {}))]
-    (if (:binary? program)
-      (decode/execute ready program)
-      (vm/run program (assoc opts :cpu ready)))))</pre></details></article><article id='L12'><h2><a href='#L12'>unsupported</a></h2><small>Public · line 12</small><pre>(unsupported [cpu ir])</pre><p>Reports the unavailable service.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unsupported
-  &quot;Reports the unavailable service.&quot;
-  [cpu ir]
-  (throw (ex-info &quot;DOS/VSE SVC not implemented&quot; {:ir ir :pc (:pc cpu)})))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vm_version_test.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.ipl</a> · <a href='unit-136.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>config-gate</a></h2><small>Test · line 47</small><pre>(config-gate [])</pre><p>Check the read-only launch gate and the locked recheck.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the read-only launch gate and the locked recheck.&quot;} config-gate
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (is (= ver/expected (:configuration-version @(:state h)))))
+     (let [f (io/file root &quot;cp.edn&quot;) db (edn/read-string (slurp f))]
+       (is (nil? (ver/config-conflict root)))
+       (spit f (pr-str (dissoc db :configuration-version)))
+       (is (nil? (ver/config-conflict root)))
+       (is (= db (edn/read-string (slurp f))))
+       (doseq [old [(assoc db :configuration-version nil) (assoc db :configuration-version &quot;future&quot;)]]
+         (spit f (pr-str old))
+         (is (string? (ver/config-conflict root)))
+         (is (thrown? Exception (cp/open! root)))
+         (is (= old (edn/read-string (slurp f)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>gate</a></h2><small>Test · line 10</small><pre>(gate [])</pre><p>Verify persistent identity and refusal before any IPL call or checkpoint.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify persistent identity and refusal before any IPL call or checkpoint.&quot;} gate
+  (sandbox
+   (fn [root]
+     (let [m (es/machine root) cmd #(es/issue! m % nil)
+           image (io/file root &quot;cp249.ckd&quot;) conf (io/file root &quot;cp.edn&quot;)
+           state (io/file root &quot;state.edn&quot;) read! #(edn/read-string (slurp %))]
+       (cmd &quot;POWER ON&quot;) (cmd &quot;IPL 249&quot;)
+       (try (is (= :running (:phase @m)))
+            (finally (es/stop! m)))
+       (let [db (read! conf) marker (read! state) stamp (:vm-version-utc db)]
+         (is (= ver/current (:vm-version db) (:vm-version marker) (ver/image-version image)))
+         (is (= stamp (:vm-version-utc marker)))
+         (is (instance? java.time.Instant (java.time.Instant/parse stamp)))
+         (cmd &quot;POWER ON&quot;)
+         (doseq [[file value] [[conf (assoc db :vm-version &quot;future&quot;)]
+                               [conf (dissoc db :vm-version)]
+                               [conf (assoc db :version 2)]
+                               [state (assoc marker :vm-version &quot;future&quot;)]
+                               [state (assoc marker :vm-version-utc &quot;other&quot;)]]]
+           (spit file (pr-str value))
+           (let [before (mapv slurp [conf state])]
+             (with-redefs [ipl/load! (fn [_] (throw (AssertionError. &quot;early IPL&quot;)))]
+               (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;))))
+             (is (= :ready (:phase @m)))
+             (is (= before (mapv slurp [conf state]))))
+           (spit conf (pr-str db)) (spit state (pr-str marker)))
+         (with-open [d (disk/mount (str image) :ckd true)]
+           (disk/record! d 0 0 3 [1] [2]))
+         (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;)))
+         (is (thrown? Exception (ipl/load! image)))
+         (with-open [d (disk/mount (str image) :ckd true)] (ver/stamp-image! d))
+         (cmd &quot;IPL 249&quot;)
+         (try (is (= stamp (:vm-version-utc @(:state (:cp @m)))))
+              (finally (es/stop! m)))
+         (is (&gt; (:generation (read! state)) (:generation marker))))))))</pre></details></article></html>

@@ -1,4 +1,4 @@
-# ADDRESS HOST in ESA/390 0.82.0
+# ADDRESS HOST in ESA/390 0.82.1
 
 A CMS REXX EXEC can exchange individual files with dedicated host directories.
 HOST is an explicit command environment. It never invokes a shell. Plain CMS,
@@ -7,7 +7,7 @@ console retains the independent [trusted transfer commands](TRANSFER.md).
 
 ## First start with an existing VM
 
-Stop the old release cleanly and keep a backup. Start 0.82.0 with the same
+Stop the old release cleanly and keep a backup. Start 0.82.1 with the same
 state directory. Under the CP directory lock, a successful open adds the
 following top-level key to cp.edn only when it is absent.
 

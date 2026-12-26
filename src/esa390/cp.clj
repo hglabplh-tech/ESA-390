@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -36,6 +36,9 @@
     (ensure! n "Use nK or nM")
     (let [v (* (Long/parseLong n) (if (= unit "K") 1024 1048576))]
       (ensure! (<= 65536 v 67108864) "Storage range 64K..64M") v)))
+
+
+(declare c-driver environment-control)
 
 
 ;; CP has the directory lock and the execution pool.
@@ -115,7 +118,7 @@
                   host (->CP file (atom data) (atom {}) ch lock
                              (java.util.concurrent.Executors/newFixedThreadPool 4) runtime)]
               (log/record! host nil "INFO" "CP-START")
-              (cond-> host boot (assoc :boot boot)))
+              (cond-> (assoc host :system-environments (atom {})) boot (assoc :boot boot)))
             (catch Exception e (esa390.CodePage/close) (throw e)))))
       (catch Exception e (.close ch) (throw e))))))
 
@@ -353,7 +356,7 @@
           (swap! (:live cp) update existing assoc :disconnected? false :lease lease :console-address (console-address cp terminal))
           [existing lease true])
         (do
-          (swap! (:live cp) assoc tok {:uid u :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
+          (swap! (:live cp) assoc tok {:uid u :environments (atom {}) :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
                                     :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :execio-cards (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
           [tok lease false])))))
 (declare startup!)
@@ -877,17 +880,17 @@
 
 (defn- ^{:static true :edit "2026-12-20"} run-script
   "Link the script interpreter to the guest commands."
-  [cp tok op filename args & [exact-id]]
+  [cp tok op filename args & [exact-id callback]]
   (ensure! (< *script-level* 8) "CMS script nesting limit")
   (let [name (name! (s/replace filename #"\.EXEC$" ""))
         macro? (= op "XEDIT")
-        [fm source] (locking cp (if exact-id [(last (s/split exact-id #" ")) (cms-command cp tok (str "TYPE " exact-id))]
+        [fm source] (if callback ["*" (:image callback)] (locking cp (if exact-id [(last (s/split exact-id #" ")) (cms-command cp tok (str "TYPE " exact-id))]
                                  (or (get-in (session cp tok) [:resident [name (if macro? "XEDIT" "EXEC")]])
                                    (if macro?
                                   (if-let [src (or (cached-macro cp tok name) (when (and (#{"FLACT" "FLINIT"} name) (not (file-mode cp tok name "XEDIT"))) (assets/text (str "CMS/" name ".XEDIT"))))] ["A" src]
                                    (let [m (file-mode cp tok name "XEDIT")]
                                     [m (cms-command cp tok (str "TYPE " name " XEDIT " m))]))
-                                  (script-source cp tok name)))))
+                                  (script-source cp tok name))))))
         ;; The unchanged laboratory profile from 0.28 activated SMSG automatically.
         source (if (and (= name "PROFILE") (= source "/* REXX */\nsay 'CMS LAB READY'\naddress CMS 'SET SMSG ON'\nexit rc"))
                  (s/replace source "SET SMSG ON" "SET SMSG OFF") source)
@@ -896,6 +899,14 @@
         external rx/*io*
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :cards (:execio-cards (session cp tok))
+            :environment-control #(environment-control cp tok % (atom []))
+            :rx-request (:request callback)
+            :address-dispatch (fn [name line]
+                                (env/dispatch tok (:environments (session cp tok)) name line
+                                              #(c-driver cp tok %1 %2) (:system-environments cp)
+                                              (fn [member image request]
+                                                (run-script cp tok "REXX" member (:command request)
+                                                            nil {:image image :request request}))))
             :host-command (fn [line]
                             ((requiring-resolve 'esa390.host-transfer/issue) cp tok line))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
@@ -935,14 +946,15 @@
                        (fn [] (if (javax.swing.SwingUtilities/isEventDispatchThread)
                                 (javax.swing.JOptionPane/showInputDialog (str (last (:say-lines (session cp tok))) "  /  REXX input"))
                                 (read-line))))
-            :say (fn [line] (when-not (:editor (session cp tok)) (screen-line! cp tok line))
-                   (when-let [f (:echo external)] (f line)))
+            :say (if callback (constantly nil)
+                   (fn [line] (when-not (:editor (session cp tok)) (screen-line! cp tok line))
+                     (when-let [f (:echo external)] (f line))))
             :read-file (fn [id] (locking cp
                          (let [[_ _ mode] (s/split id #" ")]
                            (when (some #{id} (cms-command cp tok (str "FILELIST " mode)))
                              (cms-command cp tok (str "TYPE " id))))))
             :write-file (fn [id data] (locking cp (cms-command cp tok (str "WRITE " id) data)))}]
-    (binding [*script-level* (inc *script-level*) rx/*io* (merge external io)]
+    (binding [*script-level* (inc *script-level*) env/*scope* (env/enter tok) rx/*io* (merge external io)]
       (let [r (script/execute lang source (if args (s/split args #"\s+") []) #(command! cp tok %))]
         (when (= lang :exec2) (doseq [x (:output r)] ((:say io) x)))
         r))))
@@ -2097,16 +2109,31 @@
                            (assoc-in state [:gpr 15] 0))))))
 
 
+(defn- ^{:static true :edit "2026-12-26"} environment-control
+  "Bind the guest API to this session and its accessed CMS disks."
+  [cp tok request output]
+  (env/control tok (:environments (session cp tok)) request
+               (fn [name type] (locking cp (cms-read cp tok name type)))
+               (fn [name tail]
+                 (let [r (run-script cp tok "REXX" name tail)]
+                   (swap! output into (:output r))
+                   (:rc r)))
+               (:system-environments cp) (#{"MAIN" "OPERATOR"} (:uid (session cp tok)))))
+
+
 (defn- ^{:static true :edit "2026-12-21"} c-driver
   "Restrict C streams to the session's current disk mappings, tape, console and spool queues."
-  [cp tok output]
+  [cp tok output & [request]]
   (let [emit (fn [line]
                (ensure! (< (count @output) 4000) "C console output limit")
                (swap! output conj line)
-               (screen-line! cp tok line)
-               (when-let [echo (:echo rx/*io*)] (echo line)))]
+               (when-not request
+                 (screen-line! cp tok line)
+                 (when-let [echo (:echo rx/*io*)] (echo line))))]
     (cd/device
      {:emit emit
+      :rx-control #(environment-control cp tok % output)
+      :rx-request request
       :guest-command (fn [env line]
                        (case env
                          "COMMAND" (command! cp tok line)
@@ -2208,6 +2235,7 @@
           output (atom [])
           guest (-> cpu (assoc :steps 0 :halted? false :operator-check allowed?)
                     (dissoc :response) cms/install (svc/install 202 bridge)
+                    (svc/install 242 (env/service #(environment-control cp tok % output)))
                     (svc/install 254 (cd/service (c-driver cp tok output)))
                     (svc/install 4 cd/storage-service) (svc/install 5 cd/storage-service)
                     (svc/install 120 cd/storage-service)
@@ -2215,8 +2243,9 @@
                     (install-terminal cp tok)
                     (svc/install 250 (fn [s i] (virtual-io cp tok s i)))
                     (svc/install 251 (fn [s i] (virtual-io cp tok s i))))
-          end (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest}))]
-      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check) :svc-table dissoc 4 5 120 254 202 244 245 246 247 248 249 250 251 252 253)))
+          end (binding [env/*scope* (env/enter tok)]
+                (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
+      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check) :svc-table dissoc 4 5 120 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) "ERROR" (str "GUEST " (.getSimpleName (class e))))

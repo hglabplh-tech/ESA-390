@@ -1,5 +1,7 @@
 # ESA/390 0.65.0 · Command output in REXX stems
 
+[Programmable REXX ADDRESS environments](RXENV.md)
+
 See [ADDRESS HOST](HOST.md) for the separate, restricted CMS REXX interface added in 0.82.0.
 
 [Documentation](DOCUMENTATION.md) · [Returns](RETURNS.md) · [CMS/CP/MVS command routing](COMMAND-LINES.md)

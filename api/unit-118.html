@@ -1,66 +1,155 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.sections</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.sections</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/sections.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-107.html'>esa390.relocations</a><article id='L57'><h2><a href='#L57'>assemble</a></h2><small>Public · line 57</small><pre>(assemble [parts build])</pre><p>Link the results of the individual assembler sections.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
-  &quot;Link the results of the individual assembler sections.&quot;
-  [parts build]
-  (let [names (set (keep :name parts))
-        raw (mapv (fn [{:keys [name rows]}] (build rows (disj names name))) parts)
-        exported (reduce (fn [m p]
-                           (reduce (fn [a [sym dom]]
-                                     (if (and (= dom :code) (not= sym (:section p))
-                                              (not (.startsWith (name sym) &quot;@@LIT&quot;)))
-                                       (do (d/check (not (contains? a sym)) &quot;Duplicate symbol&quot; sym)
-                                           (assoc a sym [(:section p) (get-in p [:symbols sym])]))
-                                       a)) m (:domains p))) {} raw)
-        sections (mapv #(dissoc (rel/patch (assoc % :exports exported)) :exports) raw)
-        target (first (:args (:end (first parts))))
-        owners (if (and target (not (re-matches #&quot;\d+&quot; target)))
-                 (filter #(contains? (:symbols %) (keyword (s/upper-case target))) sections)
-                 [(first sections)])
-        _ (d/check (= 1 (count owners)) &quot;Ambiguous or missing entry&quot; target)
-        owner (first owners)
-        entry (cond (nil? target) 0 (re-matches #&quot;\d+&quot; target) (Long/parseLong target)
-                    :else (get-in owner [:symbols (keyword (s/upper-case target))]))]
-    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes owner))))) &quot;Invalid END address&quot; target)
-    (cond-&gt; (assoc (first sections) :entry entry :entry-section (:section owner)
-                   :ended (boolean (:end (first parts))))
-      (&gt; (count parts) 1) (assoc :sections sections))))</pre></details></article><article id='L7'><h2><a href='#L7'>counters</a></h2><small>Private · line 7</small><pre>(counters [rows])</pre><p>Manages the counters of the sections.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} counters
-  &quot;Manages the counters of the sections.&quot;
-  [rows]
-  (let [main (or (:label (first (filter #(#{:START :CSECT :RSECT} (:directive %)) rows))) :main)
-        [order groups _]
-        (reduce (fn [[order groups k] r]
-                  (if (= :LOCTR (:directive r))
-                    (let [n (:label r)]
-                      (d/check n &quot;LOCTR requires a name&quot; r)
-                      (if (contains? groups n) [order groups n]
-                        [(conj order n) (assoc groups n [(d/parse n :DS &quot;0D&quot;)]) n]))
-                    [order (update groups k conj r) k]))
-                [[main] {main []} main] rows)]
-    (mapcat groups order)))</pre></details></article><article id='L43'><h2><a href='#L43'>dummy</a></h2><small>Public · line 43</small><pre>(dummy [st {:keys [label args directive]}])</pre><p>Calculates the field offsets of the DSECT.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} dummy
-  &quot;Calculates the field offsets of the DSECT.&quot;
-  [st {:keys [label args directive]}]
-  (d/check (and label (not (contains? (:externals st) label))) &quot;Duplicate or missing dummy name&quot; label)
-  (let [[length alignment]
-        (reduce (fn [[size a] x]
-                  (let [{:keys [align repeat length type]} (d/data-spec x)]
-                    [(+ size (mod (- size) align) (* repeat (or length (d/widths type 1)))) (max a align)]))
-                [0 1] args)]
-    (d/check (&lt;= 0 length 0xffffff) &quot;Invalid external dummy length&quot; args)
-    (-&gt; st (assoc-in [:externals label] directive)
-        (assoc-in [:dummy-info label] {:length length :alignment alignment}))))</pre></details></article><article id='L23'><h2><a href='#L23'>split</a></h2><small>Public · line 23</small><pre>(split [rows])</pre><p>Separates the source text at section changes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} split
-  &quot;Separates the source text at section changes.&quot;
-  [rows]
-  (let [[order groups _ end]
-        (reduce (fn [[order groups k end] r]
-                  (d/check (nil? end) &quot;Input after END&quot; r)
-                  (cond
-                    (= :END (:directive r)) [order groups k r]
-                    (#{:CSECT :RSECT :START} (:directive r))
-                    (let [n (or (:label r) :DEFAULT)]
-                      (cond
-                        (contains? groups n) [order groups n]
-                        (nil? k) [[n] {n (conj (get groups nil []) r)} n]
-                        :else [(conj order n) (assoc groups n [r]) n]))
-                    :else [order (update groups k (fnil conj []) r) k]))
-                [[] {} nil nil] rows)
-        names (if (seq order) order [nil])]
-    (mapv (fn [n] {:name n :rows (vec (counters (groups n))) :end end}) names)))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rxenv</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rxenv</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rxenv.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-100.html'>esa390.pli</a> · <a href='unit-126.html'>esa390.subsystem3270</a><article id='L47'><h2><a href='#L47'>assemble</a></h2><small>Private · line 47</small><pre>(assemble [source])</pre><p>Prepare a bounded single-section leaf routine with no privileged or I/O services.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assemble
+  &quot;Prepare a bounded single-section leaf routine with no privileged or I/O services.&quot;
+  [source]
+  (let [{:keys [sections instructions locations bytes entry] :as program}
+        (asm/assemble source {:max-image 49152})
+        allowed #{:LA :L :LR :LHI :LH :ST :STH :STC :LM :STM :A :AH :AHI :AR :S :SH :SR
+                  :M :MH :MS :MSR :CR :C :CH :CHI :LTR :NR :N :OR :O :XR :X
+                  :SLL :SRL :SLA :SRA :MVC :CLC :MVI :CLI :BCR :BC :BAS :BASR :BAL :BALR :BCT :BCTR}]
+    (require! (and (nil? sections) (&lt;= 1 (count bytes) 49152)
+                   (&lt;= 0 (.indexOf locations entry)) (every? #(allowed (first %)) instructions)) 16)
+    program))</pre></details></article><article id='L60'><h2><a href='#L60'>assembler-command</a></h2><small>Private · line 60</small><pre>(assembler-command [{:keys [instructions locations bytes entry]} name command word])</pre><p>Enter a fresh problem-state activation. R2 points at a 4096-byte reply area and R3 returns its length.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assembler-command
+  &quot;Enter a fresh problem-state activation. R2 points at a 4096-byte reply area and R3 returns its length.&quot;
+  [{:keys [instructions locations bytes entry]} name command word]
+  (term/check-input command)
+  (let [end (count bytes) input (term/ebcdic command)
+        cpu (-&gt; (vm/initial-state)
+                (assoc :pc (.indexOf locations entry) :psw (psw/new-psw {:problem 1 :amode31 1})
+                       :program-locations (conj locations end)
+                       :memory (into (vec bytes) (repeat (- 65536 end) 0)))
+                (cc/write-b 49152 input) (cc/write-b 57344 (term/ebcdic (format &quot;%-8s&quot; name)))
+                (cc/put-r 0 (count input)) (cc/put-r 1 49152) (cc/put-r 2 53248)
+                (cc/put-r 3 0) (cc/put-r 4 57344) (cc/put-r 5 @word) (cc/put-r 13 57600)
+                (cc/put-r 14 end) (cc/put-r 15 entry))
+        returned (atom false)
+        result (vm/run instructions {:cpu cpu :max-steps 10000
+                                     :trace (fn [before ir after]
+                                              (when (= (count instructions) (:pc after))
+                                                (reset! returned (and (= :BCR (first ir))
+                                                                      (= [15 14] (subvec ir 3))
+                                                                      (= end (cc/reg before 14))))))})
+        n (cc/reg result 3)]
+    (require! @returned 16)
+    (reset! word (cc/reg result 5))
+    {:rc (cc/reg result 15) :output (if (zero? n) [] [(text result (cc/reg result 2) n)])}))</pre></details></article><article id='L116'><h2><a href='#L116'>control</a></h2><small>Public · line 116</small><pre>(control [token resident request lookup execute &amp; [system admin?]])</pre><p>Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} control
+  &quot;Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.&quot;
+  [token resident request lookup execute &amp; [system admin?]]
+  (try
+    (require! (and (string? request) (&lt;= 1 (count request) 4096)
+                   (not (re-find #&quot;[\r\n\x00]&quot; request))) 16)
+    (let [request (record-text request)
+          tokens (s/split (s/upper-case (s/trim request)) #&quot;\s+&quot;)
+          [verb name language member lifetime initial &amp; extra]
+          (if (and (#{&quot;REGISTER&quot; &quot;QUERY&quot; &quot;DROP&quot; &quot;UNREGISTER&quot;} (first tokens))
+                   (= &quot;ENVIRONMENT&quot; (second tokens)))
+            (cons (first tokens) (drop 2 tokens)) tokens)
+          op (if (= verb &quot;UNREGISTER&quot;) &quot;DROP&quot; verb)
+          stores (tables token resident system)
+          monitor (or system resident)]
+      (require! (and name (re-matches #&quot;[A-Z@$#][A-Z0-9@$#]{0,7}&quot; name)) 16)
+      (require! (or (= op &quot;EXEC&quot;) (not (reserved name))) 12)
+      (case op
+        &quot;EXEC&quot; (let [[_ _ tail] (s/split (s/trim request) #&quot;\s+&quot; 3)]
+                 (or (execute name tail) 0))
+        &quot;REGISTER&quot;
+        (let [type ({&quot;C&quot; &quot;C&quot; &quot;PLI&quot; &quot;PLI&quot; &quot;ASM&quot; &quot;ASSEMBLE&quot; &quot;REXX&quot; &quot;EXEC&quot;} language)
+              target (case lifetime
+                       &quot;TRANSIENT&quot; (when (= token (:token *scope*)) (:entries *scope*))
+                       &quot;RESIDENT&quot; resident
+                       &quot;SYSTEM&quot; (do (require! (and system admin? (empty? *active*)) 12) system)
+                       nil)
+              value (if initial (Integer/parseInt initial) 0)]
+          (require! (and type target member (not extra) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; member)) 16)
+          (require! (not (locate stores name)) 4)
+          (require! (&lt; (count @target) 32) 28)
+          ;; No registry lock during disk access, compilation or guest execution.
+          (let [source (try (lookup member type) (catch Exception _ nil))]
+            (require! (seq source) 8)
+            (require! (&lt;= (count source) 65536) 28)
+            (let [image (case language &quot;C&quot; (do (GuestC. source) source)
+                              &quot;PLI&quot; (Pli. source) &quot;ASM&quot; (assemble source) &quot;REXX&quot; source)]
+              (locking monitor
+                (require! (not (locate stores name)) 4)
+                (require! (&lt; (count @target) 32) 28)
+                (swap! target assoc name {:name name :language language :member member
+                                          :lifetime lifetime :image image :word (atom value) :busy (atom false)})
+                0))))
+        (&quot;QUERY&quot; &quot;DROP&quot;)
+        (locking monitor
+          (let [table (locate stores name)]
+            (require! (nil? language) 16)
+            (require! table 8)
+            (when (= op &quot;DROP&quot;)
+              (require! (or (not (identical? table system)) (and admin? (empty? *active*))) 12)
+              (require! (not @(:busy (get @table name))) 12)
+              (swap! table dissoc name))
+            0))
+        16))
+    (catch Exception e (or (:rc (ex-data e)) 16))))</pre></details></article><article id='L193'><h2><a href='#L193'>dispatch</a></h2><small>Public · line 193</small><pre>(dispatch [token resident name command driver system script])</pre><p>Claim a registration briefly under the registry monitor. Execute guest code outside that lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} dispatch
+  &quot;Claim a registration briefly under the registry monitor. Execute guest code outside that lock.&quot;
+  [token resident name command driver system script]
+  (let [entry (locking system
+                (when-let [e (some #(get @% name) (tables token resident system))]
+                  (if (compare-and-set! (:busy e) false true) e :busy)))]
+    (cond
+      (nil? entry) nil
+      (= :busy entry) {:rc 12 :custom-address true}
+      :else
+      (assoc
+       (try
+         (require! (and (&lt; (count *active*) 8) (not (*active* [token name]))) 12)
+         (require! (and (&lt;= (count command) 4096) (not (s/includes? command &quot;\u0000&quot;))) 16)
+         (binding [*active* (conj *active* [token name])
+                   *scope* (enter token)]
+           (invoke-handler entry command driver script))
+         (catch Exception e {:rc (or (:rc (ex-data e)) 24) :error &quot;ADDRESS handler failed&quot;})
+         (finally (reset! (:busy entry) false)))
+       :custom-address true))))</pre></details></article><article id='L86'><h2><a href='#L86'>enter</a></h2><small>Public · line 86</small><pre>(enter [token])</pre><p>Create a child scope. Only nested calls in this same VM may see its parents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} enter
+  &quot;Create a child scope. Only nested calls in this same VM may see its parents.&quot;
+  [token]
+  {:token token :entries (atom {}) :parent (when (= token (:token *scope*)) *scope*)})</pre></details></article><article id='L173'><h2><a href='#L173'>invoke-handler</a></h2><small>Private · line 173</small><pre>(invoke-handler [{:keys [language image word name member]} command driver script])</pre><p>Construct a fresh activation. Commit only the guest state word after a normal return.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} invoke-handler
+  &quot;Construct a fresh activation. Commit only the guest state word after a normal return.&quot;
+  [{:keys [language image word name member]} command driver script]
+  (let [staged (atom @word)
+        request {:command command :name name :word staged}
+        reply (case language
+                &quot;REXX&quot; (select-keys (script member image request) [:rc :output])
+                &quot;ASM&quot;
+                (assembler-command image name command staged)
+                (let [out (atom []) device (driver out request)
+                      cancel (reify BooleanSupplier (getAsBoolean [_] (.isInterrupted (Thread/currentThread))))
+                      rc (if (= language &quot;C&quot;)
+                           (.runCommand (GuestC. image) (Heap. 4096 1048576) device cancel
+                                        (into-array String [name command]))
+                           (.run ^Pli image device cancel 1048576))]
+                  {:rc rc :output @out}))]
+    (reset! word @staged)
+    reply))</pre></details></article><article id='L99'><h2><a href='#L99'>locate</a></h2><small>Private · line 99</small><pre>(locate [stores name])</pre><p>Return the table containing the visible name.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} locate
+  &quot;Return the table containing the visible name.&quot;
+  [stores name]
+  (some #(when (contains? @% name) %) stores))</pre></details></article><article id='L105'><h2><a href='#L105'>record-text</a></h2><small>Private · line 105</small><pre>(record-text [request])</pre><p>Decode RXE1 with fixed character fields so adjacent full-width operands stay distinct.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} record-text
+  &quot;Decode RXE1 with fixed character fields so adjacent full-width operands stay distinct.&quot;
+  [request]
+  (if (and (= 48 (count request)) (s/starts-with? request &quot;RXE1&quot;))
+    (let [[op name language member scope]
+          (map #(s/trim (subs request %1 %2)) [4 12 20 28 36] [12 20 28 36 48])]
+      (require! (#{&quot;REGISTER&quot; &quot;QUERY&quot; &quot;DROP&quot;} op) 16)
+      (s/join &quot; &quot; [op name language member scope]))
+    request))</pre></details></article><article id='L25'><h2><a href='#L25'>require!</a></h2><small>Private · line 25</small><pre>(require! [ok rc])</pre><p>Report a supervisor return code to the guest rather than a host exception.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} require!
+  &quot;Report a supervisor return code to the guest rather than a host exception.&quot;
+  [ok rc]
+  (when-not ok (throw (ex-info &quot;RXENV&quot; {:rc rc}))))</pre></details></article><article id='L38'><h2><a href='#L38'>service</a></h2><small>Public · line 38</small><pre>(service [control])</pre><p>SVC 242 takes the byte count in R0 and the control record address in R1.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} service
+  &quot;SVC 242 takes the byte count in R0 and the control record address in R1.&quot;
+  [control]
+  (fn [cpu _]
+    (cc/put-r cpu 15
+              (try (control (text cpu (cc/reg cpu 1) (cc/reg cpu 0)))
+                   (catch Exception _ 16)))))</pre></details></article><article id='L92'><h2><a href='#L92'>tables</a></h2><small>Private · line 92</small><pre>(tables [token resident system])</pre><p>A system extension has priority over local registrations, including older ones.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} tables
+  &quot;A system extension has priority over local registrations, including older ones.&quot;
+  [token resident system]
+  (let [local (when (= token (:token *scope*)) *scope*)]
+    (concat (when system [system]) (map :entries (take-while some? (iterate :parent local))) [resident])))</pre></details></article><article id='L31'><h2><a href='#L31'>text</a></h2><small>Private · line 31</small><pre>(text [cpu address length])</pre><p>Read a counted EBCDIC buffer inside the guest address space.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} text
+  &quot;Read a counted EBCDIC buffer inside the guest address space.&quot;
+  [cpu address length]
+  (require! (and (&lt;= 0 address) (&lt;= 0 length 4096)) 16)
+  (String. (byte-array (map unchecked-byte (cc/read-b cpu address length))) (term/encoding)))</pre></details></article></html>

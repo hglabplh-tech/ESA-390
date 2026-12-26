@@ -73,7 +73,8 @@
         line (or body line)
         result (try
                  (when (and explicit (or stem dest)) (throw (ex-info "Choose WITH OUTPUT or PIPE STEM, not both" {})))
-                 (cond (= env "HOST")
+                 (cond (= env "RXENV") {:rc (if-let [control (:environment-control ctx)] (control line) 12)}
+                       (= env "HOST")
                        (if-let [host (:host-command ctx)]
                          (let [name (when dest (return-stem dest))
                                reply (host line)]
@@ -88,12 +89,14 @@
                        (#{"PANEL" "3270"} env) (panel/issue ctx line)
                        (= env "XEDIT") (if-let [f (:xedit ctx)] (f line vars) {:rc -3})
                        (and (:route-command ctx) (or (#{"ISPF" "ISPEXEC"} env) (and (#{"MVS" "TSO"} env) (= "MVS" (:initial-env ctx))))) ((:route-command ctx) env line vars)
-                       (not (#{"CP" "CMS" "COMMAND"} env)) {:rc -3 :error (str env " Unknown command " line)}
+                       (not (#{"CP" "CMS" "COMMAND"} env))
+                       (or (when-let [dispatch (:address-dispatch ctx)] (dispatch env line))
+                           {:rc -3 :error (str env " Unknown command " line)})
                        (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-        (let [host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env)
+        (let [host? (or (:custom-address result) (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env))
               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
               named (or explicit stem (when host? @command-return))
               target (or named trap (when host? "CMDRESULT."))
@@ -308,6 +311,8 @@
       (map? line) (control! ctx insert line)
       (= a ":") (when (seq more) (insert [(s/join " " more)]))
       (and (= a "=") (p/variable? op)) (p/assign vars op (evalx more))
+      (and (#{"REGISTER" "UNREGISTER" "QUERY" "DROP"} op) (= a "ENVIRONMENT") (:environment-control ctx))
+      (p/assign vars "RC" ((:environment-control ctx) (s/join " " ts)))
       :else
       (case op
         "SAY" (say (evalx tail))

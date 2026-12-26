@@ -8,11 +8,11 @@
 (def ^:private signatures
   "Required leading values and maximum argument slots. Omitted optionals remain nil."
   (into {}
-        (for [[bounds names] { [0 0] "DIGITS FUZZ FORM USERID LINESIZE"
+        (for [[bounds names] { [0 0] "RXNAME RXCMD RXWORD DIGITS FUZZ FORM USERID LINESIZE"
                                [0 1] "SOURCELINE"
                                [0 2] "XRANGE"
                                [0 3] "RANDOM"
-                               [1 1] "ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
+                               [1 1] "RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
                                [1 2] "TRUNC DATATYPE X2D D2X C2D D2C"
                                [1 3] "VALUE STRIP SPACE BITAND BITOR BITXOR"
                                [1 4] "TRANSLATE"
@@ -20,7 +20,8 @@
                                [2 2] "COPIES FIND WORDINDEX WORDLENGTH WORD"
                                [2 3] "ABBREV CENTER CENTRE COMPARE DELSTR DELWORD INDEX JUSTIFY LASTPOS LEFT POS RIGHT SUBWORD WORDPOS"
                                [2 4] "SUBSTR VERIFY"
-                               [2 5] "INSERT OVERLAY"}
+                               [2 5] "INSERT OVERLAY"
+                               [4 5] "RXREGISTER"}
               name (s/split names #" ")]
           [name bounds])))
 

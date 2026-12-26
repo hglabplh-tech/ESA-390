@@ -71,6 +71,16 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (bi/validate! f args)
   (case f
+      ("RXREGISTER" "RXENV")
+      (str (if-let [control (:environment-control ctx)]
+             (control (if (= f "RXREGISTER") (str "REGISTER ENVIRONMENT " (s/join " " args)) x))
+             12))
+      "RXCMD" (get-in ctx [:rx-request :command] "")
+      "RXNAME" (get-in ctx [:rx-request :name] "")
+      "RXWORD" (str (if-let [cell (get-in ctx [:rx-request :word])] @cell 0))
+      "RXSET" (if-let [cell (get-in ctx [:rx-request :word])]
+                (try (reset! cell (Integer/parseInt (str x))) "0"
+                     (catch NumberFormatException _ "16")) "12")
       "SOCKET" (if (:tcpip-enabled ctx) (tcp/socket-call (:tcp-context ctx) args) "45 EOPNOTSUPP SOCKET unavailable")
       ("DIAG" "DIAGRC") (let [verbose (= "?" y)
                                params (if verbose (into [x] (drop 2 args)) args)]

@@ -10,7 +10,7 @@
   [v msg] (when-not v (throw (ex-info msg {}))) v)
 
 
-(defn- ^{:static true :edit "2026-12-20"} allocate
+(defn ^{:static true :edit "2026-12-20"} allocate
   "Reuse the assigned FBA volume or format a new image."
   [db root uid addr]
   (let [m (get-in db [:users uid :disks addr])]
@@ -22,6 +22,7 @@
             path (str (io/file root (str uid "-" addr "-" id ".fba")))
             vol {:kind :fba :path path :vm-version ver/current :units 2048}
             m {:source [uid addr] :mode "RW" :volume id :start 2 :length 2046}]
+        (check (not (.exists (io/file path))) "Refusing to overwrite an unregistered disk image")
         (disk/format! path :fba id 2048)
         (fs/operate (merge vol m) :init nil nil)
         (-> db (assoc-in [:volumes id] vol) (assoc-in [:users uid :disks addr] m))))))

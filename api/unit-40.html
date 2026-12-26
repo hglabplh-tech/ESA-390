@@ -42,6 +42,7 @@
           (check fs &quot;No readable CPFS generation&quot;)
           (case op
             :list (vec (sort (keys fs)))
+            :dates (:dates (meta fs) {})
             (:read :stored) (let [member (or (fs filename) (throw (ex-info &quot;File not found&quot; {})))]
                               (if (= op :stored) member
                                 (let [text (member-text member)]
@@ -50,9 +51,15 @@
             :rename (do (check (and (fs filename) (not (fs text))
                                     (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}&quot; text)) &quot;Invalid rename, missing source or existing target&quot;)
                         (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
-                              (assoc (dissoc fs filename) text (fs filename))) :ok)
+                              (vary-meta (assoc (dissoc fs filename) text (fs filename))
+                                         update :dates (fn [dates] (assoc (dissoc dates filename) text (get dates filename))))) :ok)
             (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
-                                       (if (= op :write) (assoc fs filename (replacement (fs filename) text)) (dissoc fs filename))) :ok)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-slot</a></h2><small>Private · line 94</small><pre>(read-slot [v p capacity])</pre><p>Checks and reads a storage space of the file system.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} read-slot
+                                       (if (= op :write)
+                                         (let [now (System/currentTimeMillis)
+                                               created (if (contains? fs filename) (first (get-in (meta fs) [:dates filename])) now)]
+                                           (vary-meta (assoc fs filename (replacement (fs filename) text))
+                                                      assoc-in [:dates filename] [created now]))
+                                         (vary-meta (dissoc fs filename) update :dates dissoc filename))) :ok)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-slot</a></h2><small>Private · line 94</small><pre>(read-slot [v p capacity])</pre><p>Checks and reads a storage space of the file system.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} read-slot
   &quot;Checks and reads a storage space of the file system.&quot;
   [v p capacity]
   (let [b (ByteBuffer/wrap (.block ^esa390.dasd.ClassicDisk v (int p)))]
@@ -77,7 +84,7 @@
         :else v))</pre></details></article><article id='L107'><h2><a href='#L107'>save</a></h2><small>Private · line 107</small><pre>(save [v p cap generation files])</pre><p>Writes a new consistent file system status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save
   &quot;Writes a new consistent file system status.&quot;
   [v p cap generation files]
-  (let [b (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str files)) &quot;UTF-8&quot;)
+  (let [b (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) &quot;UTF-8&quot;)
         n (alength b)]
     (check (&lt;= n cap) &quot;CMS minidisk full&quot;)
     (doseq [i (range (quot (+ n 511) 512))]

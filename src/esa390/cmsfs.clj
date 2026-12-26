@@ -107,7 +107,7 @@
 (defn- ^{:static true :edit "2026-12-20"} save
   "Writes a new consistent file system status."
   [v p cap generation files]
-  (let [b (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str files)) "UTF-8")
+  (let [b (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) "UTF-8")
         n (alength b)]
     (check (<= n cap) "CMS minidisk full")
     (doseq [i (range (quot (+ n 511) 512))]
@@ -134,6 +134,7 @@
           (check fs "No readable CPFS generation")
           (case op
             :list (vec (sort (keys fs)))
+            :dates (:dates (meta fs) {})
             (:read :stored) (let [member (or (fs filename) (throw (ex-info "File not found" {})))]
                               (if (= op :stored) member
                                 (let [text (member-text member)]
@@ -142,6 +143,12 @@
             :rename (do (check (and (fs filename) (not (fs text))
                                     (re-matches #"[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}" text)) "Invalid rename, missing source or existing target")
                         (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
-                              (assoc (dissoc fs filename) text (fs filename))) :ok)
+                              (vary-meta (assoc (dissoc fs filename) text (fs filename))
+                                         update :dates (fn [dates] (assoc (dissoc dates filename) text (get dates filename))))) :ok)
             (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
-                                       (if (= op :write) (assoc fs filename (replacement (fs filename) text)) (dissoc fs filename))) :ok)))))))
+                                       (if (= op :write)
+                                         (let [now (System/currentTimeMillis)
+                                               created (if (contains? fs filename) (first (get-in (meta fs) [:dates filename])) now)]
+                                           (vary-meta (assoc fs filename (replacement (fs filename) text))
+                                                      assoc-in [:dates filename] [created now]))
+                                         (vary-meta (dissoc fs filename) update :dates dissoc filename))) :ok)))))))

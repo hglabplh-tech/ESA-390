@@ -5,7 +5,7 @@ changes. Starting with 0.81.5 the VM cannot launch a migration executable.
 
 | Identifier | Meaning |
 |---|---|
-| 0.82.2 | Software release |
+| 0.82.3 | Software release |
 | :configuration-version | CP configuration compatibility, from native/vm-config.version |
 | :vm-version | Physical format, VM-VER-0208b3fb-ec51-4a31-94ce-3d8e288217f0 |
 | :version 1 | Original CP directory layout number |

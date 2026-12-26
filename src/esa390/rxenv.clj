@@ -159,7 +159,7 @@
                 (require! (not (locate stores name)) 4)
                 (require! (< (count @target) 32) 28)
                 (swap! target assoc name {:name name :language language :member member
-                                          :lifetime lifetime :arena arena :image image :word (atom value) :busy (atom false)})
+                                          :lifetime lifetime :arena arena :image image :word (atom value) :busy (atom false) :queue (atom [])})
                 0))))
         ("QUERY" "DROP")
         (locking monitor
@@ -168,7 +168,7 @@
             (require! table 8)
             (when (= op "DROP")
               (require! (or (not (identical? table system)) (and admin? (empty? *active*))) 12)
-              (require! (not @(:busy (get @table name))) 12)
+              (let [e (get @table name)] (require! (and (not @(:busy e)) (empty? @(:queue e))) 12))
               (swap! table dissoc name))
             0))
         16))
@@ -199,12 +199,34 @@
     reply))
 
 
+(defn- ^{:static true :edit "2026-12-26"} claim
+  "Serialize SYSTEM requests in arrival order. Never block a nested handler on another busy service."
+  [monitor e]
+  (let [q (:queue e) ticket (Object.)]
+    (cond
+      (and (empty? @q) (compare-and-set! (:busy e) false true)) e
+      (or (not= "SYSTEM" (:lifetime e)) (seq *active*)) :busy
+      :else
+      (do
+        (swap! q conj ticket)
+        (try
+          (loop []
+            (cond
+              (not (identical? e (get @monitor (:name e)))) :busy
+              (and (identical? ticket (first @q)) (compare-and-set! (:busy e) false true)) e
+              :else (do (.wait ^Object monitor) (recur))))
+          (catch InterruptedException _ (.interrupt (Thread/currentThread)) :busy)
+          (finally
+            (swap! q #(filterv (fn [item] (not (identical? ticket item))) %))
+            (.notifyAll ^Object monitor)))))))
+
+
 (defn ^{:static true :edit "2026-12-26"} dispatch
   "Claim a registration briefly under the registry monitor. Execute guest code outside that lock."
   [token resident name command driver system script]
   (let [entry (locking system
                 (when-let [e (some #(get @% name) (tables token resident system))]
-                  (if (compare-and-set! (:busy e) false true) e :busy)))]
+                  (claim system e)))]
     (cond
       (nil? entry) nil
       (= :busy entry) {:rc 12 :custom-address true}
@@ -217,5 +239,5 @@
                    *scope* (enter token)]
            (invoke-handler entry command driver script))
          (catch Exception e {:rc (or (:rc (ex-data e)) 24) :error "ADDRESS handler failed"})
-         (finally (reset! (:busy entry) false)))
+         (finally (locking system (reset! (:busy entry) false) (.notifyAll ^Object system))))
        :custom-address true))))

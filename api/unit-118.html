@@ -1,4 +1,4 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rxenv</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rxenv</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rxenv.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-100.html'>esa390.pli</a> · <a href='unit-126.html'>esa390.subsystem3270</a><article id='L47'><h2><a href='#L47'>assemble</a></h2><small>Private · line 47</small><pre>(assemble [source])</pre><p>Prepare a bounded single-section leaf routine with no privileged or I/O services.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assemble
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rxenv</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rxenv</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/rxenv.clj</p><a href='unit-10.html'>esa390.PSW</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-100.html'>esa390.pli</a> · <a href='unit-127.html'>esa390.subsystem3270</a><article id='L47'><h2><a href='#L47'>assemble</a></h2><small>Private · line 47</small><pre>(assemble [source])</pre><p>Prepare a bounded single-section leaf routine with no privileged or I/O services.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assemble
   &quot;Prepare a bounded single-section leaf routine with no privileged or I/O services.&quot;
   [source]
   (let [{:keys [sections instructions locations bytes entry] :as program}
@@ -35,7 +35,26 @@
       ;; Never retain the previous command or reply in the ABI scratch buffers.
       (reset! arena (:memory (cc/write-b result 49152 (repeat 8192 0)))))
     (reset! word (cc/reg result 5))
-    {:rc (cc/reg result 15) :output (if (zero? n) [] [(text result (cc/reg result 2) n)])}))</pre></details></article><article id='L120'><h2><a href='#L120'>control</a></h2><small>Public · line 120</small><pre>(control [token resident request lookup execute &amp; [system admin?]])</pre><p>Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} control
+    {:rc (cc/reg result 15) :output (if (zero? n) [] [(text result (cc/reg result 2) n)])}))</pre></details></article><article id='L202'><h2><a href='#L202'>claim</a></h2><small>Private · line 202</small><pre>(claim [monitor e])</pre><p>Serialize SYSTEM requests in arrival order. Never block a nested handler on another busy service.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} claim
+  &quot;Serialize SYSTEM requests in arrival order. Never block a nested handler on another busy service.&quot;
+  [monitor e]
+  (let [q (:queue e) ticket (Object.)]
+    (cond
+      (and (empty? @q) (compare-and-set! (:busy e) false true)) e
+      (or (not= &quot;SYSTEM&quot; (:lifetime e)) (seq *active*)) :busy
+      :else
+      (do
+        (swap! q conj ticket)
+        (try
+          (loop []
+            (cond
+              (not (identical? e (get @monitor (:name e)))) :busy
+              (and (identical? ticket (first @q)) (compare-and-set! (:busy e) false true)) e
+              :else (do (.wait ^Object monitor) (recur))))
+          (catch InterruptedException _ (.interrupt (Thread/currentThread)) :busy)
+          (finally
+            (swap! q #(filterv (fn [item] (not (identical? ticket item))) %))
+            (.notifyAll ^Object monitor)))))))</pre></details></article><article id='L120'><h2><a href='#L120'>control</a></h2><small>Public · line 120</small><pre>(control [token resident request lookup execute &amp; [system admin?]])</pre><p>Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} control
   &quot;Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.&quot;
   [token resident request lookup execute &amp; [system admin?]]
   (try
@@ -77,7 +96,7 @@
                 (require! (not (locate stores name)) 4)
                 (require! (&lt; (count @target) 32) 28)
                 (swap! target assoc name {:name name :language language :member member
-                                          :lifetime lifetime :arena arena :image image :word (atom value) :busy (atom false)})
+                                          :lifetime lifetime :arena arena :image image :word (atom value) :busy (atom false) :queue (atom [])})
                 0))))
         (&quot;QUERY&quot; &quot;DROP&quot;)
         (locking monitor
@@ -86,16 +105,16 @@
             (require! table 8)
             (when (= op &quot;DROP&quot;)
               (require! (or (not (identical? table system)) (and admin? (empty? *active*))) 12)
-              (require! (not @(:busy (get @table name))) 12)
+              (let [e (get @table name)] (require! (and (not @(:busy e)) (empty? @(:queue e))) 12))
               (swap! table dissoc name))
             0))
         16))
-    (catch Exception e (or (:rc (ex-data e)) 16))))</pre></details></article><article id='L202'><h2><a href='#L202'>dispatch</a></h2><small>Public · line 202</small><pre>(dispatch [token resident name command driver system script])</pre><p>Claim a registration briefly under the registry monitor. Execute guest code outside that lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} dispatch
+    (catch Exception e (or (:rc (ex-data e)) 16))))</pre></details></article><article id='L224'><h2><a href='#L224'>dispatch</a></h2><small>Public · line 224</small><pre>(dispatch [token resident name command driver system script])</pre><p>Claim a registration briefly under the registry monitor. Execute guest code outside that lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} dispatch
   &quot;Claim a registration briefly under the registry monitor. Execute guest code outside that lock.&quot;
   [token resident name command driver system script]
   (let [entry (locking system
                 (when-let [e (some #(get @% name) (tables token resident system))]
-                  (if (compare-and-set! (:busy e) false true) e :busy)))]
+                  (claim system e)))]
     (cond
       (nil? entry) nil
       (= :busy entry) {:rc 12 :custom-address true}
@@ -108,7 +127,7 @@
                    *scope* (enter token)]
            (invoke-handler entry command driver script))
          (catch Exception e {:rc (or (:rc (ex-data e)) 24) :error &quot;ADDRESS handler failed&quot;})
-         (finally (reset! (:busy entry) false)))
+         (finally (locking system (reset! (:busy entry) false) (.notifyAll ^Object system))))
        :custom-address true))))</pre></details></article><article id='L90'><h2><a href='#L90'>enter</a></h2><small>Public · line 90</small><pre>(enter [token])</pre><p>Create a child scope. Only nested calls in this same VM may see its parents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} enter
   &quot;Create a child scope. Only nested calls in this same VM may see its parents.&quot;
   [token]

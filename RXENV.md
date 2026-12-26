@@ -1,4 +1,4 @@
-# Programmable REXX ADDRESS environments in ESA390 0.82.2
+# Programmable REXX ADDRESS environments in ESA390 0.82.3
 
 A CMS program can install a named command handler, call an EXEC and
 receive the EXEC's exit code. The EXEC addresses that handler with ordinary
@@ -96,11 +96,11 @@ over any earlier private names. A visible registration cannot be replaced.
 A handler runs with the caller's authority, including CMS disk search,
 device access and HOST policy. It never inherits the registrar's credentials.
 Only publish reviewed code from a trusted source. The entire SYSTEM address space is shared
-between callers and must not contain credentials or private data. A busy
-entry rejects a concurrent call. The API does not provide a privileged
+between callers and must not contain credentials or private data. A busy SYSTEM
+entry queues concurrent top-level requests in FIFO order. The API does not provide a privileged
 kernel plug-in, an automatic restart service or cross-machine persistence.
 
-## Resident program storage in 0.82.2
+## Resident program storage in 0.82.3
 
 Registration pins the program. The first ADDRESS request initializes its private
 working storage under the caller's authority. Each subsequent request resumes
@@ -147,7 +147,7 @@ SAY RC. UNREGISTER ENVIRONMENT COUNTER releases the registration.
 Register it again to start at 1. Two names for the same source have
 independent storage. SYSTEM shares the same data between users including
 after registrar logoff. Do not retain secrets or user-specific access decisions.
-I/O handles, cancellation and execution budgets are request-local. Busy
+I/O handles, cancellation and execution budgets are request-local. Nested busy
 calls return 12. A failed operation may have modified service memory.
 Only RXWORD has a staged commit guarantee. Drop and reinstall a damaged
 service. Removal releases the runtime for JVM garbage collection. It does
@@ -313,7 +313,7 @@ Manage both registrations using [RXCTL](CMS/RXCTL.C).
 
 EXEC passes through the program result. A handler can return its own codes.
 Unknown ADDRESS targets retain the interpreter's existing RC of -3.
-Concurrent use of a busy handler and callback cycles return 12. The
+Busy private handlers, nested waits and callback cycles return 12. The
 limits are 32 registrations per table, 65,536 source characters per
 member, eight nested handler names, 4,096 command characters, and 4,096
 bytes per assembler input or reply. C and PL/I handlers get a separate

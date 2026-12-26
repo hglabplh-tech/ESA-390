@@ -5,7 +5,7 @@
 Start the packaged application with an absolute path, for example on macOS
 
     sh start.sh --state-dir "$HOME/Virtual Machines/ESA390"
-    java -Desa390.tick.ms=500 -jar ESA390-0.82.2.jar --state-dir "$HOME/Virtual Machines/ESA390"
+    java -Desa390.tick.ms=500 -jar ESA390-0.82.3.jar --state-dir "$HOME/Virtual Machines/ESA390"
 
 For double click, put one absolute directory path in ~/.esa390/state-dir.txt (UTF-8, no quotes or shell variables). Precedence is --state-dir or positional directory, JVM property esa390.state.dir, ESA390_STATE_DIR, configuration file, then ~/.esa390/cp-home for packaged launches. An empty or missing directory creates a fresh lab. Verify the path with QUERY STATE at the operator console. Use POWER ON, IPL 249 and normal logon. Only one CP may own a directory. Back up older installations before upgrading.
 

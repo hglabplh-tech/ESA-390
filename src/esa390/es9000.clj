@@ -155,7 +155,9 @@
             (let [host (cp/open! dir image) boot (:boot host)]
               (reset! (:archive (:runtime host)) true)
               (swap! m assoc :cp host :region-cache (atom {}) :boot boot :phase :running :cics (delay (region/disk-region host (str dir "/cics.img"))))
-              "IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE"))
+              (let [{:keys [rc output error]} (:sysprof host)]
+                (str "IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400\nCP READY  /  CMS AVAILABLE"
+                     (when rc (str "\nSYSPROF EXEC A RC " rc "\n" (or error (s/join "\n" output))))))))
         :else
         (do
           (check cp "IPL 249 first")

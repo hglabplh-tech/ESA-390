@@ -1,18 +1,73 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.source</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.source</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/source.clj</p><a href='unit-55.html'>esa390.directives</a><article id='L6'><h2><a href='#L6'>synonyms</a></h2><small>Public · line 6</small><pre>(synonyms [source])</pre><p>Replaces synonyms in the order of their OPSYN definitions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} synonyms
-  &quot;Replaces synonyms in the order of their OPSYN definitions.&quot;
-  [source]
-  (loop [[line &amp; more] (s/split-lines source) table {} out []]
-    (if-not line (s/join &quot;\n&quot; out)
-      (let [[_ a b] (re-matches #&quot;(?i)\s*([A-Z@#$][A-Z0-9@#$]*)\s+OPSYN(?:\s+(\w+))?\s*&quot; line)]
-        (if a
-          (recur more (assoc table (s/upper-case a) (when b (get table (s/upper-case b) (s/upper-case b)))) out)
-          (let [[_ prefix first-op tail] (re-matches #&quot;(\s*)(\S+)(.*)&quot; line)
-                [_ space op rest] (when tail (re-matches #&quot;(\s+)(\S+)(.*)&quot; tail))
-                key1 (some-&gt; first-op s/upper-case) key2 (some-&gt; op s/upper-case)
-                emit (fn [key] (or (table key) (throw (ex-info &quot;Deleted operation&quot; {:op key}))))]
-            (recur more table
-                   (conj out (cond
-                               (re-find #&quot;^\s*([;*]|$)&quot; line) line
-                               (contains? table key1) (str prefix (emit key1) tail)
-                               (contains? table key2) (str prefix first-op space (emit key2) rest)
-                               :else line)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.services-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.services-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/services_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-118.html'>esa390.rxenv</a> · <a href='unit-127.html'>esa390.subsystem3270</a><article id='L65'><h2><a href='#L65'>conflicts</a></h2><small>Test · line 65</small><pre>(conflicts [])</pre><p>Preserve existing operator files and unrelated MAIN devices during adoption.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Preserve existing operator files and unrelated MAIN devices during adoption.&quot;} conflicts
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/state&quot;)) image (str dir &quot;/cp249.ckd&quot;)]
+       (with-open [h (cp/open! dir)]
+         (cp/admin! h &quot;INSTALL CMS OPERATOR AB&quot;)
+         (cp/admin! h &quot;LINK DISK OPERATOR 192 MAIN 194 R&quot;)
+         (cp/command! h (a/login h &quot;OPERATOR&quot;) &quot;WRITE PRIVATE DATA A Original&quot;))
+       (with-open [h (cp/open! dir image)]
+         (let [m (a/login h &quot;MAIN&quot;) op (a/login h &quot;OPERATOR&quot;)
+               c #(cp/command! h m %)]
+           (is (= [&quot;OPERATOR&quot; &quot;192&quot;] (get-in @(:state h) [:users &quot;MAIN&quot; :disks &quot;194&quot; :source])))
+           (is (= &quot;Original&quot; (cp/command! h op &quot;TYPE PRIVATE DATA A&quot;)))
+           (is (empty? (c &quot;LISTFILES D&quot;)))
+           (c &quot;WRITE NOTE DATA D Hello&quot;)
+           (is (= &quot;Hello&quot; (cp/command! h op &quot;TYPE NOTE DATA D&quot;)))
+           (let [before (first (c &quot;LISTFILE NOTE DATA D (ALLDATES&quot;))]
+             (c &quot;RENAME NOTE DATA D OTHER DATA D&quot;)
+             (is (= (.replace ^String before &quot;NOTE&quot; &quot;OTHER&quot;) (first (c &quot;LISTFILE OTHER DATA D (ALLDATES&quot;)))))
+           (c &quot;WRITE SYSPROF EXEC D /* REXX */ exit 17&quot;)))
+       (with-open [h (cp/open! dir image)]
+         (is (= 17 (:rc (:sysprof h))))
+         (is (= [&quot;OTHER DATA D&quot;] (cp/command! h (a/login h &quot;MAIN&quot;) &quot;LISTFILE OTHER DATA D&quot;))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>fifo</a></h2><small>Test · line 9</small><pre>(fifo [])</pre><p>Drive a concurrent service with one blocked request and ordered callers.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive a concurrent service with one blocked request and ordered callers.&quot;} fifo
+  (let [system (atom {}) local (atom {}) started (promise) gate (promise) seen (atom [])
+        ctl #(env/control :m local % (fn [_ _] &quot;/* REXX */&quot;) nil system true)
+        send! (fn [id] (future
+                         (env/dispatch id local &quot;TEST&quot; (str id) nil system
+                           (fn [_ _ {:keys [command]}]
+                             (swap! seen conj command)
+                             (when (= id 1) (deliver started true) (deref gate 10000 nil))
+                             (if (= id 3) (throw (Exception. &quot;test failure&quot;)) {:rc id :output [command]})))))
+        enqueue (fn [id] (let [job (send! id)]
+                           (loop [n 500]
+                             (when (and (pos? n) (&lt; (count @(:queue (@system &quot;TEST&quot;))) (dec id)))
+                               (Thread/sleep 5) (recur (dec n))))
+                           job))]
+    (is (= 0 (ctl &quot;REGISTER TEST REXX HANDLER SYSTEM&quot;)))
+    (let [one (send! 1) _ (is (deref started 5000 nil)) jobs (mapv enqueue [2 3 4])]
+      (is (= 12 (ctl &quot;DROP TEST&quot;)))
+      (deliver gate true)
+      (is (= [1 2 24 4] (mapv #(:rc (deref % 10000 nil)) (cons one jobs))))
+      (is (= [&quot;1&quot; &quot;2&quot; &quot;3&quot; &quot;4&quot;] @seen))
+      (is (= 0 (ctl &quot;DROP TEST&quot;))))))</pre></details></article><article id='L32'><h2><a href='#L32'>profile</a></h2><small>Test · line 32</small><pre>(profile [])</pre><p>Install SYSPROF via MAIN, restart CP, verify TSO and timestamps.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Install SYSPROF via MAIN, restart CP, verify TSO and timestamps.&quot;} profile
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/state&quot;)) image (str dir &quot;/cp249.ckd&quot;)
+           profile (slurp &quot;CMS/SYSPROF.EXEC&quot;) ]
+       (with-open [h (cp/open! dir image)]
+         (is (:absent (:sysprof h)))
+         (let [m (a/login h &quot;MAIN&quot;) c #(cp/command! h m %)]
+           (doseq [line [&quot;CREATE USER MVSG 1M&quot; &quot;INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;
+                         &quot;CREATE USER VSE 1M&quot; &quot;INSTALL VSE VSE 150 VSE001 8 MAIN&quot;]]
+             (cp/admin! h line))
+           (c (str &quot;WRITE SYSPROF EXEC D &quot; profile))
+           (is (= [&quot;SYSPROF EXEC D&quot;] (c &quot;LISTFILES * * D&quot;)))
+           (let [list! #(first (c &quot;LISTFILES * * D (ALLDATES&quot;)) row (list!)]
+             (is (re-find #&quot;LAST-CHANGED 20.*CREATED 20&quot; row))
+             (Thread/sleep 1100)
+             (c (str &quot;WRITE SYSPROF EXEC D &quot; profile))
+             (is (not= row (list!)))
+             (is (= (last (clojure.string/split row #&quot;CREATED &quot;)) (last (clojure.string/split (list!) #&quot;CREATED &quot;)))))
+           (c &quot;EXEC FILELIST * * D (ALLDATES&quot;)
+           (let [screen (t/display (cp/screen h m))]
+             (is (re-find #&quot;Created&quot; (screen 1)))
+             (is (re-find #&quot;SYSPROF.*20\d\d-.*20\d\d-&quot; (screen 2))))))
+       (with-open [h (cp/open! dir)] (is (empty? @(:live h))))
+       (with-open [h (cp/open! dir image)]
+         (is (= 0 (:rc (:sysprof h))) (str (:sysprof h)))
+         (is (some #{&quot;VSE startup RC 0&quot;} (:output (:sysprof h))))
+         (is (= #{&quot;MVSG&quot; &quot;VSE&quot;} (set (map :uid (vals @(:live h))))))
+         (is (every? :disconnected? (vals @(:live h))))
+         (is (:ready @(:mvs-state (first (filter #(= &quot;MVSG&quot; (:uid %)) (vals @(:live h)))))))
+         (is (= profile (cp/command! h (a/login h &quot;OPERATOR&quot;) &quot;TYPE SYSPROF EXEC A&quot;))))))))</pre></details></article></html>

@@ -1,5 +1,7 @@
 # VM/CMS · Register and memory on the supervisor call
 
+[SYSPROF and CMS file dates](SERVICES.md)
+
 [Guest C library, devices and storage services](C-DEVICES.md)
 
 This profile decodes the caller’s register and memory inputs to a supervisor call. The default SVC stub records those inputs. It leaves entry-frame creation, host service execution and return-code handling to the installed service.

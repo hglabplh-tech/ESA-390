@@ -1,23 +1,118 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/state_test.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-123.html'>esa390.state</a><article id='L9'><h2><a href='#L9'>cold-boot</a></h2><small>Test · line 9</small><pre>(cold-boot [])</pre><p>Restart the system from persisted state.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Restart the system from persisted state.&quot;} cold-boot
-  (sandbox
-   (fn [root]
-     (let [dir (lab/create! (str root &quot;/data&quot;)) dest (str root &quot;/moved&quot;)
-           saved (with-open [h (cp/open! dir)]
-                   (reset! (:archive (:runtime h)) true)
-                   (let [tok (accounts/login h &quot;MAIN&quot;) reg (r/disk-region h (str dir &quot;/cics.img&quot;))
-                         rt (:runtime h) n (.get (:counter rt))]
-                     (cp/command! h tok &quot;WRITE MINE DATA A hello&quot;)
-                     (store/tick! rt :running)
-                     (is (&gt; @(:saved rt) n))
-                     (is (= 0 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
-                     (r/snapshot reg)))]
-       (is (.isFile (io/file dir &quot;shutdown.zip&quot;)))
-       (is (.renameTo (io/file dir) (io/file dest)))
-       (with-open [h (cp/open! dest)]
-         (let [tok (cp/logon! h &quot;MAIN&quot; (char-array &quot;Temporary test fixture&quot;))
-               actual (r/snapshot (r/disk-region h (str dest &quot;/cics.img&quot;)))
-               resource-keys [:file :cwa :ts :td :journal]]
-           (is (= &quot;hello&quot; (cp/command! h tok &quot;TYPE MINE DATA A&quot;)))
-           (is (= (select-keys saved resource-keys) (select-keys actual resource-keys)))
-           (is (empty? (:locks actual)))
-           (is (empty? (:tasks actual)))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/state.clj</p><a href='unit-52.html'>esa390.dasd</a> · <a href='unit-72.html'>esa390.host-io</a><article id='L103'><h2><a href='#L103'>archive!</a></h2><small>Public · line 103</small><pre>(archive! [root db])</pre><p>Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} archive!
+  &quot;Streams the cold-boot state to a fresh ZIP. Include registered external disks by value, never arbitrary host directories.&quot;
+  [^Path root db]
+  (let [registered (into {} (for [[id v] (:volumes db)]
+                              [id (.normalize (.toAbsolutePath (.toPath (io/file (:path v)))))]))
+        entries (into {} (for [[id ^Path p] registered]
+                           [(if (= root (.getParent p)) (str (.getFileName p)) (str &quot;external-&quot; id &quot;.dasd&quot;)) p]))
+        files (into entries
+                    (for [f (.listFiles (.toFile root))
+                          :when (and (.isFile f) (not (Files/isSymbolicLink (.toPath f)))
+                                     (re-matches #&quot;(?:[A-Za-z0-9_@$#.-]+\.(?:het|aws|vsam|os|vse|mvs)|cp249\.ckd|SYSLOG(?:\.1)?\.LOG|state\.edn|cics\.img|[A-Z0-9@$#]+-CICS\.img|.+\.mvs\.[0-9a-f-]{36}\.dasd)&quot; (.getName f)))]
+                      [(.getName f) (.toPath f)]))
+        rebased (reduce-kv (fn [d k ^Path p] (assoc-in d [:volumes k :path]
+                                             (str (.resolve root (if (= root (.getParent p)) (str (.getFileName p)) (str &quot;external-&quot; k &quot;.dasd&quot;))))))
+                           db registered)
+        target (.resolve root &quot;shutdown.zip&quot;)]
+    (when (or (not= (count entries) (count registered))
+              (some #{&quot;shutdown.zip&quot; &quot;cp.edn&quot; &quot;state.edn&quot; &quot;directory.lock&quot;} (keys entries)))
+      (throw (ex-info &quot;Volume name collision in portable archive&quot; {})))
+    (hio/call!
+     (fn []
+       (let [tmp (Files/createTempFile root &quot;.checkpoint-&quot; &quot;.tmp&quot; (make-array java.nio.file.attribute.FileAttribute 0))]
+         (try
+           (with-open [zip (ZipOutputStream. (io/output-stream (.toFile tmp)))]
+             (.putNextEntry zip (ZipEntry. &quot;cp.edn&quot;))
+             (.write zip (.getBytes (binding [*print-length* nil *print-level* nil] (pr-str rebased)) &quot;UTF-8&quot;))
+             (.closeEntry zip)
+             (doseq [q [:reader :punch :printer]]
+               (.putNextEntry zip (ZipEntry. (str &quot;queue.&quot; (name q))))
+               (.write zip (.getBytes (pr-str (filterv #(= q (:queue %)) (vals (:spool db)))) &quot;UTF-8&quot;))
+               (.closeEntry zip))
+             (doseq [[name ^Path p] files]
+               (.putNextEntry zip (ZipEntry. name))
+               (Files/copy p zip)
+               (.closeEntry zip)))
+           (replace! tmp target)
+           (esa390.dasd.StorageImage/checkpoint (.resolve root &quot;system.3390&quot;) target)
+           (finally (Files/deleteIfExists tmp))))))))</pre></details></article><article id='L143'><h2><a href='#L143'>finish!</a></h2><small>Public · line 143</small><pre>(finish! [{:keys [timer root archive], :as runtime} db])</pre><p>Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} finish!
+  &quot;Stops future ticks, flushes the directory and optionally publishes a portable archive while CP still owns its lock.&quot;
+  [{:keys [timer root archive] :as runtime} db]
+  (.shutdown timer)
+  (.awaitTermination timer 30 TimeUnit/SECONDS)
+  (HostIO/watch root nil)
+  (locking (:gate runtime)
+    (write! (.resolve ^Path root &quot;cp.edn&quot;) db)
+    (mark! runtime)
+    (tick! runtime :stopped)
+    (when @archive (archive! root db))))</pre></details></article><article id='L12'><h2><a href='#L12'>location</a></h2><small>Public · line 12</small><pre>(location [args default])</pre><p>Parses a CLI override, JVM property, environment variable or per-user location file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} location
+  &quot;Parses a CLI override, JVM property, environment variable or per-user location file.&quot;
+  [args default]
+  (let [a (vec (remove #{&quot;--text&quot;} args))
+        cli (cond (empty? a) nil
+                  (and (= 2 (count a)) (= &quot;--state-dir&quot; (first a))) (second a)
+                  (and (= 1 (count a)) (not (s/starts-with? (first a) &quot;--&quot;))) (first a)
+                  :else (throw (ex-info &quot;Usage: [--text] [--state-dir DIRECTORY]&quot; {})))
+        config (io/file (System/getProperty &quot;user.home&quot;) &quot;.esa390&quot; &quot;state-dir.txt&quot;)
+        path (or cli (System/getProperty &quot;esa390.state.dir&quot;) (System/getenv &quot;ESA390_STATE_DIR&quot;)
+                 (when (.isFile config) (s/trim (hio/read-text config :encoding &quot;UTF-8&quot;))) default)]
+    (when (s/blank? path) (throw (ex-info &quot;Empty state directory&quot; {})))
+    (.getCanonicalPath (io/file path))))</pre></details></article><article id='L69'><h2><a href='#L69'>mark!</a></h2><small>Public · line 69</small><pre>(mark! [runtime])</pre><p>Updates the change generation. No CP lock is acquired from a physical I/O thread.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} mark!
+  &quot;Updates the change generation. No CP lock is acquired from a physical I/O thread.&quot;
+  [runtime] (.incrementAndGet ^AtomicLong (:counter runtime)))</pre></details></article><article id='L49'><h2><a href='#L49'>relocate</a></h2><small>Public · line 49</small><pre>(relocate [db root])</pre><p>External images stay external unless a portable archive is restored.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} relocate
+  &quot;External images stay external unless a portable archive is restored.&quot;
+  [db ^Path root]
+  (let [base (:state-root db)
+        rebase (fn [value]
+                 (let [p (.normalize (.toAbsolutePath (.toPath (io/file value))))
+                       old (when base (.normalize (.toAbsolutePath (.toPath (io/file base)))))
+                       local (.resolve root (.getFileName p))]
+                   (cond
+                     (and old (.startsWith p old)) (str (.resolve root (.relativize old p)))
+                     (and (nil? base) (.isFile (.toFile local))) (str local)
+                     :else value)))
+        vols (into {} (for [[k v] (:volumes db)] [k (update v :path rebase)]))]
+    (-&gt; db (assoc :volumes vols :state-root (str root))
+        (update :users (fn [users]
+                         (into {} (for [[uid u] users]
+                                    [uid (if-let [m (:mvs u)]
+                                           (assoc-in u [:mvs :path] (get-in vols [(:serial m) :path])) u)])))))))</pre></details></article><article id='L27'><h2><a href='#L27'>replace!</a></h2><small>Public · line 27</small><pre>(replace! [temp target])</pre><p>Forces a staged file before atomic publication. Flushes the parent directory where supported.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} replace!
+  &quot;Forces a staged file before atomic publication. Flushes the parent directory where supported.&quot;
+  [^Path temp ^Path target]
+  (with-open [f (FileChannel/open temp (into-array StandardOpenOption [StandardOpenOption/WRITE]))]
+    (.force f true))
+  (Files/move temp target (into-array StandardCopyOption [StandardCopyOption/ATOMIC_MOVE StandardCopyOption/REPLACE_EXISTING]))
+  (try (with-open [d (FileChannel/open (.getParent target) (into-array StandardOpenOption [StandardOpenOption/READ]))]
+         (.force d true))
+       (catch java.io.IOException _ nil)))</pre></details></article><article id='L84'><h2><a href='#L84'>start!</a></h2><small>Public · line 84</small><pre>(start! [root db marker])</pre><p>Starts a daemon metadata tick after the directory lock has been acquired.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} start!
+  &quot;Starts a daemon metadata tick after the directory lock has been acquired.&quot;
+  [^Path root db marker]
+  (let [last-n (get marker :generation 0)
+        period (Long/parseLong (or (System/getProperty &quot;esa390.tick.ms&quot;) &quot;1000&quot;))
+        _ (when-not (&lt;= 50 period 60000) (throw (ex-info &quot;Tick must be 50..60000 ms&quot; {})))
+        timer (Executors/newSingleThreadScheduledExecutor
+               (reify ThreadFactory (newThread [_ task] (doto (Thread. task &quot;ESA390-checkpoint&quot;) (.setDaemon true)))))
+        runtime {:root root :stamp (select-keys db [:vm-version :vm-version-utc]) :timer timer :counter (AtomicLong. (inc last-n)) :saved (atom nil)
+                 :closing (atom false) :archive (atom false) :gate (Object.)}]
+    (tick! runtime :running)
+    (HostIO/watch root (:counter runtime))
+    (.scheduleWithFixedDelay timer ^Runnable
+      (fn [] (try (tick! runtime :running)
+                  (catch Exception e (binding [*out* *err*] (println &quot;State tick failed&quot; (.getMessage e))))))
+      period period TimeUnit/MILLISECONDS)
+    runtime))</pre></details></article><article id='L74'><h2><a href='#L74'>tick!</a></h2><small>Public · line 74</small><pre>(tick! [{:keys [counter saved root], :as runtime} phase])</pre><p>Coalesces device closes and metadata commits into a monotonic state marker.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} tick!
+  &quot;Coalesces device closes and metadata commits into a monotonic state marker.&quot;
+  [{:keys [counter saved root] :as runtime} phase]
+  (locking runtime
+    (let [n (.get ^AtomicLong counter)]
+      (when (or (not= n @saved) (not= :running phase))
+        (write! (.resolve ^Path root &quot;state.edn&quot;) (assoc (:stamp runtime) :generation n :phase phase :utc (str (java.time.Instant/now))))
+        (reset! saved n)))))</pre></details></article><article id='L38'><h2><a href='#L38'>write!</a></h2><small>Public · line 38</small><pre>(write! [target data])</pre><p>Publishes a complete EDN document on the metadata lane.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} write!
+  &quot;Publishes a complete EDN document on the metadata lane.&quot;
+  [^Path target data]
+  (hio/call!
+   (fn []
+     (let [tmp (Files/createTempFile (.getParent target) &quot;.esa-&quot; &quot;.tmp&quot; (make-array java.nio.file.attribute.FileAttribute 0))]
+       (try (spit (.toFile tmp) (binding [*print-length* nil *print-level* nil] (pr-str data)) :encoding &quot;UTF-8&quot;)
+            (replace! tmp target)
+            (finally (Files/deleteIfExists tmp)))))))</pre></details></article></html>

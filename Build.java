@@ -44,7 +44,7 @@ class Build {
     /** Compile sources, copy resources and publish the JAR only after successful packaging. */
     static void build(Path jar,Path work) throws Exception {
         for(String input:List.of("runtime/clojure.jar","src/icons/es9000.png","CICS/src/cics/languages.clj",
-                "src/esa390/batch_languages.clj","src/esa390/mvs/station.clj","java/esa390/cobol/Cobol72.java",
+                "src/esa390/rxenv.clj","src/esa390/host_transfer.clj","src/esa390/batch_languages.clj","src/esa390/mvs/station.clj","java/esa390/cobol/Cobol72.java",
                 "java/esa390/fortran/Fortran77.java","java/esa390/c/GuestIpc.java","java/esa390/c/NamedIpc.java"))
             if(!Files.isRegularFile(Path.of(input))) throw new IOException("Missing "+input+" - extract the complete source ZIP");
         Path classes=Files.createDirectory(work.resolve("classes"));

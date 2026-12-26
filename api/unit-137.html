@@ -1,49 +1,82 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vm_version_test.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-78.html'>esa390.ipl</a> · <a href='unit-136.html'>esa390.vm-version</a><article id='L47'><h2><a href='#L47'>config-gate</a></h2><small>Test · line 47</small><pre>(config-gate [])</pre><p>Check the read-only launch gate and the locked recheck.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the read-only launch gate and the locked recheck.&quot;} config-gate
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (is (= ver/expected (:configuration-version @(:state h)))))
-     (let [f (io/file root &quot;cp.edn&quot;) db (edn/read-string (slurp f))]
-       (is (nil? (ver/config-conflict root)))
-       (spit f (pr-str (dissoc db :configuration-version)))
-       (is (nil? (ver/config-conflict root)))
-       (is (= db (edn/read-string (slurp f))))
-       (doseq [old [(assoc db :configuration-version nil) (assoc db :configuration-version &quot;future&quot;)]]
-         (spit f (pr-str old))
-         (is (string? (ver/config-conflict root)))
-         (is (thrown? Exception (cp/open! root)))
-         (is (= old (edn/read-string (slurp f)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>gate</a></h2><small>Test · line 10</small><pre>(gate [])</pre><p>Verify persistent identity and refusal before any IPL call or checkpoint.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify persistent identity and refusal before any IPL call or checkpoint.&quot;} gate
-  (sandbox
-   (fn [root]
-     (let [m (es/machine root) cmd #(es/issue! m % nil)
-           image (io/file root &quot;cp249.ckd&quot;) conf (io/file root &quot;cp.edn&quot;)
-           state (io/file root &quot;state.edn&quot;) read! #(edn/read-string (slurp %))]
-       (cmd &quot;POWER ON&quot;) (cmd &quot;IPL 249&quot;)
-       (try (is (= :running (:phase @m)))
-            (finally (es/stop! m)))
-       (let [db (read! conf) marker (read! state) stamp (:vm-version-utc db)]
-         (is (= ver/current (:vm-version db) (:vm-version marker) (ver/image-version image)))
-         (is (= stamp (:vm-version-utc marker)))
-         (is (instance? java.time.Instant (java.time.Instant/parse stamp)))
-         (cmd &quot;POWER ON&quot;)
-         (doseq [[file value] [[conf (assoc db :vm-version &quot;future&quot;)]
-                               [conf (dissoc db :vm-version)]
-                               [conf (assoc db :version 2)]
-                               [state (assoc marker :vm-version &quot;future&quot;)]
-                               [state (assoc marker :vm-version-utc &quot;other&quot;)]]]
-           (spit file (pr-str value))
-           (let [before (mapv slurp [conf state])]
-             (with-redefs [ipl/load! (fn [_] (throw (AssertionError. &quot;early IPL&quot;)))]
-               (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;))))
-             (is (= :ready (:phase @m)))
-             (is (= before (mapv slurp [conf state]))))
-           (spit conf (pr-str db)) (spit state (pr-str marker)))
-         (with-open [d (disk/mount (str image) :ckd true)]
-           (disk/record! d 0 0 3 [1] [2]))
-         (is (thrown-with-msg? Exception #&quot;migration required&quot; (cmd &quot;IPL 249&quot;)))
-         (is (thrown? Exception (ipl/load! image)))
-         (with-open [d (disk/mount (str image) :ckd true)] (ver/stamp-image! d))
-         (cmd &quot;IPL 249&quot;)
-         (try (is (= stamp (:vm-version-utc @(:state (:cp @m)))))
-              (finally (es/stop! m)))
-         (is (&gt; (:generation (read! state)) (:generation marker))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vm-version</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vm-version</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vm_version.clj</p><a href='unit-30.html'>esa390.classic</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-124.html'>esa390.state</a><article id='L28'><h2><a href='#L28'>bytes037</a></h2><small>Private · line 28</small><pre>(bytes037 [text])</pre><p>Use fixed EBCDIC before the guest code page has been selected.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} bytes037
+  &quot;Use fixed EBCDIC before the guest code page has been selected.&quot;
+  [^String text] (mapv #(bit-and 255 %) (.getBytes text &quot;Cp037&quot;)))</pre></details></article><article id='L107'><h2><a href='#L107'>config-conflict</a></h2><small>Public · line 107</small><pre>(config-conflict [root])</pre><p>Adopt a missing key under lock. Show the CLI hint only for a real mismatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} config-conflict
+  &quot;Adopt a missing key under lock. Show the CLI hint only for a real mismatch.&quot;
+  [root]
+  (let [file (io/file root &quot;cp.edn&quot;) first-read (read-document file)
+        db (if (and first-read (not (contains? first-read :configuration-version)))
+             (with-open [raf (java.io.RandomAccessFile. (io/file root &quot;directory.lock&quot;) &quot;rw&quot;)
+                         lock (or (.tryLock (.getChannel raf)) (throw (ex-info &quot;CP already active&quot; {})))]
+               (initialize! root (read-document file)))
+             first-read)]
+    (when (and db (not= expected (:configuration-version db)))
+      (str &quot;Configuration migration required. VM startup stopped.\nExpected &quot; expected
+           &quot;\nFound &quot; (pr-str (:configuration-version db)) &quot;\nDirectory: &quot; root
+           &quot;\nRun the offline administration CLI: vm-admin MIGRATE CHECK \&quot;&quot; root &quot;\&quot;&quot;))))</pre></details></article><article id='L47'><h2><a href='#L47'>image-version</a></h2><small>Public · line 47</small><pre>(image-version [path])</pre><p>Inspect the boot image read-only while CP owns the state lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} image-version
+  &quot;Inspect the boot image read-only while CP owns the state lock.&quot;
+  [path]
+  (with-open [d (disk/mount (str path) :ckd false)]
+    (track-version (disk/records d 0 0))))</pre></details></article><article id='L94'><h2><a href='#L94'>initialize!</a></h2><small>Private · line 94</small><pre>(initialize! [root db])</pre><p>Adopt an unstamped configuration exactly once while holding directory.lock.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} initialize!
+  &quot;Adopt an unstamped configuration exactly once while holding directory.lock.&quot;
+  [root db]
+  (if (or (nil? db) (contains? db :configuration-version)) db
+    (do
+      (when-not (and (= 1 (:version db)) (map? (:users db)) (map? (:volumes db))
+                     (not (.exists (io/file root &quot;.migration-pending&quot;))))
+        (throw (ex-info &quot;Cannot initialize incomplete CP configuration&quot; {})))
+      (let [stamped (assoc db :configuration-version expected)]
+        (state/write! (.toPath (io/file root &quot;cp.edn&quot;)) stamped)
+        stamped))))</pre></details></article><article id='L65'><h2><a href='#L65'>inspect</a></h2><small>Private · line 65</small><pre>(inspect [root image])</pre><p>Report each incompatible component, keeping credentials out of diagnostics.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} inspect
+  &quot;Report each incompatible component, keeping credentials out of diagnostics.&quot;
+  [root image]
+  (let [db (read-document (io/file root &quot;cp.edn&quot;))
+        marker (read-document (io/file root &quot;state.edn&quot;))
+        local (io/file root &quot;cp249.ckd&quot;)
+        _ (when (and (not db) marker) (throw (ex-info &quot;Missing cp.edn&quot; {})))
+        versions (cond-&gt; {}
+                   db (assoc :cp (:vm-version db) :state (:vm-version marker))
+                   image (assoc :image (image-version image))
+                   (and (not image) (.exists local)) (assoc :image (image-version local)))
+        issues (into {} (remove #(= current (val %)) versions))
+        issues (cond-&gt; issues
+                 (and db (not= 1 (:version db))) (assoc :directory-format (:version db))
+                 (and db (:ipl-installed db) (not (.isFile local))) (assoc :boot-file :missing)
+                 (and db (or (not (string? (:vm-version-utc db)))
+                             (not= (:vm-version-utc db) (:vm-version-utc marker))))
+                 (assoc :stamp :missing-or-inconsistent))]
+    (when (and db (empty? issues))
+      (Instant/parse (:vm-version-utc db))
+      (when-not (and (map? (:users db)) (map? (:volumes db))
+                     (integer? (:generation marker)) (&lt;= 0 (:generation marker) (- Long/MAX_VALUE 2)))
+        (throw (ex-info &quot;Invalid CP directory or state generation&quot; {}))))
+    {:directory db :marker marker :root root :image image :target current
+     :issues (reduce-kv (fn [m id v]
+                          (if (= current (:vm-version v)) m
+                            (assoc m [:volume id] (:vm-version v)))) issues (:volumes db))}))</pre></details></article><article id='L122'><h2><a href='#L122'>preflight!</a></h2><small>Public · line 122</small><pre>(preflight! [root image])</pre><p>Recheck the format under the CP lock. Only the offline CLI can migrate.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} preflight!
+  &quot;Recheck the format under the CP lock. Only the offline CLI can migrate.&quot;
+  [root image]
+  (let [{:keys [directory issues] :as snapshot} (inspect root image)]
+    (when (or (seq issues) (.exists (io/file root &quot;.migration-pending&quot;))
+              (and (contains? directory :configuration-version) (not= expected (:configuration-version directory))))
+      (throw (ex-info (str &quot;VM migration required before IPL. Use the offline administration CLI. &quot;
+                           (pr-str issues)) {:type :migration-required})))
+    (assoc snapshot :directory (initialize! root directory))))</pre></details></article><article id='L54'><h2><a href='#L54'>read-document</a></h2><small>Private · line 54</small><pre>(read-document [file])</pre><p>Read exactly one EDN form. Do not ignore a trailing corrupt document.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} read-document
+  &quot;Read exactly one EDN form. Do not ignore a trailing corrupt document.&quot;
+  [file]
+  (when (.exists ^java.io.File file)
+    (let [reader (java.io.PushbackReader. (java.io.StringReader. (hio/read-text file :encoding &quot;UTF-8&quot;)))
+          end (Object.) data (edn/read reader)]
+      (when-not (and (map? data) (identical? end (edn/read {:eof end} reader)))
+        (throw (ex-info (str &quot;Invalid VM metadata &quot; (.getName ^java.io.File file)) {})))
+      data)))</pre></details></article><article id='L22'><h2><a href='#L22'>stamp</a></h2><small>Public · line 22</small><pre>(stamp [db])</pre><p>Record when this state adopted its format. Normal boots preserve this instant.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp
+  &quot;Record when this state adopted its format. Normal boots preserve this instant.&quot;
+  [db]
+  (assoc db :configuration-version expected :vm-version current :vm-version-utc (str (Instant/now))))</pre></details></article><article id='L33'><h2><a href='#L33'>stamp-image!</a></h2><small>Public · line 33</small><pre>(stamp-image! [device])</pre><p>Write compatibility metadata into record three of a newly built boot track.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} stamp-image!
+  &quot;Write compatibility metadata into record three of a newly built boot track.&quot;
+  [device]
+  (disk/record! device 0 0 3 (bytes037 &quot;VMVER&quot;) (bytes037 current)))</pre></details></article><article id='L39'><h2><a href='#L39'>track-version</a></h2><small>Public · line 39</small><pre>(track-version [track])</pre><p>Read the dedicated version record without interpreting any IPL instructions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} track-version
+  &quot;Read the dedicated version record without interpreting any IPL instructions.&quot;
+  [track]
+  (when-let [r (some #(when (= 3 (:id %)) %) track)]
+    (when (= (bytes037 &quot;VMVER&quot;) (:key r))
+      (String. (byte-array (map unchecked-byte (:data r))) &quot;Cp037&quot;))))</pre></details></article></html>

@@ -27,7 +27,7 @@
   "Create a full-screen directory, keeping the previous buffer in its ring."
   [old spec ids]
   (let [e (x/init (str "FILE LIST " spec) (s/join "\n" ids))]
-    (-> e (assoc :directory spec :lines (vec ids) :top 1 :prefixes {} :command-draft ""
+    (-> e (assoc :directory spec :date-view (meta ids) :lines (vec ids) :top 1 :prefixes {} :command-draft ""
                  :ring (if old (conj (:ring old []) (dissoc old :ring)) []))
         (assoc-in [:settings :pf] default-pf)
         (select-row 1))))
@@ -56,16 +56,22 @@
   "Draw protected filenames, editable prefixes, status, command line and current PF legend."
   [e]
   (let [r (if (and (pos? (:pos e)) (not (:focus-command e))) (+ 2 (- (:pos e) (:top e))) 22)
-        col (if (= r 22) 6 1)]
+        col (if (= r 22) 6 1)
+        {:keys [dates all?]} (:date-view e)
+        width (if dates (if all? 16 36) 40)]
     (assoc (t/write-stream (t/blank)
       (concat [245 194]
               (p/field 0 0 40 79 (format "%-40.40s %d files  Row %d/%d" (:id e) (x/size e) (:pos e) (x/size e)))
-              (p/field 1 0 32 79 "Prefix command                           Filename  Filetype  Mode")
+              (p/field 1 0 32 79 (if dates (str (format (str "%-" (inc width) "s") "Prefix") "Filename Filetype M  Last changed (UTC)" (when all? "  Created (UTC)"))
+                                             "Prefix command                           Filename  Filetype  Mode"))
               (mapcat (fn [r]
                         (if-let [id (row-id e r)]
-                          (concat (p/field r 0 0 40 (get (:prefixes e) id ""))
-                                  (p/field r 41 (if (= id (get (:lines e) (dec (:pos e)))) 40 32)
-                                           38 (apply format "%-9s %-9s %s" (s/split id #" "))))
+                          (concat (p/field r 0 0 width (get (:prefixes e) id ""))
+                                  (p/field r (inc width) (if (= id (get (:lines e) (dec (:pos e)))) 40 32)
+                                           (- 78 width) (if dates
+                                             (let [[u c] (dates id)]
+                                               (str (apply format "%-8s %-8s %s " (s/split id #" ")) u (when all? (str " " c))))
+                                             (apply format "%-9s %-9s %s" (s/split id #" ")))))
                           (p/field r 0 32 79 ""))) (range 2 21))
               (p/field 21 0 40 79 (:message e))
               (p/field 22 0 32 4 "===>") (p/field 22 5 0 74 (:command-draft e))
@@ -80,7 +86,7 @@
   (let [rows (t/display screen)]
     (-> (reduce (fn [buf r]
                   (if-let [id (and (odd? (get (:fields screen) (* 80 r) 0)) (row-id e r))]
-                    (let [v (s/trim (subs (rows r) 1 41))]
+                    (let [v (s/trim (subs (rows r) 1 (if-let [v (:date-view e)] (if (:all? v) 17 37) 41)))]
                       (if (seq v) (assoc-in buf [:prefixes id] v) (update buf :prefixes dissoc id)))
                     buf)) e (range 2 21))
         (assoc :command-draft (s/trim (subs (rows 22) 6)) :focus-command (= 22 (quot (:cursor screen) 80))
@@ -100,14 +106,14 @@
         e (assoc (select-row (if page? (update e :top + delta) e) target) :focus-command false)
         v (render e)]
     (if (zero? (:pos e)) v
-      (assoc v :cursor (+ (* 80 (+ 2 (- (:pos e) (:top e)))) (if (<= 1 c 40) c 1))))))
+      (assoc v :cursor (+ (* 80 (+ 2 (- (:pos e) (:top e)))) (if (<= 1 c (if-let [v (:date-view e)] (if (:all? v) 16 36) 40)) c 1))))))
 
 
 (defn ^{:static true :edit "2026-12-22"} stroke
   "Handle edit/navigation keys without allowing edits to the protected filename columns."
   [screen key text shift]
   (let [r (quot (:cursor screen) 80) c (mod (:cursor screen) 80)
-        cmd? (= r 22) lo (if cmd? 6 1) hi (if cmd? 79 40)
+        cmd? (= r 22) lo (if cmd? 6 1) hi (if cmd? 79 (if-let [v (:date-view (:filelist screen))] (if (:all? v) 16 36) 40))
         input? (and (or cmd? (row-id (:filelist screen) r)) (<= lo c hi))
         at #(assoc screen :cursor (+ (* r 80) %))]
     (case key
@@ -134,7 +140,7 @@
 (defn ^{:static true :edit "2026-12-22"} refresh-buffer
   "Rescan files, keeping the selected ID where possible, and discard drafts for removed IDs."
   [e ids msg]
-  (let [ids (vec ids) selected (get (:lines e) (dec (:pos e))) index (.indexOf ids selected)]
+  (let [e (assoc e :date-view (meta ids)) ids (vec ids) selected (get (:lines e) (dec (:pos e))) index (.indexOf ids selected)]
     (-> e (assoc :lines ids :original (s/join "\n" ids) :message msg)
         (update :prefixes #(select-keys % ids))
         (select-row (if (neg? index) (:pos e) (inc index))))))

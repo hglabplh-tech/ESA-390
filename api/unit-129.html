@@ -1,127 +1,32 @@
-<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.system-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.system-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/system_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-28.html'>esa390.channel</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-99.html'>esa390.parser</a><article id='L104'><h2><a href='#L104'>await-screen</a></h2><small>Public · line 104</small><pre>(await-screen [h tok pred])</pre><p>Wait for the expected screen content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} await-screen
-  &quot;Wait for the expected screen content.&quot;
-  [h tok pred]
-  (loop [left 250]
-    (let [screen (cp/screen h tok)]
-      (cond (pred screen) screen
-            (zero? left) (throw (ex-info &quot;Panel timeout&quot; {}))
-            :else (do (Thread/sleep 10) (recur (dec left)))))))</pre></details></article><article id='L114'><h2><a href='#L114'>operator-panel</a></h2><small>Test · line 114</small><pre>(operator-panel [])</pre><p>Drive operator actions from a panel.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive operator actions from a panel.&quot;} operator-panel
-  (sandbox
-   (fn [root]
-     (with-open [h (cp/open! root)]
-       (let [pw #(.toCharArray (str (java.util.UUID/randomUUID))) a (pw) b (pw)]
-         (is (thrown? Exception (cp/logon! h &quot;MAIN&quot;)))
-         (is (thrown? Exception (cp/logon! h &quot;OPERATOR&quot;)))
-         (cp/password! h &quot;MAIN&quot; a)
-         (cp/password! h &quot;OPERATOR&quot; b)
-         (let [m (cp/logon! h &quot;MAIN&quot; a)
-               cmd #(cp/command! h m %)]
-           (is (= :cms (cmd &quot;QUERY SYSTEM&quot;)))
-           (is (= 0 (:rc (cmd &quot;CP MSG OPERATOR CREATE USER TEST 64K&quot;))))
-           (let [u (accounts/login h &quot;TEST&quot;) op (cp/logon! h &quot;OPERATOR&quot; b)]
-             (is (= :ok (cp/command! h u &quot;MSG OPERATOR FORCE MAIN&quot;)))
-             (is (= &quot;TEST&quot; (:from (first (cp/command! h op &quot;RECEIVE MSG&quot;)))))
-             (is (thrown? Exception (cp/command! h u &quot;CP FORCE MAIN&quot;)))
-             ;; QUERY NAMES sorts by user ID and retains the address assigned at logon.
-             (is (= [&quot;MAIN     - 2000&quot; &quot;OPERATOR - 2002&quot; &quot;TEST     - 2001&quot;] (get-in (cp/execute! h m (slurp &quot;examples/operator.asm&quot;)) [:response :result])))
-             (is (= &quot;TEST&quot; (get-in (cmd &quot;MSG OPERATOR FORCE USER TEST&quot;) [:result :forced])))
-             (is (thrown? Exception (cp/screen h u)))
-             (is (= 8 (:rc (cmd &quot;CP MSG OPERATOR FORCE TEST&quot;))))
-             (is (= &quot;OPERATOR&quot; (:from (first (cmd &quot;RECEIVE MSG&quot;)))))
-             (is (= &quot;TEST&quot; (:forced (cp/command! h op (do (accounts/login h &quot;TEST&quot;) &quot;CP FORCE TEST&quot;))))))
-           (let [result (cp/execute! h m (slurp &quot;examples/fortran.asm&quot;))]
-             (is (= 10M (first (:fpr result))))
-             (is (zero? (get-in result [:gpr 15]))))
-           (let [task (cp/launch! h m (slurp &quot;examples/panel.asm&quot;))]
-             (await-screen h m #(= 89 (:cursor %)))
-             (cp/terminal! h m :text &quot;HARRY&quot;)
-             (is (= (t/ebcdic &quot;HARRY&quot;) (get-in (t/parse-reply (:reply (cp/terminal! h m :press :enter))) [:fields 89])))
-             (await-screen h m #(and (not (:locked? %)) (.contains ((t/display %) 2) &quot;HARRY&quot;)))
-             (cp/terminal! h m :press :pf3)
-             (is (:halted? (.get task 5 java.util.concurrent.TimeUnit/SECONDS))))))))))</pre></details></article><article id='L84'><h2><a href='#L84'>reader-job</a></h2><small>Test · line 84</small><pre>(reader-job [])</pre><p>Submit a reader job and inspect its output.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Submit a reader job and inspect its output.&quot;} reader-job
-  (sandbox
-   (fn [root]
-     (let [path (str root &quot;/job&quot;)]
-       (esa390.dasd/format! path :mvs &quot;TEST01&quot; 2)
-       (with-open [h (cp/open! root)]
-         (cp/register! h &quot;J&quot; :jcl path)
-         (cp/admin! h &quot;CREATE USER X 64K&quot;)
-         (cp/admin! h &quot;ASSIGN DISK X 200 J 0 1 RW&quot;)
-         (let [tok (accounts/login h &quot;X&quot;) cmd #(cp/command! h tok %)]
-           (cmd &quot;SPOOL PUN TO X&quot;)
-           (cmd &quot;PUNCH //DEMO JOB|//COPY EXEC PGM=IEBGENER|//SYSUT1 DD *|Test|/*|//SYSUT2 DD SYSOUT=*&quot;)
-           (cmd &quot;DRAIN RDR&quot;)
-           (is (thrown? Exception (cmd &quot;SUBMIT 200 MVS&quot;)))
-           (cmd &quot;START RDR&quot;)
-           (is (= [2] (:printer-ids (cmd &quot;SUBMIT 200 MVS&quot;))))
-           (is (nil? (cmd &quot;READ RDR&quot;)))
-           (is (= &quot;Test&quot; (clojure.string/trim (first (:lines (cmd &quot;READ PRT&quot;))))))))))))</pre></details></article><article id='L25'><h2><a href='#L25'>services</a></h2><small>Test · line 25</small><pre>(services [])</pre><p>Exercise CP services from active guest sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise CP services from active guest sessions.&quot;} services
-  (sandbox
-   (fn [root]
-     (let [path (str root &quot;/data&quot;) pack (str root &quot;/disk&quot;)
-           pw (.toCharArray (str (java.util.UUID/randomUUID)))]
-       (d/format! path :fba &quot;TEST01&quot; 128) (d/format! pack :eckd &quot;TEST02&quot; 3)
-       (with-open [h (cp/open! root)]
-         (cp/register! h &quot;A&quot; :fba path) (cp/register! h &quot;B&quot; :eckd pack)
-         (doseq [line [&quot;CREATE USER A 64K&quot; &quot;CREATE USER B 64K&quot; &quot;SET PRIVILEGE A OPERATOR&quot;
-                       &quot;ASSIGN DISK A 191 A 2 80 RW&quot; &quot;LINK DISK A 191 B 192 R&quot; &quot;ASSIGN DISK A 193 B 1 1 RW&quot;]]
-           (cp/admin! h line))
-         (cp/password! h &quot;A&quot; pw)
-         (is (thrown? Exception (cp/logon! h &quot;A&quot;)))
-         (is (thrown? Exception (cp/logon! h &quot;A&quot; (.toCharArray &quot;wrong&quot;))))
-         (is (nil? (:credential (cp/admin! h &quot;QUERY USER A&quot;))))
-         (let [a (cp/logon! h &quot;A&quot; pw) b (accounts/login h &quot;B&quot;)
-               cmd #(cp/command! h a %) guest #(cp/command! h b %)]
-           (is (= [&quot;A&quot; &quot;B&quot; &quot;EPROP&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;SYSLOG&quot;] (cmd &quot;ADMIN QUERY USERS&quot;)))
-           (is (thrown? Exception (guest &quot;ADMIN DROP USER A&quot;)))
-           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;) (cmd &quot;WRITE HI TEXT A Hallo Welt&quot;)
-           (is (thrown? Exception (cmd &quot;CMSFORMAT 191&quot;)))
-           (guest &quot;ACCESS 192 B&quot;)
-           (is (= [&quot;HI TEXT B&quot;] (guest &quot;FILELIST B&quot;)))
-           (is (thrown? Exception (guest &quot;ERASE HI TEXT B&quot;)))
-           (cmd &quot;RELEASE A&quot;)
-           (is (thrown? Exception (cmd &quot;TYPE HI TEXT A&quot;)))
-           (cmd &quot;SPOOL PUNCH TO B&quot;) (cmd &quot;SPOOL PUNCH HOLD&quot;)
-           (cmd &quot;PUNCH Karte 1|Karte 2&quot;)
-           (is (nil? (guest &quot;READ RDR&quot;)))
-           (is (thrown? Exception (cmd &quot;PURGE 1&quot;)))
-           (guest &quot;FREE 1&quot;)
-           (cmd &quot;SPOOL PRT COPIES 2&quot;) (cmd &quot;PRINT Bericht&quot;)
-           (is (= 2 (:copies (cmd &quot;READ PRT&quot;)))) (is (= 1 (:copies (cmd &quot;READ PRT&quot;))))
-           (is (nil? (cmd &quot;READ PRT&quot;)))
-           (cp/io! h a &quot;193&quot; :write 0 1 1 [] [1 2 3])
-           (cp/load! h a 128 [99 0 1 0 64 0 0 16 71 0 1 16 64 0 0 16 6 0 2 0 0 0 0 3])
-           (cp/load! h a 256 [64 192 0 3 0 0 0 0 0 0 0 0 0 0 0 14
-                               6 128 0 1 0 0 0 1 0 0 0 1 1 255 0 3])
-           (is (= [99 71 6] (:commands (ch/start! h a &quot;193&quot; 128))))
-           (is (= [1 2 3] (cp/peek-memory h a 512 3)))
-           (cp/load! h a 256 [128]) (cp/load! h a 272 [1]) (cp/load! h a 144 [5])
-           (cp/load! h a 512 [3 2 1]) (ch/start! h a &quot;193&quot; 128)
-           (is (= [3 2 1] (:data (cp/io! h a &quot;193&quot; :read 0 1 1))))
-           (cp/load! h a 256 [64])
-           (is (thrown? Exception (ch/start! h a &quot;193&quot; 128)))
-           (let [barrier (java.util.concurrent.CyclicBarrier. 2) original vm/run]
-             (with-redefs [vm/run (fn [&amp; args] (.await barrier 3 java.util.concurrent.TimeUnit/SECONDS) (apply original args))]
-               (let [fa (cp/submit! h a (p/parse-source &quot;LHI 1,42&quot;))
-                     fb (cp/submit! h b (p/parse-source &quot;LHI 1,17&quot;))]
-                 (is (= [42 17] (mapv #(get-in (.get %) [:gpr 1]) [fa fb]))))))
-           (cp/terminal! h a :text &quot;HI&quot;)
-           (is (not= (cp/screen h a) (cp/screen h b)))))
-       (with-open [h (cp/open! root)]
-         (let [b (accounts/login h &quot;B&quot;)]
-           (cp/command! h b &quot;ACCESS 192 B&quot;)
-           (is (= &quot;Hallo Welt&quot; (cp/command! h b &quot;TYPE HI TEXT B&quot;)))
-           (is (= [&quot;Karte 1&quot; &quot;Karte 2&quot;] (:lines (cp/command! h b &quot;READ RDR&quot;))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>terminal</a></h2><small>Test · line 9</small><pre>(terminal [])</pre><p>Verify terminal address codes and screen operations.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify terminal address codes and screen operations.&quot;} terminal
-  (is (= 64 (count t/codes)))
-  (let [panel (t/panel &quot;A&quot;) typed (t/type-text panel &quot;HARRY&quot;)
-        sent (t/press typed :enter)]
-    (is (= 24 (count (t/display panel))))
-    (is (= 80 (count (first (t/display panel)))))
-    (is (= 125 (first (:reply sent))))
-    (is (= (t/ebcdic &quot;HARRY&quot;) (drop 6 (:reply sent))))
-    (is (thrown? Exception (t/type-text sent &quot;X&quot;)))
-    (is (thrown? Exception (t/type-text (assoc panel :cursor 1) &quot;X&quot;)))
-    (is (= [109] (:reply (t/press typed :clear))))
-    (is (= 243 (first (:reply (t/press typed :pf3)))))
-    (is (= 3 (count (:reply (t/press (t/write-stream typed [241 195]) :enter)))))
-    (is (= &quot;******&quot; (clojure.string/trim (first (t/display (t/type-text (t/write-stream (t/blank) [245 194 29 76 19]) &quot;SECRET&quot;))))))))</pre></details></article></html>
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.syslog</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.syslog</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/syslog.clj</p><a href='unit-72.html'>esa390.host-io</a> · <a href='unit-116.html'>esa390.rights</a><article id='L14'><h2><a href='#L14'>paths</a></h2><small>Private · line 14</small><pre>(paths [cp])</pre><p>Delivers the current protocol and the last generation in the CP directory.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} paths
+  &quot;Delivers the current protocol and the last generation in the CP directory.&quot;
+  [cp] (mapv #(.resolveSibling ^Path (:path cp) ^String %) [&quot;SYSLOG.LOG&quot; &quot;SYSLOG.1.LOG&quot;]))</pre></details></article><article id='L19'><h2><a href='#L19'>record!</a></h2><small>Public · line 19</small><pre>(record! [cp uid level event])</pre><p>Writes only fixed event codes and verified IDs. Do not accept inputs, passwords or error texts.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} record!
+  &quot;Writes only fixed event codes and verified IDs. Do not accept inputs, passwords or error texts.&quot;
+  [cp uid level event]
+  (let [[cur old] (paths cp)
+        id (if (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; (or uid &quot;&quot;)) uid &quot;SYSTEM&quot;)
+        line (str (.truncatedTo (Instant/now) java.time.temporal.ChronoUnit/SECONDS)
+                  &quot; &quot; level &quot; &quot; id &quot; &quot; (subs event 0 (min 42 (count event))) &quot;\n&quot;)]
+    (try
+      (io/call! (fn []
+                  (when (and (Files/exists cur (make-array java.nio.file.LinkOption 0))
+                             (&gt;= (Files/size cur) 1048576))
+                    (Files/move cur old (into-array StandardCopyOption [StandardCopyOption/REPLACE_EXISTING])))
+                  (Files/writeString cur line (into-array StandardOpenOption
+                                             [StandardOpenOption/CREATE StandardOpenOption/APPEND]))))
+      (catch Exception _ (binding [*out* *err*] (println &quot;SYSLOG write failed&quot;))))))</pre></details></article><article id='L36'><h2><a href='#L36'>report</a></h2><small>Public · line 36</small><pre>(report [cp uid request])</pre><p>Read both generations in time, and users only get their own events.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} report
+  &quot;Read both generations in time, and users only get their own events.&quot;
+  [cp uid request]
+  (let [[_ kind n] (re-matches #&quot;(?:GET )?(LOG|ERRORS|ALL|MINE)(?: ([0-9]{1,4}))?&quot;
+                                (s/upper-case (s/trim request)))
+        limit (Integer/parseInt (or n &quot;100&quot;))
+        admin (rights/allowed? @(:state cp) uid &quot;SYSLOG ALL&quot; [] &quot;DIRECT&quot;)]
+    (when-not (and kind (&lt;= 1 limit 1000) (or admin (not= kind &quot;ALL&quot;)))
+      (throw (ex-info &quot;SMSG SYSLOG LOG|ERRORS|MINE [1..1000], ALL requires operator rights&quot; {})))
+    (let [lines (io/call! #(vec (mapcat (fn [p] (if (Files/exists p (make-array java.nio.file.LinkOption 0))
+                                                   (Files/readAllLines p) [])) (reverse (paths cp)))))
+          rows (filter (fn [line]
+                         (let [[_ level actor] (s/split line #&quot; &quot; 4)]
+                           (and (or (and admin (not= kind &quot;MINE&quot;)) (= actor uid))
+                                (or (not= kind &quot;ERRORS&quot;) (= &quot;ERROR&quot; level))))) lines)]
+      (vec (cons (str &quot;SYSLOG &quot; kind &quot; UTC   REQUESTED BY &quot; uid) (take-last limit rows))))))</pre></details></article></html>

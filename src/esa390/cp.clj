@@ -53,7 +53,9 @@
                 (doseq [session (vals @live) :let [m (:mvs-state session)] :when m]
                   (mvs/stop! m))
                 (.shutdownNow ^java.util.concurrent.ExecutorService pool)
-                (reset! (:system-environments cp) {})
+                (locking (:system-environments cp)
+                  (reset! (:system-environments cp) {})
+                  (.notifyAll ^Object (:system-environments cp)))
                 (reset! live {})
                 (.notifyAll cp)
                 true))
@@ -69,6 +71,9 @@
   "Defines defaults for users, sessions and virtual devices."
   {"MAIN" {:role "USER" :system :cms :delegate "OPERATOR" :storage 1048576 :max 67108864 :disks {} :protected true}
    "OPERATOR" {:role "OPERATOR" :storage 1048576 :max 67108864 :disks {} :protected true}})
+
+
+(declare system-profile!)
 
 
 (defn ^{:static true :edit "2026-12-20"} open!
@@ -119,7 +124,8 @@
                   host (->CP file (atom data) (atom {}) ch lock
                              (java.util.concurrent.Executors/newFixedThreadPool 4) runtime)]
               (log/record! host nil "INFO" "CP-START")
-              (cond-> (assoc host :system-environments (atom {})) boot (assoc :boot boot)))
+              (let [host (assoc host :system-environments (atom {}))]
+                (if boot (assoc host :boot boot :sysprof (system-profile! host)) host)))
             (catch Exception e (esa390.CodePage/close) (throw e)))))
       (catch Exception e (.close ch) (throw e))))))
 
@@ -342,6 +348,13 @@
     address))
 
 
+(defn- ^{:static true :edit "2026-12-26"} attach!
+  "Build a VM after credential validation or after the private IPL supervisor selects a service."
+  [cp tok u spec lease terminal]
+  (swap! (:live cp) assoc tok {:uid u :environments (atom {}) :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
+                                    :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :execio-cards (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false}))
+
+
 (defn- ^{:static true :edit "2026-12-20"} login
   "Prepares the user session after signing up."
   [cp userid password terminal]
@@ -357,8 +370,7 @@
           (swap! (:live cp) update existing assoc :disconnected? false :lease lease :console-address (console-address cp terminal))
           [existing lease true])
         (do
-          (swap! (:live cp) assoc tok {:uid u :environments (atom {}) :lease lease :console-address (console-address cp terminal) :mvs-state (atom {:seq 0 :jobs (sorted-map)}) :system (:system spec :cms) :cpu (fresh (:storage spec)) :terminal (term/panel u)
-                                    :cms-options {} :diag-reader (atom [nil 0]) :diag-descriptors (atom #{}) :diag-segments {} :emsg (atom "ON") :language (atom "AMENG") :input-queue (atom []) :execio-cards (atom []) :display-port (atom nil) :msg [] :smsg [] :accept? false})
+          (attach! cp tok u spec lease terminal)
           [tok lease false])))))
 (declare startup!)
 
@@ -505,8 +517,10 @@
 (defn- ^{:static true :edit "2026-12-20"} cms-command
   "Dispatches the CMS command of the active session."
   [cp tok line & [payload]]
-  (let [[op a b c text] (s/split line #"\s+" 5)
-        text (or payload text)
+  (let [[line display] (if-let [[_ spec opt] (re-matches #"(?i)(FILELIST.*?)\s*\(\s*(ALLDATES|LABEL|DATE)\s*\)?\s*" line)]
+                         [(s/trim spec) (s/upper-case opt)] [line nil])
+        [op a b c text] (s/split line #"\s+" 5)
+        text (if (= payload :view) text (or payload text))
         [op a b c] (map #(s/upper-case (or % "")) [op a b c])
         me (session cp tok) modes (:modes me)
         setm #(swap! (:live cp) assoc-in [tok :modes] %)
@@ -531,11 +545,24 @@
             nf (file-pattern (if (empty? b) "*" a))
             tf (file-pattern (if (empty? b) "*" b))]
         (ensure! (nil? text) "FILELIST [name type] [mode]")
-        (vec (for [m modes-to-read
+        (let [stamps (when display (into {} (for [m modes-to-read]
+                                              [m (fs/operate (resolve-mode m) :dates nil nil)])))
+              ids (vec (for [m modes-to-read
                    id (fs/operate (resolve-mode m) :list nil nil)
                    :let [[n ft] (s/split id #" ")]
                    :when (and (re-matches nf n) (re-matches tf ft))]
-               (str id " " m))))
+               (str id " " m)))
+              fmt (fn [ms] (if ms (.format (java.time.format.DateTimeFormatter/ofPattern "yyyy-MM-dd HH:mm:ss")
+                                           (.atZone (java.time.Instant/ofEpochMilli ms) java.time.ZoneOffset/UTC))
+                             "---- -- -- --:--:--"))
+              dates (when display (into {} (for [id ids :let [[n t m] (s/split id #" ")
+                                                              [created changed] (get-in stamps [m (str n " " t)])]]
+                                             [id [(fmt changed) (fmt created)]])))]
+          (cond
+            (nil? display) ids
+            (= payload :view) (with-meta ids {:dates dates :all? (= display "ALLDATES")})
+            :else (mapv (fn [id] (let [[u c] (dates id)]
+                                   (str id "  LAST-CHANGED " u (when (= display "ALLDATES") (str "  CREATED " c))))) ids))))
       ("WRITE" "TYPE" "ERASE")
       (do (when (= op "WRITE") (ensure! text "Missing text"))
           (fs/operate (resolve-mode c) ({"WRITE" :write "TYPE" (if (= payload :stored) :stored :read) "ERASE" :erase} op)
@@ -933,6 +960,7 @@
                              (let [[head tail] (s/split (s/trim line) #"\s+" 2)
                                    op (s/upper-case head)]
                                (cond
+                                 (and (= env "CP") (= op "AUTOLOG") (:autolog callback)) ((:autolog callback) tail)
                                  (= env "CP") (locked-command! cp tok line)
                                  (#{"ISPF" "ISPEXEC"} env) (cms-ispf-panel! cp tok line vars)
                                  (and (= env "COMMAND") (= op "XEDIT") (editing? cp tok)) (xedit! cp tok tail vars)
@@ -969,6 +997,14 @@
             :when (and (= :cms (:system (session cp tok)))
                        (get-in @(:state cp) [:users uid :disks addr]))]
       (try (locking cp (cms-command cp tok (str "ACCESS " addr " " mode))) (catch Exception _ nil)))
+    (when (and (= uid "OPERATOR") (= :cms (:system (session cp tok))))
+      (when-let [addr (:sysprof-owner @(:state cp))]
+        (when (not= addr "191")
+          (locking cp (cms-command cp tok (str "ACCESS " addr " D"))))))
+    (when (and (= uid "MAIN") (= :cms (:system (session cp tok))))
+      (when-let [addr (:sysprof-link @(:state cp))]
+        (when (= ["OPERATOR" (:sysprof-owner @(:state cp))] (get-in @(:state cp) [:users uid :disks addr :source]))
+          (locking cp (cms-command cp tok (str "ACCESS " addr " D"))))))
     (when (= :cms (:system (session cp tok)))
      (when (get-in (session cp tok) [:modes "A"])
        (try (let [lasting (pool-data cp tok "LASTING")]
@@ -1393,7 +1429,7 @@
                             :terminal (if e (if (:directory e) (fl/render e) (xp/render e)) (term/panel (:uid me))))
                      (xh/reply e 0))))]
     {:default-mode (:current-mode (session cp tok) "A") :reload #(load-macros! cp tok) :macros #(keys (:xmacros (session cp tok)))
-     :list-files #(locking cp (cms-command cp tok (str "FILELIST " %)))
+     :list-files #(locking cp (cms-command cp tok (str "FILELIST " %) :view))
      :execute-file (fn [id args]
                      (let [[name type _] (s/split id #" ")]
                        (ensure! (= type "EXEC") "Select an EXEC file")
@@ -2403,3 +2439,61 @@
                        #(commit! cp (assoc-in db [:mvs-accounts guest] %))
                        #(mvs/command! mvs-state (:pool cp) spec (str "S " %))
                        action token (s/upper-case (s/trim line)) chars))))))
+
+
+(defn- ^{:static true :edit "2026-12-26"} boot-guest!
+  "Start an installed VSE or MVS service disconnected. TSO uses the running MVS guest."
+  [cp arg]
+  (locking cp
+    (let [[uid option extra] (s/split (s/upper-case (s/trim (or arg ""))) #"\s+")
+          spec (user @(:state cp) uid) kind (:system spec) tok (UUID/randomUUID)]
+      (ensure! (and (#{:vse :mvs} kind) (nil? extra)
+                    (or (nil? option) (and (= :mvs kind) (= "TSO" option)))) "AUTOLOG guest [TSO]")
+      (ensure! (not (online cp uid)) "Already online")
+      (attach! cp tok uid spec nil nil)
+      (try
+        (when (= kind :mvs)
+          (process-command! cp tok (str "IPL " (get-in spec [:mvs :address])))
+          (ensure! (:ready @(:mvs-state (session cp tok))) "MVS IPL failed"))
+        (swap! (:live cp) update tok assoc :disconnected? true :console-address nil)
+        (str uid (if (= kind :mvs) " MVS READY / TSO AVAILABLE" " VSE READY"))
+        (catch Exception e (swap! (:live cp) dissoc tok) (throw e))))))
+
+
+(defn- ^{:static true :edit "2026-12-26"} system-profile!
+  "Run only the exact operator A-disk member at IPL. Offline directory opens never run profiles."
+  [cp]
+  (let [tok (UUID/randomUUID) uid "OPERATOR"]
+    (try
+      (let [db @(:state cp)
+            root (.toFile (.getParent (:path cp)))
+            owned (get-in db [:users uid :disks])
+            ;; Never expose a pre-existing, unrelated OPERATOR A disk to MAIN.
+            owner-addr (or (:sysprof-owner db)
+                           (first (remove owned (concat ["191" "194"] (map #(format "%03X" %) (range 0x196 0x200))))))
+            _ (ensure! owner-addr "No free OPERATOR address for SYSPROF")
+            next-db (disks/allocate db root uid owner-addr)
+            disk (get-in next-db [:users uid :disks owner-addr])
+            disks (get-in next-db [:users "MAIN" :disks])
+            addr (or (some (fn [[a m]] (when (= disk m) a)) disks)
+                     (first (remove disks (cons "194" (map #(format "%03X" %) (range 0x196 0x200))))))
+            _ (ensure! addr "No free MAIN address for SYSPROF")
+            _ (doseq [[id spec] (:users next-db) m (vals (:disks spec))
+                      :when (and (= (:volume disk) (:volume m)) (= "RW" (:mode m)))]
+                (ensure! (#{"MAIN" "OPERATOR"} id) "Untrusted SYSProfile volume writer"))
+            updated (-> next-db (assoc-in [:users "MAIN" :disks addr] disk) (assoc :sysprof-link addr :sysprof-owner owner-addr))]
+        (when (not= db updated) (commit! cp updated))
+        (attach! cp tok uid (user updated uid) nil nil)
+        (cms-command cp tok (str "ACCESS " owner-addr " A"))
+        (if (seq (cms-command cp tok "FILELIST SYSPROF EXEC A"))
+          (let [src (cms-command cp tok "TYPE SYSPROF EXEC A")
+                result (binding [rx/*io* {}]
+                         (run-script cp tok "REXX" "SYSPROF" nil nil
+                                     {:image src :autolog #(boot-guest! cp %)}))]
+            (log/record! cp uid (if (zero? (:rc result)) "INFO" "ERROR") (str "SYSPROF RC " (:rc result)))
+            (assoc (select-keys result [:rc :output]) :address addr))
+          {:address addr :absent true}))
+      (catch Exception e
+        (log/record! cp uid "ERROR" "SYSPROF FAILED")
+        {:rc 16 :error (.getMessage e)})
+      (finally (swap! (:live cp) dissoc tok)))))

@@ -2,7 +2,10 @@
   &quot;Raise the supplied error when a precondition fails.&quot;
   [ok msg] (when-not ok (throw (ex-info msg {}))))</pre></details></article><article id='L89'><h2><a href='#L89'>crc</a></h2><small>Private · line 89</small><pre>(crc [b])</pre><p>Calculates the checksum of the stored data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} crc
   &quot;Calculates the checksum of the stored data.&quot;
-  [b] (let [c (CRC32.)] (.update c ^bytes b) (.getValue c)))</pre></details></article><article id='L28'><h2><a href='#L28'>encoded-member</a></h2><small>Public · line 28</small><pre>(encoded-member [s charset])</pre><p>Creates the saved representation of a CMS file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encoded-member
+  [b] (let [c (CRC32.)] (.update c ^bytes b) (.getValue c)))</pre></details></article><article id='L107'><h2><a href='#L107'>directory-bytes</a></h2><small>Private · line 107</small><pre>(directory-bytes [files])</pre><p>Use the same serialized size for preflight and commit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} directory-bytes
+  &quot;Use the same serialized size for preflight and commit.&quot;
+  [files]
+  (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) &quot;UTF-8&quot;))</pre></details></article><article id='L28'><h2><a href='#L28'>encoded-member</a></h2><small>Public · line 28</small><pre>(encoded-member [s charset])</pre><p>Creates the saved representation of a CMS file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encoded-member
   &quot;Creates the saved representation of a CMS file.&quot;
   [s charset]
   (check (#{&quot;Cp037&quot; &quot;Cp273&quot; &quot;Cp1141&quot; &quot;Cp1047&quot; &quot;UTF-8&quot;} charset) &quot;Invalid host encoding&quot;)
@@ -26,10 +29,10 @@
         (str (.decode (.newDecoder java.nio.charset.StandardCharsets/UTF_8)
                       (ByteBuffer/wrap (member-bytes member))))
         (String. ^bytes (member-bytes member) ^String charset)))
-    member))</pre></details></article><article id='L121'><h2><a href='#L121'>operate</a></h2><small>Public · line 121</small><pre>(operate [{:keys [kind start length mode path]} op filename text])</pre><p>Runs the selected file system operation within the minidisk section.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operate
+    member))</pre></details></article><article id='L127'><h2><a href='#L127'>operate</a></h2><small>Public · line 127</small><pre>(operate [{:keys [kind start length mode path]} op filename text])</pre><p>Runs the selected file system operation within the minidisk section.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operate
   &quot;Runs the selected file system operation within the minidisk section.&quot;
   [{:keys [kind start length mode path]} op filename text]
-  (let [write? (#{:init :write :erase :rename} op) stride (quot length 2)
+  (let [write? (#{:init :write :erase :rename :apply-dates} op) stride (quot length 2)
         cap (min 4194304 (* 512 (dec stride)))]
     (check (and (= kind :fba) (&gt;= start 2) (&gt;= length 4)) &quot;CPFS requires FBA minidisk after label, at least four blocks&quot;)
     (check (or (not write?) (= mode &quot;RW&quot;)) &quot;Read-only&quot;)
@@ -41,6 +44,21 @@
         (let [[gen fs] (last (sort-by first (keep #(read-slot v % cap) [start (+ start stride)])))]
           (check fs &quot;No readable CPFS generation&quot;)
           (case op
+            (:check-dates :apply-dates)
+            ;; Bit 0 marks an estimated creation time, bit 1 an estimated update.
+            (let [now (System/currentTimeMillis)
+                  changes (into {} (for [id (keys fs)
+                                         :let [[c u flags] (get-in (meta fs) [:dates id])]
+                                         :when (or (nil? c) (nil? u))]
+                                     [id [(or c now) (or u now)
+                                          (bit-or (or flags 0) (if c 0 1) (if u 0 2))]]))
+                  updated (vary-meta fs update :dates merge changes)
+                  apply? (= op :apply-dates)]
+              (when (seq changes)
+                (if apply?
+                  (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated)
+                  (check (&lt;= (alength ^bytes (directory-bytes updated)) cap) &quot;CMS minidisk full&quot;)))
+              [(count fs) (count changes)])
             :list (vec (sort (keys fs)))
             :dates (:dates (meta fs) {})
             (:read :stored) (let [member (or (fs filename) (throw (ex-info &quot;File not found&quot; {})))]
@@ -56,9 +74,9 @@
             (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
                                        (if (= op :write)
                                          (let [now (System/currentTimeMillis)
-                                               created (if (contains? fs filename) (first (get-in (meta fs) [:dates filename])) now)]
+                                               [created _ flags] (if (contains? fs filename) (get-in (meta fs) [:dates filename]) [now now])]
                                            (vary-meta (assoc fs filename (replacement (fs filename) text))
-                                                      assoc-in [:dates filename] [created now]))
+                                                      assoc-in [:dates filename] (if (odd? (or flags 0)) [created now 1] [created now])))
                                          (vary-meta (dissoc fs filename) update :dates dissoc filename))) :ok)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-slot</a></h2><small>Private · line 94</small><pre>(read-slot [v p capacity])</pre><p>Checks and reads a storage space of the file system.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} read-slot
   &quot;Checks and reads a storage space of the file system.&quot;
   [v p capacity]
@@ -81,10 +99,10 @@
               charset (or (:cpfs-codepage old) (:storage-encoding attrs) (esa390.CodePage/name))]
           (merge (save-text (:editor-data v) charset) (select-keys attrs [:recfm :lrecl])))
         (and (map? old) (string? v)) (merge old (save-text v (:cpfs-codepage old)))
-        :else v))</pre></details></article><article id='L107'><h2><a href='#L107'>save</a></h2><small>Private · line 107</small><pre>(save [v p cap generation files])</pre><p>Writes a new consistent file system status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save
+        :else v))</pre></details></article><article id='L113'><h2><a href='#L113'>save</a></h2><small>Private · line 113</small><pre>(save [v p cap generation files])</pre><p>Writes a new consistent file system status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save
   &quot;Writes a new consistent file system status.&quot;
   [v p cap generation files]
-  (let [b (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) &quot;UTF-8&quot;)
+  (let [b (directory-bytes files)
         n (alength b)]
     (check (&lt;= n cap) &quot;CMS minidisk full&quot;)
     (doseq [i (range (quot (+ n 511) 512))]

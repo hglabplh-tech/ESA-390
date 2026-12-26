@@ -1,0 +1,10 @@
+RXMEMA   CSECT
+         USING RXMEMA,12
+         LHI 6,0
+         ST 6,COUNT
+RXREADY  L 15,COUNT
+         AHI 15,1
+         ST 15,COUNT
+         BR 14
+COUNT    DC F'0'
+         END RXMEMA

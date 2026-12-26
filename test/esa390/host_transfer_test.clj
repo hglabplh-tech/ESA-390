@@ -130,3 +130,21 @@
            (cp/admin! h "REVOKE DEV HOST UPLOAD")))
        (with-open [h (cp/open! home)]
          (is (= 12 (:rc (execute h (accounts/login h "DEV") "address HOST 'UPLOAD TEST DATA A local'")))))))))
+
+
+(deftest ^{:doc "Check HOST date migration, explicit confirmation and writable disk privileges."} dates
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root "/state")))]
+       (let [m (accounts/login h "MAIN")
+             run #(execute h %1 (str "address HOST 'MIGRATE DATES " %2 "'"))]
+         (is (= 0 (:rc (run m "A CHECK"))))
+         (is (= 16 (:rc (run m "A"))))
+         (is (= 16 (:rc (run m "* APPLY"))))
+         (is (re-find #"UPDATED 0" (first (:output (run m "A APPLY")))))
+         (cp/command! h m "ACCESS 192 B (RR")
+         (is (= 12 (:rc (run m "B APPLY"))))
+         (cp/admin! h "CREATE USER DEV 1M")
+         (cp/admin! h "INSTALL CMS DEV AB")
+         (cp/admin! h "GRANT DEV HOST UPLOAD")
+         (is (= 12 (:rc (run (accounts/login h "DEV") "A APPLY")))))))))

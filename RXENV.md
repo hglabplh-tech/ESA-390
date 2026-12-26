@@ -1,4 +1,4 @@
-# Programmable REXX ADDRESS environments in ESA390 0.82.3
+# Programmable REXX ADDRESS environments in ESA390 0.82.4
 
 A CMS program can install a named command handler, call an EXEC and
 receive the EXEC's exit code. The EXEC addresses that handler with ordinary
@@ -100,7 +100,7 @@ between callers and must not contain credentials or private data. A busy SYSTEM
 entry queues concurrent top-level requests in FIFO order. The API does not provide a privileged
 kernel plug-in, an automatic restart service or cross-machine persistence.
 
-## Resident program storage in 0.82.3
+## Resident program storage in 0.82.4
 
 Registration pins the program. The first ADDRESS request initializes its private
 working storage under the caller's authority. Each subsequent request resumes

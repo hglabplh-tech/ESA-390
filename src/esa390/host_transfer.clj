@@ -125,6 +125,12 @@
         (require! (and (string? uid) (re-matches #"[A-Z0-9@$#]{1,8}" uid) (true? (:enabled policy))
                        (or admin? (and grant? (= op "UPLOAD")))) 12)
         (case op
+          "MIGRATE" (let [[_ m action] (re-matches #"(?i)DATES\s+([A-Z])1?\s+(CHECK|APPLY)" (or args ""))]
+                      (require! m 16)
+                      (let [mode (s/upper-case m) apply? (= "APPLY" (s/upper-case action))
+                            [total n] (cp/migrate-dates! host tok mode apply?)]
+                        {:rc 0 :output [(format "DISK %s FILES %d %s %d" mode total
+                                               (if apply? "UPDATED" "PENDING") n)]}))
           "DIR" (listing (directory host (:upload-root policy) nil) args)
           "EXISTS" (let [[_ side name] (re-matches #"(?i)(?:(UPLOAD|DOWNLOAD)\s+)?(.+)" (or args ""))
                          key (if (= "DOWNLOAD" (s/upper-case (or side ""))) :download-root :upload-root)]

@@ -1,4 +1,4 @@
-# ESA390 0.82.3 services
+# ESA390 0.82.4 services
 
 ## SYSTEM scheduling
 
@@ -68,8 +68,8 @@ CMS FILELIST EXEC. Interactive FILELIST works without installing the EXEC.
 New writes store epoch milliseconds in EDN metadata on the CPFS directory
 in the same generation as the contents. Rewrites retain creation, renames
 keep both dates, copies to a new name get new dates, and erase removes the
-entry. Existing files have unknown dates shown with dashes until updated.
-A rewrite cannot recover an unknown creation date. Metadata consumes
+entry. Existing files show dashes for missing dates. See [HOST date migration](HOST.md).
+A rewrite cannot recover an unknown creation date. A tilde marks a backfilled estimate. Metadata consumes
 directory capacity. Keep backups before using older writers.
 
 IBM CMS records the last update on minidisks. Its creation date belongs

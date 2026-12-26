@@ -59,6 +59,12 @@
         (require! (and (string? uid) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; uid) (true? (:enabled policy))
                        (or admin? (and grant? (= op &quot;UPLOAD&quot;)))) 12)
         (case op
+          &quot;MIGRATE&quot; (let [[_ m action] (re-matches #&quot;(?i)DATES\s+([A-Z])1?\s+(CHECK|APPLY)&quot; (or args &quot;&quot;))]
+                      (require! m 16)
+                      (let [mode (s/upper-case m) apply? (= &quot;APPLY&quot; (s/upper-case action))
+                            [total n] (cp/migrate-dates! host tok mode apply?)]
+                        {:rc 0 :output [(format &quot;DISK %s FILES %d %s %d&quot; mode total
+                                               (if apply? &quot;UPDATED&quot; &quot;PENDING&quot;) n)]}))
           &quot;DIR&quot; (listing (directory host (:upload-root policy) nil) args)
           &quot;EXISTS&quot; (let [[_ side name] (re-matches #&quot;(?i)(?:(UPLOAD|DOWNLOAD)\s+)?(.+)&quot; (or args &quot;&quot;))
                          key (if (= &quot;DOWNLOAD&quot; (s/upper-case (or side &quot;&quot;))) :download-root :upload-root)]

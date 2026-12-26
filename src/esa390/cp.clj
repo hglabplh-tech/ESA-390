@@ -556,8 +556,9 @@
                                            (.atZone (java.time.Instant/ofEpochMilli ms) java.time.ZoneOffset/UTC))
                              "---- -- -- --:--:--"))
               dates (when display (into {} (for [id ids :let [[n t m] (s/split id #" ")
-                                                              [created changed] (get-in stamps [m (str n " " t)])]]
-                                             [id [(fmt changed) (fmt created)]])))]
+                                                              [created changed flags] (get-in stamps [m (str n " " t)])]]
+                                             [id [(str (when (bit-test (or flags 0) 1) "~") (fmt changed))
+                                                  (str (when (bit-test (or flags 0) 0) "~") (fmt created))]])))]
           (cond
             (nil? display) ids
             (= payload :view) (with-meta ids {:dates dates :all? (= display "ALLDATES")})
@@ -1986,6 +1987,18 @@
   (let [u (:uid (session cp tok)) db @(:state cp)
         m (ensure! (get-in db [:users u :disks (dev a)]) "No minidisk at address")]
     (merge (get-in db [:volumes (:volume m)]) m)))
+
+
+(defn ^{:static true :edit "2026-12-26"} migrate-dates!
+  "Validate a single accessed CMS disk under the CP monitor before scanning or committing."
+  [cp tok mode apply?]
+  (locking cp
+    (let [me (session cp tok) [addr disk] (get-in me [:modes mode])]
+      (when-not (and (#{"MAIN" "OPERATOR"} (:uid me)) disk
+                     (= disk (mapping cp tok addr)) (= :fba (:kind disk))
+                     (= "RW" (:mode disk)) (not (contains? (:read-modes me) mode)))
+        (throw (ex-info "Writable CMS disk required" {:rc 12})))
+      (fs/operate disk (if apply? :apply-dates :check-dates) nil nil))))
 
 
 (defn ^{:static true :edit "2026-12-20"} io!

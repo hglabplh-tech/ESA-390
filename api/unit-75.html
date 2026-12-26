@@ -11,7 +11,22 @@
          (spit file (pr-str (assoc db :host-transfer custom)))
          (with-open [h (cp/open! home)]
            (is (= custom (:host-transfer @(:state h))))
-           (is (= 12 (:rc (execute h (accounts/login h &quot;MAIN&quot;) &quot;address HOST 'DIR *'&quot;))))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>execute</a></h2><small>Private · line 10</small><pre>(execute [h t body])</pre><p>Run a CMS EXEC in the selected session and return the final REXX result.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} execute
+           (is (= 12 (:rc (execute h (accounts/login h &quot;MAIN&quot;) &quot;address HOST 'DIR *'&quot;))))))))))</pre></details></article><article id='L135'><h2><a href='#L135'>dates</a></h2><small>Test · line 135</small><pre>(dates [])</pre><p>Check HOST date migration, explicit confirmation and writable disk privileges.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check HOST date migration, explicit confirmation and writable disk privileges.&quot;} dates
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [m (accounts/login h &quot;MAIN&quot;)
+             run #(execute h %1 (str &quot;address HOST 'MIGRATE DATES &quot; %2 &quot;'&quot;))]
+         (is (= 0 (:rc (run m &quot;A CHECK&quot;))))
+         (is (= 16 (:rc (run m &quot;A&quot;))))
+         (is (= 16 (:rc (run m &quot;* APPLY&quot;))))
+         (is (re-find #&quot;UPDATED 0&quot; (first (:output (run m &quot;A APPLY&quot;)))))
+         (cp/command! h m &quot;ACCESS 192 B (RR&quot;)
+         (is (= 12 (:rc (run m &quot;B APPLY&quot;))))
+         (cp/admin! h &quot;CREATE USER DEV 1M&quot;)
+         (cp/admin! h &quot;INSTALL CMS DEV AB&quot;)
+         (cp/admin! h &quot;GRANT DEV HOST UPLOAD&quot;)
+         (is (= 12 (:rc (run (accounts/login h &quot;DEV&quot;) &quot;A APPLY&quot;)))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>execute</a></h2><small>Private · line 10</small><pre>(execute [h t body])</pre><p>Run a CMS EXEC in the selected session and return the final REXX result.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} execute
   &quot;Run a CMS EXEC in the selected session and return the final REXX result.&quot;
   [h t body]
   (cp/command! h t (str &quot;WRITE HTEST EXEC A /* REXX */\n&quot; body &quot;\nexit rc&quot;))

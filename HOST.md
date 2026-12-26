@@ -1,4 +1,4 @@
-# ADDRESS HOST in ESA/390 0.82.3
+# ADDRESS HOST in ESA/390 0.82.4
 
 A CMS REXX EXEC can exchange individual files with dedicated host directories.
 HOST is an explicit command environment. It never invokes a shell. Plain CMS,
@@ -7,7 +7,7 @@ console retains the independent [trusted transfer commands](TRANSFER.md).
 
 ## First start with an existing VM
 
-Stop the old release cleanly and keep a backup. Start 0.82.3 with the same
+Stop the old release cleanly and keep a backup. Start 0.82.4 with the same
 state directory. Under the CP directory lock, a successful open adds the
 following top-level key to cp.edn only when it is absent.
 
@@ -141,3 +141,30 @@ inbox before reusing a user ID. Revoke stops subsequent requests.
 
 See the [integration tests](test/esa390/host_transfer_test.clj) for examples
 of running REXX with live grants, custom directories and restart checks.
+
+## Backfill CMS file timestamps (0.82.4)
+
+This HOST command operates on guest CPFS metadata. No host paths are involved.
+Back up the VM state with CP stopped before applying the change. Sign on as
+MAIN or OPERATOR with HOST enabled. A HOST UPLOAD grant alone is insufficient.
+
+    address HOST 'MIGRATE DATES A CHECK'
+    address HOST 'MIGRATE DATES A APPLY'
+
+Use one accessed writable CMS disk per command. CHECK counts affected files
+and checks available capacity without writing. APPLY rescans under the CP
+monitor and writes one new generation only if dates are missing. CHECK
+and APPLY are separate operations. Each returns a summary line. RC 0
+includes an empty migration. RC 12 indicates denied access, RC 16 invalid
+syntax and RC 28 insufficient space. No wildcard is accepted.
+
+An old file receives the UTC migration time for each unknown value.
+A tilde marks each estimate in LISTFILES and FILELIST with (ALLDATES.
+An estimated creation date can be later than a known update. A subsequent
+save clears only the estimated update marker. Renames preserve both.
+Existing dates, contents and file encoding are retained. The utility
+does not change VM version stamps, MVS, VSE or physical disk formats.
+
+For a ready-made wrapper, transfer [DATEMIG.EXEC](CMS/DATEMIG.EXEC)
+to DATEMIG EXEC A using TEXT. EXEC DATEMIG A defaults to CHECK.
+Use EXEC DATEMIG A APPLY to write and LISTFILES * * A (ALLDATES to inspect.

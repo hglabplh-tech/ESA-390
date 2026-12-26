@@ -104,10 +104,16 @@
             (when (= sum (crc buf)) [gen (edn/read-string (String. buf "UTF-8"))])))))))
 
 
+(defn- ^{:static true :edit "2026-12-26"} directory-bytes
+  "Use the same serialized size for preflight and commit."
+  [files]
+  (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) "UTF-8"))
+
+
 (defn- ^{:static true :edit "2026-12-20"} save
   "Writes a new consistent file system status."
   [v p cap generation files]
-  (let [b (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) "UTF-8")
+  (let [b (directory-bytes files)
         n (alength b)]
     (check (<= n cap) "CMS minidisk full")
     (doseq [i (range (quot (+ n 511) 512))]
@@ -121,7 +127,7 @@
 (defn ^{:static true :edit "2026-12-20"} operate
   "Runs the selected file system operation within the minidisk section."
   [{:keys [kind start length mode path]} op filename text]
-  (let [write? (#{:init :write :erase :rename} op) stride (quot length 2)
+  (let [write? (#{:init :write :erase :rename :apply-dates} op) stride (quot length 2)
         cap (min 4194304 (* 512 (dec stride)))]
     (check (and (= kind :fba) (>= start 2) (>= length 4)) "CPFS requires FBA minidisk after label, at least four blocks")
     (check (or (not write?) (= mode "RW")) "Read-only")
@@ -133,6 +139,21 @@
         (let [[gen fs] (last (sort-by first (keep #(read-slot v % cap) [start (+ start stride)])))]
           (check fs "No readable CPFS generation")
           (case op
+            (:check-dates :apply-dates)
+            ;; Bit 0 marks an estimated creation time, bit 1 an estimated update.
+            (let [now (System/currentTimeMillis)
+                  changes (into {} (for [id (keys fs)
+                                         :let [[c u flags] (get-in (meta fs) [:dates id])]
+                                         :when (or (nil? c) (nil? u))]
+                                     [id [(or c now) (or u now)
+                                          (bit-or (or flags 0) (if c 0 1) (if u 0 2))]]))
+                  updated (vary-meta fs update :dates merge changes)
+                  apply? (= op :apply-dates)]
+              (when (seq changes)
+                (if apply?
+                  (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated)
+                  (check (<= (alength ^bytes (directory-bytes updated)) cap) "CMS minidisk full")))
+              [(count fs) (count changes)])
             :list (vec (sort (keys fs)))
             :dates (:dates (meta fs) {})
             (:read :stored) (let [member (or (fs filename) (throw (ex-info "File not found" {})))]
@@ -148,7 +169,7 @@
             (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
                                        (if (= op :write)
                                          (let [now (System/currentTimeMillis)
-                                               created (if (contains? fs filename) (first (get-in (meta fs) [:dates filename])) now)]
+                                               [created _ flags] (if (contains? fs filename) (get-in (meta fs) [:dates filename]) [now now])]
                                            (vary-meta (assoc fs filename (replacement (fs filename) text))
-                                                      assoc-in [:dates filename] [created now]))
+                                                      assoc-in [:dates filename] (if (odd? (or flags 0)) [created now 1] [created now])))
                                          (vary-meta (dissoc fs filename) update :dates dissoc filename))) :ok)))))))

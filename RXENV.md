@@ -1,4 +1,4 @@
-# Programmable REXX ADDRESS environments in ESA390 0.82.1
+# Programmable REXX ADDRESS environments in ESA390 0.82.2
 
 A CMS program can install a named command handler, call an EXEC and
 receive the EXEC's exit code. The EXEC addresses that handler with ordinary
@@ -95,10 +95,63 @@ are not added to cp.edn or the disk format. System names take precedence
 over any earlier private names. A visible registration cannot be replaced.
 A handler runs with the caller's authority, including CMS disk search,
 device access and HOST policy. It never inherits the registrar's credentials.
-Only publish reviewed code from a trusted source. The SYSTEM word is shared
+Only publish reviewed code from a trusted source. The entire SYSTEM address space is shared
 between callers and must not contain credentials or private data. A busy
 entry rejects a concurrent call. The API does not provide a privileged
 kernel plug-in, an automatic restart service or cross-machine persistence.
+
+## Resident program storage in 0.82.2
+
+Registration pins the program. The first ADDRESS request initializes its private
+working storage under the caller's authority. Each subsequent request resumes
+at the event boundary. A return ends one request. No thread runs while idle.
+Place one marker at the outermost program level after initialization.
+Without a marker the handler processes each event from the first statement
+with retained data. Ordinary assignments run again, so move resets above
+the marker. TRANSIENT still runs the entire handler on each call.
+
+| Language | Boundary | Retained data |
+| --- | --- | --- |
+| [C90](CMS/RXMEMC.C) | RXREADY(); | Globals, outer main block, malloc objects and pointers |
+| [PL/I](CMS/RXMEMP.PLI) | CALL RXREADY; | MAIN frame, STATIC, CONTROLLED and BASED allocations |
+| [REXX](CMS/RXMEMR.EXEC) | RXREADY: on a line by itself | Variables and stems |
+| [Assembler](CMS/RXMEMA.ASSEMBLE) | RXREADY instruction label | 64 KiB image with writable data |
+
+These markers are teaching-machine extensions. Declare persistent variables
+before the marker. In C and PL/I the service has a 1 MiB storage budget.
+Helper call frames expire normally. In C the current argv and its strings
+are temporary. Copy any text you want to keep. In REXX read the current
+command after the label with PARSE ARG or RXCMD(). In assembler the
+supervisor rebinds registers and overwrites request buffers on each call.
+Keep data in the program's writable storage, outside the ABI buffers.
+
+The four examples return 1, 2, 3 on successive calls without using RXWORD.
+For an existing disk, put the four RXMEM files into the configured HOST
+upload root. Import RXMLOAD.EXEC as RXMLOAD EXEC A in TEXT mode and run
+EXEC RXMLOAD as MAIN. Existing members are skipped. The older RXLOAD
+installer still covers the original examples. New labs have all four handlers.
+
+```rexx
+/* REXX */
+register environment COUNTER C RXMEMC RESIDENT
+if rc <> 0 then exit rc
+address COUNTER 'first'
+say rc
+address COUNTER 'second'
+say rc
+exit 0
+```
+
+From another EXEC in that session issue ADDRESS COUNTER 'third' and
+SAY RC. UNREGISTER ENVIRONMENT COUNTER releases the registration.
+Register it again to start at 1. Two names for the same source have
+independent storage. SYSTEM shares the same data between users including
+after registrar logoff. Do not retain secrets or user-specific access decisions.
+I/O handles, cancellation and execution budgets are request-local. Busy
+calls return 12. A failed operation may have modified service memory.
+Only RXWORD has a staged commit guarantee. Drop and reinstall a damaged
+service. Removal releases the runtime for JVM garbage collection. It does
+not promise immediate physical memory erasure. No heap is saved to disk.
 
 ## First experiment
 
@@ -120,7 +173,7 @@ CC RXSELF A and CRUN RXSELF A with no additional operands. The two
 activations have separate heaps.
 
 For a migrated disk, transfer just the members you want from the CMS
-folder using TEXT. New labs include all 15 demonstration members.
+folder using TEXT. New labs include the original 15 demonstration members and four memory examples.
 For an existing disk, copy the 15 demo files into the configured HOST
 upload root. Transfer [RXLOAD.EXEC](CMS/RXLOAD.EXEC) manually as RXLOAD
 EXEC A in TEXT mode and run EXEC RXLOAD as MAIN. This optional installer
@@ -183,14 +236,14 @@ SYSTEM entries survive the registering session. No background thread stays runni
 
 A successful registration initializes its own record. The registry contains the environment name, language, member, lifetime,
 handler snapshot, busy flag and one signed 32-bit user word initially zero unless supplied.
-Each request gets private working storage. Update the word with rxset in C
+Only TRANSIENT starts with fresh working storage on each request. Update the word with rxset in C
 or RXSET in PL/I and read it with rxword or RXWORD. A normal handler return
 commits the word even when RC is nonzero. A thrown handler error discards
 the staged word. Outside a handler RXWORD returns zero and RXSET returns 12.
 
 The controller reserves built-in names including HOST, CMS, CP, COMMAND,
-XEDIT, PANEL, TCPIP, MVS and TSO. Each registration belongs to one CMS
-session. C and PL/I callbacks use that session's device services and
+XEDIT, PANEL, TCPIP, MVS and TSO. Each call belongs to the current CMS
+session. C and PL/I callbacks use the caller's device services and
 permissions. A new environment does not grant host file access. Only
 register trusted guest sources. TSO and isolated batch interpreters have
 no CMS registration API.

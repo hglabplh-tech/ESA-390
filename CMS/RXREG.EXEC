@@ -1,0 +1,9 @@
+/* REXX - the initial word is 40. Register for just this invocation. */
+register environment MYSVC REXX RXSRV TRANSIENT 40
+if rc <> 0 then exit rc
+address MYSVC 'Next' with output stem one.
+if rc <> 0 then exit rc
+address MYSVC 'Next' with output stem two.
+say one.1
+say two.1
+exit rc

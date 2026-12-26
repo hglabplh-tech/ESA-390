@@ -1,0 +1,9 @@
+RXSYS    CSECT
+* Install the same REXX service via a counted EBCDIC control request.
+         USING RXSYS,12
+         LHI 0,64
+         LA 1,CTRL
+         SVC 242
+         SVC 246
+CTRL     DC CL64'REGISTER ENVIRONMENT LABSVC REXX RXSRV SYSTEM 100'
+         END RXSYS

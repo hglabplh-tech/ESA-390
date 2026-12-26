@@ -1,0 +1,4 @@
+/* REXX - run explicitly as MAIN or OPERATOR after checking RXSRV EXEC. */
+code = rxregister('LABSVC','REXX','RXSRV','SYSTEM',100)
+say 'Registration RC='code
+exit code

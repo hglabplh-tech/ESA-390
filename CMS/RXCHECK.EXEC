@@ -1,0 +1,7 @@
+/* REXX */
+address MYPLI
+'Hello PL/I' with output stem r.
+if rc <> 5 then exit 8
+if r.0 <> 3 then exit 9
+say r.1 r.2 r.3
+exit 0

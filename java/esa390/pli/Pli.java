@@ -711,7 +711,13 @@ public final class Pli {
     check(parent != null || !scope.options.contains("INTERNAL"), "top level INTERNAL " + name);
 
     List<Op> body = new ArrayList<>(), declarations = new ArrayList<>();
+    int resume = 0;
     while (!take("END")) {
+      if (peek().equals("CALL") && pos+2 < tokens.size() && tokens.get(pos+1).equals("RXREADY") && tokens.get(pos+2).equals(";")) {
+        pos += 3;
+        resume = body.size();
+        continue;
+      }
       if (pos + 2 < tokens.size()
           && tokens.get(pos + 1).equals(":")
           && tokens.get(pos + 2).equals("ENTRY")) {
@@ -739,13 +745,16 @@ public final class Pli {
       } else {
         boolean decl = peek().equals("DCL") || peek().equals("DECLARE");
         Op op = statement();
-        body.add(op);
+        body.add(decl ? f -> {
+          if (!(f.vm.resumed && f == f.vm.root)) op.run(f);
+        } : op);
         if (decl) declarations.add(op);
       }
     }
     take(name);
     need(";");
-    register(name, args, result, f -> runOps(f, body, 0));
+    final int restart = resume;
+    register(name, args, result, f -> runOps(f, body, f.vm.resumed && f == f.vm.root ? restart : 0));
     scope = parent;
     types = parent == null ? null : parent.types;
   }
@@ -2195,10 +2204,12 @@ public final class Pli {
   /** Device handles and limits belong to this execution only. */
   private static final class Session {
     /** Device adapter supplied by the supervisor. */
-    final Streams.Device device;
+    Streams.Device device;
+    /** Retain the root frame and skip its initialization on subsequent events. */
+    boolean resident, resumed;
 
     /** Job cancellation callback. */
-    final BooleanSupplier cancel;
+    BooleanSupplier cancel;
 
     /** Open descriptors by logical name. */
     final Map<String, File> files = new HashMap<>();
@@ -2438,7 +2449,7 @@ public final class Pli {
     Proc p = procs.get(name);
     check(p != null && p.args.size() == values.length, "entry " + name);
     check(s.depth < s.maxDepth, "call depth " + s.maxDepth);
-    Frame f = new Frame(s, p);
+    Frame f = s.resident && s.depth == 0 && s.root != null ? s.root : new Frame(s, p);
     for (Frame active : s.active) {
       if (active.proc.scope == p.scope)
         check(p.options.contains("RECURSIVE"), "RECURSIVE required for " + name);
@@ -2484,7 +2495,7 @@ public final class Pli {
     } catch (LoopJump jump) {
       throw new IllegalArgumentException("PL/I loop control outside loop");
     } finally {
-      for (Cell c : f.refs.values()) if (c.bytes == 0) c.alive = false;
+      if (!s.resident || f != s.root) for (Cell c : f.refs.values()) if (c.bytes == 0) c.alive = false;
       s.active.pop();
       s.depth--;
     }
@@ -2720,7 +2731,43 @@ public final class Pli {
    */
   public int runWords(
       Streams.Device device, BooleanSupplier cancelled, int available, int[] words) {
-    Session s = new Session(device, cancelled);
+    return deliver(new Session(device, cancelled), available, words);
+  }
+
+  /** Per-registration PL/I arena, including controlled allocations and the main frame. */
+  private Session service;
+
+  /** Resume a serialized service with the current caller's I/O capabilities.
+   * @param device caller adapter
+   * @param cancel cancellation probe
+   * @return guest status
+   */
+  public int event(Streams.Device device, BooleanSupplier cancel) {
+    if (service == null) service = new Session(device, cancel);
+    service.resident = true;
+    service.device = device;
+    service.cancel = cancel;
+    service.steps = 0;
+    try {
+      int result = deliver(service, 1048576, new int[0]);
+      service.resumed = true;
+      return result;
+    } finally {
+      service.files.clear();
+      service.sockets.clear();
+      service.reply = new String[]{"8"};
+      service.device = null;
+      service.cancel = null;
+    }
+  }
+
+  /** Execute with a request-local I/O lifetime.
+   * @param s storage owner
+   * @param available guest allocation budget
+   * @param words fullword arguments
+   * @return guest status
+   */
+  private int deliver(Session s, int available, int[] words) {
     s.limit = Math.max(0, Math.min(4194304, available));
     try {
       int rc = integer(invoke(s, main, Arrays.stream(words).boxed().toArray()));

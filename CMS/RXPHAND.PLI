@@ -1,0 +1,8 @@
+RXPHAND: PROC OPTIONS(MAIN);
+  /* The caller receives the two lines as a numbered stem. */
+  PUT SKIP LIST(RXNAME());
+  PUT SKIP LIST(RXCMD());
+  CALL RXSET(RXWORD()+1);
+  PUT SKIP LIST(RXWORD());
+  RETURN(5);
+END RXPHAND;

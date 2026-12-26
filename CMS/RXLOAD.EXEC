@@ -1,0 +1,67 @@
+/* Stage the example files in the HOST upload directory first.
+ * Only missing CMS members are imported. Existing sources are preserved.
+ */
+address HOST
+errors = 0
+'UPLOAD RXAHAND ASSEMBLE A TEXT RXAHAND.ASSEMBLE'
+code = rc
+say 'RXAHAND.ASSEMBLE' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXAREG ASSEMBLE A TEXT RXAREG.ASSEMBLE'
+code = rc
+say 'RXAREG.ASSEMBLE' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXASM EXEC A TEXT RXASM.EXEC'
+code = rc
+say 'RXASM.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXBEGIN PLI A TEXT RXBEGIN.PLI'
+code = rc
+say 'RXBEGIN.PLI' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXCHAND C A TEXT RXCHAND.C'
+code = rc
+say 'RXCHAND.C' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXCHECK EXEC A TEXT RXCHECK.EXEC'
+code = rc
+say 'RXCHECK.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXCTL C A TEXT RXCTL.C'
+code = rc
+say 'RXCTL.C' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXPHAND PLI A TEXT RXPHAND.PLI'
+code = rc
+say 'RXPHAND.PLI' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXREG EXEC A TEXT RXREG.EXEC'
+code = rc
+say 'RXREG.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXSELF C A TEXT RXSELF.C'
+code = rc
+say 'RXSELF.C' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXSRV EXEC A TEXT RXSRV.EXEC'
+code = rc
+say 'RXSRV.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXSTART C A TEXT RXSTART.C'
+code = rc
+say 'RXSTART.C' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXSYS ASSEMBLE A TEXT RXSYS.ASSEMBLE'
+code = rc
+say 'RXSYS.ASSEMBLE' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXSYS EXEC A TEXT RXSYS.EXEC'
+code = rc
+say 'RXSYS.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXTEST EXEC A TEXT RXTEST.EXEC'
+code = rc
+say 'RXTEST.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+if errors > 0 then exit 8
+exit 0

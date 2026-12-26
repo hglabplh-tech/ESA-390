@@ -196,6 +196,37 @@ public final class GuestC {
   /** Wall-clock guard for repeated large host-side transfers within a bounded loop. */
   private long deadline;
 
+  /** Long-lived service storage. Device adapters and arguments expire at each reply. */
+  private Scope serviceFrame;
+  /** Temporary argument vector and strings belonging to the current event. */
+  private Scope arguments;
+  /** True after the initial event returns. */
+  private boolean resumed;
+  /** Global initializers have run successfully. */
+  private boolean ready;
+
+  /** Deliver an event to this loaded program. Only the owning registry may serialize calls.
+   * @param driver current caller
+   * @param cancel cancellation probe
+   * @param words service and command
+   * @return guest status
+   */
+  public int event(Streams.Device driver, BooleanSupplier cancel, String[] words) {
+    if (serviceFrame == null) serviceFrame = new Scope();
+    arguments = new Scope();
+    try {
+      int status = runCommand(heap == null ? new Heap(4096,1048576) : heap, driver, cancel, words);
+      resumed = true;
+      return status;
+    } finally {
+      if (heap != null) arguments.storage.forEach(heap::discard);
+      arguments = null;
+      streams = null;
+      tasks = null;
+      device = null;
+    }
+  }
+
   /** Heap and static placement policy. */
   private boolean high, any;
 
@@ -616,6 +647,8 @@ public final class GuestC {
     Stmt rest = eat(",") ? declaration(base, stars(base), name()) : null;
     if (rest == null) need(";");
     return () -> {
+      if (serviceFrame != null && frames.peek() == serviceFrame && serviceFrame.vars.containsKey(id))
+        return rest == null ? null : rest.run();
       Value a = bind(id, t, count);
       if (literal != null) heap.string(a.v, literal);
       if (e != null) store(a, val(e.eval()));
@@ -631,18 +664,28 @@ public final class GuestC {
   private Stmt statement() {
     if (eat("{")) {
       List<Stmt> list = new ArrayList<>();
-      while (!eat("}")) list.add(statement());
+      int marker = -1;
+      while (!eat("}")) {
+        if (peek().equals("RXREADY") && code.get(at + 1).equals("(")) {
+          at++; need("("); need(")"); need(";");
+          marker = list.size();
+        } else list.add(statement());
+      }
+      final int restart = Math.max(0, marker);
       return () -> {
-        frames.push(new Scope());
+        boolean root = serviceFrame != null && depth == 1 && frames.size() == 1;
+        frames.push(root ? serviceFrame : new Scope());
         try {
-          for (Stmt st : list) {
+          for (int i = root && resumed ? restart : 0; i < list.size(); i++) {
+            Stmt st = list.get(i);
             tick();
             Value r = st.run();
             if (r != null) return r;
           }
           return null;
         } finally {
-          frames.pop().storage.forEach(heap::discard);
+          Scope expired = frames.pop();
+          if (!root) expired.storage.forEach(heap::discard);
         }
       };
     }
@@ -1462,9 +1505,10 @@ public final class GuestC {
    * @return the two fullwords passed to main
    */
   private int[] commandArguments(String[] words) {
-    int vector = reserve(global, 4 * (words.length + 1));
+    Scope temp = arguments == null ? global : arguments;
+    int vector = reserve(temp, 4 * (words.length + 1));
     for (int i = 0; i < words.length; i++) {
-      int address = reserve(global, words[i].length() + 1);
+      int address = reserve(temp, words[i].length() + 1);
       heap.string(address, words[i]);
       heap.put(vector + 4 * i, 4, address);
     }
@@ -1481,7 +1525,8 @@ public final class GuestC {
    * @return guest exit status
    */
   private int execute(Heap memory, Streams.Device driver, int[] args, BooleanSupplier cancelled, String[] words) {
-    if (heap != null) throw bad("Program already executed");
+    if (heap != null && serviceFrame == null) throw bad("Program already executed");
+    budget = 500000;
     deadline = System.nanoTime() + 30_000_000_000L;
     mvs = "0".equals(driver.invoke("system", "", "")[0]);
     tasks = new GuestTasks(cancelled, mvs ? driver.namedIpc() : null);
@@ -1505,7 +1550,7 @@ public final class GuestC {
     streams = new Streams(heap, device);
     int rc;
     try {
-      for (Stmt init : globals) init.run();
+      if (!ready) { for (Stmt init : globals) init.run(); ready = true; }
       rc = val(call("main", words == null ? args : commandArguments(words)));
     } catch (Exit exit) {
       rc = exit.rc;

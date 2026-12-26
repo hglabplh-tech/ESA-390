@@ -1,4 +1,4 @@
-# Offline configuration administration | ESA/390 0.82.1
+# Offline configuration administration | ESA/390 0.82.2
 
 See [ADDRESS HOST](HOST.md) for the separate, restricted CMS REXX interface added in 0.82.0.
 
@@ -21,7 +21,7 @@ Never remove a saved key to bypass a required conversion.
 
 Use JDK 21. Run ./vm-admin on macOS/Linux or vm-admin.cmd on Windows
 from the project root. If necessary run chmod +x vm-admin. The launcher
-prefers target/ESA390-0.82.1.jar to the prebuilt root JAR. The admin/
+prefers target/ESA390-0.82.2.jar to the prebuilt root JAR. The admin/
 directory belongs beside the launcher. Its code is excluded from the VM JAR.
 No migration runs from a guest, a VM login session or the startup code.
 
@@ -151,7 +151,7 @@ plan under admin/plans. Rebuild with sh build.sh --offline or java Build.java
 --offline. Run sh tools/test-release.sh and the independent tests below.
 On Windows replace the classpath separator with a semicolon.
 
-    java -cp "admin:target/ESA390-0.82.1.jar" clojure.main -m esa390.admin.tests
+    java -cp "admin:target/ESA390-0.82.2.jar" clojure.main -m esa390.admin.tests
 
 The previous executable fallback is reserved for physical image transitions.
 See [VM versions](VM-VERSION.md). It is never executed by a data plan.

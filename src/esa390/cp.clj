@@ -53,6 +53,7 @@
                 (doseq [session (vals @live) :let [m (:mvs-state session)] :when m]
                   (mvs/stop! m))
                 (.shutdownNow ^java.util.concurrent.ExecutorService pool)
+                (reset! (:system-environments cp) {})
                 (reset! live {})
                 (.notifyAll cp)
                 true))

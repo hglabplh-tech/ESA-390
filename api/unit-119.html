@@ -80,7 +80,21 @@
          (is (= 8 (:rc (c &quot;EXEC RXTEST Harry&quot;))))
          (c &quot;WRITE RXTEST EXEC A /* REXX */ address MYC 'MiXeD  12' with output stem v.; if v.1 = 'MYC: MiXeD  12' then exit 6; exit 8&quot;)
          (is (= 6 (:rc (c &quot;CRUN RXSELF A&quot;))))
-         (is (= 8 (:rc (c &quot;EXEC RXTEST Harry&quot;)))))))))</pre></details></article><article id='L103'><h2><a href='#L103'>system-service</a></h2><small>Test · line 103</small><pre>(system-service [])</pre><p>Check the four-language registrar, caller authority, service lifecycle and shared word.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the four-language registrar, caller authority, service lifecycle and shared word.&quot;} system-service
+         (is (= 8 (:rc (c &quot;EXEC RXTEST Harry&quot;)))))))))</pre></details></article><article id='L146'><h2><a href='#L146'>storage</a></h2><small>Test · line 146</small><pre>(storage [])</pre><p>Retain real guest storage without RXWORD, then release and reinstall.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain real guest storage without RXWORD, then release and reinstall.&quot;} storage
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [t (accounts/login h &quot;MAIN&quot;) c #(cp/command! h t %)
+             run (fn [source]
+                   (c (str &quot;WRITE MEMTEST EXEC A /* REXX */\n&quot; source &quot;\nexit rc&quot;))
+                   (:rc (c &quot;EXEC MEMTEST&quot;)))]
+         (doseq [[lang id _] [[&quot;C&quot; &quot;RXMEMC&quot; &quot;C&quot;] [&quot;REXX&quot; &quot;RXMEMR&quot; &quot;EXEC&quot;]
+                               [&quot;PLI&quot; &quot;RXMEMP&quot; &quot;PLI&quot;] [&quot;ASM&quot; &quot;RXMEMA&quot; &quot;ASSEMBLE&quot;]]]
+           (testing lang
+             (doseq [scope [&quot;RESIDENT&quot; &quot;SYSTEM&quot;]]
+               (is (= 0 (run (str &quot;register environment MEM &quot; lang &quot; &quot; id &quot; &quot; scope))))
+               (is (= [1 2 3] (mapv #(run (str &quot;address MEM '&quot; % &quot;'&quot;)) [&quot;first&quot; &quot;second&quot; &quot;third&quot;])))
+               (is (= 0 (run &quot;unregister environment MEM&quot;)))))))))))</pre></details></article><article id='L103'><h2><a href='#L103'>system-service</a></h2><small>Test · line 103</small><pre>(system-service [])</pre><p>Check the four-language registrar, caller authority, service lifecycle and shared word.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the four-language registrar, caller authority, service lifecycle and shared word.&quot;} system-service
   (sandbox
    (fn [root]
      (let [home (lab/create! (str root &quot;/state&quot;))]
@@ -96,6 +110,9 @@
            (is (= [&quot;MYSVC MAIN 41&quot; &quot;MYSVC MAIN 42&quot;] (:output (c &quot;EXEC RXREG&quot;))))
            (is (= 8 (:rc (rx m &quot;query environment MYSVC&quot;))))
            (is (= 12 (:rc (rx d &quot;register environment TEST REXX DEMO SYSTEM&quot;))))
+           (is (= 0 (:rc (rx m &quot;register environment SHARED C RXMEMC SYSTEM&quot;))))
+           (is (= 1 (:rc (rx m &quot;address SHARED 'One'&quot;))))
+           (is (= 2 (:rc (rx d &quot;address SHARED 'Two'&quot;))))
            (is (= 0 (:rc (c &quot;EXEC RXSYS&quot;))))
            (is (= [&quot;LABSVC OTHER 101&quot;] (:output (rx d call))))
            (is (= [&quot;LABSVC MAIN 102&quot;] (:output (rx m call))))

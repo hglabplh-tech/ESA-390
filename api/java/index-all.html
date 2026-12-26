@@ -200,6 +200,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Returns the value of the <a href="./esa390/pli/Pli.Prototype.html#param-args"><code>args</code></a> record component.</div>
 </dd>
+<dt><a href="esa390/c/GuestC.html#arguments" class="member-name-link">arguments</a> - Variable in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
+<dd>
+<div class="block">Temporary argument vector and strings belonging to the current event.</div>
+</dd>
 <dt><a href="esa390/fortran/Fortran77.Frame.html#arguments" class="member-name-link">arguments</a> - Variable in class esa390.fortran.<a href="esa390/fortran/Fortran77.Frame.html" title="class in esa390.fortran">Fortran77.Frame</a></dt>
 <dd>
 <div class="block">Arguments for Frame.</div>
@@ -1181,6 +1185,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Removes a dataset from the volume directory.</div>
 </dd>
+<dt><a href="esa390/pli/Pli.html#deliver(esa390.pli.Pli.Session,int,int%5B%5D)" class="member-name-link">deliver(Pli.Session, int, int[])</a> - Method in class esa390.pli.<a href="esa390/pli/Pli.html" title="class in esa390.pli">Pli</a></dt>
+<dd>
+<div class="block">Execute with a request-local I/O lifetime.</div>
+</dd>
 <dt><a href="esa390/c/GuestC.html#depth" class="member-name-link">depth</a> - Variable in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
 <dd>
 <div class="block">Token position, remaining execution budget, call depth and parser depth.</div>
@@ -1656,6 +1664,14 @@ loadScripts(document, 'script');</script>
 </dd>
 <dt><a href="esa390/pli/Pli.Variable.html#eval(esa390.pli.Pli.Frame)" class="member-name-link">eval(Pli.Frame)</a> - Method in class esa390.pli.<a href="esa390/pli/Pli.Variable.html" title="class in esa390.pli">Pli.Variable</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="esa390/pli/Pli.html#event(esa390.c.Streams.Device,java.util.function.BooleanSupplier)" class="member-name-link">event(Streams.Device, BooleanSupplier)</a> - Method in class esa390.pli.<a href="esa390/pli/Pli.html" title="class in esa390.pli">Pli</a></dt>
+<dd>
+<div class="block">Resume a serialized service with the current caller's I/O capabilities.</div>
+</dd>
+<dt><a href="esa390/c/GuestC.html#event(esa390.c.Streams.Device,java.util.function.BooleanSupplier,java.lang.String%5B%5D)" class="member-name-link">event(Streams.Device, BooleanSupplier, String[])</a> - Method in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
+<dd>
+<div class="block">Deliver an event to this loaded program.</div>
+</dd>
 <dt><a href="esa390/dasd/Vsam.html#exclusive" class="member-name-link">exclusive</a> - Variable in class esa390.dasd.<a href="esa390/dasd/Vsam.html" title="class in esa390.dasd">Vsam</a></dt>
 <dd>
 <div class="block">Whether to skip the current key on the next read.</div>
@@ -4329,6 +4345,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Move a text row into a scalar or structure.</div>
 </dd>
+<dt><a href="esa390/c/GuestC.html#ready" class="member-name-link">ready</a> - Variable in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
+<dd>
+<div class="block">Global initializers have run successfully.</div>
+</dd>
 <dt><a href="esa390/c/TcpConnection.html#ready()" class="member-name-link">ready()</a> - Method in class esa390.c.<a href="esa390/c/TcpConnection.html" title="class in esa390.c">TcpConnection</a></dt>
 <dd>
 <div class="block">Check whether the channel can progress without blocking.</div>
@@ -4461,6 +4481,10 @@ loadScripts(document, 'script');</script>
 <dd>
 <div class="block">Lifetime allocation count and reserved bytes.</div>
 </dd>
+<dt><a href="esa390/pli/Pli.Session.html#resident" class="member-name-link">resident</a> - Variable in class esa390.pli.<a href="esa390/pli/Pli.Session.html" title="class in esa390.pli">Pli.Session</a></dt>
+<dd>
+<div class="block">Retain the root frame and skip its initialization on subsequent events.</div>
+</dd>
 <dt><a href="esa390/c/Heap.html#resize(int,int,boolean)" class="member-name-link">resize(int, int, boolean)</a> - Method in class esa390.c.<a href="esa390/c/Heap.html" title="class in esa390.c">Heap</a></dt>
 <dd>
 <div class="block">Preserve both the old contents and the allocation on failure.</div>
@@ -4508,6 +4532,14 @@ loadScripts(document, 'script');</script>
 <dt><a href="esa390/pli/Pli.Prototype.html#result()" class="member-name-link">result()</a> - Method in record class esa390.pli.<a href="esa390/pli/Pli.Prototype.html" title="class in esa390.pli">Pli.Prototype</a></dt>
 <dd>
 <div class="block">Returns the value of the <a href="./esa390/pli/Pli.Prototype.html#param-result"><code>result</code></a> record component.</div>
+</dd>
+<dt><a href="esa390/c/GuestC.html#resumed" class="member-name-link">resumed</a> - Variable in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
+<dd>
+<div class="block">True after the initial event returns.</div>
+</dd>
+<dt><a href="esa390/pli/Pli.Session.html#resumed" class="member-name-link">resumed</a> - Variable in class esa390.pli.<a href="esa390/pli/Pli.Session.html" title="class in esa390.pli">Pli.Session</a></dt>
+<dd>
+<div class="block">Retain the root frame and skip its initialization on subsequent events.</div>
 </dd>
 <dt><a href="esa390/cobol/Cobol72.Return.html#%3Cinit%3E()" class="member-name-link">Return()</a> - Constructor for exception class esa390.cobol.<a href="esa390/cobol/Cobol72.Return.html" title="class in esa390.cobol">Cobol72.Return</a></dt>
 <dd>
@@ -4811,6 +4843,14 @@ loadScripts(document, 'script');</script>
 <dt><a href="esa390/dasd/Vsam.Feedback.html#serialVersionUID" class="member-name-link">serialVersionUID</a> - Static variable in exception class esa390.dasd.<a href="esa390/dasd/Vsam.Feedback.html" title="class in esa390.dasd">Vsam.Feedback</a></dt>
 <dd>
 <div class="block">Serialization format version.</div>
+</dd>
+<dt><a href="esa390/pli/Pli.html#service" class="member-name-link">service</a> - Variable in class esa390.pli.<a href="esa390/pli/Pli.html" title="class in esa390.pli">Pli</a></dt>
+<dd>
+<div class="block">Per-registration PL/I arena, including controlled allocations and the main frame.</div>
+</dd>
+<dt><a href="esa390/c/GuestC.html#serviceFrame" class="member-name-link">serviceFrame</a> - Variable in class esa390.c.<a href="esa390/c/GuestC.html" title="class in esa390.c">GuestC</a></dt>
+<dd>
+<div class="block">Long-lived service storage.</div>
 </dd>
 <dt><a href="esa390/pli/Pli.Session.html#%3Cinit%3E(esa390.c.Streams.Device,java.util.function.BooleanSupplier)" class="member-name-link">Session(Streams.Device, BooleanSupplier)</a> - Constructor for class esa390.pli.<a href="esa390/pli/Pli.Session.html" title="class in esa390.pli">Pli.Session</a></dt>
 <dd>

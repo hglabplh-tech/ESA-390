@@ -370,8 +370,15 @@
   "Executes the clauses in the REXX runtime context."
   [image source argv command]
   (let [output (atom []) queue (or (:queue *io*) (atom []))
-        vars (atom {"RC" "0"}) program (clauses source)
-        stop (atom nil) pending (atom program)
+        arena (get-in *io* [:rx-request :arena])
+        saved (when arena @arena)
+        vars (or (:vars saved) (atom {"RC" "0"}))
+        _ (swap! vars assoc "RC" "0")
+        program (or (:program saved) (vec (clauses source)))
+        resume (or (:resume saved)
+                   (some (fn [[i line]] (when (= ["RXREADY" ":"] (take 2 (p/tokens line))) (inc i)))
+                         (map-indexed vector program)) 0)
+        stop (atom nil) pending (atom (if saved (drop resume program) program))
         io *io*
         tcp-context (tcp/make-context)
         ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
@@ -399,6 +406,7 @@
                 (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))
         end (try (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})
                  (finally (tcp/close-all! tcp-context)))]
+    (when arena (reset! arena {:program program :vars vars :resume resume}))
     {:rc (try (Integer/parseInt (or @stop "0")) (catch NumberFormatException _ 0))
      :result @stop :output @output :variables @vars :steps (:steps end) :language :rexx}))
 

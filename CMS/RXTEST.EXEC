@@ -1,0 +1,8 @@
+/* REXX - consume both the return code and the data. */
+parse arg who
+address MYC 'Hello' who with output stem reply.
+code = rc
+if code <> 7 then exit 8
+if reply.1 <> 'MYC: Hello Harry' then exit 9
+say reply.1
+exit 0

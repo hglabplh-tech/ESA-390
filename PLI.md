@@ -1,4 +1,4 @@
-# PL/I on ESA/390 0.82.1
+# PL/I on ESA/390 0.82.2
 
 [Programmable REXX ADDRESS environments](RXENV.md)
 

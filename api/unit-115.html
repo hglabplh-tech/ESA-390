@@ -50,8 +50,15 @@
   &quot;Executes the clauses in the REXX runtime context.&quot;
   [image source argv command]
   (let [output (atom []) queue (or (:queue *io*) (atom []))
-        vars (atom {&quot;RC&quot; &quot;0&quot;}) program (clauses source)
-        stop (atom nil) pending (atom program)
+        arena (get-in *io* [:rx-request :arena])
+        saved (when arena @arena)
+        vars (or (:vars saved) (atom {&quot;RC&quot; &quot;0&quot;}))
+        _ (swap! vars assoc &quot;RC&quot; &quot;0&quot;)
+        program (or (:program saved) (vec (clauses source)))
+        resume (or (:resume saved)
+                   (some (fn [[i line]] (when (= [&quot;RXREADY&quot; &quot;:&quot;] (take 2 (p/tokens line))) (inc i)))
+                         (map-indexed vector program)) 0)
+        stop (atom nil) pending (atom (if saved (drop resume program) program))
         io *io*
         tcp-context (tcp/make-context)
         ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form &quot;SCIENTIFIC&quot;})
@@ -79,6 +86,7 @@
                 (svc/install 232 fetch) (svc/install 236 step) (svc/install 235 (fn [c _] (assoc c :halted? true))))
         end (try (vm/run (:instructions image) {:cpu cpu :max-steps 1000000})
                  (finally (tcp/close-all! tcp-context)))]
+    (when arena (reset! arena {:program program :vars vars :resume resume}))
     {:rc (try (Integer/parseInt (or @stop &quot;0&quot;)) (catch NumberFormatException _ 0))
      :result @stop :output @output :variables @vars :steps (:steps end) :language :rexx}))</pre></details></article><article id='L233'><h2><a href='#L233'>exposure</a></h2><small>Private · line 233</small><pre>(exposure [caller local names])</pre><p>Resolve names left to right in the new scope, including indirect lists and stem tails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} exposure
   &quot;Resolve names left to right in the new scope, including indirect lists and stem tails.&quot;
@@ -309,9 +317,9 @@
         (command-clause ctx @env ts evalx)))))</pre></details></article><article id='L144'><h2><a href='#L144'>prepend</a></h2><small>Private · line 144</small><pre>(prepend [tokens clauses])</pre><p>Return inline tokens to the clause stream without retokenizing literals.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} prepend
   &quot;Return inline tokens to the clause stream without retokenizing literals.&quot;
   [tokens clauses]
-  (if (seq tokens) (cons (vec tokens) clauses) clauses))</pre></details></article><article id='L406'><h2><a href='#L406'>print-line</a></h2><small>Public · line 406</small><pre>(print-line [x])</pre><p>Outputs a line over the active output channel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} print-line
+  (if (seq tokens) (cons (vec tokens) clauses) clauses))</pre></details></article><article id='L414'><h2><a href='#L414'>print-line</a></h2><small>Public · line 414</small><pre>(print-line [x])</pre><p>Outputs a line over the active output channel.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} print-line
   &quot;Outputs a line over the active output channel.&quot;
-  [x] (println x) (flush))</pre></details></article><article id='L411'><h2><a href='#L411'>program-lines</a></h2><small>Public · line 411</small><pre>(program-lines [r replay?])</pre><p>Return guest output and signed status. Live consoles already echo each line.
+  [x] (println x) (flush))</pre></details></article><article id='L419'><h2><a href='#L419'>program-lines</a></h2><small>Public · line 419</small><pre>(program-lines [r replay?])</pre><p>Return guest output and signed status. Live consoles already echo each line.
    A terminal repaint needs the captured lines again after clearing its buffer.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} program-lines
   &quot;Return guest output and signed status. Live consoles already echo each line.
    A terminal repaint needs the captured lines again after clearing its buffer.&quot;
@@ -346,6 +354,6 @@
   [name]
   (let [stem (p/stem-name name)]
     (p/check (not (#{&quot;PANEL.&quot; &quot;FIELD.&quot; &quot;MODIFIED.&quot;} stem)) &quot;Reserved panel stem&quot;)
-    stem))</pre></details></article><article id='L423'><h2><a href='#L423'>summary</a></h2><small>Public · line 423</small><pre>(summary [r])</pre><p>Summarizes the result of execution.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} summary
+    stem))</pre></details></article><article id='L431'><h2><a href='#L431'>summary</a></h2><small>Public · line 431</small><pre>(summary [r])</pre><p>Summarizes the result of execution.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} summary
   &quot;Summarizes the result of execution.&quot;
   [r] (or (:console-text (meta r)) (first (program-lines r false)) r))</pre></details></article></html>

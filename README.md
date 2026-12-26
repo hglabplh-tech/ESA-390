@@ -1,4 +1,4 @@
-# ESA/390 0.82.1
+# ESA/390 0.82.2
 
 [Programmable REXX ADDRESS environments](RXENV.md)
 

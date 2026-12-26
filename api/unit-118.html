@@ -8,15 +8,16 @@
                   :SLL :SRL :SLA :SRA :MVC :CLC :MVI :CLI :BCR :BC :BAS :BASR :BAL :BALR :BCT :BCTR}]
     (require! (and (nil? sections) (&lt;= 1 (count bytes) 49152)
                    (&lt;= 0 (.indexOf locations entry)) (every? #(allowed (first %)) instructions)) 16)
-    program))</pre></details></article><article id='L60'><h2><a href='#L60'>assembler-command</a></h2><small>Private · line 60</small><pre>(assembler-command [{:keys [instructions locations bytes entry]} name command word])</pre><p>Enter a fresh problem-state activation. R2 points at a 4096-byte reply area and R3 returns its length.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assembler-command
-  &quot;Enter a fresh problem-state activation. R2 points at a 4096-byte reply area and R3 returns its length.&quot;
-  [{:keys [instructions locations bytes entry]} name command word]
+    program))</pre></details></article><article id='L60'><h2><a href='#L60'>assembler-command</a></h2><small>Private · line 60</small><pre>(assembler-command [{:keys [instructions locations bytes entry symbols]} name command word arena])</pre><p>Bind request registers to a private problem-state memory image. R2 points at a 4096-byte reply area and R3 returns its length.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} assembler-command
+  &quot;Bind request registers to a private problem-state memory image. R2 points at a 4096-byte reply area and R3 returns its length.&quot;
+  [{:keys [instructions locations bytes entry symbols]} name command word arena]
   (term/check-input command)
   (let [end (count bytes) input (term/ebcdic command)
+        entry (if (and arena @arena) (get symbols :RXREADY entry) entry)
         cpu (-&gt; (vm/initial-state)
                 (assoc :pc (.indexOf locations entry) :psw (psw/new-psw {:problem 1 :amode31 1})
                        :program-locations (conj locations end)
-                       :memory (into (vec bytes) (repeat (- 65536 end) 0)))
+                       :memory (or (when arena @arena) (into (vec bytes) (repeat (- 65536 end) 0))))
                 (cc/write-b 49152 input) (cc/write-b 57344 (term/ebcdic (format &quot;%-8s&quot; name)))
                 (cc/put-r 0 (count input)) (cc/put-r 1 49152) (cc/put-r 2 53248)
                 (cc/put-r 3 0) (cc/put-r 4 57344) (cc/put-r 5 @word) (cc/put-r 13 57600)
@@ -30,8 +31,11 @@
                                                                       (= end (cc/reg before 14))))))})
         n (cc/reg result 3)]
     (require! @returned 16)
+    (when arena
+      ;; Never retain the previous command or reply in the ABI scratch buffers.
+      (reset! arena (:memory (cc/write-b result 49152 (repeat 8192 0)))))
     (reset! word (cc/reg result 5))
-    {:rc (cc/reg result 15) :output (if (zero? n) [] [(text result (cc/reg result 2) n)])}))</pre></details></article><article id='L116'><h2><a href='#L116'>control</a></h2><small>Public · line 116</small><pre>(control [token resident request lookup execute &amp; [system admin?]])</pre><p>Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} control
+    {:rc (cc/reg result 15) :output (if (zero? n) [] [(text result (cc/reg result 2) n)])}))</pre></details></article><article id='L120'><h2><a href='#L120'>control</a></h2><small>Public · line 120</small><pre>(control [token resident request lookup execute &amp; [system admin?]])</pre><p>Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} control
   &quot;Install a source snapshot with an explicit lifetime. Only the trusted supervisor sets admin?.&quot;
   [token resident request lookup execute &amp; [system admin?]]
   (try
@@ -66,13 +70,14 @@
           (let [source (try (lookup member type) (catch Exception _ nil))]
             (require! (seq source) 8)
             (require! (&lt;= (count source) 65536) 28)
-            (let [image (case language &quot;C&quot; (do (GuestC. source) source)
+            (let [arena (when (not= lifetime &quot;TRANSIENT&quot;) (atom nil))
+                  image (case language &quot;C&quot; (let [program (GuestC. source)] (if arena program source))
                               &quot;PLI&quot; (Pli. source) &quot;ASM&quot; (assemble source) &quot;REXX&quot; source)]
               (locking monitor
                 (require! (not (locate stores name)) 4)
                 (require! (&lt; (count @target) 32) 28)
                 (swap! target assoc name {:name name :language language :member member
-                                          :lifetime lifetime :image image :word (atom value) :busy (atom false)})
+                                          :lifetime lifetime :arena arena :image image :word (atom value) :busy (atom false)})
                 0))))
         (&quot;QUERY&quot; &quot;DROP&quot;)
         (locking monitor
@@ -85,7 +90,7 @@
               (swap! table dissoc name))
             0))
         16))
-    (catch Exception e (or (:rc (ex-data e)) 16))))</pre></details></article><article id='L193'><h2><a href='#L193'>dispatch</a></h2><small>Public · line 193</small><pre>(dispatch [token resident name command driver system script])</pre><p>Claim a registration briefly under the registry monitor. Execute guest code outside that lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} dispatch
+    (catch Exception e (or (:rc (ex-data e)) 16))))</pre></details></article><article id='L202'><h2><a href='#L202'>dispatch</a></h2><small>Public · line 202</small><pre>(dispatch [token resident name command driver system script])</pre><p>Claim a registration briefly under the registry monitor. Execute guest code outside that lock.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} dispatch
   &quot;Claim a registration briefly under the registry monitor. Execute guest code outside that lock.&quot;
   [token resident name command driver system script]
   (let [entry (locking system
@@ -104,30 +109,34 @@
            (invoke-handler entry command driver script))
          (catch Exception e {:rc (or (:rc (ex-data e)) 24) :error &quot;ADDRESS handler failed&quot;})
          (finally (reset! (:busy entry) false)))
-       :custom-address true))))</pre></details></article><article id='L86'><h2><a href='#L86'>enter</a></h2><small>Public · line 86</small><pre>(enter [token])</pre><p>Create a child scope. Only nested calls in this same VM may see its parents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} enter
+       :custom-address true))))</pre></details></article><article id='L90'><h2><a href='#L90'>enter</a></h2><small>Public · line 90</small><pre>(enter [token])</pre><p>Create a child scope. Only nested calls in this same VM may see its parents.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} enter
   &quot;Create a child scope. Only nested calls in this same VM may see its parents.&quot;
   [token]
-  {:token token :entries (atom {}) :parent (when (= token (:token *scope*)) *scope*)})</pre></details></article><article id='L173'><h2><a href='#L173'>invoke-handler</a></h2><small>Private · line 173</small><pre>(invoke-handler [{:keys [language image word name member]} command driver script])</pre><p>Construct a fresh activation. Commit only the guest state word after a normal return.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} invoke-handler
-  &quot;Construct a fresh activation. Commit only the guest state word after a normal return.&quot;
-  [{:keys [language image word name member]} command driver script]
+  {:token token :entries (atom {}) :parent (when (= token (:token *scope*)) *scope*)})</pre></details></article><article id='L178'><h2><a href='#L178'>invoke-handler</a></h2><small>Private · line 178</small><pre>(invoke-handler [{:keys [language image word name member arena]} command driver script])</pre><p>Deliver a request to the owning program. Commit only the guest state word after a normal return.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} invoke-handler
+  &quot;Deliver a request to the owning program. Commit only the guest state word after a normal return.&quot;
+  [{:keys [language image word name member arena]} command driver script]
   (let [staged (atom @word)
-        request {:command command :name name :word staged}
+        request {:arena arena :command command :name name :word staged}
         reply (case language
                 &quot;REXX&quot; (select-keys (script member image request) [:rc :output])
                 &quot;ASM&quot;
-                (assembler-command image name command staged)
+                (assembler-command image name command staged arena)
                 (let [out (atom []) device (driver out request)
                       cancel (reify BooleanSupplier (getAsBoolean [_] (.isInterrupted (Thread/currentThread))))
-                      rc (if (= language &quot;C&quot;)
+                      rc (cond
+                           (and arena (= language &quot;C&quot;))
+                           (.event ^GuestC image device cancel (into-array String [name command]))
+                           arena (.event ^Pli image device cancel)
+                           (= language &quot;C&quot;)
                            (.runCommand (GuestC. image) (Heap. 4096 1048576) device cancel
                                         (into-array String [name command]))
-                           (.run ^Pli image device cancel 1048576))]
+                           :else (.run ^Pli image device cancel 1048576))]
                   {:rc rc :output @out}))]
     (reset! word @staged)
-    reply))</pre></details></article><article id='L99'><h2><a href='#L99'>locate</a></h2><small>Private · line 99</small><pre>(locate [stores name])</pre><p>Return the table containing the visible name.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} locate
+    reply))</pre></details></article><article id='L103'><h2><a href='#L103'>locate</a></h2><small>Private · line 103</small><pre>(locate [stores name])</pre><p>Return the table containing the visible name.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} locate
   &quot;Return the table containing the visible name.&quot;
   [stores name]
-  (some #(when (contains? @% name) %) stores))</pre></details></article><article id='L105'><h2><a href='#L105'>record-text</a></h2><small>Private · line 105</small><pre>(record-text [request])</pre><p>Decode RXE1 with fixed character fields so adjacent full-width operands stay distinct.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} record-text
+  (some #(when (contains? @% name) %) stores))</pre></details></article><article id='L109'><h2><a href='#L109'>record-text</a></h2><small>Private · line 109</small><pre>(record-text [request])</pre><p>Decode RXE1 with fixed character fields so adjacent full-width operands stay distinct.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} record-text
   &quot;Decode RXE1 with fixed character fields so adjacent full-width operands stay distinct.&quot;
   [request]
   (if (and (= 48 (count request)) (s/starts-with? request &quot;RXE1&quot;))
@@ -144,7 +153,7 @@
   (fn [cpu _]
     (cc/put-r cpu 15
               (try (control (text cpu (cc/reg cpu 1) (cc/reg cpu 0)))
-                   (catch Exception _ 16)))))</pre></details></article><article id='L92'><h2><a href='#L92'>tables</a></h2><small>Private · line 92</small><pre>(tables [token resident system])</pre><p>A system extension has priority over local registrations, including older ones.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} tables
+                   (catch Exception _ 16)))))</pre></details></article><article id='L96'><h2><a href='#L96'>tables</a></h2><small>Private · line 96</small><pre>(tables [token resident system])</pre><p>A system extension has priority over local registrations, including older ones.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} tables
   &quot;A system extension has priority over local registrations, including older ones.&quot;
   [token resident system]
   (let [local (when (= token (:token *scope*)) *scope*)]

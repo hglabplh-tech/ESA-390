@@ -1,0 +1,59 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.compiler</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.compiler</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/compiler.clj</p><a href='unit-6.html'>cics.tables</a> · <a href='unit-7.html'>cics.translate</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-97.html'>esa390.panel-stream</a> · <a href='unit-127.html'>esa390.subsystem3270</a><article id='L37'><h2><a href='#L37'>application</a></h2><small>Public · line 37</small><pre>(application [uid phase source read-member])</pre><p>Link an assembly fragment to the kernel and embed referenced panel streams into the phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} application
+  &quot;Link an assembly fragment to the kernel and embed referenced panel streams into the phase.&quot;
+  [uid phase source read-member]
+  (let [member (-&gt;&gt; (str/split-lines source) (remove #(or (str/blank? %) (str/starts-with? % &quot;*&quot;))) (str/join &quot;\n&quot;))
+        _ (check (re-find #&quot;(?i)^[A-Z][A-Z0-9]*\s+&quot; member) &quot;CICS member needs entry label&quot;)
+        _ (check (re-find #&quot;(?i)EXEC\s+CICS\s+(RETURN|ABEND)&quot; member) &quot;Missing transaction end&quot;)
+        panel-ids (map second (re-seq #&quot;PANEL\('([A-Z0-9@$#]{1,8})'\)&quot; (str/upper-case member)))
+        panels (into {} (for [id (distinct panel-ids)]
+                          [id (ps/encode (ps/decode (read-member id &quot;STREAM&quot;)))]))
+        tables (-&gt; (assets/text &quot;CICS/tables.asm&quot;)
+                   (str/replace #&quot;(?s)PCTBASE.*?TCTBASE&quot;
+                     (fn [_] (str &quot;PCTBASE DC F'1'\n DC CL4'ZZZZ',CL8'&quot; phase &quot;',F'5,64,1'\n&quot;
+                                  &quot;PPTBASE DC F'1'\n DC CL8'&quot; phase &quot;',CL8'app',F'1,1'\nTCTBASE&quot;)))
+                   (str/replace #&quot;(?s)SNTBASE.*?RCTBASE&quot;
+                     (fn [_] (str &quot;SNTBASE DC F'1'\n DC CL8'&quot; uid &quot;',CL8'MANAGER',F'1'\nRCTBASE&quot;)))
+                   (str/replace &quot;CL8'TRANS',CL8'AREA'&quot; &quot;CL8'TRANS',CL8'ZZZZ'&quot;))
+        image (build {&quot;app&quot; member} tables)
+        ir (:instructions image)]
+    {:kind :cics
+     :image (-&gt; (select-keys image [:symbols :entry :locations :bytes :tables])
+                (assoc :instructions (mapv vec ir) :mnemonics (mapv #(-&gt; % meta :mnemonic) ir)
+                       :panels panels))}))</pre></details></article><article id='L61'><h2><a href='#L61'>bind-transaction</a></h2><small>Public · line 61</small><pre>(bind-transaction [image tx])</pre><p>Uses the transaction identifier in PCT and RCT and restores IR metadata.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} bind-transaction
+  &quot;Uses the transaction identifier in PCT and RCT and restores IR metadata.&quot;
+  [image tx]
+  (let [symbols (:symbols image)
+        ir (mapv (fn [v op] (if op (with-meta v {:mnemonic op}) v)) (:instructions image) (:mnemonics image))
+        tag (term/ebcdic tx)
+        mem (-&gt; {:memory (:bytes image)}
+                (cc/write-b (+ (:PCTBASE symbols) 4) tag)
+                (cc/write-b (+ (:RCTBASE symbols) 20) tag))]
+    (-&gt; image (assoc :bytes (:memory mem) :instructions ir)
+        (assoc-in [:tables :PCT 0 :trans] tx) (assoc-in [:tables :RCT 0 :resource] tx))))</pre></details></article><article id='L9'><h2><a href='#L9'>build</a></h2><small>Public · line 9</small><pre>(build [])
+(build [overrides])
+(build [overrides source])</pre><p>Translates PPT members and links kernels, dispatch and tables in the 8-KiB code window.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build
+  &quot;Translates PPT members and links kernels, dispatch and tables in the 8-KiB code window.&quot;
+  ([] (build {}))
+  ([overrides] (build overrides (assets/text &quot;CICS/tables.asm&quot;)))
+  ([overrides source]
+   (let [tables (t/load-tables source)
+         members (mapv :member (:PPT tables))
+         _ (check (and (every? #(seq (tables %)) t/static)
+                       (= [1 1 1 1] (mapv #(count (tables %)) [:SIT :FCT :TST :DCT]))
+                       (= [4 32] ((juxt :keylen :reclen) (first (:FCT tables))))
+                       (every? #(= [15 32] ((juxt :maxitem :maxlen) %)) (concat (:TST tables) (:DCT tables)))
+                       (every? #(&lt;= 0 (:twasize %) 256) (:PCT tables))
+                       (&lt;= 1 (:maxtask (first (:SIT tables))) 8)) &quot;Unsupported region geometry&quot;)
+         programs (mapv (fn [i m]
+                          (check (re-matches #&quot;[a-z0-9]+&quot; m) &quot;Invalid member&quot;)
+                          (tr/translate (or (overrides m) (assets/text (str &quot;CICS/programs/&quot; m &quot;.asm&quot;))) (str &quot;Z&quot; i &quot;C&quot;)))
+                        (range) members)
+         dispatch (concat [&quot;DISPATCH LR 7,7&quot;]
+                   (mapcat (fn [i m] [(str &quot; CLC MEMBER(8),ZMEM&quot; i) (str &quot; BE &quot; (second (re-find #&quot;^([A-Za-z0-9]+) &quot; (programs i))))]) (range) members)
+                   [&quot; B ABORT&quot;] (map-indexed #(str &quot;ZMEM&quot; %1 &quot; DC CL8'&quot; %2 &quot;'&quot;) members))
+         linked (str/join &quot;\n&quot; (concat [&quot;REGION CSECT&quot; &quot; USING REGION,12,10&quot; &quot; COPY PANEL&quot; &quot; COPY CICS&quot;]
+                         (map #(assets/text (str &quot;CICS/kernel/&quot; % &quot;.asm&quot;)) [&quot;start&quot; &quot;sync&quot; &quot;resources&quot;])
+                         dispatch programs (drop-last (rest (str/split-lines source))) [&quot; END BOOT&quot;]))
+         image (asm/assemble linked {:copies {&quot;CICS&quot; (assets/text &quot;CICS/copy/CICS.mac&quot;) &quot;PANEL&quot; (assets/text &quot;src/esa390/PANEL.mac&quot;)}})]
+     (check (&lt; (count (:bytes image)) 8192) &quot;Code exceeds two base registers&quot;)
+     (assoc image :tables tables :source linked))))</pre></details></article></html>

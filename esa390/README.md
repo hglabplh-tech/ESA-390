@@ -1,0 +1,164 @@
+# ESA/390 0.82.4
+
+[Features](FEATURES.md) · [Command reference](COMMANDS.md) · [Regression results](REGRESSION-0.82.4.md)
+
+[0.82.4 command guide](README-0.82.4.md) · SYSPROF, AUTOLOG, TSO, file dates and ADDRESS HOST migration
+
+[System scheduling and IPL](SERVICES.md)
+
+[Programmable REXX ADDRESS environments](RXENV.md)
+
+[REXX ADDRESS HOST and upload privileges](HOST.md)
+
+[PL/I compiler, built-ins and examples](PLI.md)
+[PL/I regression guide](PLI-TESTS.md)
+
+[Offline administration and configuration migration](MIGRATION.md)
+
+[VM format version and offline migration](VM-VERSION.md)
+
+[Fixed-column source, CMS linkage and CDABS](CARDS.md)
+
+[CP code pages and UTF-8 file storage](CODEPAGE.md)
+
+[Teaching labs](LESSONS.md)
+
+Code page update based on the 0.81.2 Teaching Edition. Start with LESSONS.md.
+
+[C90 arguments and REXX return values](ARGUMENTS.md)
+
+[EXECIO record I/O and spool examples](EXECIO.md)
+[C90 guest command interface](C-COMMANDS.md)
+
+
+[REXX built-in functions](REXX-BUILTINS.md)
+
+[REXX blocks, loops and recursive procedures](REXX-CONTROL.md)
+
+[CP DISCONNECT and reconnection](DISCONNECT.md)
+
+[Local 3270 logon recovery](SCREEN-0.80.4.md)
+
+[Portable Java build, application icon and startup](BUILD.md) · [Previous AOT hotfix](HOTFIX-0.80.2.md)
+
+[Release and verification guide](RELEASE-0.80.1.md) · [Documentation](DOCUMENTATION.md) · [Packaged API](api/index.html)
+
+[FORTRAN transactions](RELEASE-0.80.0.md)
+
+[FORTRAN batch](RELEASE-0.79.0.md)
+
+[COBOL CICS](RELEASE-0.78.0.md)
+
+[COBOL batch](RELEASE-0.77.0.md)
+
+[Release 0.76.0](RELEASE-0.76.0.md) · [COBOL COPY and subprogram linkage](COBOL-CALL.md)
+
+[Release 0.75.0](RELEASE-0.75.0.md) · [COBOL numeric storage and editing](COBOL-NUMERIC.md)
+
+[Release 0.74.0](RELEASE-0.74.0.md) · [COBOL data layout](COBOL-DATA.md)
+
+[Release 0.73.0 — COBOL-72 sequential file I/O](RELEASE-0.73.0.md) · [COBOL files](COBOL-FILES.md)
+
+[Release 0.72.0 — COBOL-72 phase 1](RELEASE-0.72.0.md) · [COBOL guide](COBOL.md)
+
+[Release 0.71.0 — IBM-oriented TCP/IP and CMS Pipelines](RELEASE-0.71.0.md)
+
+[Release 0.70.1 — Java build hotfix](RELEASE-0.70.1.md)
+
+[Release 0.70.0 — Panel compiler for CMS, VSE/CICS and MVS](RELEASE-0.70.0.md)
+
+[Release 0.69.0 — TCP/IP](RELEASE-0.69.0.md) · [TCP/IP devices](TCPIP.md)
+
+[Release 0.68.0 — CMS Pipelines](RELEASE-0.68.0.md) · [PIPE reference](PIPE.md)
+
+[Release 0.67.0 — FORTRAN ENTRY, record I/O and FORMAT](RELEASE-0.67.0.md)
+
+[CMS FORTRAN 77 commands and examples](FORTRAN.md)
+
+[XEDIT insert mode and Alt+P](XEDIT.md) · [Named panel results, hidden fields and global logon](PANELS.md)
+
+[Release 0.65.0: PF profiles, TSO named IPC, DIAG, ISPF and DOS VSAM](RELEASE-0.65.0.md) · [PF profiles](PF-PROFILES.md) · [ISPF](ISPF.md) · [DIAG](DIAG.md) · [DOS VSAM](DOS-VSAM.md)
+
+[Release 0.64.0: Full-screen FILELIST and CP user commands](RELEASE-0.64.0.md) · [FILELIST guide](FILELIST.md)
+
+[Release 0.63.0: Named IPC between MVS jobs](RELEASE-0.63.0.md)
+
+[Named IPC between MVS jobs](MVS-NAMED-IPC.md) · [Private MVS IPC](MVS-IPC.md) · [Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
+
+[Release 0.59.0: feature map and upgrade](RELEASE-0.59.0.md)
+
+[C/assembler scalar linkage and runnable examples](C-ASSEMBLER.md)
+
+[Maintenance fix: 3270 foreground switching, XEDIT INS/OVR and CP PASSWORD](FIX-0.58.0.md)
+
+[EXEC CICS in C, DOS/VSE transactions and MVS jobs](CICS-C.md)
+
+[Panel return data, command capture and MVS C examples](RETURNS.md)
+
+[Guest C library, devices and storage services](C-DEVICES.md)
+
+Generate the [Clojure API and JavaDoc](DOCUMENTATION.md) with `lein with-profile +documentation run`. Open `target/documentation/index.html`.
+
+[CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
+
+[Editor, session ports and portable images](RELEASE-0.51.md)
+
+[C compiler for CMS, MVS and VSE](C90.md)
+
+[Release guide and patch instructions](EXTENSIONS.md) · [Terminal and printer](EXTENSIONS.md#controller)
+[Command reference](COMMANDS.md) · [Source index](SOURCES.md)
+
+[VM state directory and restore](STATE.md)
+
+[ISPF and MVS services](MVS/SESSION.md)
+
+[Swing terminal, sign-on, commands and full-screen editing](CMS-GRID.md)
+
+[Build and launch](BUILD.md) · [MVS installation, IPL, jobs and SVCs](MVS/README.md)
+[MVS user administration and TSO logon](MVS/TSO.md)
+
+
+[Palette](COLORS.md) · [Interactive color selector](COLORS.html) ·
+[3270 attributes](PANEL-ATTRIBUTES.md) ·
+[Regina syntax review](REGINA.md) ·
+[REXX DIAG](DIAG.md) ·
+[Machine authority](MACHINE-RIGHTS.md) ·
+[EXECLOAD and NOTE](CMS-TRANSIENT.md) · [CICS conditions](CICS/COMMANDS.md) ·
+[HET tape drive 181](HET.md) ·
+[CMS ASSEMBLE, LOAD, GENMOD and VSE LNKEDT](ASSEMBLE.md)
+[EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)
+
+
+[Operator and windows](WINDOWS.md) · [I/O and SYSLOG](IO-SYSLOG.md) · [CP privileges](PRIVILEGES.md)
+
+See [maintenance guide](MAINTENANCE.md) and [CICS commands](CICS/COMMANDS.md). Recompile existing CICS phases.
+Start with [the 0.23.0 installation and CICS walkthrough](QUICKSTART-0.23.md).
+Read [TRANSFER.md](TRANSFER.md) for UPLOAD and DOWNLOAD between your Mac and CMS.
+Read [PANEL and STREAM](PANEL-STREAM.md) for the panel compiler, decoder and examples.
+See [Launcher and REXX panels](REXX-3270.md) for java -jar startup and A-disk macros.
+See [XEDIT.md](XEDIT.md) for the full-screen editor, prefix commands and REXX macros.
+Start with [CMS-0.14.md](CMS-0.14.md) for a fresh lab, PROFILE EXEC, REXX, LOAD, GENMOD and START.
+Start with [START.md](START.md) for the processor console, CMS languages and assembler CICS.
+See [PANELS.md](PANELS.md) for the operator accounts, assembler terminal and HFP examples.
+
+Start with [VSAM.md](VSAM.md) for IDCAMS, assembler macros, Java and Clojure record access and native execution. [EXECUTION.md](EXECUTION.md) lists all 503 handler routes.
+
+See [SYSTEM.md](SYSTEM.md) for the 3270 terminal, password login, parallel execution, disk and spool services, and the independently tested VM/370 IPL using Hercules.
+Start the local Control Program with `clojure -M -m esa390.console cp-home` after compiling Java. See [CP.md](CP.md) for user management, virtual devices, messaging and format limits. Run `clojure -M examples/cp.clj` for an isolated example.
+ 
+Start with [DASD-JCL.md](DASD-JCL.md) for the Java disk, MVS and DOS/VSE job examples. JDK 17+ is required. Leiningen compiles Java automatically. For Clojure CLI, run `sh build-java.sh` first.
+See [ESA390-HLASM.md](ESA390-HLASM.md) for the English reference, test instructions, limitations and complete project catalog. Earlier notes in history describe previous releases.
+
+## Historical test collection
+
+Open the corpus guide (`historical/README.md`, Complete ZIP only) for source paths, archive provenance and limitations. The historical data is outside the Clojure classpath. Run `lein test` from this directory. To verify the bundle before editing, run `shasum -a 256 -c SHA256SUMS`.
+
+## Supervisor calls
+
+See [SVC.md](SVC.md) for all 256 codes and [examples/svc.clj](examples/svc.clj) for a local handler. The selected profile is IBM z/OS V1R13, independent of the instruction-set profile.
+
+## VM/CMS reference
+
+Read [CMS.md](CMS.md) for the register contract and [examples/cms.clj](examples/cms.clj) for an executable decoding example. CMS is selected per CPU. The default remains the MVS-family profile.
+
+[Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)

@@ -1,0 +1,15 @@
+/* REXX - Round-trip record stems through EXECIO on disk A. */
+parse arg name
+if name = '' then name = 'SAMPLE'
+rows.0 = 2
+rows.1 = '0001:Anna'
+rows.2 = '0002:Max'
+address CMS 'EXECIO * DISKW' name 'DATA A 1 (STEM rows. FINIS'
+if rc <> 0 then exit rc
+'EXECIO * DISKR' name 'DATA A (STEM result. FINIS'
+if rc <> 0 then exit rc
+do i = 1 to result.0
+  parse var result.i id ':' customer
+  say id customer
+end
+exit 0

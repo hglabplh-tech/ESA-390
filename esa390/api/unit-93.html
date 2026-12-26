@@ -1,0 +1,24 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs.storage</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs.storage</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/mvs/storage.clj</p><article id='L25'><h2><a href='#L25'>load-image</a></h2><small>Public · line 25</small><pre>(load-image [limit bytes])</pre><p>Installs only the image pages. The remaining virtual region has no backing frames yet.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} load-image
+  &quot;Installs only the image pages. The remaining virtual region has no backing frames yet.&quot;
+  [limit bytes]
+  (space limit (into {} (map-indexed (fn [n part] [n (vec (take 4096 (concat part (repeat 0))))])
+                                     (partition-all 4096 bytes)))))</pre></details></article><article id='L32'><h2><a href='#L32'>release</a></h2><small>Public · line 32</small><pre>(release [holes p len])</pre><p>Joins neighboring holes after FREEMAIN to make the combined space available again.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} release
+  &quot;Joins neighboring holes after FREEMAIN to make the combined space available again.&quot;
+  [holes p len]
+  (let [[a n] (first (rsubseq holes &lt; p))
+        following (get holes (+ p len) 0)
+        join (and a (= (+ a n) p))]
+    (assoc (cond-&gt; (dissoc holes (+ p len)) join (dissoc a))
+           (if join a p) (+ len following (if join n 0)))))</pre></details></article><article id='L10'><h2><a href='#L10'>space</a></h2><small>Public · line 10</small><pre>(space [limit pages])</pre><p>Unmapped pages read as zero and stores allocate a private 4096-byte page.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} space
+  &quot;Unmapped pages read as zero and stores allocate a private 4096-byte page.&quot;
+  [limit pages]
+  (proxy [clojure.lang.APersistentVector Frames] []
+    (count [] limit)
+    (resident [] (count pages))
+    (nth [i]
+      (when-not (&lt; -1 i limit) (throw (IndexOutOfBoundsException.)))
+      (get (pages (quot i 4096)) (mod i 4096) 0))
+    (assocN [i value]
+      (when-not (&lt; -1 i limit) (throw (IndexOutOfBoundsException.)))
+      (let [n (quot i 4096) page (or (pages n) (vec (repeat 4096 0)))]
+        (space limit (assoc pages n (assoc page (mod i 4096) (bit-and value 255))))))))</pre></details></article></html>

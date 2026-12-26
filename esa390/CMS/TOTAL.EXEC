@@ -1,0 +1,9 @@
+&TRACE OFF
+* EXEC 2 - add three arguments and branch on the sign.
+&ERROR &EXIT &RETCODE
+&SUM = &1 + &2 + &3
+&TYPE SUM = &SUM
+&IF &SUM < 0 &GOTO -NEG
+CP QUERY USERID
+&EXIT 0
+-NEG &EXIT 4

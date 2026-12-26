@@ -1,0 +1,23 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.state-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.state-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/state_test.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-124.html'>esa390.state</a><article id='L9'><h2><a href='#L9'>cold-boot</a></h2><small>Test · line 9</small><pre>(cold-boot [])</pre><p>Restart the system from persisted state.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Restart the system from persisted state.&quot;} cold-boot
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/data&quot;)) dest (str root &quot;/moved&quot;)
+           saved (with-open [h (cp/open! dir)]
+                   (reset! (:archive (:runtime h)) true)
+                   (let [tok (accounts/login h &quot;MAIN&quot;) reg (r/disk-region h (str dir &quot;/cics.img&quot;))
+                         rt (:runtime h) n (.get (:counter rt))]
+                     (cp/command! h tok &quot;WRITE MINE DATA A hello&quot;)
+                     (store/tick! rt :running)
+                     (is (&gt; @(:saved rt) n))
+                     (is (= 0 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
+                     (r/snapshot reg)))]
+       (is (.isFile (io/file dir &quot;shutdown.zip&quot;)))
+       (is (.renameTo (io/file dir) (io/file dest)))
+       (with-open [h (cp/open! dest)]
+         (let [tok (cp/logon! h &quot;MAIN&quot; (char-array &quot;Temporary test fixture&quot;))
+               actual (r/snapshot (r/disk-region h (str dest &quot;/cics.img&quot;)))
+               resource-keys [:file :cwa :ts :td :journal]]
+           (is (= &quot;hello&quot; (cp/command! h tok &quot;TYPE MINE DATA A&quot;)))
+           (is (= (select-keys saved resource-keys) (select-keys actual resource-keys)))
+           (is (empty? (:locks actual)))
+           (is (empty? (:tasks actual)))))))))</pre></details></article></html>

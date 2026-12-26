@@ -1,0 +1,61 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.transfer-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.transfer-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/transfer_test.clj</p><a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-81.html'>esa390.lab</a><article id='L10'><h2><a href='#L10'>local-transfer</a></h2><small>Test · line 10</small><pre>(local-transfer [])</pre><p>Check local file transfers and encoding conversion.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check local file transfers and encoding conversion.&quot;} local-transfer
+  (sandbox
+   (fn [root]
+     (let [m (es/machine (lab/create! (str root &quot;/new&quot;)))
+           issue #(es/issue! m % (fn [f] (f (char-array &quot;TempUser1234&quot;))))
+           path (str root &quot;/Ä ä Source File&quot;)
+           bytes-at #(Files/readAllBytes (.toPath (io/file %)))
+           write! #(with-open [out (io/output-stream path)] (.write out ^bytes %))]
+       (try
+         (issue &quot;POWER ON&quot;) (issue &quot;IPL 249&quot;)
+         (is (thrown? Exception (issue (str &quot;UPLOAD FILE DATA A &quot; path))))
+         (issue &quot;PASSWORD MAIN&quot;) (issue &quot;LOGIN MAIN&quot;)
+         (doseq [[id mode bs] [[&quot;HELLO1 EXEC&quot; &quot;TEXT&quot; (.getBytes &quot;/* REXX */\r\nsay 'Grüße'\r\n&quot; &quot;UTF-8&quot;)]
+                               [&quot;RAW BIN&quot; &quot;BINARY&quot; (byte-array (map unchecked-byte (range 256)))]
+                               [&quot;AUTO BIN&quot; &quot;AUTO&quot; (byte-array [0 1 -1])]
+                               [&quot;EMPTY DATA&quot; &quot;TEXT&quot; (byte-array 0)]
+                               [&quot;PTEST PANEL&quot; &quot;AUTO&quot; (bytes-at &quot;CMS/CLIENT.PANEL&quot;)]
+                               [&quot;DECK TEXT&quot; &quot;DECK&quot; (bytes-at &quot;examples/ANSWER.TEXT&quot;)]]]
+           (write! bs)
+           (let [dest (str root &quot;/&quot; id &quot;.out&quot;) up (str &quot;UPLOAD &quot; id &quot; A &quot; mode &quot; \&quot;&quot; path &quot;\&quot;&quot;)
+                 down (str &quot;DOWNLOAD &quot; id &quot; A &quot; dest)]
+             (is (s/starts-with? (issue up) &quot;UPLOAD OK&quot;))
+             (is (thrown? Exception (issue up)))
+             (is (s/starts-with? (issue down) &quot;DOWNLOAD OK&quot;))
+             (is (thrown? Exception (issue down)))
+             (is (= (seq bs) (seq (bytes-at dest))))))
+         (is (= [&quot;Grüße&quot;] (:output (issue &quot;EXEC HELLO1&quot;))))
+         (is (= &quot;PTEST STREAM A&quot; (issue &quot;PANELC PTEST A&quot;)))
+         (spit path &quot;ABC 123&quot;)
+         (issue (str &quot;UPLOAD CODE DATA A ASCII &quot; path))
+         (issue (str &quot;DOWNLOAD CODE DATA A RAW &quot; root &quot;/raw&quot;))
+         (is (= [193 194 195 64 241 242 243] (mapv #(bit-and % 255) (bytes-at (str root &quot;/raw&quot;)))))
+         (issue &quot;XEDIT CODE DATA A&quot;)
+         (issue &quot;R XYZ&quot;)
+         (issue &quot;FILE&quot;)
+         (issue (str &quot;DOWNLOAD CODE DATA A RAW &quot; root &quot;/edited&quot;))
+         (is (= [231 232 233] (mapv #(bit-and % 255) (bytes-at (str root &quot;/edited&quot;)))))
+         (issue (str &quot;DOWNLOAD CODE DATA A ASCII &quot; root &quot;/ascii&quot;))
+         (is (= &quot;XYZ&quot; (slurp (str root &quot;/ascii&quot;))))
+         (spit path &quot;ÖÄÜ äöü ß&quot;)
+         (issue (str &quot;UPLOAD GERMAN DATA A TEXT273 &quot; path))
+         (is (= &quot;Cp273&quot; (:cpfs-codepage (cp/stored-member (:cp @m) (:tok @m) &quot;GERMAN DATA A&quot;))))
+         (issue (str &quot;DOWNLOAD GERMAN DATA A AUTO &quot; root &quot;/de&quot;))
+         (is (= (seq (bytes-at path)) (seq (bytes-at (str root &quot;/de&quot;)))))
+         (is (thrown? Exception (issue (str &quot;DOWNLOAD GERMAN DATA A ASCII &quot; root &quot;/loss&quot;))))
+         (is (not (.exists (io/file root &quot;loss&quot;))))
+         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A ASCII &quot; path))))
+         (spit path &quot;🙂&quot;)
+         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A TEXT &quot; path))))
+         (is (map? (issue &quot;LOAD DECK&quot;)))
+         (write! (byte-array [-1]))
+         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA A TEXT &quot; path))))
+         (is (thrown? Exception (issue (str &quot;UPLOAD BAD DATA Z &quot; path))))
+         (spit path &quot; replacement\n\n&quot;)
+         (issue (str &quot;UPLOAD EMPTY DATA A TEXT REPLACE &quot; path))
+         (is (= &quot; replacement\n\n&quot; (issue &quot;TYPE EMPTY DATA A&quot;)))
+         (write! (byte-array 400000))
+         (is (thrown? Exception (issue (str &quot;UPLOAD EMPTY DATA A BINARY REPLACE &quot; path))))
+         (is (= &quot; replacement\n\n&quot; (issue &quot;TYPE EMPTY DATA A&quot;)))
+         (is (thrown? Exception (cp/command! (:cp @m) (:tok @m) (str &quot;UPLOAD X DATA A &quot; path))))
+         (finally (es/stop! m)))))))</pre></details></article></html>

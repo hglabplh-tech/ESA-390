@@ -1,0 +1,5 @@
+/* FILELIST - open a transient directory, accepting the complete file filter */
+parse upper arg spec
+if spec = '' then spec = '*'
+address CMS 'FLVIEW' spec
+exit rc

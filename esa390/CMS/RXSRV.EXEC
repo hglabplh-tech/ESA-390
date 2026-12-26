@@ -1,0 +1,7 @@
+/* REXX - handle a request using a shared counter and the caller identity. */
+parse arg command
+if command <> 'Next' then exit 16
+status = rxset(rxword() + 1)
+if status <> 0 then exit status
+say rxname() userid() rxword()
+exit 0

@@ -1,0 +1,14 @@
+/* Operator IPL example. Review guest IDs before installing on MAIN D.
+ * VSE and MVSG must be installed. TSO uses the MVS security profiles.
+ * Continue to the second guest even when the first is unavailable.
+ */
+status = 0
+address CP 'AUTOLOG VSE'
+vserc = rc
+say 'VSE startup RC' vserc
+if vserc <> 0 then status = vserc
+address CP 'AUTOLOG MVSG TSO'
+mvsrc = rc
+say 'MVSG and TSO startup RC' mvsrc
+if mvsrc <> 0 then status = mvsrc
+exit status

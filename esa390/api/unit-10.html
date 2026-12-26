@@ -1,0 +1,50 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.PSW</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.PSW</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/PSW.clj</p><article id='L71'><h2><a href='#L71'>cc</a></h2><small>Public · line 71</small><pre>(cc [cpu])</pre><p>Read the condition code from the current PSW.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} cc
+  &quot;Read the condition code from the current PSW.&quot;
+  [cpu] (:cc (snapshot cpu)))</pre></details></article><article id='L60'><h2><a href='#L60'>ensure-atom</a></h2><small>Public · line 60</small><pre>(ensure-atom [cpu])</pre><p>Normalizes the program status word to one atom.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ensure-atom
+  &quot;Normalizes the program status word to one atom.&quot;
+  [cpu]
+  (let [p (:psw cpu)
+        a (if (instance? clojure.lang.Atom p) p (new-psw (snapshot cpu)))]
+    (when (contains? cpu :cc)
+      (when-not (valid? {:cc (:cc cpu)}) (throw (ex-info &quot;Invalid CC&quot; {})))
+      (swap! a assoc :cc (:cc cpu)))
+    (assoc (dissoc cpu :cc) :psw a)))</pre></details></article><article id='L21'><h2><a href='#L21'>load-ipl</a></h2><small>Public · line 21</small><pre>(load-ipl [octets])</pre><p>Eight bytes from real address 0. Checks format, no facility check.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load-ipl
+  &quot;Eight bytes from real address 0. Checks format, no facility check.&quot;
+  [octets]
+  (when-not (and (= 8 (count octets))
+                 (every? #(and (integer? %) (&lt;= -128 % 255)) octets))
+    (throw (ex-info &quot;Acht PSW-Bytes erwartet&quot; {})))
+  (let [[s k p r a b c d] (map #(bit-and 255 %) octets)
+        bit (fn [x i] (bit-and 1 (bit-shift-right x i)))]
+    (when (or (pos? (bit-and s 0xb8)) (zero? (bit k 3))
+              (pos? r) (and (&lt; a 128) (pos? a)))
+      (throw (ex-info &quot;Ungültiges ESA/390-PSW&quot; {:bytes octets})))
+    {:per (bit s 6) :dat (bit s 2) :io (bit s 1) :external (bit s 0)
+     :key (quot k 16) :ec 1 :machine-check (bit k 2) :wait (bit k 1) :problem (bit k 0)
+     :asc (quot p 64) :cc (bit-and 3 (quot p 16))
+     :fixed-overflow (bit p 3) :decimal-overflow (bit p 2)
+     :exponent-underflow (bit p 1) :significance (bit p 0)
+     :amode31 (bit a 7) :ia (+ (* (mod a 128) 16777216) (* b 65536) (* c 256) d)}))</pre></details></article><article id='L84'><h2><a href='#L84'>matches?</a></h2><small>Public · line 84</small><pre>(matches? [cpu mask])</pre><p>Checks the bit of the branch mask belonging to the CC position.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} matches?
+  &quot;Checks the bit of the branch mask belonging to the CC position.&quot;
+  [cpu mask]
+  (let [c (cc cpu)]
+    (when-not (and (integer? c) (&lt;= 0 c 3) (integer? mask) (&lt;= 0 mask 15))
+      (throw (ex-info &quot;CC oder Maske ungültig&quot; {:cc c :mask mask})))
+    (bit-test (long mask) (- 3 c))))</pre></details></article><article id='L46'><h2><a href='#L46'>new-psw</a></h2><small>Public · line 46</small><pre>(new-psw [])
+(new-psw [p])</pre><p>Creates an independent program status word for a CPU.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} new-psw
+  &quot;Creates an independent program status word for a CPU.&quot;
+  ([] (new-psw initial-psw))
+  ([p] (atom (merge initial-psw p) :validator valid?)))</pre></details></article><article id='L76'><h2><a href='#L76'>set-cc!</a></h2><small>Public · line 76</small><pre>(set-cc! [cpu value])</pre><p>Update the condition code in the program status word.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} set-cc!
+  &quot;Update the condition code in the program status word.&quot;
+  [cpu value]
+  (when-not (valid? {:cc value}) (throw (ex-info &quot;Invalid CC&quot; {:cc value})))
+  (swap! (:psw cpu) assoc :cc value)
+  cpu)</pre></details></article><article id='L52'><h2><a href='#L52'>snapshot</a></h2><small>Public · line 52</small><pre>(snapshot [{:keys [psw cc]}])</pre><p>Read a consistent PSW copy from the Atom or older CPU format.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} snapshot
+  &quot;Read a consistent PSW copy from the Atom or older CPU format.&quot;
+  [{:keys [psw cc]}]
+  (cond (instance? clojure.lang.IDeref psw) @psw
+        (map? psw) psw
+        :else (assoc initial-psw :cc (or cc 0))))</pre></details></article><article id='L40'><h2><a href='#L40'>valid?</a></h2><small>Public · line 40</small><pre>(valid? [p])</pre><p>Checks the validity of the input.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} valid?
+  &quot;Checks the validity of the input.&quot;
+  [p]
+  (and (map? p) (integer? (:cc p)) (&lt;= 0 (:cc p) 3)))</pre></details></article></html>

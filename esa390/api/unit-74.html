@@ -1,0 +1,114 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.host-transfer</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.host-transfer</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/host_transfer.clj</p><a href='unit-50.html'>esa390.cp</a> · <a href='unit-134.html'>esa390.transfer</a><article id='L74'><h2><a href='#L74'>convert</a></h2><small>Private · line 74</small><pre>(convert [f])</pre><p>Translate codec failures to a guest return code without leaking host details.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} convert
+  &quot;Translate codec failures to a guest return code without leaking host details.&quot;
+  [f]
+  (try (second (f)) (catch Exception _ (require! false 20))))</pre></details></article><article id='L80'><h2><a href='#L80'>copy-member</a></h2><small>Private · line 80</small><pre>(copy-member [host tok me policy admin? upload? args])</pre><p>Validate the live disk assignment before any file lookup. Only administrators may replace.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} copy-member
+  &quot;Validate the live disk assignment before any file lookup. Only administrators may replace.&quot;
+  [host tok me policy admin? upload? args]
+  (let [[_ n t m fmt replace path]
+        (re-matches #&quot;(?i)([A-Z0-9@$#]{1,8})\s+([A-Z0-9@$#]{1,8})\s+([A-Z])1?\s+(?:(AUTO|UTF8|UTF-8|TEXT273|TEXT|ASCII273|ASCII|BINARY|DECK|RAW)\s+)?(?:(REPLACE)\s+)?(.+)&quot; (or args &quot;&quot;))]
+    (require! path 16)
+    (require! (or (not replace) (and upload? admin? (true? (:allow-replace policy)))) 12)
+    (let [mode (s/upper-case m) id (s/upper-case (str n &quot; &quot; t &quot; &quot; mode))
+          codec (s/upper-case (or fmt &quot;AUTO&quot;))
+          [address disk] (get-in me [:modes mode])]
+      (require! (and disk (or (not upload?) (and (= &quot;RW&quot; (:mode disk))
+                                           (not (contains? (:read-modes me) mode))))
+                     (or admin? (= [(:uid me) address] (:source disk)))) 12)
+      (require! (not (and upload? (= codec &quot;RAW&quot;))) 16)
+      (let [dir (directory host (if upload? (:upload-root policy) (:download-root policy))
+                           (when-not admin? (:uid me)))
+            file (local-file dir path)
+            present (some #{id} (cp/command! host tok (str &quot;FILELIST &quot; mode)))]
+        (if upload?
+          (do
+            (require! (or replace (not present)) 4)
+            (require! (regular? file) 8)
+            (let [bytes (with-open [in (Files/newInputStream file (into-array OpenOption [LinkOption/NOFOLLOW_LINKS]))]
+                          (.readNBytes in 4194305))]
+              (require! (&lt;= (alength bytes) 4194304) 28)
+              (cp/write-member! host tok id (convert #(transfer/pack bytes id codec)))))
+          (do
+            (require! present 8)
+            (require! (not (Files/exists file (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))) 4)
+            (let [member (cp/stored-member host tok id)]
+              (transfer/publish! file (convert #(transfer/unpack member codec))))))
+        {:rc 0}))))</pre></details></article><article id='L15'><h2><a href='#L15'>directory</a></h2><small>Private · line 15</small><pre>(directory [host configured inbox])</pre><p>Resolve trusted configuration relative to the locked state. Reject linked components.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} directory
+  &quot;Resolve trusted configuration relative to the locked state. Reject linked components.&quot;
+  [host configured inbox]
+  (require! (and (string? configured) (not (s/blank? configured))) 12)
+  (let [base (.getParent ^Path (:path host))
+        root (.normalize (.resolve base ^String configured))
+        path (if inbox (.resolve root ^String inbox) root)]
+    (require! (and (.getParent root) (not (.startsWith base root))) 12)
+    (loop [p path]
+      (when p
+        (require! (not (Files/isSymbolicLink p)) 12)
+        (recur (.getParent p))))
+    (require! (Files/isDirectory path (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])) 8)
+    path))</pre></details></article><article id='L114'><h2><a href='#L114'>issue</a></h2><small>Public · line 114</small><pre>(issue [host tok line])</pre><p>Resolve the current principal and grants for every command under the CP monitor.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-26&quot;} issue
+  &quot;Resolve the current principal and grants for every command under the CP monitor.&quot;
+  [host tok line]
+  (locking host
+    (try
+      (let [me (get @(:live host) tok) uid (:uid me) db @(:state host)
+            policy (:host-transfer db) users (:users policy)
+            admin? (and (#{&quot;MAIN&quot; &quot;OPERATOR&quot;} uid) (set? users) (contains? users uid))
+            grant? (contains? (get-in db [:users uid :grants] #{}) [&quot;HOST UPLOAD&quot; [] &quot;ANY&quot;])
+            [verb args] (s/split (s/trim line) #&quot;\s+&quot; 2)
+            op (s/upper-case verb)]
+        (require! (and (string? uid) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; uid) (true? (:enabled policy))
+                       (or admin? (and grant? (= op &quot;UPLOAD&quot;)))) 12)
+        (case op
+          &quot;MIGRATE&quot; (let [[_ m action] (re-matches #&quot;(?i)DATES\s+([A-Z])1?\s+(CHECK|APPLY)&quot; (or args &quot;&quot;))]
+                      (require! m 16)
+                      (let [mode (s/upper-case m) apply? (= &quot;APPLY&quot; (s/upper-case action))
+                            [total n] (cp/migrate-dates! host tok mode apply?)]
+                        {:rc 0 :output [(format &quot;DISK %s FILES %d %s %d&quot; mode total
+                                               (if apply? &quot;UPDATED&quot; &quot;PENDING&quot;) n)]}))
+          &quot;DIR&quot; (listing (directory host (:upload-root policy) nil) args)
+          &quot;EXISTS&quot; (let [[_ side name] (re-matches #&quot;(?i)(?:(UPLOAD|DOWNLOAD)\s+)?(.+)&quot; (or args &quot;&quot;))
+                         key (if (= &quot;DOWNLOAD&quot; (s/upper-case (or side &quot;&quot;))) :download-root :upload-root)]
+                     (require! name 16)
+                     {:rc (if (regular? (local-file (directory host (key policy) nil) name)) 0 8)})
+          (&quot;UPLOAD&quot; &quot;DOWNLOAD&quot;) (copy-member host tok me policy admin? (= op &quot;UPLOAD&quot;) args)
+          {:rc 16}))
+      (catch NoSuchFileException _ {:rc 8})
+      (catch AccessDeniedException _ {:rc 12})
+      (catch InvalidPathException _ {:rc 16})
+      (catch FileAlreadyExistsException _ {:rc 4})
+      (catch Exception e
+        {:rc (or (:rc (ex-data e))
+                 (cond (re-find #&quot;(?i)full|no space&quot; (str (.getMessage e))) 28
+                       (re-find #&quot;target exists&quot; (str (.getMessage e))) 4
+                       :else 24))}))))</pre></details></article><article id='L60'><h2><a href='#L60'>listing</a></h2><small>Private · line 60</small><pre>(listing [root pattern])</pre><p>Match a simple glob and bound memory use before creating a REXX stem.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} listing
+  &quot;Match a simple glob and bound memory use before creating a REXX stem.&quot;
+  [^Path root pattern]
+  (let [glob (unquote-name (or pattern &quot;*&quot;))]
+    (require! (and (re-matches #&quot;[\p{L}\p{N}_@$# .*?+-]{1,128}&quot; glob)
+                   (&lt;= (count (filter #{\*} glob)) 3)) 16)
+    (with-open [stream (Files/newDirectoryStream root ^String glob)]
+      (let [rows (-&gt;&gt; (iterator-seq (.iterator stream))
+                      (filter regular?) (map #(str (.getFileName ^Path %)))
+                      (filter safe-name?) (take 4097) vec)]
+        (require! (&lt;= (count rows) 4096) 28)
+        {:rc 0 :lines (vec (sort rows))}))))</pre></details></article><article id='L44'><h2><a href='#L44'>local-file</a></h2><small>Private · line 44</small><pre>(local-file [root text])</pre><p>Accept only direct children. Absolute paths must identify the configured directory.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} local-file
+  &quot;Accept only direct children. Absolute paths must identify the configured directory.&quot;
+  [^Path root text]
+  (let [name (unquote-name text)
+        file (.resolve root ^String name)]
+    (require! (and (= root (.getParent file)) (safe-name? (str (.getFileName file)))
+                   (not (Files/isSymbolicLink file))) 12)
+    file))</pre></details></article><article id='L54'><h2><a href='#L54'>regular?</a></h2><small>Private · line 54</small><pre>(regular? [file])</pre><p>Ignore directories, pipes and symbolic links.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} regular?
+  &quot;Ignore directories, pipes and symbolic links.&quot;
+  [file]
+  (Files/isRegularFile file (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))</pre></details></article><article id='L9'><h2><a href='#L9'>require!</a></h2><small>Private · line 9</small><pre>(require! [ok rc])</pre><p>Reject a failed precondition without exposing local paths in guest diagnostics.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} require!
+  &quot;Reject a failed precondition without exposing local paths in guest diagnostics.&quot;
+  [ok rc]
+  (when-not ok (throw (ex-info &quot;HOST&quot; {:rc rc}))))</pre></details></article><article id='L31'><h2><a href='#L31'>safe-name?</a></h2><small>Private · line 31</small><pre>(safe-name? [name])</pre><p>Keep the guest namespace flat and exclude hidden names, streams and device aliases.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} safe-name?
+  &quot;Keep the guest namespace flat and exclude hidden names, streams and device aliases.&quot;
+  [name]
+  (and (re-matches #&quot;[\p{L}\p{N}_@$#-][\p{L}\p{N}_@$# .+-]{0,199}&quot; name)
+       (not (re-find #&quot;(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(\.|$)|[. ]$&quot; name))))</pre></details></article><article id='L38'><h2><a href='#L38'>unquote-name</a></h2><small>Private · line 38</small><pre>(unquote-name [text])</pre><p>Accept a single optional pair of double quotes.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} unquote-name
+  &quot;Accept a single optional pair of double quotes.&quot;
+  [text]
+  (or (second (re-matches #&quot;\&quot;([^\&quot;]+)\&quot;&quot; text)) text))</pre></details></article></html>

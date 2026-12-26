@@ -1,0 +1,137 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.rxenv-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.rxenv-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/rxenv_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-118.html'>esa390.rxenv</a><article id='L85'><h2><a href='#L85'>assembly-exec</a></h2><small>Test · line 85</small><pre>(assembly-exec [])</pre><p>An assembler program can call an EXEC through a second counted SVC request.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;An assembler program can call an EXEC through a second counted SVC request.&quot;} assembly-exec
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [t (accounts/login h &quot;MAIN&quot;) c #(cp/command! h t %)]
+         (c (str &quot;WRITE TMPASM ASSEMBLE A TMPASM CSECT\n&quot;
+                 &quot;         USING TMPASM,12\n         LA 1,SETUP\n         LHI 0,48\n&quot;
+                 &quot;         SVC 242\n         LA 1,GO\n         LHI 0,16\n&quot;
+                 &quot;         SVC 242\n         SVC 246\n&quot;
+                 &quot;SETUP    DC CL48'REGISTER MYASM ASM RXAHAND TRANSIENT'\n&quot;
+                 &quot;GO       DC CL16'EXEC RXASM'\n         END TMPASM&quot;))
+         (c &quot;ASSEMBLE TMPASM&quot;)
+         (let [r (c &quot;RUN TMPASM&quot;)]
+           (is (= 3 (:rc r)))
+           (is (= [&quot;Check 123&quot;] (:response r))))
+         (is (= -3 (:rc (c &quot;EXEC RXASM&quot;)))))))))</pre></details></article><article id='L58'><h2><a href='#L58'>guards</a></h2><small>Test · line 58</small><pre>(guards [])</pre><p>Reject malformed records, bad storage and attempts to intercept existing names.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Reject malformed records, bad storage and attempts to intercept existing names.&quot;} guards
+  (let [registry (atom {}) issue #(env/control :test registry % (constantly nil) (fn [_ _] 0))
+        service (env/service issue)]
+    (doseq [n [&quot;HOST&quot; &quot;CMS&quot; &quot;COMMAND&quot; &quot;CP&quot; &quot;XEDIT&quot; &quot;PANEL&quot; &quot;ISPEXEC&quot; &quot;MVS&quot; &quot;TCPIP&quot;]]
+      (is (= 12 (issue (str &quot;REGISTER &quot; n &quot; C TEST RESIDENT&quot;)))))
+    (doseq [bad [&quot;REGISTER&quot; &quot;REGISTER TEST C BAD&quot; &quot;DROP X Y&quot; &quot;QUERY&quot; &quot;REGISTER X C FILE TEMP&quot;
+                 &quot;REGISTER X C FILE TRANSIENT&quot; &quot;EXEC BAD.NAME&quot; &quot;QUERY A\nDROP A&quot;]]
+      (is (= 16 (issue bad))))
+    (is (= 16 (cc/reg (service (-&gt; (vm/initial-state) (cc/put-r 0 4097)) nil) 15)))
+    (is (= 16 (cc/reg (service (-&gt; (vm/initial-state) (cc/put-r 0 16) (cc/put-r 1 -1)) nil) 15)))
+    (is (= {} @registry))))</pre></details></article><article id='L9'><h2><a href='#L9'>guests</a></h2><small>Test · line 9</small><pre>(guests [])</pre><p>Check transient, resident and cross-language handlers, isolation and logoff.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check transient, resident and cross-language handlers, isolation and logoff.&quot;} guests
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [t (accounts/login h &quot;MAIN&quot;) c #(cp/command! h t %)
+             ctl #(get (c (str &quot;CRUN RXCTL A \&quot;&quot; % &quot;\&quot;&quot;)) :rc)]
+         (c &quot;CC RXCTL A&quot;)
+         (c &quot;CC RXSTART A&quot;)
+         (is (= {:rc 0 :response [&quot;MYC: Hello Harry&quot;]} (c &quot;CRUN RXSTART A&quot;)))
+         (is (= 8 (ctl &quot;QUERY MYC&quot;)))
+         (c &quot;WRITE PROBE EXEC A /* REXX */ address MYC 'Test'; exit rc&quot;)
+         (is (= -3 (:rc (c &quot;EXEC PROBE&quot;))))
+         (is (= 0 (:rc (c &quot;PLI RXBEGIN A (BOTH&quot;))))
+         (is (= [&quot;MYPLI Hello PL/I 1&quot;] (:response (c &quot;RUN RXBEGIN&quot;))))
+         (is (= 0 (ctl &quot;QUERY MYPLI&quot;)))
+         (is (= 4 (ctl &quot;REGISTER mypli C RXCHAND RESIDENT&quot;)))
+         (is (= [&quot;MYPLI Hello PL/I 2&quot;] (:output (c &quot;EXEC RXCHECK&quot;))))
+         (c &quot;ERASE RXPHAND PLI A&quot;)
+         (is (= [&quot;MYPLI Hello PL/I 3&quot;] (:output (c &quot;EXEC RXCHECK&quot;))))
+         (is (= 0 (:rc (c &quot;ASSEMBLE RXAREG&quot;))))
+         (is (= 0 (:rc (c &quot;RUN RXAREG&quot;))))
+         (is (= {:rc 3 :output [&quot;Check 123&quot;]} (select-keys (c &quot;EXEC RXASM&quot;) [:rc :output])))
+         (is (= 1 @(get-in @(get-in @(:live h) [t :environments]) [&quot;MYASM&quot; :word])))
+         (is (= 0 (ctl &quot;REGISTER MYC C RXCHAND RESIDENT&quot;)))
+         (is (= 7 (:rc (c &quot;EXEC PROBE&quot;))))
+         (is (= 0 (ctl &quot;DROP MYC&quot;)))
+         (is (= 8 (ctl &quot;DROP MYC&quot;)))
+         (is (= -3 (:rc (c &quot;EXEC PROBE&quot;))))
+         (is (= 12 (ctl &quot;REGISTER HOST C RXCHAND RESIDENT&quot;)))
+         (is (= 8 (ctl &quot;REGISTER UNKNOWN C MISSING RESIDENT&quot;)))
+         (is (= 16 (ctl &quot;REGISTER BAD JAVA BAD RESIDENT&quot;)))
+         (c &quot;WRITE COUNT C A int main(void){rxset(rxword()+1);return rxword();}&quot;)
+         (is (= 0 (ctl &quot;REGISTER MYC C COUNT RESIDENT&quot;)))
+         (is (= 1 (:rc (c &quot;EXEC PROBE&quot;))))
+         (is (= 2 (:rc (c &quot;EXEC PROBE&quot;))))
+         (c &quot;WRITE RECUR C A int main(void){return rxenv(\&quot;EXEC LOOP\&quot;);}&quot;)
+         (c &quot;WRITE LOOP EXEC A /* REXX */ address AGAIN 'nested'; exit rc&quot;)
+         (is (= 0 (ctl &quot;REGISTER AGAIN C RECUR RESIDENT&quot;)))
+         (is (= 12 (:rc (c &quot;EXEC LOOP&quot;))))
+         (cp/admin! h &quot;CREATE USER OTHER 1M&quot;)
+         (cp/admin! h &quot;INSTALL CMS OTHER AB&quot;)
+         (let [other (accounts/login h &quot;OTHER&quot;)]
+           (cp/command! h other &quot;WRITE PROBE EXEC A /* REXX */ address MYC 'Test'; exit rc&quot;)
+           (is (= -3 (:rc (cp/command! h other &quot;EXEC PROBE&quot;)))))
+         (c &quot;LOGOFF&quot;)
+         (let [fresh (accounts/login h &quot;MAIN&quot;)]
+           (is (= -3 (:rc (cp/command! h fresh &quot;EXEC PROBE&quot;))))))))))</pre></details></article><article id='L71'><h2><a href='#L71'>self-handler</a></h2><small>Test · line 71</small><pre>(self-handler [])</pre><p>A C registrar can serve as its own handler during a conventional rexx call.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;A C registrar can serve as its own handler during a conventional rexx call.&quot;} self-handler
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [t (accounts/login h &quot;MAIN&quot;) c #(cp/command! h t %)]
+         (c (str &quot;WRITE RXSELF C A &quot; (slurp &quot;CMS/RXSELF.C&quot;)))
+         (c &quot;CC RXSELF A&quot;)
+         (is (= 0 (:rc (c &quot;CRUN RXSELF A&quot;))))
+         (is (= 8 (:rc (c &quot;EXEC RXTEST Harry&quot;))))
+         (c &quot;WRITE RXTEST EXEC A /* REXX */ address MYC 'MiXeD  12' with output stem v.; if v.1 = 'MYC: MiXeD  12' then exit 6; exit 8&quot;)
+         (is (= 6 (:rc (c &quot;CRUN RXSELF A&quot;))))
+         (is (= 8 (:rc (c &quot;EXEC RXTEST Harry&quot;)))))))))</pre></details></article><article id='L146'><h2><a href='#L146'>storage</a></h2><small>Test · line 146</small><pre>(storage [])</pre><p>Retain real guest storage without RXWORD, then release and reinstall.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain real guest storage without RXWORD, then release and reinstall.&quot;} storage
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [t (accounts/login h &quot;MAIN&quot;) c #(cp/command! h t %)
+             run (fn [source]
+                   (c (str &quot;WRITE MEMTEST EXEC A /* REXX */\n&quot; source &quot;\nexit rc&quot;))
+                   (:rc (c &quot;EXEC MEMTEST&quot;)))]
+         (doseq [[lang id _] [[&quot;C&quot; &quot;RXMEMC&quot; &quot;C&quot;] [&quot;REXX&quot; &quot;RXMEMR&quot; &quot;EXEC&quot;]
+                               [&quot;PLI&quot; &quot;RXMEMP&quot; &quot;PLI&quot;] [&quot;ASM&quot; &quot;RXMEMA&quot; &quot;ASSEMBLE&quot;]]]
+           (testing lang
+             (doseq [scope [&quot;RESIDENT&quot; &quot;SYSTEM&quot;]]
+               (is (= 0 (run (str &quot;register environment MEM &quot; lang &quot; &quot; id &quot; &quot; scope))))
+               (is (= [1 2 3] (mapv #(run (str &quot;address MEM '&quot; % &quot;'&quot;)) [&quot;first&quot; &quot;second&quot; &quot;third&quot;])))
+               (is (= 0 (run &quot;unregister environment MEM&quot;)))))))))))</pre></details></article><article id='L103'><h2><a href='#L103'>system-service</a></h2><small>Test · line 103</small><pre>(system-service [])</pre><p>Check the four-language registrar, caller authority, service lifecycle and shared word.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check the four-language registrar, caller authority, service lifecycle and shared word.&quot;} system-service
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root &quot;/state&quot;))]
+       (with-open [h (cp/open! home)]
+         (cp/admin! h &quot;CREATE USER OTHER 1M&quot;)
+         (cp/admin! h &quot;INSTALL CMS OTHER AB&quot;)
+         (let [m (accounts/login h &quot;MAIN&quot;) d (accounts/login h &quot;OTHER&quot;)
+               c #(cp/command! h m %)
+               rx (fn [t src]
+                    (cp/command! h t (str &quot;WRITE DEMO EXEC A /* REXX */\n&quot; src &quot;\nexit rc&quot;))
+                    (cp/command! h t &quot;EXEC DEMO&quot;))
+               call &quot;address LABSVC 'Next'&quot;]
+           (is (= [&quot;MYSVC MAIN 41&quot; &quot;MYSVC MAIN 42&quot;] (:output (c &quot;EXEC RXREG&quot;))))
+           (is (= 8 (:rc (rx m &quot;query environment MYSVC&quot;))))
+           (is (= 12 (:rc (rx d &quot;register environment TEST REXX DEMO SYSTEM&quot;))))
+           (is (= 0 (:rc (rx m &quot;register environment SHARED C RXMEMC SYSTEM&quot;))))
+           (is (= 1 (:rc (rx m &quot;address SHARED 'One'&quot;))))
+           (is (= 2 (:rc (rx d &quot;address SHARED 'Two'&quot;))))
+           (is (= 0 (:rc (c &quot;EXEC RXSYS&quot;))))
+           (is (= [&quot;LABSVC OTHER 101&quot;] (:output (rx d call))))
+           (is (= [&quot;LABSVC MAIN 102&quot;] (:output (rx m call))))
+           (is (= 12 (:rc (rx d &quot;unregister environment LABSVC&quot;))))
+           (is (= 4 (:rc (rx d &quot;register environment LABSVC REXX DEMO RESIDENT&quot;))))
+           (is (= 0 (:rc (rx m &quot;address RXENV 'DROP ENVIRONMENT LABSVC'&quot;))))
+           (is (= -3 (:rc (rx d call))))
+           (c &quot;ASSEMBLE RXSYS&quot;)
+           (is (= 0 (:rc (c &quot;RUN RXSYS&quot;))))
+           (is (= [&quot;LABSVC OTHER 101&quot;] (:output (rx d call))))
+           (is (= 0 (:rc (rx m &quot;unregister environment LABSVC&quot;))))
+           (c &quot;CC RXCTL A&quot;)
+           (is (= 0 (:rc (c &quot;CRUN RXCTL A \&quot;REGISTER ENVIRONMENT LABSVC REXX RXSRV SYSTEM 22\&quot;&quot;))))
+           (is (= [&quot;LABSVC OTHER 23&quot;] (:output (rx d call))))
+           (is (= 0 (:rc (rx m &quot;unregister environment LABSVC&quot;))))
+           (c &quot;WRITE PLISYS PLI A PLISYS: PROC OPTIONS(MAIN);RETURN(RXREGISTER('LABSVC','REXX','RXSRV','SYSTEM',9));END PLISYS;&quot;)
+           (c &quot;PLI PLISYS A (BOTH&quot;)
+           (is (= 0 (:rc (c &quot;RUN PLISYS&quot;))))
+           (c &quot;LOGOFF&quot;)
+           (is (= [&quot;LABSVC OTHER 10&quot;] (:output (rx d call))))))
+       (with-open [h (cp/open! home)]
+         (is (= -3 (:rc (cp/command! h (accounts/login h &quot;OTHER&quot;) &quot;EXEC DEMO&quot;)))))))))</pre></details></article></html>

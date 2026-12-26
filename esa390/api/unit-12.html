@@ -1,0 +1,66 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.address-resolution</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.address-resolution</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/address_resolution.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-64.html'>esa390.expressions</a> · <a href='unit-67.html'>esa390.formats</a> · <a href='unit-96.html'>esa390.object-deck</a> · <a href='unit-99.html'>esa390.parser</a><article id='L17'><h2><a href='#L17'>choose-base</a></h2><small>Private · line 17</small><pre>(choose-base [st target domain])</pre><p>Selects an accessible base with permissible displacement.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} choose-base
+  &quot;Selects an accessible base with permissible displacement.&quot;
+  [st target domain]
+  (if (nil? domain) [target 0]
+    (or (first (sort-by (fn [[disp reg]] [disp (- reg)])
+                        (for [[r base] (:bases st)
+                              :let [off (- target base)]
+                              :when (and (pos? r) (= domain (get-in st [:base-domains r]))
+                                         (&lt;= 0 off 4095))] [off r])))
+        (throw (ex-info &quot;Keine passende USING-Basis&quot; {:target target :domain domain})))))</pre></details></article><article id='L9'><h2><a href='#L9'>expression</a></h2><small>Public · line 9</small><pre>(expression [st x])</pre><p>Solve an expression in the symbol context.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} expression
+  &quot;Solve an expression in the symbol context.&quot;
+  [st x]
+  (let [[v m] (expr/evaluate st x)]
+    (d/check (or (empty? m) (= [1] (vec (vals m)))) &quot;Not simply relocatable&quot; x)
+    [v (first (keys m)) (keyword (re-find #&quot;[A-Z@#$][A-Z0-9@#$]*&quot; (s/upper-case x)))]))</pre></details></article><article id='L59'><h2><a href='#L59'>instruction</a></h2><small>Public · line 59</small><pre>(instruction [st {:keys [op operands label]}])</pre><p>Resolves the address fields of the instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} instruction
+  &quot;Resolves the address fields of the instruction.&quot;
+  [st {:keys [op operands label]}]
+  (let [[base mask] (get p/aliases op [op])
+        kinds (cond-&gt; (f/columns (f/formats base)) mask rest)]
+    (d/check (= (count kinds) (count operands)) &quot;Operandenzahl&quot; op)
+    (vary-meta (p/parse-line (str (name op) &quot; &quot; (s/join &quot;,&quot; (map #(operand st %1 %2) kinds operands))))
+               assoc :label label)))</pre></details></article><article id='L29'><h2><a href='#L29'>operand</a></h2><small>Private · line 29</small><pre>(operand [st kind x])</pre><p>Puts symbol values into an operand.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} operand
+  &quot;Puts symbol values into an operand.&quot;
+  [st kind x]
+  (let [;; Resolve absolute EQU fields inside addresses before scalar parsing.
+        x (if-let [[_ prefix fields] (and (f/parts kind) (re-matches #&quot;([^()]+)\(([^()]*)\)&quot; x))]
+            (str prefix &quot;(&quot;
+                 (s/join &quot;,&quot; (for [field (s/split fields #&quot;,&quot; -1)
+                                   :let [token (s/trim field) k (keyword (s/upper-case token))]]
+                               (if (and (contains? (:symbols st) k) (nil? (get-in st [:domains k])))
+                                 (str (get-in st [:symbols k])) token))) &quot;)&quot;) x)
+        [_ expr inner] (re-matches #&quot;(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?&quot; x)]
+    (if (or (nil? expr) (and (= kind :r) (re-matches #&quot;(?i)R\d+&quot; x))) x
+      (let [[target domain key] (expression st expr)]
+        (cond
+          (#{:rel16 :rel32} kind)
+          (let [diff (- target (:offset st))]
+            (d/check (and (= domain :code) (even? diff)) &quot;Relatives Ziel ungültig&quot; x)
+            (str (quot diff 2)))
+          (f/parts kind)
+          (let [[disp reg] (choose-base st target domain)
+                length (or inner (get-in st [:lengths key]) 1)]
+            (d/check (not (and inner (s/includes? inner &quot;,&quot;))) &quot;Symbol mit expliziter Basis&quot; x)
+            (case kind
+              :db (do (d/check (nil? inner) &quot;Überzähliges Feld&quot; x) (str disp &quot;(&quot; reg &quot;)&quot;))
+              :dxb (str disp &quot;(&quot; inner &quot;,&quot; reg &quot;)&quot;)
+              (:dl4b :dl8b) (str disp &quot;(&quot; length &quot;,&quot; reg &quot;)&quot;)
+              :drb (do (d/check inner &quot;Register fehlt&quot; x) (str disp &quot;(&quot; inner &quot;,&quot; reg &quot;)&quot;))))
+          :else (do (d/check (nil? domain) &quot;Absoluter Operand erwartet&quot; x) (str target)))))))</pre></details></article><article id='L80'><h2><a href='#L80'>patch</a></h2><small>Public · line 80</small><pre>(patch [st])</pre><p>Replaces still open address fields after the icon resolution.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} patch
+  &quot;Replaces still open address fields after the icon resolution.&quot;
+  [st]
+  (reduce (fn [state {:keys [offset index row bases base-domains]}]
+            (let [ir (instruction (assoc st :offset offset :bases bases :base-domains base-domains) row)
+                  bs (obj/encode ir)]
+              (d/check (= (size (:op row)) (count bs)) &quot;Befehlslänge&quot; row)
+              (-&gt; state (assoc-in [:instructions index] ir)
+                  (update :bytes #(reduce-kv (fn [v i b] (assoc v (+ offset i) b)) % bs)))))
+          st (:fixups st)))</pre></details></article><article id='L69'><h2><a href='#L69'>size</a></h2><small>Public · line 69</small><pre>(size [op])</pre><p>Determines the space requirement in bytes.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} size
+  &quot;Determines the space requirement in bytes.&quot;
+  [op]
+  (let [base (first (get p/aliases op [op]))
+        fmt (f/formats base)]
+    (case fmt
+      (:E :I :RR :RR-single :RR-mask) 2
+      (:RIL :RIL-branch :RXE :RXF :RSE :RSL :SS :SS2 :SS3 :SS4 :SS5 :SS-src :SSE) 6
+      4)))</pre></details></article></html>

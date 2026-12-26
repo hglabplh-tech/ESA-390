@@ -1,0 +1,9 @@
+/* REXX - Capture a CP reply without draining the caller's stack. */
+address CMS
+'EXECIO * CP (STEM reply. STRING QUERY USERID'
+saved = rc
+if saved <> 0 then exit saved
+do i = 1 to reply.0
+  say reply.i
+end
+exit saved

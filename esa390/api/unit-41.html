@@ -1,0 +1,195 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cobol-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cobol-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cobol_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-115.html'>esa390.rexx.runtime</a><article id='L176'><h2><a href='#L176'>call-and-copy</a></h2><small>Test · line 176</small><pre>(call-and-copy [])</pre><p>Check nested COPY expansion, by-reference and by-content argument binding and return code.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check nested COPY expansion, by-reference and by-content argument binding and return code.&quot;} call-and-copy
+  (let [books {&quot;COBARGS&quot; (slurp &quot;CMS/COBARGS.COPY&quot;) &quot;COBITEM&quot; (slurp &quot;CMS/COBITEM.COPY&quot;)}
+        resolver (reify java.util.function.Function (apply [_ n] (get books n)))
+        subdeck (Cobol72/compile (slurp &quot;CMS/COBSUB.COBOL&quot;) resolver)
+        deck (Cobol72/compile (slurp &quot;CMS/COBCALL.COBOL&quot;) resolver)
+        lines (atom [])
+        io (reify Cobol72$Devices
+             (input [_] nil)
+             (print [_ line] (swap! lines conj line))
+             (program [_ name] (when (= name &quot;COBSUB&quot;) subdeck)))]
+    (is (not (clojure.string/includes? deck &quot;COPY COBARGS&quot;)))
+    (is (= 0 (Cobol72/run deck io)))
+    (is (= [&quot;CALL=1&quot; &quot;RC=7&quot; &quot;REF=+0001375/+0002&quot; &quot;CALL=2&quot; &quot;CONTENT=+0001375/+0002&quot;] @lines))
+    (reset! lines [])
+    (is (= 0 (Cobol72/run deck io)))
+    (is (= [&quot;CALL=1&quot; &quot;RC=7&quot; &quot;REF=+0001375/+0002&quot; &quot;CALL=2&quot; &quot;CONTENT=+0001375/+0002&quot;] @lines))
+    (is (thrown? Exception (Cobol72/compile (slurp &quot;CMS/COBCALL.COBOL&quot;))))
+    (is (thrown? Exception (Cobol72/compile (slurp &quot;CMS/COBCALL.COBOL&quot;)
+                           (reify java.util.function.Function (apply [_ n] (str &quot;COPY &quot; n &quot;.&quot;))))))
+    (is (thrown? Exception (Cobol72/run subdeck io)))
+    (let [base &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. DATA DIVISION. WORKING-STORAGE SECTION. 77 X PIC XX. PROCEDURE DIVISION. &quot;]
+      (is (thrown? Exception (Cobol72/run (Cobol72/compile (str base &quot;CALL 'COBSUB' USING X. STOP RUN.&quot;)) io)))
+      (is (thrown? Exception (Cobol72/run (Cobol72/compile (str base &quot;CALL 'COBSUB'. STOP RUN.&quot;)) io)))
+      (is (thrown? Exception (Cobol72/run (Cobol72/compile (str base &quot;CALL 'MISSING'. STOP RUN.&quot;)) io)))
+      (is (thrown? Exception (Cobol72/run (Cobol72/compile (str base &quot;CALL 'T'. STOP RUN.&quot;)) io))))
+    (is (= [0 [&quot;COPY COBARGS.&quot;]]
+           (run-source &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. PROCEDURE DIVISION. DISPLAY 'COPY COBARGS.'. STOP RUN.&quot; [])))))</pre></details></article><article id='L227'><h2><a href='#L227'>call-control</a></h2><small>Test · line 227</small><pre>(call-control [])</pre><p>Validate nested linkage forwarding, argument aliasing, EXIT PROGRAM and run-unit STOP RUN.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Validate nested linkage forwarding, argument aliasing, EXIT PROGRAM and run-unit STOP RUN.&quot;} call-control
+  (let [header &quot;IDENTIFICATION DIVISION. PROGRAM-ID. &quot;
+        main (Cobol72/compile (str header &quot;MAIN. DATA DIVISION. WORKING-STORAGE SECTION. 77 N PIC 99 VALUE 1. PROCEDURE DIVISION. CALL 'OUTER' USING N N. DISPLAY N. STOP RUN.&quot;))
+        outer (Cobol72/compile (str header &quot;OUTER. DATA DIVISION. LINKAGE SECTION. 01 A PIC 99. 01 B PIC 99. PROCEDURE DIVISION USING A B. ADD 1 TO A. CALL 'INNER' USING B. DISPLAY A. EXIT PROGRAM.&quot;))
+        inner (Cobol72/compile (str header &quot;INNER. DATA DIVISION. LINKAGE SECTION. 01 X PIC 99. PROCEDURE DIVISION USING X. ADD 5 TO X. EXIT PROGRAM.&quot;))
+        stop (Cobol72/compile (str header &quot;OUTER. DATA DIVISION. LINKAGE SECTION. 01 A PIC 99. 01 B PIC 99. PROCEDURE DIVISION USING A B. MOVE 8 TO RETURN-CODE. STOP RUN.&quot;))
+        lines (atom [])
+        decks (atom {&quot;OUTER&quot; outer &quot;INNER&quot; inner})
+        io (reify Cobol72$Devices (input [_] nil) (print [_ line] (swap! lines conj line)) (program [_ name] (get @decks name)))]
+    (is (= 0 (Cobol72/run main io)))
+    (is (= [&quot;07&quot; &quot;07&quot;] @lines))
+    (reset! lines [])
+    (reset! decks {&quot;OUTER&quot; stop})
+    (is (= 8 (Cobol72/run main io)))
+    (is (empty? @lines))))</pre></details></article><article id='L205'><h2><a href='#L205'>cms-call</a></h2><small>Test · line 205</small><pre>(cms-call [])</pre><p>Verify actual CMS COPY members and independently compiled CALL TEXT decks.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify actual CMS COPY members and independently compiled CALL TEXT decks.&quot;} cms-call
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 256)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (doseq [[n t] [[&quot;COBARGS&quot; &quot;COPY&quot;] [&quot;COBITEM&quot; &quot;COPY&quot;] [&quot;COBCALL&quot; &quot;COBOL&quot;] [&quot;COBSUB&quot; &quot;COBOL&quot;]]]
+             (cmd (str &quot;WRITE &quot; n &quot; &quot; t &quot; A &quot; (slurp (str &quot;CMS/&quot; n &quot;.&quot; t)))))
+           (is (= 0 (:rc (cmd &quot;COBOL COBSUB&quot;))))
+           (is (= 0 (:rc (cmd &quot;COBOL COBCALL&quot;))))
+           (cmd &quot;ERASE COBARGS COPY A&quot;) (cmd &quot;ERASE COBITEM COPY A&quot;)
+           (is (= :cobol (:type (cmd &quot;LOAD COBCALL&quot;))))
+           (let [expected [&quot;CALL=1&quot; &quot;RC=7&quot; &quot;REF=+0001375/+0002&quot; &quot;CALL=2&quot; &quot;CONTENT=+0001375/+0002&quot;]]
+             (is (= expected (:response (cmd &quot;START&quot;))))
+             (is (= expected (:response (cmd &quot;RUN COBCALL&quot;)))))))))))</pre></details></article><article id='L32'><h2><a href='#L32'>cms-cobol</a></h2><small>Test · line 32</small><pre>(cms-cobol [])</pre><p>Compile on a real CMS minidisk and run via the standard LOAD, START and RUN commands.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compile on a real CMS minidisk and run via the standard LOAD, START and RUN commands.&quot;} cms-cobol
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 256)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd (str &quot;WRITE COBDEMO COBOL A &quot; (slurp &quot;CMS/COBDEMO.COBOL&quot;)))
+           (is (= 0 (:rc (cmd &quot;COBOL COBDEMO A&quot;))))
+           (is (= :cobol (:type (cmd &quot;LOAD COBDEMO&quot;))))
+           (is (= [&quot;TOTAL=0015&quot;] (:response (cmd &quot;START&quot;))))
+           (is (= [&quot;TOTAL=0015&quot;] (:response (cmd &quot;LOAD COBDEMO (START&quot;))))
+           (is (= [&quot;TOTAL=0015&quot;] (:response (cmd &quot;RUN COBDEMO&quot;))))
+           (cmd (str &quot;WRITE COBREAD COBOL A &quot; (slurp &quot;CMS/COBREAD.COBOL&quot;)))
+           (is (= 0 (:rc (cmd &quot;FCOBOL COBREAD A&quot;))))
+           (let [input (atom [&quot;ADA&quot; &quot;3&quot;])]
+             (binding [rx/*io* {:input #(let [v (first @input)] (swap! input rest) v)}]
+               (is (= [&quot;NAME?&quot; &quot;QUANTITY?&quot; &quot;ADA          CENTS=0000375&quot;] (:response (cmd &quot;RUN COBREAD&quot;))))))))))))</pre></details></article><article id='L150'><h2><a href='#L150'>cms-numeric</a></h2><small>Test · line 150</small><pre>(cms-numeric [])</pre><p>Run mixed COMP and COMP-3 computation from a real CMS minidisk.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run mixed COMP and COMP-3 computation from a real CMS minidisk.&quot;} cms-numeric
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 256)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd (str &quot;WRITE COBNUM COBOL A &quot; (slurp &quot;CMS/COBNUM.COBOL&quot;)))
+           (is (= 0 (:rc (cmd &quot;COBOL COBNUM&quot;))))
+           (is (= [&quot;TOTAL=    39.00&quot; &quot;DEBIT=   1.00CR&quot; &quot;ROUNDTRIP=-00100&quot;]
+                  (:response (cmd &quot;RUN COBNUM&quot;))))))))))</pre></details></article><article id='L110'><h2><a href='#L110'>cms-structured-data</a></h2><small>Test · line 110</small><pre>(cms-structured-data [])</pre><p>Exercise structured COBOL declarations through actual CMS LOAD and RUN.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise structured COBOL declarations through actual CMS LOAD and RUN.&quot;} cms-structured-data
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 256)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd (str &quot;WRITE COBTABLE COBOL A &quot; (slurp &quot;CMS/COBTABLE.COBOL&quot;)))
+           (is (= 0 (:rc (cmd &quot;COBOL COBTABLE&quot;))))
+           (is (= :cobol (:type (cmd &quot;LOAD COBTABLE&quot;))))
+           (is (= [&quot;ABC12XYZ34&quot; &quot;MNO56&quot; &quot;WAIT&quot; &quot;READY&quot;] (:response (cmd &quot;START&quot;))))
+           (is (= [&quot;ABC12XYZ34&quot; &quot;MNO56&quot; &quot;WAIT&quot; &quot;READY&quot;] (:response (cmd &quot;RUN COBTABLE&quot;))))))))))</pre></details></article><article id='L83'><h2><a href='#L83'>file-errors</a></h2><small>Test · line 83</small><pre>(file-errors [])</pre><p>Check compile-time file contracts and runtime status for wrong open modes.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check compile-time file contracts and runtime status for wrong open modes.&quot;} file-errors
+  (let [src (slurp &quot;CMS/COBFILE.COBOL&quot;)]
+    (is (thrown? Exception (Cobol72/compile (.replace src &quot;FD IN-FILE.&quot; &quot;FD BAD.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (.replace src &quot;PIC XX.&quot; &quot;PIC X.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (.replace src &quot;12 CHARACTERS&quot; &quot;13 CHARACTERS&quot;))))
+    (is (thrown? Exception (Cobol72/compile (.replace src &quot;ORGANIZATION IS SEQUENTIAL&quot; &quot;ORGANIZATION IS INDEXED&quot;)))))
+  (let [src &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. ENVIRONMENT DIVISION. INPUT-OUTPUT SECTION. FILE-CONTROL. SELECT F ASSIGN TO 'INPUT DATA A' FILE STATUS FS. DATA DIVISION. FILE SECTION. FD F. 01 REC PIC X(12). WORKING-STORAGE SECTION. 77 FS PIC XX. PROCEDURE DIVISION. READ F. DISPLAY FS. WRITE REC. DISPLAY FS. CLOSE F. DISPLAY FS. STOP RUN.&quot;]
+    (is (= [0 [&quot;47&quot; &quot;48&quot; &quot;42&quot;]] (run-source src [])))))</pre></details></article><article id='L20'><h2><a href='#L20'>language</a></h2><small>Test · line 20</small><pre>(language [])</pre><p>Check fixed source cards, decimal pictures, MOVE, paragraphs, input and compile-time rejection.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check fixed source cards, decimal pictures, MOVE, paragraphs, input and compile-time rejection.&quot;} language
+  (is (= [0 [&quot;TOTAL=0015&quot;]] (run-source (slurp &quot;CMS/COBDEMO.COBOL&quot;) [])))
+  (is (= [0 [&quot;NAME?&quot; &quot;QUANTITY?&quot; &quot;ADA          CENTS=0000375&quot;]]
+         (run-source (slurp &quot;CMS/COBREAD.COBOL&quot;) [&quot;ADA&quot; &quot;3&quot;])))
+  (let [base &quot;IDENTIFICATION DIVISION. PROGRAM-ID. TEST. DATA DIVISION. WORKING-STORAGE SECTION. 77 N PIC S9(3)V99 VALUE -1.25. 77 A PIC X(3). PROCEDURE DIVISION. &quot;]
+    (is (= [0 [&quot;+00250XY &quot;]] (run-source (str base &quot;MULTIPLY -2 BY N. MOVE 'XY' TO A. DISPLAY N A. STOP RUN.&quot;) [])))
+    (is (= [0 [&quot;OK&quot;]] (run-source (str base &quot;GO TO TARGET. DISPLAY 'BAD'. TARGET. DISPLAY 'OK'. STOP RUN.&quot;) [])))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;MOVE 1 TO UNKNOWN. STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;PERFORM MISSING. STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;OPEN INPUT F. STOP RUN.&quot;))))))</pre></details></article><article id='L130'><h2><a href='#L130'>numeric-storage</a></h2><small>Test · line 130</small><pre>(numeric-storage [])</pre><p>Check binary and packed decimal raw bytes, signed scale, arithmetic and edited pictures.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check binary and packed decimal raw bytes, signed scale, arithmetic and edited pictures.&quot;} numeric-storage
+  (is (= [0 [&quot;TOTAL=    39.00&quot; &quot;DEBIT=   1.00CR&quot; &quot;ROUNDTRIP=-00100&quot;]]
+         (run-source (slurp &quot;CMS/COBNUM.COBOL&quot;) [])))
+  (let [base &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. DATA DIVISION. WORKING-STORAGE SECTION. &quot;
+        decl &quot;01 N PIC S9(4) COMP VALUE -1234. 01 N-BYTES REDEFINES N PIC XX. 01 P PIC S9(3)V99 COMP-3 VALUE -12.34. 01 P-BYTES REDEFINES P PIC XXX. 01 U PIC 9(4) COMP-3 VALUE 9876. 01 U-BYTES REDEFINES U PIC XXX. &quot;
+        proc &quot;PROCEDURE DIVISION. &quot;
+        [_ output] (run-source (str base decl proc &quot;DISPLAY N-BYTES. DISPLAY P-BYTES. DISPLAY U-BYTES. ADD 1 TO N. DISPLAY N. ADD 0.34 TO P. DISPLAY P. STOP RUN.&quot;) [])]
+    (is (= [251 46] (mapv int (nth output 0))))
+    (is (= [1 35 77] (mapv int (nth output 1))))
+    (is (= [9 135 111] (mapv int (nth output 2))))
+    (is (= [&quot;-1233&quot; &quot;-01200&quot;] (subvec output 3)))
+    (is (thrown? Exception (run-source (str base decl proc &quot;MOVE 'XYZ' TO P-BYTES. DISPLAY P. STOP RUN.&quot;) [])))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;77 X PIC S9(19) COMP. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;77 X PIC XXX COMP-3. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;77 X PIC ZZZ9 COMP-3. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (= [0 [&quot;$  12.34&quot; &quot;****12.34&quot; &quot;+012.34&quot; &quot;012.34DB&quot;]]
+           (run-source (str base &quot;77 A PIC $ZZZ9.99. 77 B PIC **,**9.99. 77 C PIC +999.99. 77 D PIC 999.99DB. &quot; proc
+                            &quot;MOVE 12.34 TO A B C. MOVE -12.34 TO D. DISPLAY A. DISPLAY B. DISPLAY C. DISPLAY D. STOP RUN.&quot;) [])))))</pre></details></article><article id='L167'><h2><a href='#L167'>numeric-widths</a></h2><small>Test · line 167</small><pre>(numeric-widths [])</pre><p>Check fullword/doubleword big-endian layout and pure zero suppression.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check fullword/doubleword big-endian layout and pure zero suppression.&quot;} numeric-widths
+  (let [base &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. DATA DIVISION. WORKING-STORAGE SECTION. &quot;
+        decl &quot;01 N PIC 9(9) BINARY VALUE 16909060. 01 NB REDEFINES N PIC X(4). 01 D PIC S9(18) COMP VALUE -1. 01 DBYTES REDEFINES D PIC X(8). 77 Z PIC ZZZ.ZZ. 77 STARS PIC ***.**. &quot;
+        [_ out] (run-source (str base decl &quot;PROCEDURE DIVISION. DISPLAY NB. DISPLAY DBYTES. DISPLAY Z. DISPLAY STARS. STOP RUN.&quot;) [])]
+    (is (= [1 2 3 4] (mapv int (nth out 0))))
+    (is (= (vec (repeat 8 255)) (mapv int (nth out 1))))
+    (is (= [&quot;      &quot; &quot;***.**&quot;] (subvec out 2)))))</pre></details></article><article id='L9'><h2><a href='#L9'>run-source</a></h2><small>Public · line 9</small><pre>(run-source [src inputs])</pre><p>Run a checked COBOL deck with independent working storage and terminal records.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} run-source
+  &quot;Run a checked COBOL deck with independent working storage and terminal records.&quot;
+  [src inputs]
+  (let [lines (atom []) in (atom inputs)
+        rc (Cobol72/run (Cobol72/compile src)
+             (reify Cobol72$Devices
+               (input [_] (let [v (first @in)] (swap! in rest) v))
+               (print [_ line] (swap! lines conj line))))]
+    [rc @lines]))</pre></details></article><article id='L56'><h2><a href='#L56'>sequential-files</a></h2><small>Test · line 56</small><pre>(sequential-files [])</pre><p>Copy sequential records through actual CMS FILEDEF bindings and verify errors and restart.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Copy sequential records through actual CMS FILEDEF bindings and verify errors and restart.&quot;} sequential-files
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [file (str root &quot;/data&quot;)]
+         (d/format! file :fba &quot;SCR001&quot; 256)
+         (cp/register! h &quot;SCR&quot; :fba file)
+         (cp/admin! h &quot;CREATE USER USER 64K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK USER 191 SCR 2 240 RW&quot;)
+         (let [a (accounts/login h &quot;USER&quot;) cmd #(cp/command! h a %)]
+           (cmd &quot;CMSFORMAT 191&quot;) (cmd &quot;ACCESS 191 A&quot;)
+           (cmd &quot;WRITE INPUT DATA A FIRST\nSECOND&quot;)
+           (cmd &quot;FILEDEF INDD DISK INPUT DATA A&quot;)
+           (cmd &quot;FILEDEF OUTDD DISK OUTPUT DATA A&quot;)
+           (cmd (str &quot;WRITE COBFILE COBOL A &quot; (slurp &quot;CMS/COBFILE.COBOL&quot;)))
+           (is (= 0 (:rc (cmd &quot;COBOL COBFILE&quot;))))
+           (is (= [&quot;COPIED=002&quot;] (:response (cmd &quot;RUN COBFILE&quot;))))
+           (is (= [&quot;FIRST&quot; &quot;SECOND&quot;] (mapv clojure.string/trimr (clojure.string/split-lines (cmd &quot;TYPE OUTPUT DATA A&quot;)))))
+           (is (= [&quot;COPIED=002&quot;] (:response (cmd &quot;RUN COBFILE&quot;))))
+           (cmd &quot;FILEDEF INDD DISK MISSING DATA A&quot;)
+           (is (= [&quot;FILE STATUS=35/  &quot;] (:response (cmd &quot;RUN COBFILE&quot;))))
+           (cmd &quot;FILEDEF INDD DISK INPUT DATA A&quot;)
+           (cmd &quot;FILEDEF OUTDD DISK OUTPUT DATA Z&quot;)
+           (is (= [&quot;FILE STATUS=00/30&quot;] (:response (cmd &quot;RUN COBFILE&quot;))))
+           (is (= [&quot;FIRST&quot; &quot;SECOND&quot;] (mapv clojure.string/trimr (clojure.string/split-lines (cmd &quot;TYPE OUTPUT DATA A&quot;)))))))))))</pre></details></article><article id='L93'><h2><a href='#L93'>structured-data</a></h2><small>Test · line 93</small><pre>(structured-data [])</pre><p>Check group storage, nested table indexing, byte overlays and condition names.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check group storage, nested table indexing, byte overlays and condition names.&quot;} structured-data
+  (is (= [0 [&quot;ABC12XYZ34&quot; &quot;MNO56&quot; &quot;WAIT&quot; &quot;READY&quot;]]
+         (run-source (slurp &quot;CMS/COBTABLE.COBOL&quot;) [])))
+  (let [base &quot;IDENTIFICATION DIVISION. PROGRAM-ID. T. DATA DIVISION. WORKING-STORAGE SECTION. &quot;
+        decl &quot;01 G. 05 R OCCURS 2 TIMES. 10 C PIC 9 OCCURS 3 TIMES. 88 HIGH-VALUE VALUE 7 THRU 9. 01 V REDEFINES G PIC X(6). &quot;
+        proc &quot;PROCEDURE DIVISION. &quot;]
+    (is (= [0 [&quot;000070&quot; &quot;YES&quot; &quot;000090&quot;]]
+           (run-source (str base decl proc &quot;MOVE 7 TO C(2,2). DISPLAY V. IF HIGH-VALUE(2,2) DISPLAY 'YES'. MOVE '000090' TO V. DISPLAY G. STOP RUN.&quot;) [])))
+    (is (thrown? Exception (run-source (str base decl proc &quot;MOVE 5 TO C(3,1). STOP RUN.&quot;) [])))
+    (is (thrown? Exception (Cobol72/compile (str base decl proc &quot;DISPLAY C(2). STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;01 N PIC XX. 01 V REDEFINES N PIC XXX. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;01 N PIC XX. 01 V REDEFINES N PIC XX VALUE 'AB'. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (thrown? Exception (Cobol72/compile (str base &quot;01 N PIC 9. 05 BAD PIC X. &quot; proc &quot;STOP RUN.&quot;))))
+    (is (= [0 [&quot;N&quot;]]
+           (run-source (str base &quot;77 F PIC X VALUE 'N'. 88 YES VALUE 'Y'. &quot; proc &quot;IF NOT YES DISPLAY F. STOP RUN.&quot;) [])))))</pre></details></article></html>

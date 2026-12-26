@@ -1,0 +1,59 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.commands</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.commands</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/commands.clj</p><article id='L104'><h2><a href='#L104'>cp-line</a></h2><small>Public · line 104</small><pre>(cp-line [line])</pre><p>Validate a CP-only request before dispatch.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} cp-line
+  &quot;Validate a CP-only request before dispatch.&quot;
+  [line]
+  (let [line (user-query line) [op tail] (split-line line)
+        cmd (if (= op &quot;Q&quot;) (str &quot;QUERY &quot; tail) (or line &quot;&quot;))]
+    (if (cp-line? cmd) cmd (unknown &quot;CP&quot; op cp-verbs))))</pre></details></article><article id='L84'><h2><a href='#L84'>cp-line?</a></h2><small>Public · line 84</small><pre>(cp-line? [line])</pre><p>Match only the CP operations supported by the host, including operand-sensitive collisions.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} cp-line?
+  &quot;Match only the CP operations supported by the host, including operand-sensitive collisions.&quot;
+  [line]
+  (let [[op arg] (s/split (s/upper-case (s/trim (user-query line))) #&quot;\s+&quot; 3)]
+    (case op
+      (&quot;Q&quot; &quot;QUERY&quot;) (cp-queries arg)
+      &quot;Z&quot; (#{&quot;SMSG&quot; &quot;ON&quot; &quot;OFF&quot;} arg)
+      &quot;DEFINE&quot; (= arg &quot;STORAGE&quot;)
+      &quot;DROP&quot; (#{&quot;USER&quot; &quot;DISK&quot;} arg)
+      &quot;CHANGE&quot; (= arg &quot;USER&quot;)
+      (&quot;ASSIGN&quot; &quot;LINK&quot; &quot;DETACH&quot;) (= arg &quot;DISK&quot;)
+      &quot;INSTALL&quot; (#{&quot;CMS&quot; &quot;MVS&quot; &quot;CICS&quot; &quot;VSE&quot; &quot;DEFAULTS&quot;} arg)
+      &quot;SET&quot; (#{&quot;PRIVILEGE&quot; &quot;SMSG&quot; &quot;EMSG&quot; &quot;LOGIN&quot; &quot;CODEPAGE&quot;} arg)
+      &quot;START&quot; (spool-devices arg)
+      &quot;CREATE&quot; (= arg &quot;USER&quot;)
+      (&quot;GRANT&quot; &quot;REVOKE&quot;) (not= arg &quot;AUTHORITY&quot;)
+      &quot;RECEIVE&quot; (#{&quot;MSG&quot; &quot;SMSG&quot; &quot;NOTE&quot; &quot;VSE&quot; &quot;MVS&quot;} arg)
+      (cp-verbs op))))</pre></details></article><article id='L35'><h2><a href='#L35'>help</a></h2><small>Public · line 35</small><pre>(help [env commands reference topic])</pre><p>Report executable verbs separately from reference-only entries.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} help
+  &quot;Report executable verbs separately from reference-only entries.&quot;
+  [env commands reference topic]
+  (let [name (s/upper-case (or topic &quot;&quot;))]
+    (case name
+      (&quot;&quot; &quot;COMMANDS&quot;) (str env &quot; commands: &quot; (s/join &quot; &quot; (sort commands)))
+      &quot;MISSING&quot; (s/join &quot; &quot; (sort (remove commands reference)))
+      &quot;REFERENCE&quot; (s/join &quot; &quot; (sort reference))
+      (if (commands name) (str env &quot; &quot; name &quot; available&quot;) (unknown env name reference)))))</pre></details></article><article id='L46'><h2><a href='#L46'>password-request</a></h2><small>Public · line 46</small><pre>(password-request [line])</pre><p>Recognize CP password commands without treating an inline secret as an operand.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} password-request
+  &quot;Recognize CP password commands without treating an inline secret as an operand.&quot;
+  [line]
+  (when-let [[_ route tail] (re-matches #&quot;(?is)\s*(?:CP\s+)?(?:(MSG\s+OPERATOR|ADMIN)\s+)?PASSWORD(?:\s+(.*?))?\s*&quot; (or line &quot;&quot;))]
+    (let [userid (when tail (s/upper-case (s/trim tail)))]
+      {:userid (when (and userid (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; userid)) userid)
+       :route (if (and route (re-find #&quot;(?i)^MSG&quot; route)) &quot;MSG&quot; &quot;DIRECT&quot;)
+       :qualified (boolean route)})))</pre></details></article><article id='L56'><h2><a href='#L56'>safe-password-line</a></h2><small>Public · line 56</small><pre>(safe-password-line [line])</pre><p>Never echo or recall rejected extra password operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} safe-password-line
+  &quot;Never echo or recall rejected extra password operands.&quot;
+  [line]
+  (if-let [request (password-request line)]
+    (if (:userid request) line &quot;PASSWORD [invalid operands]&quot;)
+    line))</pre></details></article><article id='L21'><h2><a href='#L21'>split-line</a></h2><small>Public · line 21</small><pre>(split-line [line])</pre><p>Uppercase only the verb. Preserve payload case and embedded newlines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} split-line
+  &quot;Uppercase only the verb. Preserve payload case and embedded newlines.&quot;
+  [line]
+  (let [[op tail] (s/split (s/triml (or line &quot;&quot;)) #&quot;\s+&quot; 2)]
+    [(s/upper-case op) tail]))</pre></details></article><article id='L28'><h2><a href='#L28'>unknown</a></h2><small>Public · line 28</small><pre>(unknown [env op catalog])</pre><p>An unimplemented guest command cannot enter the CP authorization path.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} unknown
+  &quot;An unimplemented guest command cannot enter the CP authorization path.&quot;
+  [env op catalog]
+  (throw (ex-info (str env &quot; Unknown command &quot; op (when (catalog op) &quot; (not implemented)&quot;))
+                  {:environment env :command op :rc -3})))</pre></details></article><article id='L75'><h2><a href='#L75'>user-query</a></h2><small>Public · line 75</small><pre>(user-query [line])</pre><p>Canonicalize user-directory and logged-on-list aliases before CP authorization.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-22&quot;} user-query
+  &quot;Canonicalize user-directory and logged-on-list aliases before CP authorization.&quot;
+  [line]
+  (let [v (s/upper-case (s/trim (or line &quot;&quot;)))]
+    (cond (re-matches #&quot;LIST\s+USERS&quot; v) &quot;QUERY USERS&quot;
+          (re-matches #&quot;(?:Q|QUERY|LIST)\s+(?:ONLINE|LOGGEDON|LOGGED\s+ON)(?:\s+USERS)?&quot; v) &quot;QUERY NAMES&quot;
+          :else line)))</pre></details></article><article id='L7'><h2><a href='#L7'>words</a></h2><small>Public · line 7</small><pre>(words [text])</pre><p>Build a membership set from the command catalog.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} words
+  &quot;Build a membership set from the command catalog.&quot;
+  [text] (set (s/split text #&quot;\s+&quot;)))</pre></details></article></html>

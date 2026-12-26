@@ -1,0 +1,10 @@
+/* REXX - The caller receives a status and a separate list of values. */
+parse arg first second
+items.0 = 0
+if first = '' then exit 8
+if second = '' then exit 8
+/* Keep numeric-looking text intact, including leading zeroes. */
+items.1 = first
+items.2 = second
+items.0 = 2
+exit 0

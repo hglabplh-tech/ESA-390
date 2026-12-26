@@ -1,0 +1,27 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.c-console-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.c-console-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/c_console_test.clj</p><a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-115.html'>esa390.rexx.runtime</a><article id='L9'><h2><a href='#L9'>console-output</a></h2><small>Test · line 9</small><pre>(console-output [])</pre><p>Check live echo and 3270 repaint using real CMS files and binary decks.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check live echo and 3270 repaint using real CMS files and binary decks.&quot;} console-output
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/password! host &quot;MAIN&quot; pw)
+             tok (cp/logon! host &quot;MAIN&quot; pw)
+             issue #(cp/interactive! host tok %)
+             check (fn [cmd rc]
+                     (let [lines (atom [])
+                           result (binding [rx/*io* {:echo #(swap! lines conj %)}] (issue cmd))
+                           expected [&quot;Hallo&quot; (str &quot;RC &quot; rc)]]
+                       (is (= rc (:rc result)) cmd)
+                       (is (= expected (conj @lines (rx/summary result))) cmd)
+                       (is (= expected (rx/program-lines result true)) cmd)
+                       result))]
+         (doseq [[end rc] [[&quot;return 0&quot; 0] [&quot;exit(0)&quot; 0] [&quot;return -1&quot; -1]]]
+           (issue (str &quot;WRITE CHALLO C A int main(void){printf(\&quot;%s\&quot;,\&quot;Hallo\&quot;);&quot; end &quot;;}&quot;))
+           (issue &quot;CC CHALLO A&quot;)
+           (is (= &quot;RC 0&quot; (rx/summary (issue &quot;ASSEMBLE CHALLO&quot;))))
+           (is (= &quot;RC 0&quot; (rx/summary (issue &quot;LOAD CHALLO&quot;))))
+           (is (= rc (get-in (check &quot;START&quot; rc) [:gpr 15])))
+           (doseq [cmd [&quot;RUN CHALLO&quot; &quot;LOAD CHALLO (START&quot; &quot;CRUN CHALLO A&quot;]]
+             (check cmd rc)))
+         (doseq [[end rc] [[&quot;return 0&quot; 0] [&quot;exit 0&quot; 0] [&quot;exit -1&quot; -1]]]
+           (issue (str &quot;WRITE RCHALLO EXEC A /* REXX */\nsay 'Hallo'\n&quot; end))
+           (check &quot;EXEC RCHALLO&quot; rc)))))))</pre></details></article></html>

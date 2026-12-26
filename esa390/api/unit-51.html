@@ -1,0 +1,86 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cp-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cp-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cp_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-99.html'>esa390.parser</a><article id='L47'><h2><a href='#L47'>cp-users</a></h2><small>Test · line 47</small><pre>(cp-users [])</pre><p>Check CP account management and user sessions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check CP account management and user sessions.&quot;} cp-users
+  (sandbox
+   (fn [root]
+     (let [p (str root &quot;/fba&quot;) oldvol (str root &quot;/old&quot;)]
+       (d/format! p :fba &quot;FB0001&quot; 128)
+       (old/format! oldvol :mvs &quot;MVS001&quot; 2)
+       (with-open [h (cp/open! root)]
+         (is (thrown? Exception (cp/open! root)))
+         (cp/register! h &quot;PACK&quot; :fba p)
+         (cp/register! h &quot;OLD&quot; :jcl oldvol)
+         (doseq [line [&quot;CREATE USER A 64K 2M&quot; &quot;CREATE USER B 1M&quot; &quot;CHANGE USER B STORAGE 128K&quot;
+                       &quot;ASSIGN DISK A 191 PACK 2 10 RW&quot; &quot;ASSIGN DISK A 193 OLD 0 1 RW&quot;
+                       &quot;LINK DISK A 191 B 192 R&quot;]]
+           (is (= :ok (cp/admin! h line))))
+         (is (thrown? Exception (cp/admin! h &quot;ASSIGN DISK B 194 PACK 9 10 RW&quot;)))
+         (is (thrown? Exception (cp/admin! h &quot;ASSIGN DISK B 194 PACK 127 2 RW&quot;)))
+         (let [a (accounts/login h &quot;A&quot;) b (accounts/login h &quot;B&quot;)]
+           (is (= 131072 (:bytes (cp/command! h b &quot;QUERY STORAGE&quot;))))
+           (is (thrown? Exception (cp/admin! h &quot;DROP USER A&quot;)))
+           (is (thrown? Exception (cp/command! h b &quot;DROP USER A&quot;)))
+           (is (thrown? Exception (cp/command! h a &quot;DEFINE STORAGE 3M&quot;)))
+           (cp/command! h a &quot;DEFINE STORAGE 1M&quot;)
+           (is (= 1048576 (:bytes (cp/command! h a &quot;QUERY STORAGE&quot;))))
+           (cp/load! h a 128 (repeat 512 243))
+           (is (= [0] (cp/peek-memory h b 128 1)))
+           (cp/run! h a (p/parse-source &quot;LHI 0,512\nLHI 1,128\nLHI 2,401\nLHI 3,9\nSVC 251&quot;))
+           (cp/run! h b (p/parse-source &quot;LHI 0,512\nLHI 1,128\nLHI 2,402\nLHI 3,9\nSVC 250&quot;))
+           (is (= [243] (cp/peek-memory h b 128 1)))
+           (is (thrown? Exception (cp/io! h b &quot;192&quot; :write-block 0 (repeat 512 0))))
+           (is (thrown? Exception (cp/io! h a &quot;191&quot; :read-block 10)))
+           (is (thrown? Exception (cp/io! h b &quot;191&quot; :read-block 1)))
+           (is (= 2 (count (:results (cp/job! h a &quot;193&quot; :mvs (slurp &quot;examples/mvs.jcl&quot;))))))
+           (is (thrown? Exception (cp/command! h a &quot;SMSG B Hi&quot;)))
+           (cp/command! h b &quot;SET SMSG ON&quot;)
+           (cp/command! h a &quot;SMSG B Hello&quot;)
+           (is (= &quot;Hello&quot; (:text (first (cp/command! h b &quot;RECEIVE SMSG&quot;)))))
+           (let [received (atom nil)]
+             (cp/attach-display! h b (fn [msg] (reset! received msg) :ok))
+           (cp/load! h a 256 (concat (.getBytes &quot;MSG     B       Hello   &quot; &quot;Cp037&quot;) (repeat 8 255)))
+           (cp/run! h a (p/parse-source &quot;LHI 1,256\nSVC 202&quot;))
+           (is (= &quot;Hello&quot; (:text @received))))
+           (cp/command! h b &quot;LOGOFF&quot;)
+           (is (thrown? Exception (cp/command! h b &quot;QUERY DISK&quot;)))
+           (is (thrown? Exception (cp/command! h a &quot;MSG B Hi&quot;)))
+           (cp/command! h a &quot;NOTE B Post für dich&quot;)))
+       (with-open [h (cp/open! root)]
+         (let [b (accounts/login h &quot;B&quot;)]
+           (is (= &quot;Post für dich&quot; (:text (first (cp/command! h b &quot;RECEIVE NOTE&quot;)))))
+           (is (empty? (cp/command! h b &quot;RECEIVE NOTE&quot;)))
+           (is (= 243 (first (cp/io! h b &quot;192&quot; :read-block 9))))
+           (cp/admin! h &quot;DROP USER A&quot;)
+           (is (empty? (cp/command! h b &quot;QUERY DISK&quot;)))
+           (is (= [&quot;B&quot; &quot;EPROP&quot; &quot;MAIN&quot; &quot;OPERATOR&quot; &quot;SYSLOG&quot;] (cp/admin! h &quot;QUERY USERS&quot;)))
+           (is (.exists (io/file p)))))))))</pre></details></article><article id='L17'><h2><a href='#L17'>images</a></h2><small>Test · line 17</small><pre>(images [])</pre><p>Exercise creation and mounting of temporary disk images.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise creation and mounting of temporary disk images.&quot;} images
+  (sandbox
+   (fn [root]
+     (let [a (str root &quot;/ckd&quot;) b (str root &quot;/fba&quot;)]
+       (d/format! a :ckd &quot;TEST01&quot; 2)
+       (d/format! b :fba &quot;TEST01&quot; 128)
+       (is (= 1705472 (.length (io/file a))))
+       (is (= 65536 (.length (io/file b))))
+       (is (thrown? Exception (d/format! a :ckd &quot;OTHER&quot; 1)))
+       (is (thrown? Exception (d/mount a :fba false)))
+       (with-open [x (d/mount a :eckd true) y (d/mount b :fba true)]
+         (is (= [0 1 2 3] (mapv :id (d/records x 0 0))))
+         (is (= (take 10 (:data (last (d/records x 0 0)))) (take 10 (d/block y 1))))
+         (d/record! x 1 14 1 [10 20] [0 255])
+         (d/record! x 1 14 2 [] [4])
+         (d/record! x 1 14 1 [8] [5 6 7])
+         (is (= [4] (:data (last (d/records x 1 14)))))
+         (is (thrown? Exception (d/record! x 1 14 0 [] [])))
+         (is (thrown? Exception (d/record! x 1 14 3 [] (repeat 56832 0))))
+         (is (thrown? Exception (d/block! y 127 [0])))
+         (d/block! y 127 (repeat 512 254)))
+       (with-open [x (d/mount a :ckd false) y (d/mount b :fba false)]
+         (is (= {:id 1 :key [8] :data [5 6 7]} (second (d/records x 1 14))))
+         (is (= (repeat 512 254) (d/block y 127))))
+       (let [e (d/define-extent 30 1 15 :r)]
+         (is (= [1 0 1] (d/locate-record e 1 0 1 :read)))
+         (is (thrown? Exception (d/locate-record e 1 1 1 :read)))
+         (is (thrown? Exception (d/locate-record e 1 0 1 :write))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>sandbox</a></h2><small>Public · line 9</small><pre>(sandbox [f])</pre><p>Isolates the test data in a temporary directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} sandbox
+  &quot;Isolates the test data in a temporary directory.&quot;
+  [f]
+  (let [root (str (Files/createTempDirectory &quot;cp-test&quot; (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (try (f root)
+         (finally (doseq [x (reverse (file-seq (io/file root)))] (io/delete-file x))))))</pre></details></article></html>

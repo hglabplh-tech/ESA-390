@@ -1,0 +1,59 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.pli-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.pli-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/pli_test.clj</p><a href='unit-19.html'>esa390.batch-languages-test</a> · <a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-100.html'>esa390.pli</a> · <a href='unit-139.html'>esa390.vsam</a><article id='L71'><h2><a href='#L71'>batch</a></h2><small>Test · line 71</small><pre>(batch [])</pre><p>Check both job drivers with real object code.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check both job drivers with real object code.&quot;} batch
+  (jobs/verify-output (jobs/mvs (slurp &quot;CMS/PLMVS.JCL&quot;)) &quot;PL/I OK 12&quot;)
+  (jobs/verify-output (jobs/vse (slurp &quot;CMS/PLVSE.JCL&quot;)) &quot;PL/I OK 12&quot;))</pre></details></article><article id='L76'><h2><a href='#L76'>builtins</a></h2><small>Test · line 76</small><pre>(builtins [])</pre><p>Check descending loops, string semantics and compile diagnostics.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check descending loops, string semantics and compile diagnostics.&quot;} builtins
+  (is (= [&quot;3 xx 9&quot; &quot;2 xx 4&quot; &quot;1 xx 1&quot;]
+         (execute (str &quot;T: PROC OPTIONS(MAIN); DCL N FIXED BIN; DO N=3 TO 1 BY -1;&quot;
+                       &quot;PUT SKIP LIST(N,REPEAT('x',1),N**2); END; END T;&quot;) {})))
+  (is (thrown? Exception (pli/compile-source &quot;T:PROC; CALL NOENTRY(1); END;&quot; :cms)))
+  (is (thrown? Exception (pli/compile-source &quot;T:PROC; PUT LIST(SQRT()); END;&quot; :cms)))
+  (is (thrown? Exception (execute (str &quot;T:PROC; DCL P PTR; DCL N FIXED BIN BASED(P);&quot;
+                                      &quot;ALLOC N; FREE N; PUT LIST(N); END;&quot;) {}))))</pre></details></article><article id='L19'><h2><a href='#L19'>cms</a></h2><small>Test · line 19</small><pre>(cms [])</pre><p>Exercise a based record, generic overloads, files and both compiler outputs.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise a based record, generic overloads, files and both compiler outputs.&quot;} cms
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/password! host &quot;MAIN&quot; pw)
+             tok (cp/logon! host &quot;MAIN&quot; pw)
+             cmd #(cp/command! host tok %)]
+         (cmd (str &quot;WRITE PLDEMO PLI A &quot; (slurp &quot;CMS/PLDEMO.PLI&quot;)))
+         (is (= 0 (:rc (cmd &quot;PLI PLDEMO A (ASM&quot;))))
+         (cmd &quot;ASSEMBLE PLDEMO&quot;)
+         (is (= [&quot;HARRY 18&quot; &quot;arr 3&quot;] (:response (cmd &quot;RUN PLDEMO&quot;))))
+         (cmd &quot;ERASE PLDEMO TEXT A&quot;)
+         (cmd &quot;ERASE PLDEMO ASSEMBLE A&quot;)
+         (cmd &quot;PL1 PLDEMO A (TEXT&quot;)
+         (is (= [&quot;HARRY 18&quot; &quot;arr 3&quot;] (:response (cmd &quot;LOAD PLDEMO (START&quot;))))
+         (doseq [id [&quot;PLSTR&quot; &quot;PLLIB&quot;]]
+           (cmd (str &quot;WRITE &quot; id &quot; PLI A &quot; (slurp (str &quot;CMS/&quot; id &quot;.PLI&quot;)))))
+         (cmd &quot;PLI PLSTR A (BOTH&quot;)
+         (is (= [&quot;HE RLD&quot;] (:response (cmd &quot;RUN PLSTR&quot;))))
+         (cmd &quot;WRITE PLBAD PLI A X: PROC OPTIONS(MAIN); PUT SKIP LIST(; END;&quot;)
+         (is (thrown? Exception (cmd &quot;PLI PLBAD A (BOTH&quot;))))))))</pre></details></article><article id='L10'><h2><a href='#L10'>execute</a></h2><small>Private · line 10</small><pre>(execute [source files])</pre><p>Run a checked unit with the batch device adapter.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} execute
+  &quot;Run a checked unit with the batch device adapter.&quot;
+  [source files]
+  (let [rows (atom []) driver (cd/batch files #(swap! rows conj %))]
+    (assert (zero? (.run (esa390.pli.Pli. source) driver
+                     (reify java.util.function.BooleanSupplier (getAsBoolean [_] false)))))
+    @rows))</pre></details></article><article id='L54'><h2><a href='#L54'>tcp</a></h2><small>Test · line 54</small><pre>(tcp [])</pre><p>Test sockets on loopback with an ephemeral port.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Test sockets on loopback with an ephemeral port.&quot;} tcp
+  (with-open [server (java.net.ServerSocket. 0 1 (java.net.InetAddress/getByName &quot;127.0.0.1&quot;))]
+    (.setSoTimeout server 5000)
+    (let [old (System/getProperty &quot;esa390.tcpip.allow&quot;)
+          peer (future (with-open [sock (.accept server)]
+                         (.setSoTimeout sock 5000)
+                         (let [msg (String. (.readNBytes (.getInputStream sock) 4) &quot;UTF-8&quot;)]
+                           (.write (.getOutputStream sock) (.getBytes &quot;PONG&quot; &quot;UTF-8&quot;))
+                           msg)))]
+      (try
+        (System/setProperty &quot;esa390.tcpip.allow&quot; (str &quot;127.0.0.1:&quot; (.getLocalPort server)))
+        (is (= [&quot;PONG&quot;] (execute (s/replace (slurp &quot;CMS/PLSOCK.PLI&quot;) &quot;5099&quot; (str (.getLocalPort server))) {})))
+        (is (= &quot;PING&quot; @peer))
+        (finally (if old (System/setProperty &quot;esa390.tcpip.allow&quot; old)
+                     (System/clearProperty &quot;esa390.tcpip.allow&quot;)))))))</pre></details></article><article id='L43'><h2><a href='#L43'>vsam</a></h2><small>Test · line 43</small><pre>(vsam [])</pre><p>Append two keys to a fresh KSDS and scan by key.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Append two keys to a fresh KSDS and scan by key.&quot;} vsam
+  (sandbox
+   (fn [root]
+     (let [path (str root &quot;/vsam.vol&quot;)]
+       (d/format! path :mvs &quot;PLTEST&quot; 2)
+       (with-open [v (d/mount path)]
+         (vs/define! v {:name &quot;CLIENTS&quot; :org :KSDS :max 80 :keys [4 0]})
+         (is (= [&quot;0001One&quot;] (execute (slurp &quot;CMS/PLVSAM.PLI&quot;)
+                                     {&quot;F&quot; {:volume v :name &quot;CLIENTS&quot; :vsam true :status &quot;OLD&quot;}}))))))))</pre></details></article></html>

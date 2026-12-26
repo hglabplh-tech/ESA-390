@@ -1,0 +1,67 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse.supervisor</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse.supervisor</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/vse/supervisor.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-22.html'>esa390.c90</a> · <a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-31.html'>esa390.cms</a> · <a href='unit-37.html'>esa390.cms.module</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-93.html'>esa390.mvs.storage</a> · <a href='unit-139.html'>esa390.vsam</a> · <a href='unit-140.html'>esa390.vse</a><article id='L63'><h2><a href='#L63'>assemble</a></h2><small>Public · line 63</small><pre>(assemble [source storage])</pre><p>Also binds the deck before execution when direct source call.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Also binds the deck before execution when direct source call.&quot;
+  [source storage]
+  (link-edit [(object-deck &quot;VSEPGM&quot; source)] storage))</pre></details></article><article id='L15'><h2><a href='#L15'>check</a></h2><small>Public · line 15</small><pre>(check [v m])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v m] (when-not v (throw (ex-info m {}))) v)</pre></details></article><article id='L56'><h2><a href='#L56'>link-edit</a></h2><small>Public · line 56</small><pre>(link-edit [decks storage])</pre><p>Ties the collected decks and checks the entry before cataloguing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} link-edit
+  &quot;Ties the collected decks and checks the entry before cataloguing.&quot;
+  [decks storage]
+  (check (seq decks) &quot;LNKEDT requires object decks&quot;)
+  (module/validate (module/link decks storage) storage))</pre></details></article><article id='L48'><h2><a href='#L48'>object-deck</a></h2><small>Public · line 48</small><pre>(object-deck [member source])</pre><p>Translates a VSE source into an unbound deck for the current job.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} object-deck
+  &quot;Translates a VSE source into an unbound deck for the current job.&quot;
+  [member source]
+  (let [image (asm/assemble source {:copies {&quot;VSE&quot; (hio/read-text (io/resource &quot;esa390/vse/VSE.mac&quot;))
+                                            &quot;VSAM&quot; (hio/read-text (io/resource &quot;esa390/VSAM.mac&quot;))}})]
+    (module/object-file member image)))</pre></details></article><article id='L69'><h2><a href='#L69'>phase</a></h2><small>Public · line 69</small><pre>(phase [source storage &amp; [scripts]])</pre><p>Prepare the guest call phase.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} phase
+  &quot;Prepare the guest call phase.&quot;
+  [source storage &amp; [scripts]]
+  (let [{:keys [instructions bytes locations entry mnemonics] :as image}
+        (if (map? source) source (assemble source storage))
+        instructions (mapv (fn [ir m] (if m (with-meta ir {:mnemonic m}) ir)) instructions mnemonics)]
+    (check (&lt;= (count bytes) storage) &quot;Installed phase requires more storage&quot;)
+    (fn [{:keys [files]}]
+      (let [bindings (zipmap (iterate inc 1) (sort (keys (dissoc files &quot;SYSIN&quot;))))
+            handles (atom {}) messages (atom [])]
+        (try
+          (doseq [[idx dd] bindings :let [{:keys [volume name vsam]} (files dd)] :when vsam]
+            (swap! handles assoc idx (vs/open volume name)))
+          (let [handlers {4 cd/storage-service 5 cd/storage-service 120 cd/storage-service
+                          254 (cd/service (cd/batch files #(swap! messages conj %) false scripts))
+                          0 (fn [c _] (case (cms/reg c 3)
+                                         1 (record-io bindings :read c)
+                                         2 (record-io bindings :append c)
+                                         (rc c 16)))
+                          203 (c90/rexx-service
+                               (fn [id] (check (get scripts id) &quot;REXX member not linked&quot;))
+                               (fn [line] (when (&lt; (count @messages) 4000) (swap! messages conj line))))
+                          240 (fn [c _] (record-io bindings :read c))
+                          241 (fn [c _] (record-io bindings :append c))
+                          242 printer
+                          247 (fn [c ir] (vs/service @handles c ir))}
+                cpu (base/run (if (:binary? image) image instructions) files
+                       {:max-steps 100000 :services handlers
+                        :cpu {:output [] :pc (if (:binary? image) entry (.indexOf locations entry))
+                              :memory (space/load-image storage bytes)
+                              :program-locations (conj locations (count bytes))}})]
+            (check (= :eoj (:termination cpu)) &quot;Phase ended without EOJ&quot;)
+            {:rc (bit-and 4095 (get-in cpu [:gpr 15])) :spool (into (:output cpu) @messages) :instructions (:steps cpu)})
+          (finally (doseq [h (vals @handles)] (.close ^java.lang.AutoCloseable h))))))))</pre></details></article><article id='L37'><h2><a href='#L37'>printer</a></h2><small>Private · line 37</small><pre>(printer [cpu _])</pre><p>Decodes a print line from the guest buffer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} printer
+  &quot;Decodes a print line from the guest buffer.&quot;
+  [cpu _]
+  (let [n (cms/reg cpu 2)]
+    (if (and (&lt;= 1 n 132) (&lt; (count (:output cpu)) 4000))
+      (let [data (cms/storage cpu (cms/reg cpu 1) n)]
+        (-&gt; cpu (update :output conj (s/trimr (String. (byte-array (map unchecked-byte data)) (esa390.CodePage/name))))
+            (rc 0)))
+      (rc cpu 16))))</pre></details></article><article id='L20'><h2><a href='#L20'>rc</a></h2><small>Private · line 20</small><pre>(rc [cpu n])</pre><p>Sets the return code in R15.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} rc
+  &quot;Sets the return code in R15.&quot;
+  [cpu n] (assoc-in cpu [:gpr 15] n))</pre></details></article><article id='L25'><h2><a href='#L25'>record-io</a></h2><small>Private · line 25</small><pre>(record-io [bindings op cpu])</pre><p>Checks DD binding and buffer length before set transfer.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} record-io
+  &quot;Checks DD binding and buffer length before set transfer.&quot;
+  [bindings op cpu]
+  (let [id (cms/reg cpu 4) dd (bindings id) file (get-in cpu [:devices dd])]
+    (if (and (:volume file) (not (:vsam file))
+             (not-any? #(= (:name file) (:name %)) (vs/listcat (:volume file))))
+      (let [n (:lrecl (d/info (:volume file) (:name file)))]
+        (if (&lt; (cms/reg cpu 2) n) (rc cpu 16)
+          ((base/record-service op dd) cpu nil)))
+      (rc cpu 12))))</pre></details></article></html>

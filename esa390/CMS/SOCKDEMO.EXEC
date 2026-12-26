@@ -1,0 +1,25 @@
+/* REXX: IBM-style outbound client. Start a local echo service first. */
+parse value socket('INITIALIZE','DEMO',4) with r rest
+if r <> 0 then exit r
+parse value socket('SOCKET','AF_INET','SOCK_STREAM','TCP') with r fd
+if r <> 0 then exit r
+r = socket('SETSOCKOPT',fd,'SOL_SOCKET','SO_ASCII','ON')
+if word(r,1) <> 0 then exit word(r,1)
+r = socket('CONNECT',fd,'AF_INET 7000 127.0.0.1')
+if word(r,1) <> 0 then exit word(r,1)
+parse value socket('SEND',fd,'hello') with r n
+if r <> 0 then exit r
+r = socket('SHUTDOWN',fd,1)
+if word(r,1) <> 0 then exit word(r,1)
+reply = ''
+n = 1
+do while n <> 0
+  parse value socket('RECV',fd,4096) with r n part
+  if r <> 0 then exit r
+
+  reply = reply || part
+end
+say reply
+r = socket('CLOSE',fd)
+if word(r,1) <> 0 then exit word(r,1)
+exit word(socket('TERMINATE'),1)

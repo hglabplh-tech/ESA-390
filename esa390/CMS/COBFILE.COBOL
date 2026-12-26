@@ -1,0 +1,44 @@
+000000* Branch at end of file before writing the next record.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. COBFILE.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT IN-FILE ASSIGN TO INDD
+               ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS IN-STATUS.
+           SELECT OUT-FILE ASSIGN TO OUTDD
+               ORGANIZATION IS SEQUENTIAL
+               FILE STATUS IS OUT-STATUS.
+       DATA DIVISION.
+       FILE SECTION.
+       FD IN-FILE.
+       01 IN-REC PIC X(12).
+       FD OUT-FILE RECORD CONTAINS 12 CHARACTERS.
+       01 OUT-REC PIC X(12).
+       WORKING-STORAGE SECTION.
+       77 IN-STATUS PIC XX.
+       77 OUT-STATUS PIC XX.
+       77 CNT PIC 9(3) VALUE ZERO.
+       PROCEDURE DIVISION.
+       MAIN.
+           OPEN INPUT IN-FILE.
+           IF IN-STATUS NOT = '00' GO TO FAILED.
+           OPEN OUTPUT OUT-FILE.
+           IF OUT-STATUS NOT = '00' GO TO FAILED.
+       COPY-NEXT.
+           READ IN-FILE AT END GO TO DONE.
+           IF IN-STATUS NOT = '00' GO TO FAILED.
+           WRITE OUT-REC FROM IN-REC.
+           IF OUT-STATUS NOT = '00' GO TO FAILED.
+           ADD 1 TO CNT.
+           GO TO COPY-NEXT.
+       DONE.
+           CLOSE IN-FILE.
+           CLOSE OUT-FILE.
+           IF OUT-STATUS NOT = '00' GO TO FAILED.
+           DISPLAY 'COPIED=' CNT.
+           STOP RUN.
+       FAILED.
+           DISPLAY 'FILE STATUS=' IN-STATUS '/' OUT-STATUS.
+           STOP RUN.

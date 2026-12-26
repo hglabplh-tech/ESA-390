@@ -1,0 +1,127 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cmsfs</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cmsfs</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cmsfs.clj</p><a href='unit-30.html'>esa390.classic</a><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [ok msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [ok msg] (when-not ok (throw (ex-info msg {}))))</pre></details></article><article id='L89'><h2><a href='#L89'>crc</a></h2><small>Private · line 89</small><pre>(crc [b])</pre><p>Calculates the checksum of the stored data.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} crc
+  &quot;Calculates the checksum of the stored data.&quot;
+  [b] (let [c (CRC32.)] (.update c ^bytes b) (.getValue c)))</pre></details></article><article id='L107'><h2><a href='#L107'>directory-bytes</a></h2><small>Private · line 107</small><pre>(directory-bytes [files])</pre><p>Use the same serialized size for preflight and commit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-26&quot;} directory-bytes
+  &quot;Use the same serialized size for preflight and commit.&quot;
+  [files]
+  (.getBytes (binding [*print-length* nil *print-level* nil *print-meta* true] (pr-str files)) &quot;UTF-8&quot;))</pre></details></article><article id='L28'><h2><a href='#L28'>encoded-member</a></h2><small>Public · line 28</small><pre>(encoded-member [s charset])</pre><p>Creates the saved representation of a CMS file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encoded-member
+  &quot;Creates the saved representation of a CMS file.&quot;
+  [s charset]
+  (check (#{&quot;Cp037&quot; &quot;Cp273&quot; &quot;Cp1141&quot; &quot;Cp1047&quot; &quot;UTF-8&quot;} charset) &quot;Invalid host encoding&quot;)
+  {:cpfs-codepage charset
+   :payload (.encodeToString (java.util.Base64/getEncoder) (transcode s charset))})</pre></details></article><article id='L55'><h2><a href='#L55'>guest-text</a></h2><small>Public · line 55</small><pre>(guest-text [text])</pre><p>Round-trip through actual EBCDIC bytes before exposing UTF-8 data to CMS.
+   Reject lossy conversions before opening a buffer or committing a disk generation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} guest-text
+  &quot;Round-trip through actual EBCDIC bytes before exposing UTF-8 data to CMS.
+   Reject lossy conversions before opening a buffer or committing a disk generation.&quot;
+  [text]
+  (let [page (esa390.CodePage/name)]
+    (String. ^bytes (transcode text page) ^String page)))</pre></details></article><article id='L36'><h2><a href='#L36'>member-bytes</a></h2><small>Public · line 36</small><pre>(member-bytes [member])</pre><p>Read the binary file content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} member-bytes
+  &quot;Read the binary file content.&quot;
+  [member]
+  (.decode (java.util.Base64/getDecoder) ^String (:payload member)))</pre></details></article><article id='L42'><h2><a href='#L42'>member-text</a></h2><small>Public · line 42</small><pre>(member-text [member])</pre><p>Decodes the stored file content.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} member-text
+  &quot;Decodes the stored file content.&quot;
+  [member]
+  (if (map? member)
+    (let [charset (:cpfs-codepage member)]
+      (check (#{&quot;Cp037&quot; &quot;Cp273&quot; &quot;Cp1141&quot; &quot;Cp1047&quot; &quot;UTF-8&quot;} charset) &quot;Invalid CPFS encoding&quot;)
+      (if (= charset &quot;UTF-8&quot;)
+        (str (.decode (.newDecoder java.nio.charset.StandardCharsets/UTF_8)
+                      (ByteBuffer/wrap (member-bytes member))))
+        (String. ^bytes (member-bytes member) ^String charset)))
+    member))</pre></details></article><article id='L127'><h2><a href='#L127'>operate</a></h2><small>Public · line 127</small><pre>(operate [{:keys [kind start length mode path]} op filename text])</pre><p>Runs the selected file system operation within the minidisk section.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operate
+  &quot;Runs the selected file system operation within the minidisk section.&quot;
+  [{:keys [kind start length mode path]} op filename text]
+  (let [write? (#{:init :write :erase :rename :apply-dates} op) stride (quot length 2)
+        cap (min 4194304 (* 512 (dec stride)))]
+    (check (and (= kind :fba) (&gt;= start 2) (&gt;= length 4)) &quot;CPFS requires FBA minidisk after label, at least four blocks&quot;)
+    (check (or (not write?) (= mode &quot;RW&quot;)) &quot;Read-only&quot;)
+    (when filename (check (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}&quot; filename) &quot;Invalid file ID&quot;))
+    (with-open [v (d/mount path :fba (boolean write?))]
+      (if (= op :init)
+        (do (check (every? #(every? zero? (d/block v %)) (range start (+ start length))) &quot;Requires blank minidisk&quot;)
+            (save v start cap 0 {}) :ok)
+        (let [[gen fs] (last (sort-by first (keep #(read-slot v % cap) [start (+ start stride)])))]
+          (check fs &quot;No readable CPFS generation&quot;)
+          (case op
+            (:check-dates :apply-dates)
+            ;; Bit 0 marks an estimated creation time, bit 1 an estimated update.
+            (let [now (System/currentTimeMillis)
+                  changes (into {} (for [id (keys fs)
+                                         :let [[c u flags] (get-in (meta fs) [:dates id])]
+                                         :when (or (nil? c) (nil? u))]
+                                     [id [(or c now) (or u now)
+                                          (bit-or (or flags 0) (if c 0 1) (if u 0 2))]]))
+                  updated (vary-meta fs update :dates merge changes)
+                  apply? (= op :apply-dates)]
+              (when (seq changes)
+                (if apply?
+                  (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated)
+                  (check (&lt;= (alength ^bytes (directory-bytes updated)) cap) &quot;CMS minidisk full&quot;)))
+              [(count fs) (count changes)])
+            :list (vec (sort (keys fs)))
+            :dates (:dates (meta fs) {})
+            (:read :stored) (let [member (or (fs filename) (throw (ex-info &quot;File not found&quot; {})))]
+                              (if (= op :stored) member
+                                (let [text (member-text member)]
+                                  (if (and (map? member) (not= (esa390.CodePage/name) (:cpfs-codepage member)))
+                                    (guest-text text) text))))
+            :rename (do (check (and (fs filename) (not (fs text))
+                                    (re-matches #&quot;[A-Z0-9$#@]{1,8} [A-Z0-9$#@]{1,8}&quot; text)) &quot;Invalid rename, missing source or existing target&quot;)
+                        (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
+                              (vary-meta (assoc (dissoc fs filename) text (fs filename))
+                                         update :dates (fn [dates] (assoc (dissoc dates filename) text (get dates filename))))) :ok)
+            (:write :erase) (do (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen)
+                                       (if (= op :write)
+                                         (let [now (System/currentTimeMillis)
+                                               [created _ flags] (if (contains? fs filename) (get-in (meta fs) [:dates filename]) [now now])]
+                                           (vary-meta (assoc fs filename (replacement (fs filename) text))
+                                                      assoc-in [:dates filename] (if (odd? (or flags 0)) [created now 1] [created now])))
+                                         (vary-meta (dissoc fs filename) update :dates dissoc filename))) :ok)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>read-slot</a></h2><small>Private · line 94</small><pre>(read-slot [v p capacity])</pre><p>Checks and reads a storage space of the file system.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} read-slot
+  &quot;Checks and reads a storage space of the file system.&quot;
+  [v p capacity]
+  (let [b (ByteBuffer/wrap (.block ^esa390.dasd.ClassicDisk v (int p)))]
+    (when (= magic (.getInt b))
+      (let [gen (.getLong b) n (.getInt b) sum (.getLong b)]
+        (when (&lt;= 1 n capacity)
+          (let [buf (byte-array n)]
+            (doseq [i (range (quot (+ n 511) 512))]
+              (System/arraycopy (.block ^esa390.dasd.ClassicDisk v (int (+ p i 1))) 0 buf (* i 512) (min 512 (- n (* i 512)))))
+            (when (= sum (crc buf)) [gen (edn/read-string (String. buf &quot;UTF-8&quot;))])))))))</pre></details></article><article id='L69'><h2><a href='#L69'>replacement</a></h2><small>Private · line 69</small><pre>(replacement [old v])</pre><p>Replaces a file entry while maintaining its assignment.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} replacement
+  &quot;Replaces a file entry while maintaining its assignment.&quot;
+  [old v]
+  (cond (and (map? v) (contains? v :transfer)) (:transfer v)
+        (and (map? v) (contains? v :guest-text))
+        (merge (when (map? old) old)
+               (save-text (:guest-text v) (or (:cpfs-codepage old) (esa390.CodePage/name))))
+        (and (map? v) (:editor-data v))
+        (let [attrs (:attrs v)
+              charset (or (:cpfs-codepage old) (:storage-encoding attrs) (esa390.CodePage/name))]
+          (merge (save-text (:editor-data v) charset) (select-keys attrs [:recfm :lrecl])))
+        (and (map? old) (string? v)) (merge old (save-text v (:cpfs-codepage old)))
+        :else v))</pre></details></article><article id='L113'><h2><a href='#L113'>save</a></h2><small>Private · line 113</small><pre>(save [v p cap generation files])</pre><p>Writes a new consistent file system status.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} save
+  &quot;Writes a new consistent file system status.&quot;
+  [v p cap generation files]
+  (let [b (directory-bytes files)
+        n (alength b)]
+    (check (&lt;= n cap) &quot;CMS minidisk full&quot;)
+    (doseq [i (range (quot (+ n 511) 512))]
+      (let [data (byte-array 512)]
+        (System/arraycopy b (* i 512) data 0 (min 512 (- n (* i 512))))
+        (.block ^esa390.dasd.ClassicDisk v (int (+ p i 1)) data)))
+    (.block ^esa390.dasd.ClassicDisk v (int p)
+            (.array (doto (ByteBuffer/allocate 512) (.putInt magic) (.putLong generation) (.putInt n) (.putLong (crc b)))))))</pre></details></article><article id='L63'><h2><a href='#L63'>save-text</a></h2><small>Private · line 63</small><pre>(save-text [text charset])</pre><p>Keep storage encoding independent of the current single-byte terminal page.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-24&quot;} save-text
+  &quot;Keep storage encoding independent of the current single-byte terminal page.&quot;
+  [text charset]
+  (encoded-member (if (= charset &quot;UTF-8&quot;) (guest-text text) text) charset))</pre></details></article><article id='L14'><h2><a href='#L14'>transcode</a></h2><small>Public · line 14</small><pre>(transcode [s charset])</pre><p>Converts text between the specified character sets.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} transcode
+  &quot;Converts text between the specified character sets.&quot;
+  [s charset]
+  (try
+    (let [cs (java.nio.charset.Charset/forName charset)
+          enc (.encode (.newEncoder cs) (java.nio.CharBuffer/wrap ^String s))
+          bs (byte-array (.remaining enc))]
+      (.get enc bs)
+      (check (= s (String. bs cs)) (str &quot;Non-reversible conversion to &quot; charset))
+      bs)
+    (catch java.nio.charset.CharacterCodingException _
+      (throw (ex-info (str &quot;Character not representable in &quot; charset &quot;. No file written&quot;) {})))))</pre></details></article></html>

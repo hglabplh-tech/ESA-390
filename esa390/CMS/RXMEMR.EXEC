@@ -1,0 +1,5 @@
+/* REXX - retain the whole stem between requests */
+counts. = 0
+RXREADY:
+counts.1 = counts.1 + 1
+exit counts.1

@@ -1,0 +1,4 @@
+/* REXX: compile HELLO as COPY before running this sample */
+address ISPEXEC 'DISPLAY PANEL(COPY)'
+if rc=0 then say NAME
+exit rc

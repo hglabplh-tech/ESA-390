@@ -1,0 +1,130 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.assembly</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.assembly</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/assembly.clj</p><a href='unit-12.html'>esa390.address-resolution</a> · <a href='unit-23.html'>esa390.cards</a> · <a href='unit-48.html'>esa390.controls</a> · <a href='unit-55.html'>esa390.directives</a> · <a href='unit-84.html'>esa390.literal-pools</a> · <a href='unit-87.html'>esa390.macros</a> · <a href='unit-96.html'>esa390.object-deck</a> · <a href='unit-99.html'>esa390.parser</a> · <a href='unit-107.html'>esa390.relocations</a> · <a href='unit-120.html'>esa390.sections</a> · <a href='unit-122.html'>esa390.source</a><article id='L9'><h2><a href='#L9'>advance</a></h2><small>Private · line 9</small><pre>(advance [{:keys [offset dummy max-image], :as st} n bytes])</pre><p>Increases the address counter by the occupied length. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} advance
+  &quot;Increases the address counter by the occupied length. See docs/OBJECT-DECK.md.&quot;
+  [{:keys [offset dummy max-image] :as st} n bytes]
+  (let [end (+ offset n)]
+    (d/check (&lt;= 0 end (or max-image 0xffffff)) &quot;Abschnitt zu groß&quot; end)
+    (if dummy
+      (-&gt; st (assoc :offset end) (assoc-in [:dsects dummy] end))
+      (-&gt; st (assoc :offset end) (update :bytes into bytes)))))</pre></details></article><article id='L19'><h2><a href='#L19'>align</a></h2><small>Private · line 19</small><pre>(align [st a])</pre><p>Move the address counter to the next required limit. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} align
+  &quot;Move the address counter to the next required limit. See docs/OBJECT-DECK.md.&quot;
+  [st a]
+  (let [n (mod (- (:offset st)) a)]
+    (advance st n (repeat n 0))))</pre></details></article><article id='L193'><h2><a href='#L193'>assemble</a></h2><small>Public · line 193</small><pre>(assemble [input])
+(assemble [input opts])</pre><p>Translates source code or IR into a map with icons, positions, machine bytes and entry point.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} assemble
+  &quot;Translates source code or IR into a map with icons, positions, machine bytes and entry point.&quot;
+  ([input] (assemble input {}))
+  ([input opts]
+   (let [rows (if (string? input)
+                (-&gt; (macros/expand (cards/preprocess input (:source-format opts :auto)) (:copies opts)) source/synonyms p/parse-source)
+                input)]
+     (sections/assemble (sections/split rows) #(build %1 opts %2)))))</pre></details></article><article id='L83'><h2><a href='#L83'>base-registers</a></h2><small>Private · line 83</small><pre>(base-registers [st {:keys [directive args]}])</pre><p>Update the basic registers available. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} base-registers
+  &quot;Update the basic registers available. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [directive args]}]
+  (let [using (= directive :USING)
+        regs (if using (rest args) args)
+        base (when using (integer-value st (first args)))]
+    (d/check (seq regs) &quot;Register fehlt&quot; args)
+    (reduce (fn [state [i r]]
+              (let [n (integer-value st (s/replace r #&quot;(?i)^R(?=[0-9]+$)&quot; &quot;&quot;))]
+                (d/check (&lt;= 0 n 15) &quot;Register ungültig&quot; r)
+                (if using (-&gt; state (assoc-in [:bases n] (+ base (* 4096 i)))
+                    (assoc-in [:base-domains n] (or (second (addr/expression st (first args))) :code)))
+                    (update state :bases dissoc n))))
+            st (map-indexed vector regs))))</pre></details></article><article id='L168'><h2><a href='#L168'>build</a></h2><small>Private · line 168</small><pre>(build [input opts other])</pre><p>Builds section data and icon information from the input lines.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} build
+  &quot;Builds section data and icon information from the input lines.&quot;
+  [input opts other]
+   (let [table (merge directive-hooks (:directive-hooks opts))
+         rows (pools/expand input)]
+     (-&gt; (reduce
+      (fn [st row]
+        (d/check (not (:ended st)) &quot;Zeile nach END&quot; row)
+        (if-let [op (:directive row)]
+          ((table op) st row)
+          (do (d/check (nil? (:dummy st)) &quot;Befehl innerhalb einer DSECT&quot; row)
+              (let [a (align st 2) defer (:op row)
+                    bs (if defer (repeat (addr/size defer) 0) (obj/encode row))
+                    a (if defer (update a :fixups conj
+                                  (assoc (select-keys a [:offset :bases :base-domains])
+                                         :row row :index (count (:instructions a)))) a)]
+
+                (-&gt; a (define-symbol (or (:label row) (:label (meta row))) (:offset a))
+                    (update :locations conj (:offset a)) (update :instructions conj row)
+                    (advance (count bs) bs))))))
+      {:fixups [] :locations [] :addresses [] :relocations [] :entries [] :externals (into (sorted-map) (zipmap other (repeat :internal))) :bytes [] :symbols {} :offset 0 :instructions [] :listing [] :bases {}
+       :max-image (:max-image opts) :dsects {} :data-hooks (merge d/data-hooks (:data-hooks opts))}
+      rows) addr/patch)))</pre></details></article><article id='L146'><h2><a href='#L146'>channel-word</a></h2><small>Private · line 146</small><pre>(channel-word [st row])</pre><p>Creates a channel command word. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} channel-word
+  &quot;Creates a channel command word. See docs/OBJECT-DECK.md.&quot;
+  [st row]
+  (let [a (align st 8)]
+    (ctrl/ccw (define-symbol a (:label row) (:offset a)) row)))</pre></details></article><article id='L135'><h2><a href='#L135'>cnop</a></h2><small>Private · line 135</small><pre>(cnop [st {:keys [args]}])</pre><p>Calculates the replenishment to the required CNOP offset. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} cnop
+  &quot;Calculates the replenishment to the required CNOP offset. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [args]}]
+  (d/check (= 2 (count args)) &quot;CNOP braucht Offset und Grenze&quot; args)
+  (let [[k boundary] (mapv #(integer-value st %) args)
+        a (align st 2)]
+    (d/check (and (#{4 8 16} boundary) (even? k) (&lt;= 0 k (dec boundary))) &quot;CNOP ungültig&quot; args)
+    (let [n (mod (- k (:offset a)) boundary)]
+      (advance a n (take n (cycle [7 0]))))))</pre></details></article><article id='L34'><h2><a href='#L34'>data-handler</a></h2><small>Private · line 34</small><pre>(data-handler [st {:keys [label data directive]}])</pre><p>Processes DC and DS definitions. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} data-handler
+  &quot;Processes DC and DS definitions. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [label data directive]}]
+  (d/check (seq data) &quot;Datenfeld erwartet&quot; directive)
+  (reduce
+   (fn [state [i spec]]
+     (let [a (align state (:align spec))
+           b (define-symbol a (when (zero? i) label) (:offset a))
+           address? (and (= directive :DC) (#{:A :Y :V :Q} (:type spec))
+                         (not (:dummy st)) (not (get (:data-hooks st) (:type spec))) (not (get (:data-hooks st) [:DC (:type spec)])))
+           b (if address? (rel/reserve b spec) b)
+           unit (if address? (repeat (* (or (:length spec) (d/widths (:type spec)))
+                                        (count (d/split-fields (:value spec)))) 0)
+                    (d/data-unit (:data-hooks st) (assoc spec :directive directive)))
+           b (if (and label (zero? i)) (assoc-in b [:lengths label] (count unit)) b)
+           n (*' (:repeat spec) (count unit))]
+       (if (zero? n) b (advance b n (take n (cycle unit))))))
+   st (map-indexed vector data)))</pre></details></article><article id='L26'><h2><a href='#L26'>define-symbol</a></h2><small>Private · line 26</small><pre>(define-symbol [st label value])</pre><p>Enter an icon with its current address. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} define-symbol
+  &quot;Enter an icon with its current address. See docs/OBJECT-DECK.md.&quot;
+  [st label value]
+  (if-not label st
+    (do (d/check (not (contains? (:symbols st) label)) &quot;Doppeltes Symbol&quot; label)
+        (-&gt; st (assoc-in [:symbols label] value) (assoc-in [:domains label] (or (:dummy st) :code))))))</pre></details></article><article id='L75'><h2><a href='#L75'>equ</a></h2><small>Private · line 75</small><pre>(equ [st {:keys [label args]}])</pre><p>Binds an icon to the value of an EQU expression. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} equ
+  &quot;Binds an icon to the value of an EQU expression. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [label args]}]
+  (d/check (and label (= 1 (count args))) &quot;EQU braucht Name und Wert&quot; args)
+  (let [[v domain] (addr/expression st (first args))]
+    (assoc-in (define-symbol st label v) [:domains label] domain)))</pre></details></article><article id='L99'><h2><a href='#L99'>finish</a></h2><small>Private · line 99</small><pre>(finish [st {:keys [args]}])</pre><p>Closes the current assembly run. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finish
+  &quot;Closes the current assembly run. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [args]}]
+  (d/check (&lt;= (count args) 1) &quot;END erwartet maximal ein Ziel&quot; args)
+  (let [entry (if (seq args) (integer-value st (first args)) 0)]
+    (d/check (and (even? entry) (or (zero? entry) (&lt; 0 entry (count (:bytes st))))) &quot;Einstieg ungültig&quot; entry)
+    (assoc st :ended true :entry entry)))</pre></details></article><article id='L69'><h2><a href='#L69'>integer-value</a></h2><small>Private · line 69</small><pre>(integer-value [st x])</pre><p>Determines an integer operand. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} integer-value
+  &quot;Determines an integer operand. See docs/OBJECT-DECK.md.&quot;
+  [st x]
+  (first (addr/expression st x)))</pre></details></article><article id='L113'><h2><a href='#L113'>listing</a></h2><small>Private · line 113</small><pre>(listing [st row])</pre><p>Processes the control of the assembler list. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} listing
+  &quot;Processes the control of the assembler list. See docs/OBJECT-DECK.md.&quot;
+  [st row] (update st :listing conj row))</pre></details></article><article id='L118'><h2><a href='#L118'>mode</a></h2><small>Private · line 118</small><pre>(mode [st {:keys [directive args]}])</pre><p>Processes addressing and residence specifications. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} mode
+  &quot;Processes addressing and residence specifications. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [directive args]}]
+  (d/check (if (= directive :AMODE) (= args [&quot;31&quot;]) (contains? #{[&quot;24&quot;] [&quot;ANY&quot;]} args))
+           &quot;Unsupported addressing or residence mode&quot; args)
+  (assoc st directive (first args)))</pre></details></article><article id='L126'><h2><a href='#L126'>origin</a></h2><small>Private · line 126</small><pre>(origin [st {:keys [args]}])</pre><p>Sets the address counter for ORG. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} origin
+  &quot;Sets the address counter for ORG. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [args]}]
+  (d/check (= 1 (count args)) &quot;ORG braucht eine Adresse&quot; args)
+  (let [n (- (integer-value st (first args)) (:offset st))]
+    (d/check (&gt;= n 0) &quot;Rückwärts-ORG nicht unterstützt&quot; args)
+    (advance st n (repeat n 0))))</pre></details></article><article id='L54'><h2><a href='#L54'>section-handler</a></h2><small>Private · line 54</small><pre>(section-handler [st {:keys [label directive args]}])</pre><p>Switches the active section. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} section-handler
+  &quot;Switches the active section. See docs/OBJECT-DECK.md.&quot;
+  [st {:keys [label directive args]}]
+  (d/check (if (= directive :START) (or (empty? args) (= [&quot;0&quot;] args)) (empty? args))
+           &quot;Nur Startadresse 0 unterstützt&quot; args)
+  (if (= directive :DSECT)
+    (do (d/check label &quot;DSECT braucht einen Namen&quot; label)
+        (-&gt; st (assoc :dummy label :offset 0) (assoc-in [:dsects label] 0)
+            (define-symbol label 0)))
+    (let [section (or label (:section st) :DEFAULT)]
+      (d/check (or (nil? (:section st)) (= section (:section st))) &quot;Zweite CSECT&quot; label)
+      (cond-&gt; (assoc st :dummy nil :section section :offset (count (:bytes st)))
+        (nil? (:section st)) (define-symbol label 0)))))</pre></details></article><article id='L108'><h2><a href='#L108'>unsupported</a></h2><small>Private · line 108</small><pre>(unsupported [_ row])</pre><p>Reports an unsupported statement with context. See docs/OBJECT-DECK.md.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} unsupported
+  &quot;Reports an unsupported statement with context. See docs/OBJECT-DECK.md.&quot;
+  [_ row] (throw (ex-info &quot;Direktive erfordert eigenen Hook&quot; row)))</pre></details></article></html>

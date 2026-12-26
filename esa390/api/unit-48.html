@@ -1,0 +1,44 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.controls</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.controls</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/controls.clj</p><a href='unit-55.html'>esa390.directives</a> · <a href='unit-107.html'>esa390.relocations</a><article id='L17'><h2><a href='#L17'>ccw</a></h2><small>Public · line 17</small><pre>(ccw [st {:keys [directive args label]}])</pre><p>Coded the fields of a channel command.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} ccw
+  &quot;Coded the fields of a channel command.&quot;
+  [st {:keys [directive args label]}]
+  (d/check (= 4 (count args)) &quot;CCW braucht vier Operanden&quot; args)
+  (d/check (nil? (:dummy st)) &quot;CCW in DSECT nicht unterstützt&quot; label)
+  (let [[cmd address flags cnt] args
+        op (number-field cmd 255) f (number-field flags 255)
+        [hi lo] (rel/be 2 (number-field cnt 65535))
+        fmt1 (= directive :CCW1)
+        offset (:offset st)
+        width (if fmt1 4 3)
+        bytes (if fmt1 [op f hi lo 0 0 0 0] [op 0 0 0 f 0 hi lo])]
+    (d/check (&lt;= (+ offset 8) 0xffffff) &quot;CCW außerhalb des Abschnitts&quot; offset)
+    (-&gt; st (update :bytes into bytes) (update :offset + 8)
+        (update :addresses conj {:offset (+ offset (if fmt1 4 1)) :expr address
+                                 :width width :type :A}))))</pre></details></article><article id='L57'><h2><a href='#L57'>note</a></h2><small>Public · line 57</small><pre>(note [st {:keys [args], :as row}])</pre><p>Generates an assembly diagnosis from the message instruction.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} note
+  &quot;Generates an assembly diagnosis from the message instruction.&quot;
+  [st {:keys [args] :as row}]
+  (let [severity (if (and (&gt; (count args) 1) (re-matches #&quot;\d+&quot; (first args)))
+                   (Long/parseLong (first args)) 0)]
+    (d/check (&lt; severity 8) &quot;MNOTE mit Fehlerstufe&quot; args)
+    (update st :listing conj row)))</pre></details></article><article id='L8'><h2><a href='#L8'>number-field</a></h2><small>Private · line 8</small><pre>(number-field [text limit])</pre><p>Read a numerical control field.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} number-field
+  &quot;Read a numerical control field.&quot;
+  [text limit]
+  (let [[_ x] (re-matches #&quot;(?i)X'([0-9A-F]+)'&quot; text)
+        n (if x (Long/parseLong x 16) (Long/parseLong text))]
+    (d/check (&lt;= 0 n limit) &quot;CCW-Feld außerhalb des Bereichs&quot; text)
+    n))</pre></details></article><article id='L51'><h2><a href='#L51'>print-options</a></h2><small>Public · line 51</small><pre>(print-options [st row])</pre><p>Changes the printing options of the assembler list.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} print-options
+  &quot;Changes the printing options of the assembler list.&quot;
+  [st row]
+  (-&gt; st (assoc :print (:args row)) (update :listing conj row)))</pre></details></article><article id='L35'><h2><a href='#L35'>stack-op</a></h2><small>Public · line 35</small><pre>(stack-op [st {:keys [directive args]}])</pre><p>Processes backing up or restoring options.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} stack-op
+  &quot;Processes backing up or restoring options.&quot;
+  [st {:keys [directive args]}]
+  (reduce
+   (fn [state token]
+     (let [kind (keyword (s/upper-case token))
+           ks ({:USING [:bases :base-domains] :PRINT [:print]} kind)
+           path [:stacks kind] stack (get-in state path [])]
+       (d/check ks &quot;PUSH/POP erwartet USING oder PRINT&quot; token)
+       (if (= directive :PUSH)
+         (assoc-in state path (conj stack (select-keys state ks)))
+         (do (d/check (seq stack) &quot;POP ohne PUSH&quot; token)
+             (merge (assoc-in (apply dissoc state ks) path (pop stack)) (peek stack))))))
+   st args))</pre></details></article></html>

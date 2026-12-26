@@ -1,0 +1,48 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.expressions</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.expressions</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/expressions.clj</p><a href='unit-55.html'>esa390.directives</a><article id='L60'><h2><a href='#L60'>absolute</a></h2><small>Public · line 60</small><pre>(absolute [text])</pre><p>Requests a result without remaining relocation.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} absolute
+  &quot;Requests a result without remaining relocation.&quot;
+  [text]
+  (let [[n terms] (evaluate {} text)]
+    (check (empty? terms) &quot;Absolute expression required&quot; text) n))</pre></details></article><article id='L13'><h2><a href='#L13'>combine</a></h2><small>Private · line 13</small><pre>(combine [[x a] [y b]])</pre><p>Link values and relocation components.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} combine
+  &quot;Link values and relocation components.&quot;
+  [[x a] [y b]]
+  [(+ x y) (into {} (remove (comp zero? val) (merge-with + a b)))])</pre></details></article><article id='L19'><h2><a href='#L19'>evaluate</a></h2><small>Public · line 19</small><pre>(evaluate [st text])</pre><p>Calculate the expression with the available symbols.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} evaluate
+  &quot;Calculate the expression with the available symbols.&quot;
+  [st text]
+  (let [source (s/upper-case (s/trim text))
+        ts (vec (re-seq #&quot;X'[0-9A-F]+'|[A-Z@#$][A-Z0-9@#$]*|\d+|\S&quot; source))
+        pos (volatile! 0)
+        peek! #(get ts @pos)
+        eat! #(let [t (peek!)] (vswap! pos inc) t)]
+    (check (&lt; 0 (count ts) 512) &quot;Expression size&quot; text)
+    (letfn [(primary []
+              (let [t (eat!) k (keyword t)]
+                (cond
+                  (= t &quot;(&quot;) (let [v (sum)] (check (= &quot;)&quot; (eat!)) &quot;Missing )&quot; text) v)
+                  (= t &quot;-&quot;) (scale (primary) -1)
+                  (= t &quot;+&quot;) (primary)
+                  (= t &quot;*&quot;) [(:offset st) {(or (:dummy st) :code) 1}]
+                  (and t (re-matches #&quot;\d+&quot; t)) [(Long/parseLong t) {}]
+                  (and t (re-matches #&quot;X'[0-9A-F]+'&quot; t))
+                  [(Long/parseLong (subs t 2 (dec (count t))) 16) {}]
+                  (contains? (:symbols st) k)
+                  [(get-in st [:symbols k]) (if-let [dom (get-in st [:domains k])] {dom 1} {})]
+                  (contains? (:exports st) k)
+                  (let [[section value] (get-in st [:exports k])] [value {section 1}])
+                  (contains? (:externals st) k) [0 {k 1}]
+                  :else (throw (ex-info &quot;Unknown term&quot; {:term t :source text})))))
+            (product []
+              (loop [[v m :as a] (primary)]
+                (if (#{&quot;*&quot; &quot;/&quot;} (peek!))
+                  (let [op (eat!) [w n] (primary)]
+                    (check (and (empty? m) (empty? n)) &quot;Product requires absolute values&quot; text)
+                    (recur [((if (= op &quot;*&quot;) * quot) v w) {}]))
+                  a)))
+            (sum []
+              (loop [a (product)]
+                (if (#{&quot;+&quot; &quot;-&quot;} (peek!))
+                  (let [sign (if (= &quot;-&quot; (eat!)) -1 1)]
+                    (recur (combine a (scale (product) sign))))
+                  a)))]
+      (let [result (sum)] (check (nil? (peek!)) &quot;Trailing input&quot; text) result))))</pre></details></article><article id='L8'><h2><a href='#L8'>scale</a></h2><small>Private · line 8</small><pre>(scale [[v m] k])</pre><p>Scales the terms of the expression.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} scale
+  &quot;Scales the terms of the expression.&quot;
+  [[v m] k] [(* v k) (update-vals m #(* k %))])</pre></details></article></html>

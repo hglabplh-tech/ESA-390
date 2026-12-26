@@ -1,0 +1,49 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.dasd</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.dasd</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/dasd.clj</p><article id='L92'><h2><a href='#L92'>copy!</a></h2><small>Public · line 92</small><pre>(copy! [src src-name dest dest-name])</pre><p>Transfers records between two file associations.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} copy!
+  &quot;Transfers records between two file associations.&quot;
+  [src src-name dest dest-name]
+  (store! dest dest-name (records src src-name) false))</pre></details></article><article id='L46'><h2><a href='#L46'>create!</a></h2><small>Public · line 46</small><pre>(create! [v name {:keys [track tracks lrecl recfm], :or {recfm &quot;F&quot;, track -1, tracks 1, lrecl 80}}])</pre><p>Reserves the contiguous tracks of a file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} create!
+  &quot;Reserves the contiguous tracks of a file.&quot;
+  [^Volume v name {:keys [track tracks lrecl recfm] :or {recfm &quot;F&quot; track -1 tracks 1 lrecl 80}}]
+  (when-not (#{&quot;F&quot; &quot;V&quot;} recfm) (throw (ex-info &quot;RECFM F or V&quot; {})))
+  (entry (.create v name (int track) (int tracks) (int lrecl) (= recfm &quot;V&quot;))))</pre></details></article><article id='L53'><h2><a href='#L53'>delete!</a></h2><small>Public · line 53</small><pre>(delete! [v name])</pre><p>Removes the file entry.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} delete!
+  &quot;Removes the file entry.&quot;
+  [^Volume v name] (.delete v name))</pre></details></article><article id='L36'><h2><a href='#L36'>directory</a></h2><small>Public · line 36</small><pre>(directory [v])</pre><p>Read the volume's file directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} directory
+  &quot;Read the volume's file directory.&quot;
+  [^Volume v] (mapv entry (.directory v)))</pre></details></article><article id='L69'><h2><a href='#L69'>encode</a></h2><small>Public · line 69</small><pre>(encode [s n])</pre><p>Coded a text set for the filing.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
+  &quot;Coded a text set for the filing.&quot;
+  [s n]
+  (let [buf (.encode (.newEncoder (Charset/forName &quot;Cp037&quot;)) (CharBuffer/wrap ^String s))
+        out (byte-array n (byte 64))]
+    (when (&gt; (.remaining buf) n) (throw (ex-info &quot;Record too long&quot; {:lrecl n})))
+    (.get buf out 0 (.remaining buf)) out))</pre></details></article><article id='L30'><h2><a href='#L30'>entry</a></h2><small>Private · line 30</small><pre>(entry [e])</pre><p>Transfers a directory entry to a clojure map.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} entry
+  &quot;Transfers a directory entry to a clojure map.&quot;
+  [^Volume$Entry e]
+  {:name (.name e) :track (.track e) :tracks (.tracks e) :lrecl (.lrecl e) :count (.count e) :recfm (if (.variable e) &quot;V&quot; &quot;F&quot;)})</pre></details></article><article id='L9'><h2><a href='#L9'>format!</a></h2><small>Public · line 9</small><pre>(format! [path system serial cylinders])</pre><p>Formats the data carrier for MVS or VSE.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} format!
+  &quot;Formats the data carrier for MVS or VSE.&quot;
+  [path system serial cylinders]
+  (Volume/format (.toPath (io/file path)) (case system :mvs Volume$SystemType/MVS
+                                              :vse Volume$SystemType/VSE :os Volume$SystemType/OS)
+                 serial (Math/toIntExact (long cylinders))))</pre></details></article><article id='L41'><h2><a href='#L41'>info</a></h2><small>Public · line 41</small><pre>(info [v name])</pre><p>Provides the metadata of a file.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} info
+  &quot;Provides the metadata of a file.&quot;
+  [^Volume v name] (entry (.info v name)))</pre></details></article><article id='L23'><h2><a href='#L23'>label</a></h2><small>Public · line 23</small><pre>(label [v])</pre><p>Read the data carrier identifier.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} label
+  &quot;Read the data carrier identifier.&quot;
+  [^Volume v]
+  {:serial (.-serial v) :system (keyword (clojure.string/lower-case (str (.-type v))))
+   :cylinders (.-cylinders v) :heads Volume/HEADS :track-bytes Volume/TRACK})</pre></details></article><article id='L85'><h2><a href='#L85'>lines</a></h2><small>Public · line 85</small><pre>(lines [v name])</pre><p>Decodes the filesets to lines.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} lines
+  &quot;Decodes the filesets to lines.&quot;
+  [v name]
+  (let [variable (= &quot;V&quot; (:recfm (info v name)))]
+    (mapv #(let [s (String. ^bytes % &quot;Cp037&quot;)] (if variable s (clojure.string/replace s #&quot; +$&quot; &quot;&quot;))) (records v name))))</pre></details></article><article id='L17'><h2><a href='#L17'>mount</a></h2><small>Public · line 17</small><pre>(mount [path])
+(mount [path writable?])</pre><p>Opens the volume as a lockable Java resource.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
+  &quot;Opens the volume as a lockable Java resource.&quot;
+  (^Volume [path] (mount path true))
+  (^Volume [path writable?] (Volume. (.toPath (io/file path)) (boolean writable?))))</pre></details></article><article id='L58'><h2><a href='#L58'>records</a></h2><small>Public · line 58</small><pre>(records [v name])</pre><p>Read the stored records.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} records
+  &quot;Read the stored records.&quot;
+  [^Volume v name]
+  (locking v (mapv #(.record v name %) (range (:count (info v name))))))</pre></details></article><article id='L64'><h2><a href='#L64'>store!</a></h2><small>Public · line 64</small><pre>(store! [v name rows append?])</pre><p>Replace the records or attach them.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} store!
+  &quot;Replace the records or attach them.&quot;
+  [^Volume v name rows append?] (entry (.store v name (vec rows) append?)))</pre></details></article><article id='L78'><h2><a href='#L78'>write-lines!</a></h2><small>Public · line 78</small><pre>(write-lines! [v name lines])</pre><p>Writes lines of text as disk sets.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} write-lines!
+  &quot;Writes lines of text as disk sets.&quot;
+  [v name lines]
+  (let [{:keys [lrecl recfm]} (info v name)]
+    (store! v name (mapv #(encode % (if (= &quot;V&quot; recfm) (min lrecl (count %)) lrecl)) lines) false)))</pre></details></article></html>

@@ -1,0 +1,5 @@
+/* REXX */
+address MYASM 'Check 123' with output stem result.
+code = rc
+say result.1
+exit code

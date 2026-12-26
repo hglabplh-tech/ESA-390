@@ -1,0 +1,90 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cics-install-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cics-install-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cics_install_test.clj</p><a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-127.html'>esa390.subsystem3270</a><article id='L52'><h2><a href='#L52'>c-directory</a></h2><small>Test · line 52</small><pre>(c-directory [])</pre><p>Install C and STREAM resources, restart, run a bound screen and remove resources safely.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Install C and STREAM resources, restart, run a bound screen and remove resources safely.&quot;} c-directory
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+           c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+       (try
+         (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot;
+                       &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                       &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+         (is (= &quot;VSE&quot; (:vse (c &quot;CICS RUN CICSC&quot;))))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;CEDA DEFINE PROGRAM(HELLO) SOURCE(CICFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(FORM) STREAM(CLIENT)&quot;)))
+         (is (= :ok (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(FORM) PANEL(CLIENT)&quot;)))
+         (is (thrown? Exception (c &quot;PANELC CLIENT A AS NEWFORM&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(NEWFORM)&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE TRANSACTION(TEST) PROGRAM(HELLO) MAPSET(FORM)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)))
+         (is (thrown? Exception (c &quot;CEDA DELETE MAPSET(FORM)&quot;)))
+         (c &quot;QUIT&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;456&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 456&quot;] (:output (es/issue! m &quot;CICS START TEST&quot; nil)))))
+         (c &quot;CICS&quot;)
+         (c &quot;CEMT SET TRANS(TEST) DISABLED&quot;)
+         (is (thrown? Exception (c &quot;TEST&quot;)))
+         (c &quot;QUIT&quot;)
+         (is (thrown? Exception (c &quot;CMS CICS START TEST&quot;)))
+         (c &quot;ERASE CLIENT STREAM A&quot;) (c &quot;ERASE CICFORM C A&quot;)
+         (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;) (c &quot;CICS&quot;)
+         (is (= {:program &quot;HELLO&quot; :mapset &quot;FORM&quot; :enabled false} (c &quot;CEMT INQUIRE TRANS(TEST)&quot;)))
+         (c &quot;CEMT SET TRANS(TEST) ENABLED&quot;)
+         (binding [rx/*io* {:panel-driver (fn [_ send _] (send :text &quot;123&quot;) (send :press :enter))}]
+           (is (= [&quot;Input: 123&quot;] (:output (c &quot;TEST&quot;)))))
+         (c &quot;CEDA ALTER TRANSACTION(TEST) MAPSET(NONE)&quot;)
+         (c &quot;CEDA DELETE MAPSET(FORM)&quot;)
+         (c &quot;CEDA DELETE TRANSACTION(TEST)&quot;)
+         (c &quot;CEDA DELETE PROGRAM(HELLO)&quot;)
+         (is (empty? (c &quot;LIST&quot;)))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L94'><h2><a href='#L94'>c-preprocessing</a></h2><small>Test · line 94</small><pre>(c-preprocessing [])</pre><p>Verify literal handling, rollback, response codes and unsupported CICS syntax.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify literal handling, rollback, response codes and unsupported CICS syntax.&quot;} c-preprocessing
+  (let [execute #(cics.cguest/execute (str &quot;int main(void){&quot; % &quot;}&quot;) 1048576)]
+    (is (= [&quot;EXEC CICS ABEND;&quot;] (:spool (execute &quot;/* EXEC CICS ABEND; */ puts(\&quot;EXEC CICS ABEND;\&quot;); EXEC CICS RETURN;&quot;))))
+    (is (= 12 (:rc (execute &quot;EXEC CICS ABEND;&quot;))))
+    (is (thrown? Exception (execute &quot;EXEC CICS UNKNOWN;&quot;)))
+    (is (= 13 (:rc (execute (str &quot;char msg[32]=\&quot;test\&quot;; int rc;&quot;
+                                 &quot;EXEC CICS WRITEQ TS QUEUE(\&quot;MESSAGE\&quot;) FROM(msg) LENGTH(32);&quot;
+                                 &quot;EXEC CICS SYNCPOINT ROLLBACK;&quot;
+                                 &quot;EXEC CICS READQ TS QUEUE(\&quot;MESSAGE\&quot;) INTO(msg) LENGTH(32) RESP(rc);&quot;
+                                 &quot;return rc;&quot;)))))))</pre></details></article><article id='L8'><h2><a href='#L8'>deploy</a></h2><small>Test · line 8</small><pre>(deploy [])</pre><p>Deploy CICS to the configured guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Deploy CICS to the configured guest.&quot;} deploy
+ (sandbox
+  (fn [root]
+    (let [dir (lab/create! (str root &quot;/new&quot;)) m (es/machine dir)
+          c #(es/issue! m % (fn [f] (f (char-array &quot;Secret password&quot;))))]
+      (try
+        (doseq [line [&quot;POWER ON&quot; &quot;IPL 249&quot; &quot;PASSWORD MAIN&quot; &quot;LOGIN MAIN&quot; &quot;VSEDEMO&quot;
+                      &quot;MSG OPERATOR CREATE USER VSE 1M&quot; &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;
+                      &quot;MSG OPERATOR PASSWORD VSE&quot; &quot;MSG OPERATOR INSTALL CICS VSE&quot;]] (c line))
+        (is (= 0 (:rc (c &quot;SUBMIT CICBUILD TO VSE&quot;))))
+        (is (.contains (c &quot;RECEIVE VSE&quot;) &quot;INSTALLED CICPAN&quot;))
+        (c &quot;CICS&quot;)
+        (is (= :ok (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CREATE CLNT CICPAN&quot;)))
+        (is (thrown? Exception (c &quot;CHANGE CLNT MISSING&quot;)))
+        (is (= :ok (c &quot;CHANGE CLNT CICPAN&quot;)))
+        (c &quot;QUIT&quot;) (c &quot;ERASE CICPAN ASSEMBLE A&quot;) (c &quot;ERASE CLIENT STREAM A&quot;)
+        (es/stop! m) (c &quot;POWER ON&quot;) (c &quot;IPL 249&quot;) (c &quot;LOGIN VSE&quot;)
+         (is (= :ok (c (str &quot;PANELSRC LOCAL &quot; (slurp &quot;CMS/CLIENT.PANEL&quot;)))))
+         (is (= &quot;LOCAL STREAM&quot; (c &quot;PANELC LOCAL&quot;)))
+         (is (.startsWith (c &quot;PANELGET LOCAL STREAM&quot;) &quot;ESA3270 1&quot;))
+         (is (= &quot;BACK PANEL&quot; (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (is (thrown? Exception (c &quot;PANELD LOCAL AS BACK&quot;)))
+         (c &quot;CICS&quot;)
+         (is (= :ok (c &quot;PANELC LOCAL AS LOCALMAP&quot;)))
+         (is (= :ok (c &quot;CEDA DEFINE MAPSET(LOCAL2) STREAM(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA ALTER MAPSET(LOCAL2) PANEL(LOCAL)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCALMAP)&quot;)))
+         (is (= :ok (c &quot;CEDA DELETE MAPSET(LOCAL2)&quot;)))
+        (is (= {&quot;CLNT&quot; &quot;CICPAN&quot;} (c &quot;LIST&quot;)))
+        (doseq [[key cmd] [[:enter &quot;SEARCH&quot;] [:pf3 &quot;EXIT&quot;] [:pa1 &quot;CANCEL&quot;]]]
+          (binding [rx/*io* {:panel-driver (fn [screen term! _]
+                              (is (.contains (nth (term/display (screen)) 1) &quot;Customer directory&quot;))
+                              (term! :text &quot;123&quot;) (term! :press key))}]
+            (let [result (c &quot;CLNT&quot;)]
+              (is (= 0 (:rc result)))
+              (is (= cmd (get-in result [:panel :command])))
+              (is (= &quot;CLNT&quot; (get-in result [:eib :trnid]))))))
+        (is (= :ok (c &quot;DROP CLNT&quot;)))
+        (is (empty? (c &quot;LIST&quot;)))
+        (is (thrown? Exception (c &quot;START CLNT&quot;)))
+        (finally (es/stop! m)))))))</pre></details></article></html>

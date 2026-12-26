@@ -1,0 +1,36 @@
+;; project.clj — Leiningen build with Java sources, AOT and launchable Uberjar.
+;; MAINTENANCE.md
+(defproject esa390 "0.82.4"
+  :author "Harald Glab-Plhak"
+  :description "ESA 9000 mainframe emulator with ESA/390 assembler, VM/CMS, REXX, XEDIT, 3270 panels, CICS, DOS/VSE and MVS."
+  :url "https://github.com/hglabplh-tech/ESA-390"
+  :scm {:name "git"
+        :url "https://github.com/hglabplh-tech/ESA-390"
+        :connection "scm:git:https://github.com/hglabplh-tech/ESA-390.git"}
+
+  :dependencies [[org.clojure/clojure "1.11.1"]]
+  :source-paths ["src" "CICS/src"]
+  :resource-paths ["CMS" "native" "examples" "CICS" "VSE" "MVS"]
+  :test-paths ["test" "CICS/test"]
+  :java-source-paths ["java"]
+  :javac-options ["--release" "17" "-encoding" "UTF-8"]
+
+  ;; Build with lein uberjar. Keep the filename compatible with start.sh.
+  :main esa390.es9000
+  :prep-tasks ["javac" "compile"]
+  :target-path "target"
+  :aliases {"documentation" ["with-profile" "+documentation" "run"]}
+  :profiles {:uberjar {:aot [esa390.es9000]}
+             :documentation {:main documentation
+                             :prep-tasks ^:replace []
+                             :source-paths ^:replace ["tools"]
+                             :resource-paths ^:replace ["runtime/clojure.jar"]
+                             :dependencies ^:replace []}}
+  :jar-name "esa390-thin.jar"
+  :uberjar-name "ESA390-0.82.4.jar"
+  :manifest {"Implementation-Title" "ESA 390"
+             "Implementation-Version" "0.82.4"
+             "Implementation-Vendor" "Harald Glab-Plhak"
+             "Author" "Harald Glab-Plhak"
+             "Description" "ESA/390 assembler, VM/CMS, REXX, XEDIT, 3270 panels, CICS, DOS/VSE and MVS"
+             "Repository-URL" "https://github.com/hglabplh-tech/ESA-390"})

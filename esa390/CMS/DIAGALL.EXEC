@@ -1,0 +1,23 @@
+/* REXX - local DIAG code discovery and payloads */
+say diag('CODES')
+say 'USER' strip(substr(diag('00'),17,8))
+r=diagrc('08','QUERY STORAGE')
+say 'RC' strip(left(r,9)) 'CC' substr(r,11,1)
+say substr(r,17)
+say 'STORAGE' c2d(diag('60'))
+say 'DEVICE' c2x(diag('210','191'))
+say 'DISPLAY' c2x(diag('8C'))
+say 'TOD' left(diag('270'),16)
+say 'CPU' c2x(diag('218'))
+say 'ESM flag' c2x(substr(diag('A0'),13,1))
+say 'LANGUAGE' diag('C8','AMENG')
+address CMS 'STATE DSAMPLE SEGMENT A'
+if rc <> 0 then address CMS 'WRITE DSAMPLE SEGMENT A Diagnostic segment'
+r=diagrc('64','L','DSAMPLE')
+say 'SEGMENT CC' substr(r,11,1) 'START' c2x(substr(r,17,4))
+say 'QUERY LENGTH' length(diag('64','X','DSAMPLE','FINDSEGA'))
+say 'PURGE CC' substr(diagrc('64','P','DSAMPLE'),11,1)
+r=diagrc('BC','CHAR','00C')
+say 'SPOOL CC' substr(r,11,1)
+say 'READER DESCRIPTOR CC' left(diag('14','RSFD',0),1)
+exit 0

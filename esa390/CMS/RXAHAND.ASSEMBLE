@@ -1,0 +1,8 @@
+RXAHAND  CSECT
+* Echo the counted command by returning its address and length.
+         LR 2,1
+         LR 3,0
+         AHI 5,1
+         LHI 15,3
+         BR 14
+         END RXAHAND

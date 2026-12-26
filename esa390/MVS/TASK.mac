@@ -1,0 +1,61 @@
+* Educational MVS macros with register ABI documented in MVS/SESSION.md
+ MACRO
+&L ATTACH &ENTRY
+&L LA 1,&ENTRY
+ SVC 42
+ MEND
+ MACRO
+&L WAIT &ECB
+&L LA 1,&ECB
+ SVC 1
+ MEND
+ MACRO
+&L POST &ECB
+&L LA 1,&ECB
+ SVC 2
+ MEND
+ MACRO
+&L ENQ &KEY
+&L LA 1,&KEY
+ SVC 56
+ MEND
+ MACRO
+&L DEQ &KEY
+&L LA 1,&KEY
+ SVC 48
+ MEND
+ MACRO
+&L CHAP &PRIO
+&L LA 0,&PRIO
+ SVC 44
+ MEND
+* Educational pthread interfaces. R0 carries argument and return value.
+ MACRO
+&L PTCREATE &ENTRY
+&L LA 1,&ENTRY
+ SVC 180
+ MEND
+ MACRO
+&L PTJOIN &REG
+&L LR 1,&REG
+ SVC 181
+ MEND
+ MACRO
+&L PTEXIT &REG
+&L LR 0,&REG
+ SVC 182
+ MEND
+ MACRO
+&L PTSELF
+&L SVC 183
+ MEND
+ MACRO
+&L PTLOCK &KEY
+&L LA 1,&KEY
+ SVC 56
+ MEND
+ MACRO
+&L PTUNLOCK &KEY
+&L LA 1,&KEY
+ SVC 48
+ MEND

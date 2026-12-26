@@ -1,0 +1,14 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.app-icon</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.app-icon</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/app_icon.clj</p><article id='L30'><h2><a href='#L30'>install!</a></h2><small>Public · line 30</small><pre>(install! [frame])</pre><p>Set each window icon before display and request the application icon once.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} install!
+  &quot;Set each window icon before display and request the application icon once.&quot;
+  [^Frame frame]
+  (when-not (GraphicsEnvironment/isHeadless)
+    (try
+      (.setIconImage frame @image)
+      (force taskbar-icon)
+      (catch Exception e
+        (binding [*out* *err*] (println &quot;Application icon unavailable:&quot; (.getMessage e))))))
+  frame)</pre></details></article><article id='L9'><h2><a href='#L9'>load-image</a></h2><small>Public · line 9</small><pre>(load-image [])</pre><p>Decode the classpath PNG without accessing the desktop or working directory.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} load-image
+  &quot;Decode the classpath PNG without accessing the desktop or working directory.&quot;
+  []
+  (or (some-&gt; (io/resource &quot;icons/es9000.png&quot;) ImageIO/read)
+      (throw (ex-info &quot;Missing or invalid icons/es9000.png&quot; {}))))</pre></details></article></html>

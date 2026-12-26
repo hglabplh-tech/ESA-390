@@ -1,0 +1,27 @@
+* Call CDABS with a 24-bit FORTRAN parameter list for 3 + 4i.
+ABSTEST  CSECT
+         EXTRN CDABS
+         USING *,15
+         LR 12,15
+         USING ABSTEST,12
+         DROP 15
+         LR 11,14
+         LA 13,SAVE
+         LA 1,ARGS
+         L 15,ROUTINE
+         BALR 14,15
+* Return zero if the magnitude equals five, otherwise return eight.
+         CD 0,FIVE
+         LA 15,8
+         BNE DONE
+         SR 15,15
+DONE     BR 11
+         DS 0F
+ROUTINE  DC A(CDABS)
+ARGS     DC X'80'
+         DC AL3(PAIR)
+SAVE     DS 18F
+PAIR     DC D'3'
+         DC D'4'
+FIVE     DC D'5'
+         END ABSTEST

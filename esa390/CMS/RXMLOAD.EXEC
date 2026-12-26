@@ -1,0 +1,21 @@
+/* Install the four memory examples without overwriting existing files. */
+address HOST
+errors = 0
+'UPLOAD RXMEMA ASSEMBLE A TEXT RXMEMA.ASSEMBLE'
+code = rc
+say 'RXMEMA.ASSEMBLE' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXMEMC C A TEXT RXMEMC.C'
+code = rc
+say 'RXMEMC.C' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXMEMP PLI A TEXT RXMEMP.PLI'
+code = rc
+say 'RXMEMP.PLI' code
+if code <> 0 & code <> 4 then errors = errors + 1
+'UPLOAD RXMEMR EXEC A TEXT RXMEMR.EXEC'
+code = rc
+say 'RXMEMR.EXEC' code
+if code <> 0 & code <> 4 then errors = errors + 1
+if errors > 0 then exit 8
+exit 0

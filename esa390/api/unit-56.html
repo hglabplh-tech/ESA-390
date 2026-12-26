@@ -1,0 +1,115 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.disconnect-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.disconnect-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/disconnect_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-47.html'>esa390.controller3270</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-61.html'>esa390.es9000</a> · <a href='unit-133.html'>esa390.terminal-focus-test</a><article id='L79'><h2><a href='#L79'>cms-tso-roundtrip</a></h2><small>Test · line 79</small><pre>(cms-tso-roundtrip [])</pre><p>Round-trip through disconnected MVS and ISPF on the original CMS socket.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round-trip through disconnected MVS and ISPF on the original CMS socket.&quot;} cms-tso-roundtrip
+  (sandbox
+   (fn [root]
+     (let [m (tt/boot! root) h (:cp @m)]
+       (try
+         (with-open [sock (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+           (.setSoTimeout sock 8000)
+           (let [c (tt/socket-terminal sock)
+                 wait-for #(tt/poll-until! c (fn [] (tt/contains-screen? c %)) %)
+                 send-line (fn [line] ((:type c) line) ((:key c) 10))
+                 login (fn [id] ((:type c) id) ((:key c) 9) (send-line &quot;temporarypass123&quot;))]
+             (wait-for &quot;UserID&quot;)
+             (login &quot;MAIN&quot;)
+             (wait-for &quot;CMS READY&quot;)
+             (let [tok ((tt/tokens h) &quot;MAIN&quot;)
+                   run #(cp/command! h tok %)]
+               (doseq [line [&quot;CREATE USER MVSG 1M&quot; &quot;INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;]]
+                 (is (zero? (:rc (run (str &quot;MSG OPERATOR &quot; line))))))
+               (let [mv (accounts/login h &quot;MVSG&quot;)
+                     state (get-in @(:live h) [mv :mvs-state])]
+                 (cp/command! h mv &quot;IPL 250&quot;)
+                 (cp/tso! h &quot;MVSG&quot; :init mv &quot;SYSADM&quot; (char-array &quot;temporarypass123&quot;))
+                 (cp/command! h mv &quot;CP DISCONNECT&quot;)
+                 (is (get-in @(:live h) [mv :disconnected?]))
+                 (run &quot;ACCESS 191 Z&quot;)
+                 (let [before (get @(:live h) tok)]
+                   (doseq [[logout marker] [[&quot;LOGOFF&quot; &quot;FIRST-RETURN&quot;] [&quot;TSO LOGOFF&quot; &quot;SECOND-RETURN&quot;]]]
+                     (run (str &quot;WRITE CHECK DATA Z &quot; marker))
+                     (send-line &quot;TSO MVSG&quot;)
+                     (wait-for &quot;M V S   /   T S O&quot;)
+                     (login &quot;SYSADM&quot;)
+                     (wait-for &quot;MVS/TSO&quot;)
+                     (send-line &quot;ISPF&quot;)
+                     (wait-for &quot;ES9000 / MVS&quot;)
+                     (is (= [&quot;SYSADM&quot;] (vec (vals (:sessions @state)))))
+                     (is (get-in @(:live h) [mv :disconnected?]))
+                     (send-line &quot;X&quot;)
+                     (wait-for &quot;READY&quot;)
+                     (send-line logout)
+                     (wait-for &quot;VM/CMS&quot;)
+                     (is (empty? (:sessions @state)))
+                     (send-line &quot;TYPE CHECK DATA Z&quot;)
+                     (wait-for marker)
+                     (is (= tok ((tt/tokens h) &quot;MAIN&quot;)))
+                     (is (cp/attached? h tok (:lease before))))
+                   (is (= tok ((tt/tokens h) &quot;MAIN&quot;)))
+                   (is (cp/attached? h tok (:lease before)))
+                   (is (= (:modes before) (get-in @(:live h) [tok :modes])))
+                   (is (empty? (:sessions @state)))
+                   (is (and (:ready @state) (get-in @(:live h) [mv :disconnected?]))))))))
+         (finally (es/stop! m)))))))</pre></details></article><article id='L9'><h2><a href='#L9'>console</a></h2><small>Test · line 9</small><pre>(console [])</pre><p>Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Reconnect through the same terminal, then detach and reconnect elsewhere before old cleanup.&quot;} console
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m)]
+        (try
+          (with-open [sock (ctl/local-connection! #(es/remote-session m &quot;LOGIN&quot; true))]
+            (.setSoTimeout sock 8000)
+            (let [c (tt/socket-terminal sock)
+                  wait-for #(tt/poll-until! c (fn [] (tt/contains-screen? c %)) %)
+                  send-line (fn [line] ((:type c) line) ((:key c) 10))
+                  login (fn [] (wait-for &quot;UserID&quot;) ((:type c) &quot;MAIN&quot;) ((:key c) 9) (send-line &quot;temporarypass123&quot;))]
+              (login) (wait-for &quot;CMS READY&quot;)
+              (let [tok ((tt/tokens h) &quot;MAIN&quot;) vm (get @(:live h) tok)]
+                (send-line &quot;CP QUERY NAMES&quot;)
+                (wait-for &quot;MAIN     - 2000&quot;)
+                (send-line &quot;CP DISCONNECT&quot;)
+                (wait-for &quot;UserID&quot;)
+                (is (get-in @(:live h) [tok :disconnected?]))
+                (is (thrown? Exception (cp/logon! h &quot;MAIN&quot; (char-array &quot;wrong&quot;))))
+                (login) (wait-for &quot;RECONNECTED&quot;)
+                (is (= tok ((tt/tokens h) &quot;MAIN&quot;)))
+                (is (identical? (:cpu vm) (get-in @(:live h) [tok :cpu])))
+                (is (not= (:lease vm) (get-in @(:live h) [tok :lease])))
+                (is (thrown? Exception (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporarypass123&quot;))))
+                (send-line &quot;LOGOFF&quot;) (wait-for &quot;UserID&quot;)
+                (is (nil? ((tt/tokens h) &quot;MAIN&quot;))))))
+          (let [a (es/guest-machine m) b (es/guest-machine m)
+                run (fn [g line] (es/issue! g line #(% (char-array &quot;temporarypass123&quot;))))]
+            (try
+              (run a &quot;LOGIN WIN2&quot;)
+              (let [op (accounts/login h &quot;OPERATOR&quot;)]
+                (is (thrown? Exception (run a &quot;CP FORCE MAIN DISC&quot;)))
+                (cp/command! h op &quot;CP FORCE WIN2 DISCONNECT&quot;)
+                (is (= &quot;WIN2  RECONNECTED&quot; (run b &quot;LOGIN WIN2&quot;)))
+                (es/disconnect! a)
+                (is (= &quot;WIN2&quot; (run b &quot;CP QUERY USERID&quot;))))
+              (finally (es/disconnect! a) (es/disconnect! b))))
+          (finally (es/stop! m)))))))</pre></details></article><article id='L49'><h2><a href='#L49'>guests</a></h2><small>Test · line 49</small><pre>(guests [])</pre><p>Retain MVS IPL and accept VSE work while both guest consoles are detached.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Retain MVS IPL and accept VSE work while both guest consoles are detached.&quot;} guests
+  (sandbox
+    (fn [root]
+      (let [m (tt/boot! root) h (:cp @m) main (cp/logon! h &quot;MAIN&quot; (char-array &quot;temporarypass123&quot;))
+            run #(cp/command! h main %)]
+        (try
+          (doseq [line [&quot;CREATE USER MVSG 1M&quot; &quot;INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;
+                        &quot;CREATE USER VSE 1M&quot; &quot;INSTALL VSE VSE 150 VSE001 8 MAIN&quot;]]
+            (is (zero? (:rc (run (str &quot;MSG OPERATOR &quot; line))))))
+          (let [mv (accounts/login h &quot;MVSG&quot;) vs (accounts/login h &quot;VSE&quot;)]
+            (cp/command! h mv &quot;IPL 250&quot;)
+            (let [ipl (cp/command! h mv &quot;D IPLINFO&quot;)]
+              (cp/command! h mv &quot;DISC HOLD&quot;)
+              (cp/command! h vs &quot;DISCONNECT&quot;)
+              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MAIN     - 2000&quot; &quot;MVSG     - DSC&quot; &quot;VSE      - DSC&quot;]))
+              (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
+              (run &quot;WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14&quot;)
+              (let [id (:id (run &quot;SUBMIT CHECK JCL A TO MVSG&quot;))
+                    job #(get-in @(get-in @(:live h) [mv :mvs-state]) [:jobs id])]
+                (tt/await! #(false? (:active (job))) &quot;Disconnected MVS job timed out&quot;)
+                (is (= 0 (:rc (job)))))
+              (es/issue! (atom (assoc @m :tok main :uid &quot;MAIN&quot; :system :cms)) &quot;VSEDEMO&quot; nil)
+              (is (zero? (:rc (run &quot;SUBMIT COPYJOB JCL A TO VSE&quot;))))
+              (is (= vs (accounts/login h &quot;VSE&quot;)))
+              (is (= mv (accounts/login h &quot;MVSG&quot;)))
+              (is (every? (set (run &quot;CP QUERY NAMES&quot;)) [&quot;MVSG     - 2002&quot; &quot;VSE      - 2001&quot;]))
+              (is (= ipl (cp/command! h mv &quot;D IPLINFO&quot;)))))
+          (finally (es/stop! m)))))))</pre></details></article></html>

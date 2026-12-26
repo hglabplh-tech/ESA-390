@@ -1,0 +1,33 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cards-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cards-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/cards_test.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-23.html'>esa390.cards</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-33.html'>esa390.cms.decode</a> · <a href='unit-37.html'>esa390.cms.module</a> · <a href='unit-63.html'>esa390.execute</a> · <a href='unit-66.html'>esa390.floating-point</a> · <a href='unit-77.html'>esa390.interpreter</a><article id='L34'><h2><a href='#L34'>complex-absolute</a></h2><small>Test · line 34</small><pre>(complex-absolute [])</pre><p>Assemble the original card deck, relocate it, then execute real machine instructions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Assemble the original card deck, relocate it, then execute real machine instructions.&quot;} complex-absolute
+  (let [deck (m/object-file &quot;IHCCLABS&quot; (asm/assemble (slurp &quot;examples/cards/IHCCLABS.src&quot;)))
+        image (m/link-runtime [deck] 65536)
+        caller (m/object-file &quot;ABSTEST&quot; (asm/assemble (slurp &quot;examples/cards/ABSTEST.ASSEMBLE&quot;)))
+        linked (m/link-runtime [caller deck] 65536)
+        initial #(assoc (vm/initial-state) :memory (into (:bytes %) (repeat 2048 0)))]
+    (is (= 9 (count (m/cards deck))))
+    (is (contains? (:symbols image) &quot;DSQRT&quot;))
+    (is (= 0 (get-in (decode/execute (initial linked) linked) [:gpr 15])))
+    (doseq [[x y expected] [[3 4 5] [0 0 0] [-12 5 13] [8 15 17] [1 1 (Math/sqrt 2)] [0 -7 7]]]
+      (let [cpu (-&gt; (initial image) (cc/put-r 1 512) (cc/put-r 13 640)
+                    (cc/write-b 512 [128 0 3 0])
+                    (cc/write-b 768 (concat (fp/encode :DH (str x)) (fp/encode :DH (str y)))))
+            result (decode/execute cpu image)]
+        (is (&lt; (abs (- (double (first (:fpr result))) expected)) 1e-12))
+        (is (zero? (nth (:fpr result) 2)))))))</pre></details></article><article id='L11'><h2><a href='#L11'>layout</a></h2><small>Test · line 11</small><pre>(layout [])</pre><p>Check column boundaries, quoting, continuation diagnostics and free-form escape.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check column boundaries, quoting, continuation diagnostics and free-form escape.&quot;} layout
+  (let [source (str (format &quot;%-71s&quot; (str &quot;DATA&quot; (apply str (repeat 57 &quot; &quot;)) &quot;DC CL6'ABC&quot;)) &quot;X00000010\n&quot;
+                    &quot;               DEF'  REMARK&quot;)]
+    (is (= &quot;DATA DC CL6'ABCDEF'&quot; (s/replace (cards/preprocess source :auto) #&quot; +&quot; &quot; &quot;)))
+    (is (= &quot;A DC C'It''s a test'&quot; (cards/preprocess &quot;A DC C'It''s a test' remark&quot; :fixed)))
+    (is (= source (cards/preprocess source :free)))
+    (is (thrown? Exception (cards/preprocess (subs source 0 80) :fixed)))
+    (is (thrown? Exception (cards/preprocess (str (subs source 0 81) &quot;BAD&quot;) :fixed)))
+    (is (= 771 (get-in (asm/assemble &quot;A EQU X'302'+1\n END&quot;) [:symbols :A])))))</pre></details></article><article id='L22'><h2><a href='#L22'>unnormalized</a></h2><small>Test · line 22</small><pre>(unnormalized [])</pre><p>Exercise unnormalized subtraction, carry, zero, and exact stored characteristics.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise unnormalized subtraction, carry, zero, and exact stored characteristics.&quot;} unnormalized
+  (let [start (assoc (vm/initial-state) :memory [65 16 0 0 0 0 0 0 65 15 0 0 0 0 0 0])
+        loaded (-&gt; start (ex/floating [:LD :RX 104 0 [0 0 0]]) (ex/floating [:LD :RX 104 2 [8 0 0]]))
+        store #(cc/read-b (ex/floating % [:STD :RX 96 0 [0 0 0]]) 0 8)
+        sub (ex/floating loaded [:SWR :RR 47 0 2])]
+    (is (= [65 1 0 0 0 0 0 0] (store sub)))
+    (is (= [65 16 0 0 0 0 0 0] (store (ex/floating sub [:AW :RX 110 0 [8 0 0]]))))
+    (is (= (repeat 8 0) (store (ex/floating loaded [:SWR :RR 47 0 0]))))
+    (is (= [66 16 0 0 0 0 0 0]
+           (store (ex/floating (assoc-in loaded [:fpr 0] 15M) [:AW :RX 110 0 [0 0 0]]))))))</pre></details></article></html>

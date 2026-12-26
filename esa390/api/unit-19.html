@@ -1,0 +1,38 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.batch-languages-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.batch-languages-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/batch_languages_test.clj</p><a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-92.html'>esa390.mvs.station</a> · <a href='unit-142.html'>esa390.vse.batch</a><article id='L54'><h2><a href='#L54'>CBTX</a></h2><small>Test · line 54</small><pre>(CBTX [])</pre><p>Round trip a queue record through CICSCBL on both guests.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round trip a queue record through CICSCBL on both guests.&quot;} CBTX
+  (verify-output (mvs (slurp &quot;CMS/CBTXM.JCL&quot;)) &quot;COBOL OK&quot;)
+  (verify-output (vse (slurp &quot;CMS/CBTXV.JCL&quot;)) &quot;COBOL OK&quot;))</pre></details></article><article id='L65'><h2><a href='#L65'>FTTX</a></h2><small>Test · line 65</small><pre>(FTTX [])</pre><p>Round trip a queue record through CICSF77 on both guests.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Round trip a queue record through CICSF77 on both guests.&quot;} FTTX
+  (verify-output (mvs (slurp &quot;CMS/FTTXM.JCL&quot;)) &quot;F77 OK&quot;)
+  (verify-output (vse (slurp &quot;CMS/FTTXV.JCL&quot;)) &quot;F77 OK&quot;))</pre></details></article><article id='L47'><h2><a href='#L47'>c90</a></h2><small>Test · line 47</small><pre>(c90 [])</pre><p>Keep the original C90 batch and transaction paths operational.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Keep the original C90 batch and transaction paths operational.&quot;} c90
+  (verify-output (mvs &quot;//CTEST JOB\n//C EXEC PGM=CC\n//SYSIN DD *\nint main(void){printf(\&quot;C90 OK\\n\&quot;);return 0;}\n/*\n//GO EXEC PGM=CRUN&quot;) &quot;C90 OK&quot;)
+  (verify-output (vse &quot;// JOB TEST\n// EXEC CC,SOURCE=C90BATCH\n// EXEC LNKEDT,PHASE=C90BATCH\n// EXEC C90BATCH\n/&amp;&quot;) &quot;C90 OK&quot;)
+  (verify-output (mvs (slurp &quot;MVS/CICSMVS.JCL&quot;)) &quot;Hello from CICS&quot;)
+  (verify-output (vse (slurp &quot;VSE/CICSVSE.JCL&quot;)) &quot;Hello from CICS&quot;))</pre></details></article><article id='L37'><h2><a href='#L37'>cobol</a></h2><small>Test · line 37</small><pre>(cobol [])</pre><p>Check COBOL compilation, file assignment, subprograms and missing objects.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check COBOL compilation, file assignment, subprograms and missing objects.&quot;} cobol
+  (verify-output (mvs (slurp &quot;CMS/COBMVS.JCL&quot;)) &quot;TOTAL=0015&quot;)
+  (verify-output (vse (slurp &quot;CMS/COBVSE.JCL&quot;)) &quot;TOTAL=0015&quot;)
+  (verify-output (vse &quot;// JOB LINK\n// EXEC COBOL,SOURCE=COBCALL\n// EXEC COBOL,SOURCE=COBSUB\n// EXEC LNKEDT,PHASE=MAIN\n// EXEC MAIN\n/&amp;&quot;) &quot;RC=7&quot;)
+  (let [job (str &quot;//COPY JOB\n//C EXEC PGM=IGYCRCTL\n//SYSIN DD *\n&quot; (slurp &quot;CMS/COBFILE.COBOL&quot;)
+                 &quot;\n/*\n//GO EXEC PGM=COBRUN\n//INDD DD *\nTEST123\n/*\n//OUTDD DD SYSOUT=*&quot;)]
+    (verify-output (mvs job) &quot;TEST123&quot;))
+  (is (thrown? Exception (mvs &quot;//BAD JOB\n//X EXEC PGM=COBRUN&quot;))))</pre></details></article><article id='L59'><h2><a href='#L59'>f77</a></h2><small>Test · line 59</small><pre>(f77 [])</pre><p>Check linked FORTRAN computation and reject a missing main.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check linked FORTRAN computation and reject a missing main.&quot;} f77
+  (verify-output (mvs (slurp &quot;CMS/F77M.JCL&quot;)) &quot;10.00&quot;)
+  (verify-output (vse (slurp &quot;CMS/F77V.JCL&quot;)) &quot;10.00&quot;)
+  (is (thrown? Exception (mvs &quot;//BAD JOB\n//GO EXEC PGM=FORTRUN&quot;))))</pre></details></article><article id='L9'><h2><a href='#L9'>mvs</a></h2><small>Public · line 9</small><pre>(mvs [text])</pre><p>Execute a real MVS job against a scratch SYSRES and capture its spool.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} mvs
+  &quot;Execute a real MVS job against a scratch SYSRES and capture its spool.&quot;
+  [text]
+  (sandbox (fn [root]
+             (let [p (str root &quot;/sysres&quot;) lines (atom [])]
+               (d/format! p :mvs &quot;MVSTST&quot; 2)
+               (assoc (#'m/run-job {:mvs {:path p :serial &quot;MVSTST&quot;} :storage 1048576 :config {}}
+                                    &quot;JCL&quot; text #(swap! lines conj (s/trimr %)) (constantly false))
+                      :lines @lines)))))</pre></details></article><article id='L30'><h2><a href='#L30'>verify-output</a></h2><small>Public · line 30</small><pre>(verify-output [result expected])</pre><p>Require successful termination and a matching output record.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} verify-output
+  &quot;Require successful termination and a matching output record.&quot;
+  [result expected]
+  (is (= 0 (:rc result)) (str (:lines result)))
+  (is (some #(s/includes? % expected) (:lines result)) (str (:lines result))))</pre></details></article><article id='L20'><h2><a href='#L20'>vse</a></h2><small>Public · line 20</small><pre>(vse [text])</pre><p>Execute VSE source members and link phases on a scratch DOS volume.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-24&quot;} vse
+  &quot;Execute VSE source members and link phases on a scratch DOS volume.&quot;
+  [text]
+  (sandbox (fn [root]
+             (let [p (str root &quot;/vse&quot;)]
+               (d/format! p :vse &quot;D001&quot; 2)
+               (v/execute {:vse {:address &quot;160&quot; :serial &quot;D001&quot;} :storage 1048576 :cics {:owner &quot;VSE&quot;}}
+                          p text (fn [id ft] (slurp (str &quot;CMS/&quot; id &quot;.&quot; ft))))))))</pre></details></article></html>

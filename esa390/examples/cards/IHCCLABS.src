@@ -1,0 +1,88 @@
+CLAB   TITLE   'COMPLEX ABSOLUTE VALUE FUNCTION (LONG)'                 01000018
+IHCCLABS       CSECT                                                    02000018
+*                                                                       03000018
+*      COMPLEX ABSOLUTE VALUE FUNCTION (LONG)                           04000018
+*              1. WRITE /X+IY/ = U+IV, WHERE U IS THE REAL PART         05000018
+*                   OF THE ANSWER, AND V IS THE IMAGINARY PART OF       06000018
+*                     THE ANSWER.                                       07000018
+*              2. LET Z1 = MAX(/X/,/Y/) AND Z2 = MIN(/X/,/Y/).          08000018
+*              3. THEN U = 2*Z1*SQRT(0.25+(Z2/(2*Z1))**2), AND V = 0.   09000018
+       SPACE                                                            10000018
+       EXTRN   DSQRT                                                    11000018
+       ENTRY   CDABS                                                    12000018
+       SPACE                                                            13000018
+GRA    EQU     1               ARGUMENT POINTER                         14000018
+GRS    EQU     13              SAVE AREA POINTER                        15000018
+GRR    EQU     14              RETURN REGISTER                          16000018
+GRL    EQU     15              LINK REGISTER                            17000018
+GR0    EQU     0               SCRATCH REGISTERS                        18000018
+GR1    EQU     1                                                        19000018
+FR0    EQU     0               ANSWER REGISTERS                         20000018
+FR2    EQU     2                                                        21000018
+FR6    EQU     6               SCRATCH REGISTER                         22000018
+ISNSQ  EQU     X'302'          IDENTIFIER NUMBER FOR DSQRT CALL         23000018
+       SPACE                                                            24000018
+       USING   *,GRL                                                    25000018
+CDABS  BC      15,CLABS                                                 26000018
+       DC      AL1(5)                                                   27000018
+       DC      CL5'CDABS'                                               28000018
+       SPACE                                                            29000018
+CLABS  STM     GRR,GRA,12(GRS) SAVE REGISTERS                           30000018
+       L       GR1,0(GRA)      OBTAIN ARGUMENT                          31000018
+       LD      FR6,0(GR1)        REAL PART. FR6 UNCHANGED BY DSQRT CALL 32000018
+       LD      FR2,8(GR1)        IMAGINARY PART                         33000018
+       LPER    FR6,FR6         FORCE SIGNS POSITIVE                     34000018
+       LPER    FR2,FR2                                                  35000018
+       SPACE                                                            36000018
+       CDR     FR6,FR2         A = MAX(/X/,/Y/), B = MIN(/X/,/Y/)       37000018
+       BC      10,READY        IF NECESSARY SWITCH REGISTERS SO THAT    38000018
+       LDR     FR0,FR2           IN ALL CASES FR6 CONTAINS A AND FR2    39000018
+       LDR     FR2,FR6             CONTAINS B                           40000018
+       LDR     FR6,FR0                                                  41000018
+       SPACE                                                            42000018
+READY  LDR     FR0,FR6         IF CHARACTERISTICS ARE DIFFERENT BY      43000018
+       SWR     FR0,FR2           15 OR MORE,OR B=0, THE ANSWER IS A.    44000018
+       CDR     FR0,FR6           THIS IS DONE TO AVOID ANY              45000018
+       BC      8,EXIT              INTERMEDIATE UNDERFLOW               46000018
+       DDR     FR2,FR6         D = B/A                                  47000018
+       HDR     FR2,FR2         TAKE SQRT OF 0.25+D*D/4                  48000018
+       MDR     FR2,FR2           THIS IS A MORE ACCURATE PROCEDURE      49000018
+       AW      FR2,QUART           THAN SQRT OF 1+D*D                   50000018
+       SPACE                                                            51000018
+       LR      GRR,GRS         SWITCH SAVE AREA POINTERS                52000018
+       LA      GRS,AREA                                                 53000018
+       ST      GRR,4(GRS)                                               54000018
+       ST      GRS,8(GRR)                                               55000018
+       STD     FR2,BUFF                                                 56000018
+       LA      GRA,ABUFF                                                57000018
+       L       GRL,ADSQRT      CALL DSQRT SUBROUTINE                    58000018
+       BALR    GRR,GRL                                                  59000018
+       BC      0,ISNSQ                                                  60000018
+       USING   *-4,GRR                                                  61000018
+       L       GRS,AREA+4      RESTORE REGISTERS                        62000018
+       LM      GRR,GRA,12(GRS) RESTORE GRA IN PREPARATION FOR POSSIBLE  63000018
+       USING   CDABS,GRL         FLOATING POINT OVERFLOW                64000018
+       DROP    GRR                                                      65000018
+       SPACE                                                            66000018
+       CE      FR6,THRESH      IF A IS VERY SMALL, AVOID PREMATURE      67000018
+       BC      4,SMALL           UNDERFLOW BY CHANGING THE ORDER OF     68000018
+       MDR     FR0,FR6             MULTIPLICATION                       69000018
+       ADR     FR0,FR0                                                  70000018
+       SPACE                                                            71000018
+EXIT   SDR     FR2,FR2                                                  72000018
+       MVI     12(GRS),X'FF'                                            73000018
+       BCR     15,GRR          RETURN                                   74000018
+       SPACE                                                            75000018
+SMALL  ADR     FR6,FR6                                                  76000018
+       MDR     FR0,FR6                                                  77000018
+       BC      15,EXIT                                                  78000018
+       SPACE                                                            79000018
+       DS      0F                                                       80000018
+ABUFF  DC      X'80'                                                    81000018
+       DC      AL3(BUFF)                                                82000018
+ADSQRT DC      A(DSQRT)                                                 83000018
+AREA     DS    7F                                                       84000018
+BUFF   DS      D                                                        85000018
+QUART  DC      X'4040000000000001'     0.25 WITH ROUNDING FUDGE         86000018
+THRESH DC      X'00200000'                                              87000018
+       END                                                              88000018

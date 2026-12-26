@@ -1,0 +1,10 @@
+/* Invoked for the prefix of a selected file */
+parse upper arg fn ft fm action options
+id = fn ft fm
+if action = 'X' then action = 'XEDIT'
+if action = 'E' then action = 'XEDIT'
+if action = 'XEDIT' then address XEDIT 'XEDIT' id
+if action = 'TYPE' then address XEDIT 'FLTYPE' id
+if action = 'COPY' then address XEDIT 'FLCOPY' id options
+if action = 'ERASE' then address XEDIT 'FLERASE' id
+exit rc

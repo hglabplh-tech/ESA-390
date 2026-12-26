@@ -1,0 +1,14 @@
+RXAREG   CSECT
+* Pass a blank-padded control record to the supervisor.
+         USING RXAREG,12
+         LHI 0,48
+         LA 1,CTRL
+         SVC 242
+         SVC 246
+CTRL     DC CL4'RXE1'
+         DC CL8'REGISTER'
+         DC CL8'MYASM'
+         DC CL8'ASM'
+         DC CL8'RXAHAND'
+         DC CL12'RESIDENT'
+         END RXAREG

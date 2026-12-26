@@ -1,0 +1,129 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.script</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.script</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/script.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-25.html'>esa390.cc</a> · <a href='unit-72.html'>esa390.host-io</a> · <a href='unit-77.html'>esa390.interpreter</a> · <a href='unit-115.html'>esa390.rexx.runtime</a> · <a href='unit-128.html'>esa390.svc</a><article id='L38'><h2><a href='#L38'>compile-script</a></h2><small>Public · line 38</small><pre>(compile-script [language source])</pre><p>Creates the command sequence for the scripting machine.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} compile-script
+  &quot;Creates the command sequence for the scripting machine.&quot;
+  [language source]
+  (let [rx (= language :rexx) code (atom []) labels (atom {}) loops (atom []) err (atom nil)
+        pos #(count @code) emit #(swap! code conj %) mark #(do (when (contains? @labels %) (throw (ex-info &quot;Duplicate label&quot; {:label %}))) (swap! labels assoc % (pos)))
+        fail #(throw (ex-info &quot;Unsupported script syntax&quot; {:line %}))]
+    (letfn [(stmt [line]
+              (let [u (s/upper-case line) [a b] (s/split line #&quot;\s+&quot; 2) op (s/upper-case a)
+                    [_ name expr] (re-matches #&quot;(?i)(&amp;?[A-Z@$#][A-Z0-9@$#_]*)\s*=\s*(.+)&quot; line)]
+                (cond
+                  (or (empty? line) (and (not rx) (s/starts-with? line &quot;*&quot;))
+                      (and rx (re-matches #&quot;/\*.*\*/&quot; line))) nil
+                  (and (not rx) (s/starts-with? op &quot;-&quot;)) (do (mark op) (when b (stmt b)))
+                  (and rx (s/ends-with? op &quot;:&quot;)) (do (mark (subs op 0 (dec (count op)))) (when b (stmt b)))
+                  (= op &quot;&amp;TRACE&quot;) nil
+                  (= op &quot;&amp;ERROR&quot;) (reset! err b)
+                  (#{&quot;&amp;EXIT&quot; &quot;EXIT&quot; &quot;RETURN&quot;} op) (emit [0 (or b &quot;0&quot;)])
+                  (#{&quot;&amp;GOTO&quot; &quot;SIGNAL&quot;} op) (emit [6 (s/upper-case b)])
+                  (#{&quot;&amp;TYPE&quot; &quot;SAY&quot;} op) (emit [8 b])
+                  (and rx (re-find #&quot;^(PARSE +)?ARG &quot; u))
+                  (doseq [[i k] (map-indexed vector (s/split (s/replace-first u #&quot;^(PARSE +)?ARG +&quot; &quot;&quot;) #&quot;\s+&quot;))]
+                    (emit [1 k (str &quot;&amp;&quot; (inc i))]))
+                  (and rx (= op &quot;DO&quot;))
+                  (let [[_ k lo hi] (re-matches #&quot;(?i)DO\s+(\w+)\s*=\s*(\S+)\s+TO\s+(\S+)&quot; line)]
+                    (when-not k (fail line))
+                    (emit [1 (keyname k) lo]) (swap! loops conj [(pos) (keyname k)]) (emit [7 k 12 hi nil]))
+                  (and rx (= op &quot;END&quot;))
+                  (let [[idx k] (peek @loops)]
+                    (when-not idx (fail line))
+                    (swap! loops pop) (emit [2 k k &quot;1&quot;]) (emit [6 idx]) (swap! code assoc-in [idx 4] (pos)))
+                  (#{&quot;&amp;IF&quot; &quot;IF&quot;} op)
+                  (let [[_ x pred y action] (re-matches #&quot;(?i)(\S+)\s+(\S+)\s+(\S+)\s+(?:THEN\s+)?(.+)&quot; (or b &quot;&quot;))
+                        idx (pos) mask (masks (s/upper-case (or pred &quot;&quot;)))]
+                    (when-not mask (fail line))
+                    (emit [7 x mask y nil]) (stmt action) (swap! code assoc-in [idx 4] (pos)))
+                  name
+                  (let [k (keyname name) [x &amp; more] (tokens expr)]
+                    (if-not more (emit [1 k x])
+                      (do (when (odd? (count more)) (fail line))
+                          (doseq [[i [op y]] (map-indexed vector (partition 2 more))]
+                            (emit [(or (arithmetic op) (fail line)) k (if (zero? i) x (str &quot;&amp;&quot; k)) y])))))
+                  (s/starts-with? op &quot;&amp;&quot;) (fail line)
+                  :else (emit [9 (if rx (s/replace-first line #&quot;(?i)^ADDRESS\s+CMS\s+&quot; &quot;&quot;) line)]))))]
+      (let [lines (vec (s/split-lines source))]
+        (loop [i 0 ends []]
+          (cond
+            (= i (ffirst ends))
+            (let [[_ idx var] (first ends)]
+              (when var (emit [3 var (str &quot;&amp;&quot; var) &quot;1&quot;]))
+              (emit [6 idx])
+              (when (= 7 (first (@code idx))) (swap! code assoc-in [idx 4] (pos)))
+              (recur i (rest ends)))
+            (&lt; i (count lines))
+            (let [line (s/trim (lines i))
+                  [_ scope test] (re-matches #&quot;(?i)&amp;LOOP\s+(\S+)\s+(.+)&quot; line)]
+              (if-not scope (do (stmt line) (recur (inc i) ends))
+                (let [end (if (s/starts-with? scope &quot;-&quot;)
+                            (some #(when (= (s/upper-case scope)
+                                            (s/upper-case (first (s/split (s/trim (lines %)) #&quot;\s+&quot;))))
+                                     (inc %)) (range (inc i) (count lines)))
+                            (+ 1 i (Integer/parseInt scope)))
+                      _ (when-not (and end (&lt; (inc i) end) (&lt;= end (or (ffirst ends) (count lines)))) (fail line))
+                      [t x pred y] (tokens test)
+                      conditional (#{&quot;WHILE&quot; &quot;UNTIL&quot;} (s/upper-case t))
+                      var (when-not (or conditional (= t &quot;*&quot;)) (str &quot;#ITER&quot; i))
+                      _ (when var (emit [1 var t]))
+                      idx (pos)]
+                  (cond var (emit [7 (str &quot;&amp;&quot; var) 2 &quot;0&quot; nil])
+                        conditional (let [mask (or (masks (s/upper-case pred)) (fail line))]
+                                      (emit [7 x (if (= &quot;UNTIL&quot; (s/upper-case t)) (bit-xor 14 mask) mask) y nil]))
+                        :else (emit [6 (inc idx)]))
+                  (recur (inc i) (cons [end idx var] ends))))))))
+      (when (seq @loops) (fail &quot;Missing END&quot;))
+      (emit [0 &quot;0&quot;])
+      (let [handler (if @err (pos) -1)]
+        (when @err (stmt @err) (emit [0 &quot;&amp;RETCODE&quot;]))
+        {:error handler :code (mapv (fn [[op x :as ins]]
+                                     (if (and (= op 6) (string? x))
+                                       [6 (or (@labels x) (fail x))] ins)) @code)}))))</pre></details></article><article id='L165'><h2><a href='#L165'>execute</a></h2><small>Public · line 165</small><pre>(execute [language source argv command])</pre><p>Select the execution path for REXX or EXEC.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} execute
+  &quot;Select the execution path for REXX or EXEC.&quot;
+  [language source argv command]
+  (if (= language :rexx) (rx/execute @engine source argv command)
+    (execute-legacy language source argv command)))</pre></details></article><article id='L124'><h2><a href='#L124'>execute-legacy</a></h2><small>Private · line 124</small><pre>(execute-legacy [language source argv command])</pre><p>Runs the older script over the assembly runtime.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} execute-legacy
+  &quot;Runs the older script over the assembly runtime.&quot;
+  [language source argv command]
+  (let [{:keys [code error]} (compile-script language source)
+        rx (= language :rexx)
+        vars (atom (into {&quot;N&quot; (str (count argv)) &quot;RC&quot; &quot;0&quot; &quot;RETCODE&quot; &quot;0&quot;}
+                         (map-indexed #(vector (str (inc %1)) %2) argv)))
+        out (atom []) value (fn [x] (cond (quoted x) (subs x 1 (dec (count x)))
+                                        (s/starts-with? x &quot;&amp;&quot;) (get @vars (keyname x) &quot;&quot;)
+                                        (and rx (re-matches #&quot;(?i)[a-z@$#][a-z0-9_@$#]*&quot; x)) (get @vars (keyname x) x) :else x))
+        expand #(s/join &quot; &quot; (map value (tokens %)))
+        at #(nth code (cc/reg % 8))
+        fetch (fn [cpu _]
+                (let [[op a b c d] (at cpu) state (cc/put-r cpu 0 op)]
+                  (case op
+                    0 (cc/put-r state 1 (int32 (value a)))
+                    1 state
+                    (2 3 4 5) (-&gt; state (cc/put-r 1 (int32 (value b))) (cc/put-r 2 (int32 (value c))))
+                    6 (cc/put-r state 3 a)
+                    7 (let [x (value a) y (value c)
+                            cmp (try (compare (int32 x) (int32 y)) (catch NumberFormatException _ (compare x y)))]
+                        (-&gt; state (cc/put-r 1 cmp) (cc/put-r 2 0) (cc/put-r 3 d) (cc/put-r 9 b)))
+                    8 state
+                    9 (cc/put-r state 3 error))))
+        save (fn [cpu _] (let [[op k x] (at cpu)]
+                           (swap! vars assoc k (if (= op 1) (value x) (str (cc/reg cpu 1)))) cpu))
+        host (fn [cpu _]
+               (let [[op a] (at cpu) line (expand a)]
+                 (if (= op 8) (do (swap! out conj line) cpu)
+                   (let [result (try (command line) (catch Exception e {:rc 8 :error (.getMessage e)}))
+                         rc (get result :rc 0)]
+                     (swap! vars assoc &quot;RC&quot; (str rc) &quot;RETCODE&quot; (str rc))
+                     (swap! out conj (str result)) (cc/put-r cpu 15 rc)))))
+        image @engine
+        cpu (-&gt; (vm/initial-state) (assoc :memory (:bytes image) :program-locations (conj (:locations image) (count (:bytes image))))
+                (svc/install 232 fetch) (svc/install 233 save) (svc/install 234 host)
+                (svc/install 235 (fn [cpu _] (assoc cpu :halted? true))))
+        end (vm/run (:instructions image) {:cpu cpu :max-steps 100000})]
+    {:rc (cc/reg end 1) :output @out :variables @vars :steps (:steps end) :language language}))</pre></details></article><article id='L119'><h2><a href='#L119'>int32</a></h2><small>Private · line 119</small><pre>(int32 [v])</pre><p>Limits a numerical value to the 32-bit format.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} int32
+  &quot;Limits a numerical value to the 32-bit format.&quot;
+  [v] (Integer/parseInt (str v)))</pre></details></article><article id='L33'><h2><a href='#L33'>keyname</a></h2><small>Private · line 33</small><pre>(keyname [x])</pre><p>Normalizes the variable key.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} keyname
+  &quot;Normalizes the variable key.&quot;
+  [x] (s/upper-case (s/replace-first x #&quot;^&amp;&quot; &quot;&quot;)))</pre></details></article><article id='L28'><h2><a href='#L28'>quoted</a></h2><small>Private · line 28</small><pre>(quoted [x])</pre><p>Processes quote values.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} quoted
+  &quot;Processes quote values.&quot;
+  [x] (and (&gt; (count x) 1) (#{\' \&quot;} (first x)) (= (first x) (last x))))</pre></details></article><article id='L23'><h2><a href='#L23'>tokens</a></h2><small>Private · line 23</small><pre>(tokens [x])</pre><p>Decomposes a script line into operands.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} tokens
+  &quot;Decomposes a script line into operands.&quot;
+  [x] (re-seq #&quot;'[^']*'|\&quot;[^\&quot;]*\&quot;|\S+&quot; (or x &quot;&quot;)))</pre></details></article></html>

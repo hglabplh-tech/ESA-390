@@ -1,0 +1,12 @@
+/* REXX - EXEC RXSUM 7 5 supplies one string to the outer EXEC. */
+parse arg left right
+if left = '' then exit 8
+if right = '' then exit 8
+/* A comma separates the two arguments of this internal call. */
+call add left, right
+total = result
+say total
+exit 0
+add: procedure
+  parse arg x, y
+  return x + y

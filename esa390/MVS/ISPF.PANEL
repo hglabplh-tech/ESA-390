@@ -1,0 +1,13 @@
+OUTPUT HEAD 2 4 72 COLOR(TURQ),BRIGHT ISPF Primary Option Menu                         ES9000 / MVS
+OUTPUT ASK 4 4 12 COLOR(YELLOW) Option ===>
+FIELD OPTION 4 19 56 COLOR(TURQ),CURSOR,HILITE(USCORE)
+TEXT 7 6 0    Profile      Current user and TSO attributes
+TEXT 9 6 1    Browse       Enter 1 followed by a data set name
+TEXT 10 6 2    Edit         Enter 2 followed by a data set name
+TEXT 11 6 3    Utilities    Allocate, copy, rename and delete
+TEXT 12 6 3.4  Data sets    List private data sets
+TEXT 13 6 6    Command      TSO commands
+TEXT 15 6 S    Status       Jobs and output
+TEXT 17 6 V    VSAM         Catalog
+TEXT 19 6 X    Exit         Return to READY
+OUTPUT FOOT 23 4 70 COLOR(GREEN) F3 Exit    Enter Select    Example   1 WELCOME

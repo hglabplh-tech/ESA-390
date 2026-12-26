@@ -1,0 +1,89 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>documentation</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>documentation</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>tools/documentation.clj</p><article id='L102'><h2><a href='#L102'>-main</a></h2><small>Public · line 102</small><pre>(-main [&amp; _])</pre><p>Build both API references from the project root and print coverage totals.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} -main
+  &quot;Build both API references from the project root and print coverage totals.&quot;
+  [&amp; _]
+  (let [files (sources [&quot;src&quot; &quot;CICS/src&quot; &quot;test&quot; &quot;CICS/test&quot; &quot;tools&quot; &quot;examples&quot;] &quot;.clj&quot;)
+        units (-&gt;&gt; files (map read-unit) (filter #(seq (:functions %))) (sort-by :name)
+                   (map-indexed #(assoc %2 :url (str &quot;unit-&quot; %1 &quot;.html&quot;))) vec)
+        entries (for [u units f (:functions u)] [u f])]
+    (when (empty? units) (throw (ex-info &quot;No Clojure source files found&quot; {})))
+    (javadoc!)
+    (doseq [unit units] (reference units unit))
+    (page &quot;functions.html&quot; &quot;Clojure function index&quot;
+          (apply str (for [[u f] (sort-by (comp :sym second) entries)]
+                       (str &quot;&lt;article&gt;&quot; (link u f) &quot; · &quot; (esc (:doc f)) &quot;&lt;/article&gt;&quot;))))
+    (page &quot;index.html&quot; &quot;ESA/390 · API reference&quot;
+          (str &quot;&lt;p&gt;&quot; (count entries) &quot; Clojure definitions across &quot; (count units)
+               &quot; source files. Select a namespace or open JavaDoc for the Java adapters.&lt;/p&gt;&quot;
+               (apply str (for [u units] (str &quot;&lt;article&gt;&quot; (link u nil) &quot; · &quot; (count (:functions u))
+                                              &quot; &lt;small&gt;&quot; (esc (:path u)) &quot;&lt;/small&gt;&lt;/article&gt;&quot;)))))
+    (println (frequencies (map (comp :kind second) entries)) (str output &quot;/index.html&quot;))))</pre></details></article><article id='L44'><h2><a href='#L44'>esc</a></h2><small>Private · line 44</small><pre>(esc [value])</pre><p>Escape source and docstrings for HTML text and quoted attributes.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} esc
+  &quot;Escape source and docstrings for HTML text and quoted attributes.&quot;
+  [value]
+  (str/escape (str value) {\&amp; &quot;&amp;amp;&quot; \&lt; &quot;&amp;lt;&quot; \&gt; &quot;&amp;gt;&quot; \&quot; &quot;&amp;quot;&quot;}))</pre></details></article><article id='L89'><h2><a href='#L89'>javadoc!</a></h2><small>Private · line 89</small><pre>(javadoc! [])</pre><p>Run the installed JDK documentation tool with private members and strict diagnostics.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} javadoc!
+  &quot;Run the installed JDK documentation tool with private members and strict diagnostics.&quot;
+  []
+  (let [tool (.orElseThrow (ToolProvider/findFirst &quot;javadoc&quot;)
+                           (reify java.util.function.Supplier
+                             (get [_] (IllegalStateException. &quot;Install a full JDK with jdk.javadoc&quot;))))
+        args (concat [&quot;-quiet&quot; &quot;-private&quot; &quot;-Werror&quot; &quot;-Xdoclint:all&quot; &quot;-encoding&quot; &quot;UTF-8&quot;
+                      &quot;-docencoding&quot; &quot;UTF-8&quot; &quot;-notimestamp&quot; &quot;-top&quot; &quot;&lt;a href='{@docRoot}/../index.html'&gt;ESA/390 API&lt;/a&gt;&quot; &quot;-d&quot; (str output &quot;/java&quot;)]
+                     (map str (sources [&quot;java&quot; &quot;examples&quot;] &quot;.java&quot;)))]
+    (when-not (zero? (.run tool System/out System/err (into-array String args)))
+      (throw (ex-info &quot;JavaDoc validation failed&quot; {})))))</pre></details></article><article id='L63'><h2><a href='#L63'>link</a></h2><small>Private · line 63</small><pre>(link [unit entry])</pre><p>Link a namespace or a specific numbered definition to its detail page.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} link
+  &quot;Link a namespace or a specific numbered definition to its detail page.&quot;
+  [unit entry]
+  (str &quot;&lt;a href='&quot; (:url unit) (when entry (str &quot;#L&quot; (:line entry))) &quot;'&gt;&quot;
+       (esc (:name unit)) (when entry (str &quot;/&quot; (esc (:sym entry)))) &quot;&lt;/a&gt;&quot;))</pre></details></article><article id='L50'><h2><a href='#L50'>page</a></h2><small>Private · line 50</small><pre>(page [filename title content])</pre><p>Write a self-contained HTML page with searchable entries and offline navigation.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} page
+  &quot;Write a self-contained HTML page with searchable entries and offline navigation.&quot;
+  [filename title content]
+  (let [file (io/file output filename)]
+    (io/make-parents file)
+    (spit file
+          (str &quot;&lt;!doctype html&gt;&lt;html lang='en'&gt;&lt;meta charset='utf-8'&gt;&lt;meta name='viewport' content='width=device-width, initial-scale=1'&gt;&quot;
+               &quot;&lt;title&gt;&quot; (esc title) &quot;&lt;/title&gt;&lt;style&gt;body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}&lt;/style&gt;&quot;
+               &quot;&lt;nav&gt;&lt;a href='index.html'&gt;ESA/390 API&lt;/a&gt; · &lt;a href='java/index.html'&gt;JavaDoc&lt;/a&gt; · &lt;a href='functions.html'&gt;Function index&lt;/a&gt;&lt;/nav&gt;&quot;
+               &quot;&lt;h1&gt;&quot; (esc title) &quot;&lt;/h1&gt;&lt;input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput=\&quot;for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())\&quot;&gt;&quot;
+               content &quot;&lt;/html&gt;&quot;) :encoding &quot;UTF-8&quot;)))</pre></details></article><article id='L19'><h2><a href='#L19'>read-unit</a></h2><small>Private · line 19</small><pre>(read-unit [file])</pre><p>Read top-level source forms without loading namespaces or evaluating reader expressions.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} read-unit
+  &quot;Read top-level source forms without loading namespaces or evaluating reader expressions.&quot;
+  [file]
+  (with-open [r (LineNumberingPushbackReader. (io/reader file :encoding &quot;UTF-8&quot;))]
+    (binding [*read-eval* false]
+      (loop [unit {:path (str/replace (str file) &quot;\\&quot; &quot;/&quot;) :functions []}]
+        (let [form (read r false ::end)
+              [kind sym doc &amp; bodies] (when (seq? form) form)]
+          (case kind
+            ns (recur (assoc unit :name (str sym)
+                             :uses (set (map str (filter symbol? (tree-seq coll? seq form))))))
+            (defn defn- defmacro deftest)
+            (let [test? (= kind 'deftest)
+                  text (if test? (:doc (meta sym)) doc)
+                  args (if (map? (first bodies)) (rest bodies) bodies)
+                  arities (cond test? [[]] (vector? (first args)) [(first args)]
+                                :else (map first args))]
+              (when (or (not (string? text)) (str/blank? text))
+                (throw (ex-info &quot;Missing function documentation&quot; {:file (str file) :name sym})))
+              (recur (update unit :functions conj
+                             {:sym (str sym) :doc text :kind kind :args arities
+                              :line (:line (meta form)) :end (.getLineNumber r)})))
+            (if (= form ::end) (update unit :name #(or % (:path unit))) (recur unit))))))))</pre></details></article><article id='L70'><h2><a href='#L70'>reference</a></h2><small>Private · line 70</small><pre>(reference [units {:keys [path name uses functions url], :as unit}])</pre><p>Render signatures, visibility, docstrings, source excerpts and required namespace links.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} reference
+  &quot;Render signatures, visibility, docstrings, source excerpts and required namespace links.&quot;
+  [units {:keys [path name uses functions url] :as unit}]
+  (let [lines (vec (str/split-lines (slurp path :encoding &quot;UTF-8&quot;)))]
+    (page url name
+          (str &quot;&lt;p&gt;&quot; (esc path) &quot;&lt;/p&gt;&quot;
+               (str/join &quot; · &quot; (for [other units :when (and (not= unit other) (contains? uses (:name other)))]
+                                 (link other nil)))
+               (apply str
+                      (for [{:keys [sym args doc kind line end]} (sort-by :sym functions)]
+                        (str &quot;&lt;article id='L&quot; line &quot;'&gt;&lt;h2&gt;&lt;a href='#L&quot; line &quot;'&gt;&quot; (esc sym) &quot;&lt;/a&gt;&lt;/h2&gt;&quot;
+                             &quot;&lt;small&gt;&quot; (case kind defn- &quot;Private&quot; deftest &quot;Test&quot; defmacro &quot;Macro&quot; &quot;Public&quot;)
+                             &quot; · line &quot; line &quot;&lt;/small&gt;&lt;pre&gt;&quot;
+                             (esc (str/join &quot;\n&quot; (for [a args] (str &quot;(&quot; sym &quot; &quot; (pr-str a) &quot;)&quot;))))
+                             &quot;&lt;/pre&gt;&lt;p&gt;&quot; (esc doc) &quot;&lt;/p&gt;&lt;details&gt;&lt;summary&gt;Source&lt;/summary&gt;&lt;pre&gt;&quot;
+                             (esc (str/join &quot;\n&quot; (subvec lines (dec line) (min end (count lines)))))
+                             &quot;&lt;/pre&gt;&lt;/details&gt;&lt;/article&gt;&quot;)))))))</pre></details></article><article id='L11'><h2><a href='#L11'>sources</a></h2><small>Private · line 11</small><pre>(sources [roots suffix])</pre><p>Collect project files in stable path order without traversing build output.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} sources
+  &quot;Collect project files in stable path order without traversing build output.&quot;
+  [roots suffix]
+  (sort-by str (for [dir roots f (file-seq (io/file dir))
+                     :when (and (.isFile f) (str/ends-with? (.getName f) suffix))]
+                 f)))</pre></details></article></html>

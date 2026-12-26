@@ -1,0 +1,202 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.region-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.region-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/test/cics/region_test.clj</p><a href='unit-3.html'>cics.region</a> · <a href='unit-5.html'>cics.session</a> · <a href='unit-6.html'>cics.tables</a> · <a href='unit-7.html'>cics.translate</a> · <a href='unit-11.html'>esa390.accounts</a> · <a href='unit-14.html'>esa390.assembly</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a><article id='L98'><h2><a href='#L98'>cics-terminal</a></h2><small>Test · line 98</small><pre>(cics-terminal [])</pre><p>Drive CICS from a terminal session.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Drive CICS from a terminal session.&quot;} cics-terminal
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw (.toCharArray (str (java.util.UUID/randomUUID)))
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             tok (cp/logon! h &quot;MAIN&quot; pw)
+             reg (r/open-region h)
+             work (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable #(r/run! reg tok &quot;T001&quot; &quot;DEMO&quot;))
+             wait-for (fn [pred] (loop [i 300] (cond (pred (cp/screen h tok)) true
+                                                      (zero? i) false
+                                                      :else (do (Thread/sleep 10) (recur (dec i))))))]
+         (.start (Thread. work))
+         (is (wait-for #(= 89 (:cursor %))))
+         (cp/terminal! h tok :text &quot;CICS&quot;)
+         (cp/terminal! h tok :press :enter)
+         (is (wait-for #(and (not (:locked? %)) (.contains ((term/display %) 2) &quot;CICS&quot;))))
+         (cp/terminal! h tok :press :pf3)
+         (is (= 0 (:rc (.get work 4 java.util.concurrent.TimeUnit/SECONDS))))
+         (is (empty? (:tasks (r/snapshot reg)))))))))</pre></details></article><article id='L120'><h2><a href='#L120'>file-and-area-lifetime</a></h2><small>Test · line 120</small><pre>(file-and-area-lifetime [])</pre><p>Check file state and the lifetime of shared areas.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check file state and the lifetime of shared areas.&quot;} file-and-area-lifetime
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw (char-array &quot;Only a test password&quot;)
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             tok (cp/logon! h &quot;MAIN&quot; pw)
+             reg (r/open-region h)
+             task (fn [body]
+                    (let [source (str &quot;FTEST &quot; body &quot;\n EXEC CICS RETURN END-EXEC\n&quot;
+                                      &quot;FROW DC CL32'0007TEST'\nFBUF DS CL32&quot;)]
+                      (r/run! (assoc reg :image (r/build {&quot;panel&quot; source})) tok &quot;T001&quot; &quot;DEMO&quot;)))
+             set-state #(task (str &quot;EXEC CICS SET FILE('CUSTOMER') &quot; % &quot; END-EXEC&quot;))]
+         (is (= 0 (:rc (set-state &quot;CLOSED&quot;))))
+         (is (= 19 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
+         (is (= 0 (:rc (set-state &quot;OPEN ENABLED&quot;))))
+         (is (= 0 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
+         (is (= 0 (:rc (set-state &quot;DISABLED&quot;))))
+         (is (= 19 (:rc (r/run! reg tok &quot;T001&quot; &quot;SHOW&quot;))))
+         (is (= 0 (:rc (set-state &quot;ENABLED&quot;))))
+         (is (= 16 (:rc (task (str &quot;EXEC CICS ENQ RESOURCE('CUSTOMER') END-EXEC\n&quot;
+                                   &quot; EXEC CICS SET FILE('CUSTOMER') CLOSED END-EXEC&quot;)))))
+         (is (:open? (:file-state (r/snapshot reg))))
+         (is (= 22 (:rc (task &quot;EXEC CICS SET FILE('UNKNOWN') OPEN END-EXEC&quot;))))
+         (let [result (task (str &quot;EXEC CICS WRITE CWA FROM(FROW) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS READ CWA INTO(FBUF) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS PUT TS QUEUE('MESSAGE') FROM(FBUF) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS WRITE TD QUEUE('OUTPUT') FROM(FBUF) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS WRITE TWA FROM(FBUF) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS READ TWA INTO(FROW) LENGTH(32) END-EXEC\n&quot;
+                                 &quot; EXEC CICS WRITE COMMAREA FROM(FROW) LENGTH(32) END-EXEC&quot;))]
+           (is (= &quot;0007TEST&quot; (t/text (:commarea result))))
+           (is (= [2 2] ((juxt :ts :td) (r/snapshot reg)))))
+         (is (empty? (:locks (r/snapshot reg)))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>layouts</a></h2><small>Test · line 9</small><pre>(layouts [])</pre><p>Compare assembled CICS offsets with the region layout.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compare assembled CICS offsets with the region layout.&quot;} layouts
+  (let [a (asm/assemble (str (slurp &quot;CICS/copy/TABLES.mac&quot;) &quot;CHECK CSECT\n END&quot;))]
+    (doseq [[k fields] t/layout]
+      (is (= (t/width k) ((:dsects a) k)))
+      (doseq [[field p] fields]
+        (is (= p ((:symbols a) (keyword (.toUpperCase (str (name k) (name field))))))))))
+  (doseq [x [&quot; EXEC CICS ABEND&quot; &quot; EXEC CICS WRONG END-EXEC&quot;
+             &quot; EXEC CICS READ FILE('F') END-EXEC&quot; &quot; EXEC CICS GET TWA INTO(X) LENGTH(300) END-EXEC&quot;]]
+    (is (thrown? Exception (tr/translate x)))))</pre></details></article><article id='L184'><h2><a href='#L184'>response-and-isolation</a></h2><small>Test · line 184</small><pre>(response-and-isolation [])</pre><p>Check response codes and isolation between transactions.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check response codes and isolation between transactions.&quot;} response-and-isolation
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [tok (accounts/login host &quot;MAIN&quot;)
+             reg (r/open-region host)
+             prepare (fn [body]
+                       (assoc reg :image (r/build {&quot;panel&quot; (str &quot;FTEST &quot; body
+                              &quot;\n EXEC CICS RETURN END-EXEC\nFROW DC CL32'0007TEST'\nFBUF DS CL32\nFRC DS F&quot;)})))
+             task #(r/run! (prepare %) tok &quot;T001&quot; &quot;DEMO&quot;)
+             read-op &quot;EXEC CICS READ FILE('CUSTOMER') INTO(FBUF) RIDFLD(FROW) LENGTH(32) &quot;
+             write-op &quot;EXEC CICS WRITE FILE('CUSTOMER') FROM(FROW) RIDFLD(FROW) LENGTH(32) END-EXEC\n &quot;]
+         (is (= 0 (:rc (task (str read-op &quot;RESP(FRC) END-EXEC\n L 5,FRC\n CHI 5,13\n BNE ABORT&quot;)))))
+         (doseq [kind [&quot;ON&quot; &quot;HANDLE CONDITION&quot;]]
+           (is (= 0 (:rc (task (str &quot;EXEC CICS &quot; kind &quot; NOTFND(MISS) END-EXEC\n &quot;
+                                      read-op &quot;END-EXEC\n B ABORT\nMISS CHI 15,13\n BNE ABORT&quot;))))))
+         (is (= 0 (:rc (task &quot;EXEC CICS SET FILE('CUSTOMER') CLOSED END-EXEC\n EXEC CICS SYNCPOINT ROLLBACK END-EXEC&quot;))))
+         (is (:open? (:file-state (r/snapshot reg))))
+         (is (= &quot;0007&quot; (t/text (:commarea (task (str
+                     &quot;EXEC CICS PUT COMMAREA FROM(FROW) LENGTH(4) END-EXEC\n &quot;
+                     &quot;EXEC CICS SYNCHPOINT COMMIT END-EXEC\n &quot;
+                     &quot;EXEC CICS PUT COMMAREA FROM(FBUF) LENGTH(4) END-EXEC\n &quot;
+                     &quot;EXEC CICS SYNCPOINT ROLLBACK END-EXEC&quot;))))))
+         (let [before (select-keys (r/snapshot reg) [:file :ts :td :cwa])]
+           (is (= 0 (:rc (task (str write-op
+                  &quot;EXEC CICS WRITEQ TS QUEUE('MESSAGE') FROM(FROW) LENGTH(32) END-EXEC\n &quot;
+                  &quot;EXEC CICS WRITEQ TD QUEUE('OUTPUT') FROM(FROW) LENGTH(32) END-EXEC\n &quot;
+                  &quot;EXEC CICS PUT CWA FROM(FROW) LENGTH(32) END-EXEC\n &quot;
+                  &quot;EXEC CICS SYNCPOINT ROLLBACK END-EXEC&quot;)))))
+           (is (= before (select-keys (r/snapshot reg) [:file :ts :td :cwa]))))
+         (let [held (prepare (str write-op &quot;EXEC CICS RECEIVE INTO(FBUF) LENGTH(32) END-EXEC\n &quot;
+                                  &quot;EXEC CICS SYNCPOINT COMMIT END-EXEC&quot;))
+               reader (prepare (str read-op &quot;END-EXEC&quot;))
+               worker (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable
+                                                        #(r/run! held tok &quot;T001&quot; &quot;DEMO&quot;))]
+           (.start (Thread. worker))
+           (try
+             (loop [left 300]
+               (when (and (pos? left) (zero? (nth @(:page reg) 680)))
+                 (Thread/sleep 10) (recur (dec left))))
+             (is (= 1 (nth @(:page reg) 680)))
+             (is (= 13 (:rc (r/run! reader tok &quot;T002&quot; &quot;DEMO&quot;))))
+             (finally (cp/terminal! host tok :press :enter)))
+           (is (= 0 (:rc (.get worker 5 java.util.concurrent.TimeUnit/SECONDS))))
+           (is (= 0 (:rc (r/run! reader tok &quot;T002&quot; &quot;DEMO&quot;))))))))))</pre></details></article><article id='L156'><h2><a href='#L156'>task-continuations</a></h2><small>Test · line 156</small><pre>(task-continuations [])</pre><p>Resume suspended tasks after terminal input.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Resume suspended tasks after terminal input.&quot;} task-continuations
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw (char-array &quot;Only a test password&quot;)
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             tok (cp/logon! h &quot;MAIN&quot; pw)
+             m (atom {:cp h :regions {&quot;MAIN&quot; (r/open-region h)}
+                      :transaction {:tok tok :user &quot;MAIN&quot;}})
+             compile-phase #(get (cics.compiler/application &quot;MAIN&quot; &quot;MYAPP&quot; % nil) :image)
+             phase (fn [option] (compile-phase
+                       (str &quot;MYENTRY EXEC CICS RETURN TRANSID('NEXT') &quot; option
+                            &quot; COMMAREA(MYDATA) LENGTH(4) END-EXEC\nMYDATA DC CL4'TEST'&quot;)))
+             directory {&quot;WAIT&quot; (phase &quot;&quot;) &quot;FAST&quot; (phase &quot;IMMEDIATE&quot;)
+                        &quot;NEXT&quot; (compile-phase (str &quot;MYENTRY EXEC CICS READ COMMAREA INTO(MYBUF) LENGTH(4) END-EXEC\n&quot;
+                                                   &quot; CLC MYBUF(4),EXPECT\n BNE BADVAL\n EXEC CICS RETURN END-EXEC\n&quot;
+                                                   &quot;BADVAL EXEC CICS ABEND END-EXEC\nMYBUF DS CL4\nEXPECT DC CL4'TEST'&quot;))}
+             issue #(cics.session/command! m %)]
+         (with-redefs [cp/cics-directory! (fn [_ _ _ id _] (directory id))]
+           (is (= &quot;NEXT&quot; (:next (issue &quot;WAIT&quot;))))
+           (is (= 0 (:rc (issue &quot;RESUME&quot;))))
+           (is (thrown? Exception (issue &quot;RESUME&quot;)))
+           (let [res (issue &quot;FAST&quot;)]
+             (is (= &quot;NEXT&quot; (get-in res [:eib :trnid])))
+             (is (= 0 (:rc res))))
+           (is (empty? (:tasks (r/snapshot (get-in @m [:regions &quot;MAIN&quot;])))))))))))</pre></details></article><article id='L20'><h2><a href='#L20'>transactions</a></h2><small>Test · line 20</small><pre>(transactions [])</pre><p>Exercise transaction execution against a temporary region.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise transaction execution against a temporary region.&quot;} transactions
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw (.toCharArray (str (java.util.UUID/randomUUID)))
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             _ (cp/admin! h &quot;CREATE USER TELLER 64K&quot;)
+             main (cp/logon! h &quot;MAIN&quot; pw) viewer (accounts/login h &quot;TELLER&quot;)
+             reg (r/open-region h) call #(r/run! reg main &quot;T001&quot; %)]
+         (is (= 8 (:rc (r/run! reg viewer &quot;T002&quot; &quot;SAVE&quot;))))
+         (is (= 8 (:rc (call &quot;NONE&quot;))))
+         (is (= 0 (:rc (call &quot;SAVE&quot;))))
+         (is (= &quot;0001HARRY GLAB&quot; (t/text (:commarea (call &quot;AREA&quot;)))))
+         (is (= 12 (:rc (call &quot;FAIL&quot;))))
+         (is (= 14 (:rc (call &quot;SAVE&quot;))))
+         (is (= 0 (:rc (r/run! reg viewer &quot;T002&quot; &quot;SHOW&quot;))))
+         (is (.contains (first (term/display (cp/screen h viewer))) &quot;HARRY GLAB&quot;))
+         (let [{:keys [file td ts locks tasks journal]} (r/snapshot reg)]
+           (is (= [&quot;0001&quot;] (keys file))) (is (= 1 td ts))
+           (is (empty? locks)) (is (empty? tasks)) (is (= &quot;COMMIT&quot; (:event (first journal)))))
+         (let [image (r/build {&quot;panel&quot; (str &quot;HOLD EXEC CICS ENQ RESOURCE('CUSTOMER') END-EXEC\n&quot;
+                                             &quot; EXEC CICS RECEIVE INTO(REPLY) LENGTH(64) END-EXEC\n&quot;
+                                             &quot; EXEC CICS DEQ RESOURCE('CUSTOMER') END-EXEC\n&quot;
+                                             &quot; EXEC CICS RETURN END-EXEC\nREPLY DS CL64&quot;)})
+               held (assoc reg :image image)
+               work (java.util.concurrent.FutureTask. ^java.util.concurrent.Callable #(r/run! held main &quot;T001&quot; &quot;DEMO&quot;))]
+           (.start (Thread. work))
+           (try
+             (loop [left 150]
+               (when (and (pos? left) (empty? (:locks (r/snapshot reg))))
+                 (Thread/sleep 10) (recur (dec left))))
+             (is (= 1 (count (:locks (r/snapshot reg)))))
+             (is (= 16 (:rc (r/run! reg viewer &quot;T002&quot; &quot;SHOW&quot;))))
+             (is (= 16 (:rc (call &quot;SHOW&quot;))))
+             (finally (cp/terminal! h main :press :pf3)))
+           (is (= 0 (:rc (.get work 3 java.util.concurrent.TimeUnit/SECONDS))))
+           (is (empty? (:locks (r/snapshot reg))))))))))</pre></details></article><article id='L59'><h2><a href='#L59'>work-unit-boundaries</a></h2><small>Test · line 59</small><pre>(work-unit-boundaries [])</pre><p>Verify commit and rollback at work-unit boundaries.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Verify commit and rollback at work-unit boundaries.&quot;} work-unit-boundaries
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [pw (.toCharArray (str (java.util.UUID/randomUUID)))
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             tok (cp/logon! h &quot;MAIN&quot; pw)
+             reg (r/disk-region h (str root &quot;/data.img&quot;))
+             run (fn [s] (r/run! (assoc reg :image (r/build {&quot;panel&quot; s})) tok &quot;T001&quot; &quot;DEMO&quot;))]
+         (is (= 0 (:rc (r/run! reg tok &quot;T001&quot; &quot;SAVE&quot;))))
+         (is (= 0 (:rc (run &quot;MODIFY EXEC CICS READ FILE('CUSTOMER') UPDATE INTO(REC) RIDFLD(REC) LENGTH(32) END-EXEC
+ MVC REC+4(4),NEWVAL
+ EXEC CICS REWRITE FILE('CUSTOMER') FROM(REC) RIDFLD(REC) LENGTH(32) END-EXEC
+ EXEC CICS SYNCPOINT END-EXEC
+ EXEC CICS DELETE FILE('CUSTOMER') RIDFLD(REC) END-EXEC
+ EXEC CICS SYNCPOINT ROLLBACK END-EXEC
+ EXEC CICS RETURN END-EXEC
+REC DC CL32'0001'
+NEWVAL DC CL4'TEST'&quot;))))
+         (is (.startsWith (t/text (get-in (r/snapshot reg) [:file &quot;0001&quot;])) &quot;0001TEST&quot;))
+         (is (= &quot;PASS&quot; (t/text (:commarea (run &quot;CA EXEC CICS ADDRESS COMMAREA(ADDR) END-EXEC
+ EXEC CICS RETURN COMMAREA(TEXT) LENGTH(4) END-EXEC
+ADDR DS F
+TEXT DC C'PASS'&quot;)))))
+         (is (= 22 (:rc (run &quot;SIZETEST EXEC CICS PUT TWA FROM(TEXT) LENGTH(65) END-EXEC
+ EXEC CICS RETURN END-EXEC
+TEXT DS CL65&quot;))))
+         (is (thrown? Exception (run &quot;FAILURE EXEC CICS ENQ RESOURCE('OUTPUT') END-EXEC
+ SR 2,2
+ DR 4,2
+ EXEC CICS RETURN END-EXEC&quot;)))
+         (is (empty? (:locks (r/snapshot reg))))
+         (is (empty? (:tasks (r/snapshot reg))))
+         (is (= 0 (:rc (run &quot;DELETER EXEC CICS DELETE FILE('CUSTOMER') RIDFLD(IDENT) END-EXEC
+ EXEC CICS RETURN END-EXEC
+IDENT DC C'0001'&quot;))))
+         (is (empty? (:file (r/snapshot (r/disk-region h (str root &quot;/data.img&quot;)))))))))))</pre></details></article></html>

@@ -1,0 +1,7 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.accounts</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.accounts</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/accounts.clj</p><a href='unit-50.html'>esa390.cp</a><article id='L6'><h2><a href='#L6'>login</a></h2><small>Public · line 6</small><pre>(login [h uid])</pre><p>Signs in an isolated test account.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} login
+  &quot;Signs in an isolated test account.&quot;
+  [h uid]
+  (let [pw (char-array &quot;Temporary test fixture&quot;)]
+    (when-not (get-in @(:state h) [:users uid :credential])
+      (cp/password! h uid pw))
+    (cp/logon! h uid pw)))</pre></details></article></html>

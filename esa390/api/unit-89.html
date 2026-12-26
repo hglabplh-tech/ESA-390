@@ -1,0 +1,34 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.mvs-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.mvs-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/mvs_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a><article id='L8'><h2><a href='#L8'>finish</a></h2><small>Private · line 8</small><pre>(finish [read-job])</pre><p>Wait with time limit for the end of the test job.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} finish
+  &quot;Wait with time limit for the end of the test job.&quot;
+  [read-job]
+  (loop [n 500]
+    (let [r (read-job)]
+      (if (and (:active r) (pos? n)) (do (Thread/sleep 10) (recur (dec n))) r))))</pre></details></article><article id='L16'><h2><a href='#L16'>guest</a></h2><small>Test · line 16</small><pre>(guest [])</pre><p>Run an installed MVS guest in a temporary CP directory.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Run an installed MVS guest in a temporary CP directory.&quot;} guest
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! root)]
+       (let [main (accounts/login h &quot;MAIN&quot;) c #(cp/command! h main %)]
+         (c &quot;MSG OPERATOR INSTALL CMS MAIN AB&quot;)
+         (c &quot;ACCESS 191 A&quot;)
+         (c &quot;MSG OPERATOR CREATE USER MVSG 1M&quot;)
+         (c &quot;MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN&quot;)
+         (let [t (accounts/login h &quot;MVSG&quot;) m #(cp/command! h t %)]
+           (is (= :mvs (m &quot;QUERY SYSTEM&quot;)))
+           (is (thrown? Exception (m &quot;S MULTI&quot;)))
+           (is (thrown? Exception (m &quot;IPL 251&quot;)))
+           (is (= &quot;MVS READY MVS001&quot; (m &quot;IPL 250&quot;)))
+           (is (= 1 (:id (m &quot;S MULTI&quot;))))
+           (let [r (finish #(m &quot;D JOB 1&quot;))]
+             (is (= 2 (:tasks r)))
+             (is (= [&quot;CHILD POST&quot; &quot;PARENT READY&quot;] (:output r))))
+           (m &quot;S DEMO&quot;)
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 2&quot;)))))
+           (c &quot;WRITE J1 JCL A //SUB JOB\n//GO EXEC PGM=MULTI&quot;)
+           (is (= 3 (:id (c &quot;SUBMIT J1 JCL A TO MVSG&quot;))))
+           (is (= 0 (:rc (finish #(c &quot;RECEIVE MVS MVSG 3&quot;)))))
+           (c &quot;WRITE BAD ASSEMBLE A BAD CSECT\n USING BAD,12\n LA 1,ECB\n SVC 1\n SVC 3\nECB DC F'0'\n END BAD&quot;)
+           (is (= 4 (:id (c &quot;SUBMIT BAD ASSEMBLE A TO MVSG&quot;))))
+           (is (= &quot;WAIT deadlock&quot; (:error (finish #(m &quot;D JOB 4&quot;)))))
+           (is (= :stopped (m &quot;Z EOD&quot;))))))
+     (with-open [h (cp/open! root)]
+       (is (= &quot;MVS READY MVS001&quot; (cp/command! h (accounts/login h &quot;MVSG&quot;) &quot;IPL 250&quot;)))))))</pre></details></article></html>

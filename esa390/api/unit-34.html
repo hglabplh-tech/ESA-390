@@ -1,0 +1,45 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.disks</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.disks</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/disks.clj</p><a href='unit-15.html'>esa390.assets</a> · <a href='unit-30.html'>esa390.classic</a> · <a href='unit-40.html'>esa390.cmsfs</a> · <a href='unit-137.html'>esa390.vm-version</a><article id='L13'><h2><a href='#L13'>allocate</a></h2><small>Public · line 13</small><pre>(allocate [db root uid addr])</pre><p>Reuse the assigned FBA volume or format a new image.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} allocate
+  &quot;Reuse the assigned FBA volume or format a new image.&quot;
+  [db root uid addr]
+  (let [m (get-in db [:users uid :disks addr])]
+    (if m
+      (do (check (and (= [uid addr] (:source m)) (= &quot;RW&quot; (:mode m))
+                      (= :fba (get-in db [:volumes (:volume m) :kind]))) &quot;Existing address is not a private FBA disk&quot;)
+          (fs/operate (merge (get-in db [:volumes (:volume m)]) m) :list nil nil) db)
+      (let [id (first (remove (:volumes db) (map #(format &quot;D%05d&quot; %) (range 1 100000))))
+            path (str (io/file root (str uid &quot;-&quot; addr &quot;-&quot; id &quot;.fba&quot;)))
+            vol {:kind :fba :path path :vm-version ver/current :units 2048}
+            m {:source [uid addr] :mode &quot;RW&quot; :volume id :start 2 :length 2046}]
+        (check (not (.exists (io/file path))) &quot;Refusing to overwrite an unregistered disk image&quot;)
+        (disk/format! path :fba id 2048)
+        (fs/operate (merge vol m) :init nil nil)
+        (-&gt; db (assoc-in [:volumes id] vol) (assoc-in [:users uid :disks addr] m))))))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L40'><h2><a href='#L40'>install</a></h2><small>Public · line 40</small><pre>(install [db root uid layout])</pre><p>Set up the requested CMS disks and program links.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} install
+  &quot;Set up the requested CMS disks and program links.&quot;
+  [db root uid layout]
+  (check (and (get-in db [:users uid]) (not (#{:mvs :vse} (get-in db [:users uid :system])))
+              (#{&quot;AB&quot; &quot;ABC&quot;} layout)) &quot;INSTALL CMS user AB or ABC&quot;)
+  (let [db (allocate db root &quot;MAIN&quot; &quot;193&quot;)
+        db (reduce #(allocate %1 root uid %2) db
+                   (if (or (= uid &quot;SYSLOG&quot;) (= uid &quot;MAIN&quot;) (= layout &quot;ABC&quot;)) [&quot;191&quot; &quot;192&quot; &quot;193&quot;] [&quot;191&quot; &quot;192&quot;]))
+        m (get-in db [:users &quot;MAIN&quot; :disks &quot;193&quot;])
+        disk (merge (get-in db [:volumes (:volume m)]) m)
+        existing (set (fs/operate disk :list nil nil))
+        linked (reduce link-programs db (keys (:users db)))]
+    (doseq [member [&quot;GRAPH.EXEC&quot; &quot;DIAGDEMO.EXEC&quot; &quot;DIAGALL.EXEC&quot; &quot;ISPFDEMO.EXEC&quot; &quot;KEYSET.XEDIT&quot; &quot;NOTE.EXEC&quot; &quot;HETUNZIP.EXEC&quot; &quot;FILELIST.EXEC&quot; &quot;FLINIT.XEDIT&quot; &quot;FLACT.XEDIT&quot; &quot;XEDIT.EXEC&quot; &quot;PROFILE.XEDIT&quot; &quot;STAMP.XEDIT&quot; &quot;HELLO.EXEC&quot; &quot;RXPANEL.EXEC&quot;]
+            :let [id (s/replace member &quot;.&quot; &quot; &quot;)] :when (not (existing id))]
+      (fs/operate disk :write id (assets/text (str &quot;CMS/&quot; member))))
+    (when (= uid &quot;EPROP&quot;)
+      (let [a (get-in db [:users uid :disks &quot;191&quot;])
+            own (merge (get-in db [:volumes (:volume a)]) a)
+            present (set (fs/operate own :list nil nil))]
+        (doseq [member [&quot;ONLINE&quot; &quot;OFFUSER&quot;] :let [id (str member &quot; EXEC&quot;)] :when (not (present id))]
+          (fs/operate own :write id (assets/text (str &quot;CMS/&quot; member &quot;.EXEC&quot;))))))
+    (-&gt; linked (assoc-in [:users uid :system] :cms) (assoc-in [:users uid :protected] true))))</pre></details></article><article id='L31'><h2><a href='#L31'>link-programs</a></h2><small>Private · line 31</small><pre>(link-programs [db uid])</pre><p>Linkes MAIN 193 as a read-only program volume 195.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} link-programs
+  &quot;Linkes MAIN 193 as a read-only program volume 195.&quot;
+  [db uid]
+  (let [m (get-in db [:users &quot;MAIN&quot; :disks &quot;193&quot;]) current (get-in db [:users uid :disks &quot;195&quot;])]
+    (if (or (= uid &quot;SYSLOG&quot;) (= uid &quot;MAIN&quot;) (#{:mvs :vse} (get-in db [:users uid :system]))) db
+      (do (check (or (nil? current) (= [&quot;MAIN&quot; &quot;193&quot;] (:source current))) (str uid &quot; has another 195 disk&quot;))
+          (assoc-in db [:users uid :disks &quot;195&quot;] (assoc m :mode &quot;R&quot;))))))</pre></details></article></html>

@@ -1,0 +1,18 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.formats</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.formats</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/formats.clj</p><article id='L473'><h2><a href='#L473'>check</a></h2><small>Public · line 473</small><pre>(check [kind value])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [kind value]
+  (if-let [ks (parts kind)]
+    (do (when-not (and (vector? value) (= (count ks) (count value)))
+          (throw (ex-info &quot;Adressfelder fehlen&quot; {:kind kind :value value})))
+        (mapv check ks value))
+    (let [[lo hi] (bounds kind)]
+      (when-not (and lo (integer? value) (&lt;= lo value hi))
+        (throw (ex-info &quot;Feld außerhalb des Wertebereichs&quot;
+                        {:kind kind :value value :bounds [lo hi]})))
+      value)))</pre></details></article><article id='L487'><h2><a href='#L487'>operands</a></h2><small>Public · line 487</small><pre>(operands [fmt xs])</pre><p>Checks the number, order and value ranges of the format operands.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} operands
+  &quot;Checks the number, order and value ranges of the format operands.&quot;
+  [fmt xs]
+  (let [ks (columns fmt)]
+    (when-not (and ks (= (count ks) (count xs)))
+      (throw (ex-info &quot;Falsche Operandenzahl&quot; {:format fmt :expected ks :got xs})))
+    (mapv check ks xs)))</pre></details></article></html>

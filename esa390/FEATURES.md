@@ -1,0 +1,36 @@
+# ESA/390 0.82.4 features
+
+[Start the machine](START.md) · [Command reference](COMMANDS.md) · [Regression results](REGRESSION-0.82.4.md)
+
+## Operator changes in 0.82.4
+
+- Preview missing CMS timestamps on one writable FBA minidisk with `ADDRESS HOST 'MIGRATE DATES A CHECK'`. Review capacity, back up the stopped VM and use APPLY only on the intended disk.
+- Run the supplied [DATEMIG EXEC](CMS/DATEMIG.EXEC) for the same operation. Migration requires MAIN or OPERATOR and an enabling HOST policy.
+- Keep existing disks online without reformatting. `LISTFILES * * A (ALLDATES` and `FILELIST * * A (ALLDATES` show creation and last update in UTC. A dash indicates missing information. A tilde marks an estimate based on migration time.
+- Follow the [operator guide](README-0.82.4.md) to install and verify SYSPROF, check disconnected guests and sign on to TSO.
+
+## CP and terminals
+
+- [Manage users and privileges](PRIVILEGES.md), guest sessions, storage, disks, spool routing and operator messages.
+- Maintain OPERATOR A through MAIN D. At CP IPL, [SYSPROF EXEC](SERVICES.md) can issue AUTOLOG for installed guests. TSO requires a separate user sign-on.
+- Use local 3270 screens, network terminals, login panels and [guest EBCDIC code pages](CODEPAGE.md). Convert compatible text files with ICONV.
+- Compare configuration versions and plan [offline migrations](MIGRATION.md) independently of CMS directory dates.
+
+## CMS workspace
+
+- Access minidisks, manage file definitions, browse directories with [FILELIST](FILELIST.md) and edit records with [XEDIT](XEDIT.md).
+- Process reader, punch, printer and tape data. Combine filters, sources and sinks with [CMS Pipelines](PIPE.md).
+- Compile, display and decode [3270 panels](PANELS.md). Configure key assignments and run editor macros.
+
+## Programming and automation
+
+- [Assemble and link programs](COMMANDS.md#08-language-processors-and-linkage) using guest assembler, C90, PL/I, FORTRAN 77 or COBOL facilities. Use the batch chapter for the corresponding job steps.
+- Run EXEC2 or REXX. Use [EXECIO](EXECIO.md) for record, spool and CP operations. Collect output in stems and check return codes before issuing another command.
+- Register [ADDRESS handlers](RXENV.md) in REXX, C, PL/I or assembler. RESIDENT and SYSTEM services can retain state. SYSTEM requests are serialized.
+- Use [HOST](HOST.md) for controlled file exchange and [TCP/IP](TCPIP.md) for permitted network operations.
+
+## Guest operating systems
+
+- Submit jobs to [DOS/VSE](VSE/README.md), inspect catalogs and phases, and define CICS programs, maps and transactions.
+- Work with the [MVS console](MVS/README.md), submit batch jobs and manage allocated data sets from [TSO](MVS/TSO.md).
+- Consult the [coverage index](COMMAND-INDEX.md) for aliases and reference-only names. Each teaching implementation supports a subset of the corresponding IBM environment.

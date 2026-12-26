@@ -1,0 +1,13 @@
+/* REXX - MVS/TSO one-shot and persistent command output */
+address tso 'USERID' with output stem WHO.
+saved = rc
+say who.0 saved
+do i = 1 to who.0
+  say who.i
+end
+address command 'SET RETURN DATA RESULTS.'
+address mvs 'USERID'
+saved = rc
+say results.0 saved
+address command 'SET RETURN DATA OFF'
+exit saved

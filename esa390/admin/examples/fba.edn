@@ -1,0 +1,5 @@
+{:migration-version 1
+ :from-version "VM-CFG-00174e47-ac7f-4805-937a-a8f6f6bcc3fc"
+ :to-version "VM-CFG-88174e47-ac7f-4805-937a-a8f6f6bcc3fc"
+ :operations [{:op :default :path [:volumes :* :block-size]
+               :where {:kind :fba} :value 512}]}

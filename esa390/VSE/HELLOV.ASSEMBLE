@@ -1,0 +1,8 @@
+* Print one line through the VSE supervisor and end the job.
+         COPY VSE
+HELLOV   CSECT
+         USING HELLOV,12
+         VPRINT TEXT,24
+         VEOJ 0
+TEXT     DC CL24'HELLO FROM DOS/VSE'
+         END HELLOV

@@ -1,0 +1,12 @@
+OUTPUT HEAD 2 4 72 COLOR(TURQ),BRIGHT ISPF Primary Option Menu                         ES9000 / CMS
+OUTPUT ASK 4 4 12 COLOR(YELLOW) Option ===>
+FIELD OPTION 4 19 56 COLOR(TURQ),CURSOR,HILITE(USCORE)
+TEXT 7 6 0    Profile      Current CMS session profile
+TEXT 9 6 1    Browse       Enter 1 followed by fn ft fm
+TEXT 10 6 2    Edit         Enter 2 followed by fn ft fm
+TEXT 11 6 3    Utilities    Copy, rename, erase and disk information
+TEXT 12 6 3.4  File list    List files by name, type and mode
+TEXT 14 6 6    Command      CMS commands
+TEXT 16 6 S    Status       Reader spool files
+TEXT 18 6 X    Exit         Return to CMS
+OUTPUT FOOT 23 4 70 COLOR(GREEN) F3 Exit    Enter Select    Example   1 PROFILE EXEC A

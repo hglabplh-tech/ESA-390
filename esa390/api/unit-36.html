@@ -1,0 +1,90 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cms.het</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cms.het</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cms/het.clj</p><a href='unit-72.html'>esa390.host-io</a><article id='L60'><h2><a href='#L60'>advance</a></h2><small>Private · line 60</small><pre>(advance [{:keys [path offset size modified], :as state} op])</pre><p>Opens only for the job and positions to the next block or file boundary.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} advance
+  &quot;Opens only for the job and positions to the next block or file boundary.&quot;
+  [{:keys [^File path offset size modified] :as state} op]
+  (io/call!
+   (fn []
+     (check (and (= size (.length path)) (= modified (.lastModified path))) &quot;Tape changed, remount&quot;)
+     (with-open [f (RandomAccessFile. path &quot;r&quot;)]
+       (.seek f offset)
+       (loop [p state out (ByteArrayOutputStream.)]
+         (let [[next kind data :as result] (record! f p)]
+           (cond
+             (and (= op &quot;FSF&quot;) (= kind :data)) (recur next out)
+             (= op &quot;EXTRACT&quot;)
+             (if (= kind :data)
+               (do (check (&lt;= (+ (.size out) (alength ^bytes data)) 3145719) &quot;File exceeds CMS binary limit&quot;)
+                   (.write out ^bytes data 0 (alength ^bytes data))
+                   (recur next out))
+               (if (pos? (.size out)) [next :data (.toByteArray out)] [next :mark nil]))
+             :else result)))))))</pre></details></article><article id='L15'><h2><a href='#L15'>bunzip</a></h2><small>Private · line 15</small><pre>(bunzip [raw])</pre><p>Uses the local decoder without shell for BZIP2 and limits output.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} bunzip
+  &quot;Uses the local decoder without shell for BZIP2 and limits output.&quot;
+  [^bytes raw]
+  (check (.canExecute (File. &quot;/usr/bin/bzip2&quot;)) &quot;HET BZIP2 requires /usr/bin/bzip2&quot;)
+  (let [builder (ProcessBuilder. ^java.util.List [&quot;/usr/bin/bzip2&quot; &quot;-dc&quot;])
+        _ (.clear (.environment builder))
+        proc (.start (.redirectError builder java.lang.ProcessBuilder$Redirect/DISCARD))
+        writer (Thread. (fn []
+                          (try (with-open [out (.getOutputStream proc)] (.write out raw))
+                               (catch java.io.IOException _ nil))))]
+    (try
+      (.start writer)
+      (with-open [in (.getInputStream proc)]
+        (let [data (.readNBytes in 2097153)]
+          (check (&lt;= (alength data) 2097152) &quot;HET block exceeds 2 MiB&quot;)
+          (check (zero? (.waitFor proc)) &quot;Invalid HET BZIP2 block&quot;)
+          data))
+      (finally (.destroyForcibly proc) (.join writer)))))</pre></details></article><article id='L9'><h2><a href='#L9'>check</a></h2><small>Private · line 9</small><pre>(check [condition msg])</pre><p>Rejects faulty band data before the advancement.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Rejects faulty band data before the advancement.&quot;
+  [condition msg]
+  (when-not condition (throw (ex-info msg {}))))</pre></details></article><article id='L93'><h2><a href='#L93'>command</a></h2><small>Public · line 93</small><pre>(command [state line store!])</pre><p>Returns the following state and response, and the write callback must be successful before the advancement.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} command
+  &quot;Returns the following state and response, and the write callback must be successful before the advancement.&quot;
+  [state line store!]
+  (let [[_ op id] (re-matches #&quot;TAPE\s+(READ|EXTRACT|FSF|FSR|REWIND|STATUS|UNLOAD)(?:\s+([A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]))?&quot;
+                              (s/upper-case (s/trim line)))]
+    (check state &quot;No tape mounted on 181&quot;)
+    (check (and op (if (= op &quot;EXTRACT&quot;) id (or (nil? id) (= op &quot;READ&quot;)))) &quot;TAPE READ [name type mode] | FSR | FSF | REWIND | STATUS | UNLOAD&quot;)
+    (let [[p kind ^bytes data] (case op
+                                 &quot;STATUS&quot; [state :ready]
+                                 &quot;UNLOAD&quot; [nil :unloaded]
+                                 &quot;REWIND&quot; [(assoc state :file 1 :block 0 :offset 0 :previous 0) :bot]
+                                 (advance state op))
+          read? (and data (#{&quot;READ&quot; &quot;EXTRACT&quot;} op))]
+      (when (and read? id)
+        (store! id (str &quot;ESABIN1 &quot; (.encodeToString (Base64/getEncoder) data))))
+      [p (cond-&gt; (assoc (select-keys p [:file :block :offset]) :device &quot;181&quot; :status kind
+                        :rc (case kind :mark 4 :eot 8 0))
+           data (assoc :length (alength data))
+           (and read? id) (assoc :output id)
+           (and read? (nil? id)) (assoc :hex (apply str (map #(format &quot;%02X&quot; (bit-and 255 %)) (take 64 data)))))])))</pre></details></article><article id='L35'><h2><a href='#L35'>expand-block</a></h2><small>Private · line 35</small><pre>(expand-block [method raw])</pre><p>Unpacks the entire band block after the last segment with a fixed output limit.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} expand-block
+  &quot;Unpacks the entire band block after the last segment with a fixed output limit.&quot;
+  [method ^bytes raw]
+  (case method
+    0 raw
+    1 (with-open [in (InflaterInputStream. (ByteArrayInputStream. raw))]
+        (let [data (.readNBytes in 2097153)]
+          (check (&lt;= (alength data) 2097152) &quot;HET block exceeds 2 MiB&quot;)
+          data))
+    2 (bunzip raw)
+    (throw (ex-info &quot;Reserved HET compression&quot; {}))))</pre></details></article><article id='L81'><h2><a href='#L81'>mount</a></h2><small>Public · line 81</small><pre>(mount [path])</pre><p>Check the local tape before inserting, and only the host console can select paths.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} mount
+  &quot;Check the local tape before inserting, and only the host console can select paths.&quot;
+  [path]
+  (let [state (io/call! (fn []
+                          (let [f (.getCanonicalFile (File. ^String path))]
+                            (check (and (.isFile f) (pos? (.length f))) &quot;Expected nonempty HET file&quot;)
+                            {:path f :modified (.lastModified f) :size (.length f)
+                             :offset 0 :previous 0 :file 1 :block 0})))]
+    (advance state &quot;READ&quot;)
+    state))</pre></details></article><article id='L115'><h2><a href='#L115'>read-file</a></h2><small>Public · line 115</small><pre>(read-file [state])</pre><p>Read one mounted tape file through its next mark without exposing the host path.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-21&quot;} read-file
+  &quot;Read one mounted tape file through its next mark without exposing the host path.&quot;
+  [state]
+  (check state &quot;No tape mounted on 181&quot;)
+  (advance state &quot;EXTRACT&quot;))</pre></details></article><article id='L48'><h2><a href='#L48'>record!</a></h2><small>Private · line 48</small><pre>(record! [f state])</pre><p>Decode one physical HET chain before expanding its payload.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-21&quot;} record!
+  &quot;Decode one physical HET chain before expanding its payload.&quot;
+  [^RandomAccessFile f state]
+  (if-let [b (try (esa390.dasd.Het/read f (:previous state))
+                  (catch java.io.IOException e (throw (ex-info (.getMessage e) {} e))))]
+    (let [next (assoc state :offset (.next b) :previous (.previous b))]
+      (if-let [data (.data b)]
+        [(update next :block inc) :data (expand-block (.codec b) data)]
+        [(-&gt; next (assoc :block 0) (update :file inc)) :mark nil]))
+    [state :eot nil]))</pre></details></article></html>

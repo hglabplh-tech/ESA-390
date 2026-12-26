@@ -1,0 +1,173 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.panel-stream</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.panel-stream</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/panel_stream.clj</p><a href='unit-16.html'>esa390.attributes3270</a> · <a href='unit-127.html'>esa390.subsystem3270</a><article id='L125'><h2><a href='#L125'>addr</a></h2><small>Public · line 125</small><pre>(addr [v i])</pre><p>Determines the screen address.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} addr
+  &quot;Determines the screen address.&quot;
+  [v i]
+  (check (= 17 (v i)) &quot;Expected SBA&quot;)
+  (let [a (.indexOf t/codes (v (inc i))) b (.indexOf t/codes (v (+ i 2)))]
+    (check (and (&lt;= 0 a 29) (&lt;= 0 b)) &quot;Invalid address&quot;) (+ (* 64 a) b)))</pre></details></article><article id='L63'><h2><a href='#L63'>bind-key</a></h2><small>Public · line 63</small><pre>(bind-key [bindings arg])</pre><p>Assigns a command to the function key.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} bind-key
+  &quot;Assigns a command to the function key.&quot;
+  [bindings arg]
+  (let [[k action] (s/split arg #&quot;\s+&quot; 2) key (s/upper-case k)]
+    (check (and (contains? t/aids (keyword (s/lower-case key))) (not (s/blank? action))
+                (&lt;= (count action) 255)) &quot;Invalid AID or command&quot;)
+    (assoc bindings key (printable action))))</pre></details></article><article id='L55'><h2><a href='#L55'>build</a></h2><small>Public · line 55</small><pre>(build [fields])</pre><p>Creates the panel model.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} build
+  &quot;Creates the panel model.&quot;
+  [fields]
+  (let [ids (keep :id fields)]
+    (check (= (count ids) (count (set ids))) &quot;Duplicate field name&quot;)
+    (t/build-panel fields)))</pre></details></article><article id='L8'><h2><a href='#L8'>check</a></h2><small>Public · line 8</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L219'><h2><a href='#L219'>convert!</a></h2><small>Public · line 219</small><pre>(convert! [read-file write-file op arg])</pre><p>Writes the requested counter form of PANEL or STREAM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} convert!
+  &quot;Writes the requested counter form of PANEL or STREAM.&quot;
+  [read-file write-file op arg]
+  (let [[spec target] (s/split (s/upper-case arg) #&quot;\s+AS\s+&quot; 2)
+        compile? (= op &quot;COMPILE&quot;) in (if compile? &quot;PANEL&quot; &quot;STREAM&quot;) out (if compile? &quot;STREAM&quot; &quot;PANEL&quot;)
+        src (file-spec spec in) dest (if target (file-spec target out) (s/replace src #&quot; \w+ &quot; (str &quot; &quot; out &quot; &quot;)))
+        value (check (read-file src) (str &quot;Missing &quot; src))
+        data (if compile? (encode (parse-source value)) (source (decode value)))]
+    (when-not compile? (check (nil? (read-file dest)) &quot;PANEL exists. Use AS newname [mode]&quot;))
+    (write-file dest data) dest))</pre></details></article><article id='L177'><h2><a href='#L177'>decode</a></h2><small>Public · line 177</small><pre>(decode [text])</pre><p>Reconstruct the model from the stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode
+  &quot;Reconstruct the model from the stream.&quot;
+  [text]
+  (try
+    (let [lines (s/split-lines text)
+          page (second (re-matches #&quot;ESA3270 2 (Cp273|Cp1141|Cp1047)&quot; (or (first lines) &quot;&quot;)))
+          raw? (and (nil? page) (not= &quot;ESA3270 1&quot; (first lines)))
+          records (if raw? [(str &quot;DATA &quot; (s/replace text #&quot;\s+&quot; &quot;&quot;))] (next lines))
+          {:keys [ids bindings bytes]}
+          (reduce (fn [m line]
+                    (let [[op a b] (s/split line #&quot; &quot; 3)]
+                      (case op
+                        &quot;DATA&quot; (do (check (and (nil? b) (re-matches #&quot;(?:[a-fA-F0-9]{2})+&quot; a)
+                                               (&lt;= (+ (count (:bytes m)) (/ (count a) 2)) 16384)) &quot;Bad hex&quot;)
+                                   (update m :bytes into (map #(Integer/parseInt % 16) (re-seq #&quot;..&quot; a))))
+                        &quot;ID&quot; (let [i (parse-long a)]
+                               (check (and i (&lt;= 0 i) (not (get-in m [:ids i]))
+                                           (re-matches #&quot;[A-Z][A-Z0-9_]{0,30}&quot; b)) &quot;Bad ID&quot;)
+                               (assoc-in m [:ids i] b))
+                        &quot;KEY&quot; (update m :bindings bind-key (str a &quot; &quot; b))
+                        (throw (ex-info &quot;Bad record&quot; {})))))
+                  {:bytes [] :bindings (sorted-map) :ids {}} records)
+          stored (or page &quot;Cp037&quot;)]
+      (binding [t/*stream-page* stored]
+        (let [panel {:fields (decode-bytes bytes ids) :bindings bindings}
+          checked (parse-source (source panel))]
+      (check (= bytes (:stream (build (:fields checked)))) &quot;Cannot reconstruct fields&quot;)
+      checked)))
+    (catch Exception e (throw (ex-info (str &quot;Invalid STREAM &quot; (.getMessage e)) {} e)))))</pre></details></article><article id='L133'><h2><a href='#L133'>decode-bytes</a></h2><small>Public · line 133</small><pre>(decode-bytes [v ids])</pre><p>Decomposes the stored byte sequence into panel data.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-bytes
+  &quot;Decomposes the stored byte sequence into panel data.&quot;
+  [v ids]
+  (check (and (&lt;= 3 (count v) 16384) (= [245 195] (subvec v 0 2))) &quot;Expected F5 C3&quot;)
+  (loop [i 2 fields []]
+    (if (= i (count v))
+      (do (check (every? #(&lt; % (count fields)) (keys ids)) &quot;Unknown ID index&quot;)
+          (check (= v (:stream (build fields))) &quot;Noncanonical or unsupported stream&quot;)
+          fields)
+      (let [p (mod (inc (addr v i)) t/size)
+            tag (v (+ i 3))
+            _ (check (#{29 41} tag) &quot;Expected SF/SFE&quot;)
+            j (if (= tag 41) (+ i 5 (* 2 (v (+ i 4)))) (+ i 5))
+            attrs (if (= tag 41) (into (sorted-map) (map vec (partition 2 (subvec v (+ i 5) j)))) {})
+            a (.indexOf t/codes (if (= tag 41) (attrs 192) (v (+ i 4))))
+            cursor (= 19 (v j)) start (if cursor (inc j) j)
+            end (loop [j start] (if (&gt;= (v j) 64) (recur (inc j)) j))
+            w (mod (- (addr v end) p) t/size)
+            input (not (bit-test a 5)) id (ids (count fields))
+            f {:id (or id (when (or (seq attrs) (odd? a) (bit-test a 4) (= 4 (bit-and a 12)) input (not= w (- end start))) (str &quot;F&quot; (inc (count fields)))))
+               :row (inc (quot p 80)) :col (inc (mod p 80)) :width w
+               :xa (dissoc attrs 192) :mdt (odd? a) :selectable (= 4 (bit-and a 12))
+               :skip (and (not input) (bit-test a 4)) :input input :numeric (and input (bit-test a 4)) :cursor cursor
+               :bright (= 8 (bit-and a 12)) :hidden (= 12 (bit-and a 12))
+               :text (decode-text (subvec v start end))}]
+        (check (and (&lt;= 1 w 80) (not (neg? a))) &quot;Invalid field width or attribute&quot;)
+        (recur (+ end 5) (conj fields f))))))</pre></details></article><article id='L13'><h2><a href='#L13'>decode-text</a></h2><small>Public · line 13</small><pre>(decode-text [bs])</pre><p>Decodes the characters of the panel stream.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} decode-text
+  &quot;Decodes the characters of the panel stream.&quot;
+  [bs] (String. (byte-array (map unchecked-byte bs)) (t/encoding)))</pre></details></article><article id='L72'><h2><a href='#L72'>define-style</a></h2><small>Public · line 72</small><pre>(define-style [styles spec])</pre><p>Puts a named, reusable attribute bundle in the local panel definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} define-style
+  &quot;Puts a named, reusable attribute bundle in the local panel definition.&quot;
+  [styles spec]
+  (let [[k opts] (s/split (s/upper-case spec) #&quot;\s+&quot; 2)]
+    (check (and opts (re-matches #&quot;[A-Z][A-Z0-9_]*&quot; k)) &quot;Expected attribute name and options&quot;)
+    (assoc styles k (s/replace opts #&quot;\s+&quot; &quot;,&quot;))))</pre></details></article><article id='L114'><h2><a href='#L114'>encode</a></h2><small>Public · line 114</small><pre>(encode [{:keys [fields bindings]}])</pre><p>Serializes fields and key assignments as STREAM.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} encode
+  &quot;Serializes fields and key assignments as STREAM.&quot;
+  [{:keys [fields bindings]}]
+  (check (seq fields) &quot;Empty panel&quot;)
+  (s/join &quot;\n&quot; (concat [(if (= &quot;Cp037&quot; (t/encoding)) &quot;ESA3270 1&quot; (str &quot;ESA3270 2 &quot; (t/encoding)))]
+                       (for [bs (partition-all 32 (:stream (build fields)))]
+                         (str &quot;DATA &quot; (apply str (map #(format &quot;%02X&quot; %) bs))))
+                       (keep-indexed (fn [i f] (when (:id f) (str &quot;ID &quot; i &quot; &quot; (:id f)))) fields)
+                       (keys-text bindings))))</pre></details></article><article id='L25'><h2><a href='#L25'>field</a></h2><small>Public · line 25</small><pre>(field [cmd arg])</pre><p>Processes the definition of a screen field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} field
+  &quot;Processes the definition of a screen field.&quot;
+  [cmd arg]
+  (let [named (#{&quot;FIELD&quot; &quot;OUTPUT&quot;} cmd)
+        [id spec] (if named (s/split arg #&quot;\s+&quot; 2) [nil arg])
+        [row col tail] (rest (re-matches #&quot;(\d+)\s+(\d+)\s(.*)&quot; spec))
+        [width opts value] (if named (rest (re-matches #&quot;(\d+)(?:\s+(\S+)(?:\s(.*))?)?&quot; (or tail &quot;&quot;))) [(str (count tail)) &quot;-&quot; tail])
+        [opts value] (loop [o opts v value]
+                       (if-let [[_ flag rest] (and named v (re-matches #&quot;(?i)([A-Z]+\([A-Z0-9-]+\))(?:\s(.*))?&quot; v))]
+                         (recur (str o &quot;,&quot; flag) rest) [o v]))
+        flags (set (s/split (s/upper-case (or opts &quot;-&quot;)) #&quot;,&quot;))
+        f {:row (parse-long row) :col (parse-long col) :width (parse-long width)
+            :text (printable (or value &quot;&quot;)) :input (and (= cmd &quot;FIELD&quot;) (not (some flags [&quot;PROTECTED&quot; &quot;SKIP&quot; &quot;TYPE(OUTPUT)&quot;])))
+           :xa (xa/parse flags) :mdt (flags &quot;MDT&quot;) :skip (flags &quot;SKIP&quot;) :selectable (flags &quot;SELECTABLE&quot;) :id (some-&gt; id s/upper-case)
+           :bright (or (= cmd &quot;TITLE&quot;) (flags &quot;BRIGHT&quot;) (flags &quot;INTENS(HIGH)&quot;))
+           :numeric (flags &quot;NUMERIC&quot;) :hidden (or (flags &quot;HIDDEN&quot;) (flags &quot;INTENS(NON)&quot;)) :cursor (flags &quot;CURSOR&quot;)}]
+    (check (and (#{&quot;FIELD&quot; &quot;OUTPUT&quot; &quot;TEXT&quot; &quot;TITLE&quot;} cmd)
+                (or (not named) (re-matches #&quot;[A-Z][A-Z0-9_]{0,30}&quot; (:id f)))
+                (&lt;= (count (filter flags [&quot;INTENS(LOW)&quot; &quot;INTENS(HIGH)&quot; &quot;INTENS(NON)&quot;])) 1)
+                (not (and (:selectable f) (or (:bright f) (:hidden f))))
+                (or (:input f) (not (some flags [&quot;UNPROT&quot; &quot;TYPE(INPUT)&quot;])) )
+                (or named (empty? (:xa f)))
+                (or (:input f) (not (or (:numeric f) (:cursor f) (get (:xa f) 193))))
+                (not (and (:hidden f) (or (:bright f) (seq (:text f)))))
+                (or (not (:numeric f)) (re-matches #&quot;[0-9]*&quot; (:text f)))
+                (every? integer? [(:row f) (:col f) (:width f)])
+                (&lt;= 1 (:width f) 80)) &quot;Invalid field, flags or text&quot;)
+    f))</pre></details></article><article id='L208'><h2><a href='#L208'>file-spec</a></h2><small>Public · line 208</small><pre>(file-spec [arg type])</pre><p>Resolves the CMS file specification for conversion.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} file-spec
+  &quot;Resolves the CMS file specification for conversion.&quot;
+  [arg type]
+  (let [[name a b c] (s/split (s/upper-case (s/trim arg)) #&quot;\s+&quot;)
+        [mode extra] (if (= a type) [b c] [a b])
+        name (s/replace name (re-pattern (str &quot;\\.&quot; type &quot;$&quot;)) &quot;&quot;)]
+    (check (and (not extra) (re-matches #&quot;[A-Z0-9@$#]{1,8}&quot; name)
+                (re-matches #&quot;[A-Z]&quot; (or mode &quot;A&quot;))) &quot;Expected name [mode]&quot;)
+    (str name &quot; &quot; type &quot; &quot; (or mode &quot;A&quot;))))</pre></details></article><article id='L109'><h2><a href='#L109'>keys-text</a></h2><small>Public · line 109</small><pre>(keys-text [bindings])</pre><p>Formats the key assignment as source text.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} keys-text
+  &quot;Formats the key assignment as source text.&quot;
+  [bindings] (for [[k v] (sort bindings)] (str &quot;KEY &quot; k &quot; &quot; v)))</pre></details></article><article id='L88'><h2><a href='#L88'>parse-source</a></h2><small>Public · line 88</small><pre>(parse-source [text])</pre><p>Read the textual PANEL definition.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} parse-source
+  &quot;Read the textual PANEL definition.&quot;
+  [text]
+  (let [result (reduce
+                (fn [m [i raw]]
+                  (let [line (s/triml raw) [cmd arg] (s/split line #&quot;\s+&quot; 2) op (s/upper-case cmd)]
+                    (try
+                      (cond (or (empty? line) (s/starts-with? line &quot;*&quot;)) m
+                            (= op &quot;)ATTR&quot;) (assoc m :definitions true)
+                            (= op &quot;)BODY&quot;) (assoc m :definitions false)
+                            (= op &quot;)END&quot;) m
+                            (:definitions m) (update m :styles define-style line)
+                            (= op &quot;ATTR&quot;) (update m :styles define-style arg)
+                            (= op &quot;KEY&quot;) (update m :bindings bind-key arg)
+                            :else (let [fs (conj (:fields m) (styled (:styles m) op arg))]
+                                    (build fs) (assoc m :fields fs)))
+                      (catch Exception e (throw (ex-info (str &quot;PANEL line &quot; (inc i) &quot; &quot; (.getMessage e)) {} e))))))
+                {:styles {} :fields [] :bindings (sorted-map)} (map-indexed vector (s/split-lines text)))]
+    (check (seq (:fields result)) &quot;Empty panel&quot;) (dissoc result :styles :definitions)))</pre></details></article><article id='L18'><h2><a href='#L18'>printable</a></h2><small>Public · line 18</small><pre>(printable [v])</pre><p>Check the displayability of the signs.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} printable
+  &quot;Check the displayability of the signs.&quot;
+  [v]
+  (let [bs (t/ebcdic v)]
+    (check (and (= v (decode-text bs)) (every? #(&gt;= % 64) bs)) (str &quot;Invalid text for &quot; (t/encoding))) v))</pre></details></article><article id='L162'><h2><a href='#L162'>source</a></h2><small>Public · line 162</small><pre>(source [{:keys [fields bindings]}])</pre><p>Creates the readable PANEL source.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} source
+  &quot;Creates the readable PANEL source.&quot;
+  [{:keys [fields bindings]}]
+  (s/join &quot;\n&quot;
+    (concat
+      (for [{:keys [id input row col width text bright hidden numeric cursor xa mdt skip selectable]} fields
+            :let [flags (s/join &quot;,&quot; (concat (xa/options xa) (remove nil? [(when mdt &quot;MDT&quot;) (when skip &quot;SKIP&quot;) (when selectable &quot;SELECTABLE&quot;) (when numeric &quot;NUMERIC&quot;) (when bright &quot;BRIGHT&quot;)
+                                                  (when hidden &quot;HIDDEN&quot;) (when cursor &quot;CURSOR&quot;)])))] ]
+        (if id
+          (str (if input &quot;FIELD &quot; &quot;OUTPUT &quot;) id &quot; &quot; row &quot; &quot; col &quot; &quot; width &quot; &quot;
+               (or (not-empty flags) &quot;-&quot;) (when (seq text) (str &quot; &quot; text)))
+          (str (if bright &quot;TITLE &quot; &quot;TEXT &quot;) row &quot; &quot; col &quot; &quot; text)))
+      (keys-text bindings))))</pre></details></article><article id='L80'><h2><a href='#L80'>styled</a></h2><small>Public · line 80</small><pre>(styled [styles op arg])</pre><p>Solves a named attribute exclusively in the option field.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} styled
+  &quot;Solves a named attribute exclusively in the option field.&quot;
+  [styles op arg]
+  (let [[_ head key tail] (and (#{&quot;FIELD&quot; &quot;OUTPUT&quot;} op)
+                               (re-matches #&quot;(?i)(\S+\s+\d+\s+\d+\s+\d+\s+)ATTR\(([A-Z0-9_]+)\)(.*)&quot; arg))]
+    (field op (if key (str head (check (styles (s/upper-case key)) &quot;Undefined attribute&quot;) tail) arg))))</pre></details></article></html>

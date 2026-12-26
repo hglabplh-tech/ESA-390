@@ -1,0 +1,86 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.pli19-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.pli19-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/pli19_test.clj</p><a href='unit-26.html'>esa390.cdevices</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-81.html'>esa390.lab</a> · <a href='unit-102.html'>esa390.pli18-test</a><article id='L25'><h2><a href='#L25'>contracts</a></h2><small>Test · line 25</small><pre>(contracts [])</pre><p>Exercise result checks, activation rules and ON handlers.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Exercise result checks, activation rules and ON handlers.&quot;} contracts
+  (is (= [&quot;caught&quot;] (unit &quot;DCL V FIXED BIN(7);ON OVERFLOW PUT LIST('caught');V=200;&quot;)))
+  (is (= [&quot;abc 9&quot;] (unit &quot;PUT LIST(F(),ALT()); F:PROC RETURNS(CHAR(3)); RETURN('abcdef');
+      ALT:ENTRY() RETURNS(FIXED BIN); RETURN(9); END F;&quot;)))
+  (is (= [&quot;1&quot;] (unit &quot;DCL I FIXED BIN INIT(1);CALL SETX(I);PUT LIST(I);
+      SETX:PROC(X) OPTIONS(BYVALUE); DCL X FIXED BIN; X=2; END SETX;&quot;)))
+  (is (thrown-with-msg? ArithmeticException #&quot;overflow&quot; (unit &quot;PUT LIST(F());F:PROC RETURNS(FIXED BIN(7));RETURN(200);END F;&quot;)))
+  (doseq [body [
+                &quot;PUT LIST(F());F:PROC RETURNS(CHAR(2));END F;&quot;
+                &quot;PUT LIST(F());F:PROC RETURNS(POINTER);RETURN(3);END F;&quot;
+                &quot;CALL F();F:PROC;CALL F();END F;&quot;
+                &quot;CALL F(1);F:PROC(X) OPTIONS(BYADDR);DCL X FIXED BIN;END F;&quot;
+                &quot;CALL F();F:PROC RECURSIVE;CALL F();END F;&quot;]]
+    (is (thrown? IllegalArgumentException (unit body)) body)))</pre></details></article><article id='L15'><h2><a href='#L15'>control</a></h2><small>Test · line 15</small><pre>(control [])</pre><p>Check post-test loops, early transfers, array bounds and editing.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check post-test loops, early transfers, array bounds and editing.&quot;} control
+  (is (= [&quot;TOTAL 007.50&quot;] (#'old/run-unit (slurp &quot;CMS/PLLOOP.PLI&quot;) {})))
+  (is (= [&quot;4 8&quot;] (unit &quot;DCL I FIXED BIN INIT(0); DCL N FIXED BIN INIT(0);
+    DO UNTIL(I&gt;=4); I=I+1; IF I=2 THEN ITERATE; N=N+I; END;
+    DO WHILE(I&gt;0); IF N=8 THEN LEAVE; I=I-1; END; PUT LIST(I,N);&quot;)))
+  (is (= [&quot;ABCDEF&quot;] (unit &quot;DCL S CHAR(10) VAR INIT('AB'); S=S||'CDEF'; PUT LIST(S);&quot;)))
+  (is (thrown? IllegalArgumentException (unit &quot;DCL A(2) FIXED BIN; A(3)=0;&quot;)))
+  (is (thrown? IllegalArgumentException (unit &quot;DCL I FIXED BIN; DO I=1 TO 4 BY 0; END;&quot;))))</pre></details></article><article id='L41'><h2><a href='#L41'>dispatch</a></h2><small>Test · line 41</small><pre>(dispatch [])</pre><p>Check typed overloads and concurrent use of one translation.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check typed overloads and concurrent use of one translation.&quot;} dispatch
+  (let [p (esa390.pli.Pli. (slurp &quot;CMS/PLPROC.PLI&quot;))
+        jobs (doall (repeatedly 4 #(future
+                                    (let [out (atom [])]
+                                      (.run p (cd/batch {} (fn [line] (swap! out conj line)))
+                                            (reify java.util.function.BooleanSupplier
+                                              (getAsBoolean [_] false)))
+                                      @out))))]
+    (doseq [job jobs] (is (= [&quot;INT DEC F24 F53 VAR8 OTHER&quot; &quot;5 120 25&quot;] @job))))
+  (is (= [&quot;1 2 3&quot;] (unit &quot;DCL I FIXED DEC(9,2); DCL J FIXED DEC(9,3);
+      DCL G GENERIC(A WHEN(FIXED DEC(9,2)),B WHEN(FIXED DEC(9,3)),C WHEN(*,*));
+      PUT LIST(G(I),G(J),G(I,J)); A:PROC(X);RETURN(1);END A;
+      B:PROC(X);RETURN(2);END B; C:PROC(X,Y);RETURN(3);END C;&quot;)))
+  (is (thrown-with-msg? IllegalArgumentException #&quot;ambiguous&quot;
+        (esa390.pli.Pli. &quot;T:PROC; DCL I FIXED BIN(31);
+         DCL G GENERIC(A WHEN(*,FIXED BIN(31)),B WHEN(FIXED BIN(31),*));
+         CALL G(I,I); A:PROC(X,Y);END A; B:PROC(X,Y);END B; END T;&quot;))))</pre></details></article><article id='L60'><h2><a href='#L60'>guest</a></h2><small>Test · line 60</small><pre>(guest [])</pre><p>Compile, assemble, start and link programs on a fresh CMS disk.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Compile, assemble, start and link programs on a fresh CMS disk.&quot;} guest
+  (sandbox
+   (fn [root]
+     (with-open [h (cp/open! (lab/create! (str root &quot;/state&quot;)))]
+       (let [pw (char-array &quot;temporary-passphrase&quot;)
+             _ (cp/password! h &quot;MAIN&quot; pw)
+             tok (cp/logon! h &quot;MAIN&quot; pw)
+             cmd #(cp/command! h tok %)
+             run (fn [command] (let [r (cmd command)] (is (= 0 (:rc r)) command) (:response r)))]
+         (run &quot;PLI PLPROC A (ASM&quot;)
+         (cmd &quot;ASSEMBLE PLPROC&quot;)
+         (cmd &quot;LOAD PLPROC&quot;)
+         (is (= [&quot;INT DEC F24 F53 VAR8 OTHER&quot; &quot;5 120 25&quot;] (run &quot;START&quot;) (run &quot;RUN PLPROC&quot;)))
+         (run &quot;PLI PLMAIN A (OBJECT&quot;)
+         (run &quot;PLI PLUS A (OBJECT&quot;)
+         (cmd &quot;ERASE PLMAIN PLI A&quot;)
+         (run &quot;PLILINK PLTEST PLMAIN PLUS&quot;)
+         (is (= [&quot;42&quot;] (run &quot;RUN PLTEST&quot;)))
+         (run &quot;PLI PLMIX A (TEXT&quot;)
+         (is (= [&quot;42 42&quot; &quot;FORTRAN OK&quot; &quot;TOTAL=0015&quot;] (run &quot;RUN PLMIX&quot;)))
+         (cmd &quot;CC PLFROMC A&quot;)
+         (is (= [&quot;42&quot;] (run &quot;CRUN PLFROMC A&quot;)))
+         (run &quot;PLI PLUS A (CALLABLE&quot;)
+         (let [prefix (first (str/split (slurp &quot;CMS/CALLASM.ASSEMBLE&quot;) #&quot;\* R2 = caller&quot;))
+               source (str (str/replace prefix &quot;CSTUB&quot; &quot;PLSTUB&quot;)
+                           &quot;         DS 0F\nARG1     DC F'45'\nARG2     DC F'-3'\n&quot;
+                           &quot;PLIST    DC A(ARG1)\n         DC A(ARG2+2147483648)\nSAVE     DS 18F\n&quot;
+                           (cmd &quot;TYPE PLUS PLICALL A&quot;) &quot;\n         END CALLASM&quot;)]
+           (cmd (str &quot;WRITE PLSMOKE ASSEMBLE A &quot; source))
+           (cmd &quot;ASSEMBLE PLSMOKE&quot;)
+           (run &quot;LOAD PLSMOKE (START&quot;)))))))</pre></details></article><article id='L93'><h2><a href='#L93'>practical</a></h2><small>Test · line 93</small><pre>(practical [])</pre><p>Check lexical visibility, preserved state, pointer dispatch and strings.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Check lexical visibility, preserved state, pointer dispatch and strings.&quot;} practical
+  (is (= [&quot;1 2 3&quot;] (unit &quot;PUT LIST(NEXT(),NEXT(),NEXT());
+      NEXT:PROC RETURNS(FIXED BIN); DCL I FIXED BIN STATIC INIT(0);
+      I=I+1;RETURN(I); END NEXT;&quot;)))
+  (is (= [&quot;42&quot;] (unit &quot;PUT LIST(OUTER(40)); OUTER:PROC(X) RETURNS(FIXED BIN);
+      DCL X FIXED BIN; RETURN(INNER()); INNER:PROC RETURNS(FIXED BIN);
+      RETURN(X+2); END INNER; END OUTER;&quot;)))
+  (is (= [&quot;P C S&quot;] (unit &quot;DCL V PTR; DCL T CHAR(8); DCL S CHAR(3);
+      DCL G GENERIC(P WHEN(PTR),C WHEN(CHAR(*)),SHORT WHEN(CHAR(3)));
+      PUT LIST(G(V),G(T),G(S)); P:PROC(X);RETURN('P');END P;
+      C:PROC(X);RETURN('C');END C; SHORT:PROC(X);RETURN('S');END SHORT;&quot;)))
+  (is (= [&quot;ABC 3 2 cba&quot;] (unit &quot;DCL T CHAR(12) VAR INIT('  abc  ');
+      T=TRIM(T); PUT LIST(UPPER(T),LENGTH(T),INDEX(T,'b'),REVERSE(T));&quot;)))
+  (is (= [&quot;zero&quot;] (unit &quot;DCL I FIXED BIN;ON ZERODIVIDE PUT LIST('zero');I=10/0;&quot;)))
+  (is (thrown-with-msg? IllegalArgumentException #&quot;no matching&quot;
+        (esa390.pli.Pli. &quot;T:PROC; DCL G GENERIC(F WHEN(PTR));
+                          CALL G('bad'); F:PROC(X); END F; END T;&quot;))))</pre></details></article><article id='L9'><h2><a href='#L9'>unit</a></h2><small>Private · line 9</small><pre>(unit [body])</pre><p>Run a complete MAIN body through the existing guest test driver.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} unit
+  &quot;Run a complete MAIN body through the existing guest test driver.&quot;
+  [body]
+  (#'old/unit body))</pre></details></article></html>

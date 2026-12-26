@@ -1,0 +1,28 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.literal-pools</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.literal-pools</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/literal_pools.clj</p><a href='unit-55.html'>esa390.directives</a><article id='L7'><h2><a href='#L7'>emit-pool</a></h2><small>Private · line 7</small><pre>(emit-pool [rows pending])</pre><p>Outputs the pre-marked literals at the collection point.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-20&quot;} emit-pool
+  &quot;Outputs the pre-marked literals at the collection point.&quot;
+  [rows pending]
+  (if (empty? pending) rows
+    (into (conj rows (d/parse nil :DS &quot;0D&quot;))
+          (sort-by (comp - :align first :data) pending))))</pre></details></article><article id='L15'><h2><a href='#L15'>expand</a></h2><small>Public · line 15</small><pre>(expand [rows])</pre><p>Replaces literal references with symbols and inserts the pools.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} expand
+  &quot;Replaces literal references with symbols and inserts the pools.&quot;
+  [rows]
+  (loop [[row &amp; more] rows out [] pool [] names {} id 0]
+    (cond
+      (nil? row) (emit-pool out pool)
+      (#{:LTORG :END} (:directive row))
+      (let [end? (= :END (:directive row))
+            prefix (if end? out (conj out row))]
+        (recur more (cond-&gt; (emit-pool prefix pool) end? (conj row)) [] {} id))
+      (:operands row)
+      (let [[args pending lookup counter]
+            (reduce
+             (fn [[args p m i] x]
+               (if-not (s/starts-with? x &quot;=&quot;) [(conj args x) p m i]
+                 (if-let [name (get m x)] [(conj args name) p m i]
+                   (let [name (str &quot;@@LIT&quot; i)
+                         entry (d/parse (keyword name) :DC (subs x 1))]
+                     (d/check (= 1 (count (:data entry))) &quot;Ein Literal erwartet&quot; x)
+                     [(conj args name) (conj p (assoc entry :literal x)) (assoc m x name) (inc i)]))))
+             [[] pool names id] (:operands row))]
+        (recur more (conj out (assoc row :operands args)) pending lookup counter))
+      :else (recur more (conj out row) pool names id))))</pre></details></article></html>

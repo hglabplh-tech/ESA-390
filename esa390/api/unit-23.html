@@ -1,0 +1,35 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.cards</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.cards</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>src/esa390/cards.clj</p><article id='L17'><h2><a href='#L17'>preprocess</a></h2><small>Public · line 17</small><pre>(preprocess [source mode])</pre><p>Join columns 16–71 before removing remarks. Keep free-format input intact.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-25&quot;} preprocess
+  &quot;Join columns 16–71 before removing remarks. Keep free-format input intact.&quot;
+  [source mode]
+  (let [rows (s/split-lines source)
+        fixed (case mode
+                :fixed true :free false
+                :auto (let [lines (remove s/blank? rows)]
+                        (and (seq lines)
+                             (or (every? #(= 80 (count %)) lines)
+                                 (some #(and (= 80 (count %)) (re-matches #&quot;\d{8}&quot; (subs % 72))) lines)
+                                 (some (fn [[a b]] (and (= 72 (count a)) (not= \space (last a))
+                                                        (s/starts-with? b &quot;               &quot;)))
+                                       (partition 2 1 lines))))))]
+    (if-not fixed source
+      (loop [lines rows n 1 pending nil out []]
+        (if-let [row (first lines)]
+          (let [fail #(throw (ex-info (str &quot;Assembler card &quot; n &quot;: &quot; %) {:card n}))
+                _ (when (&gt; (count row) 80) (fail &quot;longer than 80 columns&quot;))
+                card (str row (apply str (repeat (- 80 (count row)) &quot; &quot;)))
+                comment (and (nil? pending) (or (s/starts-with? card &quot;*&quot;) (s/starts-with? card &quot;.*&quot;)))
+                _ (when (and pending (not (s/blank? (subs card 0 15))))
+                    (fail &quot;continuation requires blank columns 1-15&quot;))
+                text (str pending (subs card (if pending 15 0) 71))
+                more (and (not comment) (not= \space (nth card 71)))]
+            (recur (next lines) (inc n) (when more text)
+                   (if more out (conj out (if comment &quot;&quot; (statement (s/trimr text)))))))
+          (if pending (throw (ex-info &quot;Missing continuation card&quot; {:card (dec n)}))
+            (s/join &quot;\n&quot; out)))))))</pre></details></article><article id='L7'><h2><a href='#L7'>statement</a></h2><small>Private · line 7</small><pre>(statement [line])</pre><p>Remove remarks at the first unquoted blank after the operand.</p><details><summary>Source</summary><pre>(defn- ^{:static true :edit &quot;2026-12-25&quot;} statement
+  &quot;Remove remarks at the first unquoted blank after the operand.&quot;
+  [line]
+  (if-let [[_ head op body] (re-matches #&quot;(\S*\s+(\S+)\s+)(.*)&quot; line)]
+    (str (s/trimr head)
+         (when-not (#{&quot;CSECT&quot; &quot;DSECT&quot; &quot;LTORG&quot; &quot;EJECT&quot; &quot;ANOP&quot; &quot;MEND&quot;} (s/upper-case op))
+           (str &quot; &quot; (re-find #&quot;(?:[^\s']|'[^']*')*&quot; body))))
+    line))</pre></details></article></html>

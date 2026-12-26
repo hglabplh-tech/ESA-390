@@ -1,0 +1,21 @@
+000000* Compare the edited report field with the numeric value.
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. COBNUM.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       77 QUANTITY PIC S9(4) COMP VALUE 12.
+       77 PRICE PIC S9(3)V99 COMP-3 VALUE 3.25.
+       77 TOTAL PIC S9(6)V99 COMP-3.
+       77 REPORT-AMOUNT PIC ZZ,ZZ9.99.
+       77 DEBIT-AMOUNT PIC ZZZ9.99CR.
+       PROCEDURE DIVISION.
+           COMPUTE TOTAL = QUANTITY * PRICE.
+      * Apply the edit mask only after the calculation.
+           MOVE TOTAL TO REPORT-AMOUNT.
+           DISPLAY 'TOTAL=' REPORT-AMOUNT.
+           SUBTRACT 40 FROM TOTAL.
+           MOVE TOTAL TO DEBIT-AMOUNT.
+           DISPLAY 'DEBIT=' DEBIT-AMOUNT.
+           MOVE DEBIT-AMOUNT TO PRICE.
+           DISPLAY 'ROUNDTRIP=' PRICE.
+           STOP RUN.

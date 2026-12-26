@@ -1,0 +1,24 @@
+         COPY TASK
+PTEST    CSECT
+         USING PTEST,12
+         LHI 0,21
+         PTCREATE WORKER
+         LR 6,1
+         ATTACH OTHER
+         PTJOIN 6
+         LR 7,0
+         WAIT DONE
+         LHI 8,42
+         SR 7,8
+         LR 15,7
+         SVC 3
+WORKER   PTLOCK LOCK
+         AR 0,0
+         PTUNLOCK LOCK
+         PTEXIT 0
+OTHER    POST DONE
+         SR 15,15
+         SVC 3
+LOCK     DC F'0'
+DONE     DC F'0'
+         END PTEST

@@ -1,0 +1,3 @@
+      PROGRAM PLF77
+      PRINT *, 'FORTRAN OK'
+      END

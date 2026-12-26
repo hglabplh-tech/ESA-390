@@ -1,0 +1,36 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>cics.tables</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>cics.tables</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>CICS/src/cics/tables.clj</p><a href='unit-14.html'>esa390.assembly</a> · <a href='unit-15.html'>esa390.assets</a> · <a href='unit-25.html'>esa390.cc</a><article id='L18'><h2><a href='#L18'>check</a></h2><small>Public · line 18</small><pre>(check [v msg])</pre><p>Raise the supplied error when a precondition fails.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} check
+  &quot;Raise the supplied error when a precondition fails.&quot;
+  [v msg] (when-not v (throw (ex-info msg {}))) v)</pre></details></article><article id='L66'><h2><a href='#L66'>entry</a></h2><small>Public · line 66</small><pre>(entry [tables table id])</pre><p>Searches an active row over the first key field and rejects missing or blocked entries.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} entry
+  &quot;Searches an active row over the first key field and rejects missing or blocked entries.&quot;
+  [tables table id]
+  (let [k (ffirst (layout table))]
+    (check (some #(when (and (= id (k %)) (= 1 (:enable %))) %) (tables table))
+           (str &quot;Unknown or disabled &quot; table &quot; &quot; id))))</pre></details></article><article id='L51'><h2><a href='#L51'>load-tables</a></h2><small>Public · line 51</small><pre>(load-tables [source])</pre><p>Read and check the static tables of the regional programme.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} load-tables
+  &quot;Read and check the static tables of the regional programme.&quot;
+  [source]
+  (let [{:keys [symbols bytes]} (asm/assemble source)
+        addresses (mapv #(symbols (keyword (str (name %) &quot;BASE&quot;))) static)]
+    (into {} (for [[table offset end] (map vector static addresses (conj (subvec addresses 1) (count bytes)))
+                   :let [n (cc/number-of (subvec bytes offset (+ offset 4))) size (width table)
+                         _ (check (= end (+ offset 4 (* size n))) (str &quot;Bad length &quot; table))
+                         rows (mapv #(unpack table bytes (+ offset 4 (* size %))) (range n))
+                         key-field (ffirst (layout table))]]
+               (do (check (= n (count (distinct (if (= table :RCT) rows (map key-field rows)))))
+                          (str &quot;Duplicate &quot; table))
+                   [table rows])))))</pre></details></article><article id='L28'><h2><a href='#L28'>pack</a></h2><small>Public · line 28</small><pre>(pack [table row])</pre><p>Writes numbers as full words and fills character fields on the right with EBCDIC spaces.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} pack
+  &quot;Writes numbers as full words and fills character fields on the right with EBCDIC spaces.&quot;
+  [table row]
+  (vec (mapcat (fn [[k _ n kind]]
+                 (if (= kind :f) (cc/octets (get row k 0))
+                   (let [v (get row k &quot;&quot;) data (if (string? v) (t/ebcdic v) v)]
+                     (check (&lt;= (count data) n) (str &quot;Too long &quot; table k))
+                     (take n (concat data (repeat 64)))))) (layout table))))</pre></details></article><article id='L23'><h2><a href='#L23'>text</a></h2><small>Public · line 23</small><pre>(text [bytes])</pre><p>Decodes Cp037 and removes edge distances. See CICS/COMMANDS.md.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} text
+  &quot;Decodes Cp037 and removes edge distances. See CICS/COMMANDS.md.&quot;
+  [bytes] (str/trim (String. (byte-array (map unchecked-byte bytes)) &quot;Cp037&quot;)))</pre></details></article><article id='L38'><h2><a href='#L38'>unpack</a></h2><small>Public · line 38</small><pre>(unpack [table bytes offset])</pre><p>Read named fields from the specified byteoffset by layout.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} unpack
+  &quot;Read named fields from the specified byteoffset by layout.&quot;
+  [table bytes offset]
+  (into {} (for [[k p n kind] (layout table)
+                 :let [v (subvec bytes (+ offset p) (+ offset p n))]]
+             [k (if (= kind :f) (cc/number-of v) (text v))])))</pre></details></article><article id='L13'><h2><a href='#L13'>width</a></h2><small>Public · line 13</small><pre>(width [table])</pre><p>Summing the field widths specified in the layout.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} width
+  &quot;Summing the field widths specified in the layout.&quot;
+  [table] (reduce + (map #(nth % 2) (layout table))))</pre></details></article></html>

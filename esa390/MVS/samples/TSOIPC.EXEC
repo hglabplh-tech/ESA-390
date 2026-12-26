@@ -1,0 +1,10 @@
+/* REXX - run a TSO named IPC C image with captured command output */
+parse arg member
+if member = '' then member='CLIENT.ASM'
+address TSO 'CRUN' member with output stem result.
+savedrc=rc
+do i=1 to result.0
+  say result.i
+end
+say 'CRUN RC' savedrc
+exit savedrc

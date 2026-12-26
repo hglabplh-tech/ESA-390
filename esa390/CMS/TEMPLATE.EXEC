@@ -1,0 +1,24 @@
+/* REXX - Exercise positional and delimited PARSE templates. */
+s = '  abc  def:4567:zzz '
+parse var s a b
+say '['||a||']['||b||']'
+parse var s a ':' b +3 c
+say '['||a||']['||b||']['||c||']'
+parse var s a ':' b 11 c
+say '['||a||']['||b||']['||c||']'
+parse var s a ':' b 12 c
+say '['||a||']['||b||']['||c||']'
+parse var s first +5 second -2 third
+say '['||first||']['||second||']['||third||']'
+parse var s a 1 b
+say '['||a||']['||b||']'
+parse var s a '' b
+say '['||a||']['||b||']'
+parse var s . ':' a ':' b
+say '['||a||']['||b||']'
+x=3
+parse var s a +(x) b =(x) c
+say '['||a||']['||b||']['||c||']'
+parse upper value 'a|b|c' with t.1 '|' t.2 '|' t.3
+say t.1 t.2 t.3
+say x2d('FF') x2d('FF',2) x2d('F',2) d2x(-1,4)

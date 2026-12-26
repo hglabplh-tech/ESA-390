@@ -1,0 +1,80 @@
+<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>esa390.vse-test</title><style>body{max-width:68rem;margin:auto;padding:2rem;color:#172e42;font:17px/1.55 system-ui}a{color:#006866}h1,code{overflow-wrap:anywhere}pre{padding:1rem;background:#eef5f7;overflow:auto}article{border-top:1px solid #afc8cf;padding:.6rem 0}article:target{background:#fff5d5}small{color:#466076}input{margin:1rem 0;padding:.6rem;width:85%}</style><nav><a href='index.html'>ESA/390 API</a> · <a href='java/index.html'>JavaDoc</a> · <a href='functions.html'>Function index</a></nav><h1>esa390.vse-test</h1><input type='search' aria-label='Filter entries' placeholder='Filter entries on this page' oninput="for(const a of document.querySelectorAll('article'))a.hidden=!a.textContent.toLowerCase().includes(this.value.toLowerCase())"><p>test/esa390/vse_test.clj</p><a href='unit-11.html'>esa390.accounts</a> · <a href='unit-50.html'>esa390.cp</a> · <a href='unit-51.html'>esa390.cp-test</a> · <a href='unit-52.html'>esa390.dasd</a> · <a href='unit-81.html'>esa390.lab</a><article id='L59'><h2><a href='#L59'>attach-existing</a></h2><small>Test · line 59</small><pre>(attach-existing [])</pre><p>Attach a pre-existing volume to a guest.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Attach a pre-existing volume to a guest.&quot;} attach-existing
+  (sandbox
+   (fn [root]
+     (let [path (str root &quot;/existing&quot;)]
+       (d/format! path :vse &quot;D001&quot; 2)
+       (with-open [h (cp/open! root)]
+         (cp/register! h &quot;VOL&quot; :jcl path)
+         (cp/admin! h &quot;CREATE USER BATCH 128K&quot;)
+         (cp/admin! h &quot;ASSIGN DISK BATCH 160 VOL 0 1 RW&quot;)
+         (is (= :ok (cp/admin! h &quot;INSTALL VSE BATCH 160 MAIN&quot;)))
+         (is (= &quot;D001&quot; (get-in @(:state h) [:users &quot;BATCH&quot; :vse :serial])))
+         (is (thrown? Exception (cp/admin! h &quot;DROP DISK BATCH 160&quot;))))))))</pre></details></article><article id='L14'><h2><a href='#L14'>cms-vse</a></h2><small>Test · line 14</small><pre>(cms-vse [])</pre><p>Submit work from CMS to VSE.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Submit work from CMS to VSE.&quot;} cms-vse
+  (sandbox
+   (fn [root]
+     (let [dir (lab/create! (str root &quot;/new&quot;))]
+       (with-open [host (cp/open! dir)]
+         (cp/password! host &quot;MAIN&quot; (credential))
+         (let [tok (cp/logon! host &quot;MAIN&quot; (credential)) cmd #(cp/command! host tok %)]
+           (lab/vse-demo! host tok)
+           (is (= 0 (:rc (cmd &quot;MSG OPERATOR CREATE USER VSE 1M&quot;))))
+           (is (= 0 (:rc (cmd &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;))))
+           (is (= 8 (:rc (cmd &quot;MSG OPERATOR INSTALL VSE VSE 150 VSE001 8 MAIN&quot;))))
+           (is (= :vse (cp/command! host (accounts/login host &quot;VSE&quot;) &quot;QUERY SYSTEM&quot;)))
+           (is (= &quot;150&quot; (get-in (cmd &quot;QUERY VSE&quot;) [&quot;VSE&quot; :address])))
+           (cp/admin! host &quot;CREATE USER OTHER 64K&quot;)
+           (let [o (accounts/login host &quot;OTHER&quot;)]
+             (is (thrown? Exception (cp/command! host o &quot;QUERY VTOC VSE&quot;)))
+             (is (thrown? Exception (cp/command! host o &quot;INSTALL VSE OTHER 160 VSE002 2 MAIN&quot;))))
+           (let [r (cmd &quot;SUBMIT COPYJOB JCL A TO VSE&quot;)]
+             (is (zero? (:rc r)))
+             (is (= &quot;VSE&quot; (:from (first (cmd &quot;QUERY RDR&quot;)))))
+             (is (thrown? Exception (cmd &quot;RECEIVE VSE CLIENT EXEC A&quot;)))
+             (is (= 1 (count (cmd &quot;QUERY RDR&quot;))))
+             (is (s/includes? (cmd (str &quot;RECEIVE VSE &quot; (:reader-id r))) &quot;COPY DONE&quot;)))
+           (is (= [2 2] (mapv :count (cmd &quot;QUERY VTOC VSE&quot;))))
+           (is (= &quot;VSJOB LISTING A&quot; (:saved (cmd &quot;SUBMIT VSJOB TO VSE&quot;))))
+           (is (s/includes? (cmd &quot;TYPE VSJOB LISTING A&quot;) &quot;0001HARRY GLAB&quot;))
+           (is (= :KSDS (:org (first (cmd &quot;QUERY LISTCAT VSE&quot;)))))
+           (is (= &quot;OUTPUT DATA A&quot; (:saved (cmd &quot;SUBMIT FETCH TO VSE&quot;))))
+           (is (= &quot;001 Harry Glab\n002 DOS/VSE&quot; (cmd &quot;TYPE OUTPUT DATA A&quot;)))
+           (is (some? (:pending (cmd &quot;SUBMIT FETCH TO VSE&quot;))))
+           (is (= &quot;COPY DATA A&quot; (cmd &quot;RECEIVE VSE COPY DATA A&quot;)))
+           (cmd &quot;WRITE BAD JCL A // JOB BAD\n// ASSGN SYS001,160\n// DLBL INFILE,'DEMO.INPUT',,SD\n// EXTENT SYS001,VSE001\n// EXEC VMPRINT\n/&amp;&quot;)
+           (is (= 16 (:rc (cmd &quot;SUBMIT BAD TO VSE&quot;))))
+           (is (s/includes? (cmd &quot;RECEIVE VSE&quot;) &quot;ASSGN mismatch&quot;))
+           (cmd &quot;WRITE LOW ASSEMBLE A LOW CSECT\n USING LOW,12\n LHI 0,1\n LA 1,BUF\n LHI 2,80\n LHI 3,1\n LHI 4,1\n SVC 0\n SVC 242\n SVC 14\nBUF DS CL80\n END LOW&quot;)
+           (cmd &quot;WRITE LOW JCL A // JOB LOW\n// DLBL INFILE,'DEMO.INPUT',,SD\n// EXTENT SYS001,VSE001\n// EXEC LOW\n/&amp;&quot;)
+           (is (= 0 (:rc (cmd &quot;SUBMIT LOW TO VSE&quot;))))))
+       (with-open [host (cp/open! dir)]
+         (let [tok (cp/logon! host &quot;MAIN&quot; (credential)) cmd #(cp/command! host tok %)]
+           (is (s/includes? (cmd &quot;RECEIVE VSE&quot;) &quot;002 DOS/VSE&quot;))
+           (is (= &quot;DEMO.KSDS&quot; (:name (first (cmd &quot;QUERY LISTCAT VSE&quot;)))))
+           (is (= 0 (:rc (cmd &quot;SUBMIT COPYJOB TO VSE&quot;))))
+           (is (= &quot;VSE&quot; (:from (first (cmd &quot;QUERY RDR&quot;)))))))))))</pre></details></article><article id='L9'><h2><a href='#L9'>credential</a></h2><small>Public · line 9</small><pre>(credential [])</pre><p>Generates the check value to be stored for a password.</p><details><summary>Source</summary><pre>(defn ^{:static true :edit &quot;2026-12-20&quot;} credential
+  &quot;Generates the check value to be stored for a password.&quot;
+  [] (char-array &quot;Lab Test 19!&quot;))</pre></details></article><article id='L73'><h2><a href='#L73'>phases</a></h2><small>Test · line 73</small><pre>(phases [])</pre><p>Load and run installed VSE phases.</p><details><summary>Source</summary><pre>(deftest ^{:doc &quot;Load and run installed VSE phases.&quot;} phases
+ (sandbox
+  (fn [root]
+    (let [dir (lab/create! (str root &quot;/new&quot;))]
+      (with-open [h (cp/open! dir)]
+        (cp/password! h &quot;MAIN&quot; (credential))
+        (let [t (cp/logon! h &quot;MAIN&quot; (credential)) c #(cp/command! h t %)]
+          (c &quot;MSG OPERATOR CREATE USER BATCH 1M&quot;)
+          (c &quot;MSG OPERATOR INSTALL VSE BATCH 150 VSE001 8 MAIN&quot;)
+          (cp/set-password! h t &quot;BATCH&quot; (credential))
+          (lab/vse-demo! h t)
+          (c &quot;WRITE EARLY JCL A // JOB EARLY\n// EXEC ASSEMBLY,SOURCE=HELLOV\n// EXEC HELLOV\n/&amp;&quot;)
+          (is (= 16 (:rc (c &quot;SUBMIT EARLY TO BATCH&quot;))))
+          (c &quot;WRITE EMPTY JCL A // JOB EMPTY\n// EXEC LNKEDT,PHASE=EMPTY\n/&amp;&quot;)
+          (is (= 16 (:rc (c &quot;SUBMIT EMPTY TO BATCH&quot;))))
+          (is (empty? (c &quot;QUERY PHASES BATCH&quot;)))
+          (is (zero? (:rc (c &quot;SUBMIT COMPILE TO BATCH&quot;))))
+          (is (= [&quot;HELLOV&quot; &quot;VCOPY&quot;] (c &quot;QUERY PHASES BATCH&quot;)))
+          (c &quot;ERASE HELLOV ASSEMBLE A&quot;)
+          (is (zero? (:rc (c &quot;SUBMIT RUNV TO BATCH&quot;))))
+          (is (= 16 (:rc (c &quot;SUBMIT COMPILE TO BATCH&quot;))))))
+      (with-open [h (cp/open! dir)]
+        (let [t (cp/logon! h &quot;BATCH&quot; (credential)) c #(cp/command! h t %)]
+          (doseq [line [&quot;RUN HELLOV&quot; &quot;JCL RUNV&quot; &quot;GCL RUNV&quot; &quot;TCL RUNV&quot;]]
+            (is (s/includes? (c line) &quot;HELLO FROM DOS/VSE&quot;)))))))))</pre></details></article></html>

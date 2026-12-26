@@ -1,5 +1,13 @@
 # ESA/390 0.65.0 — Interactive CMS FILELIST
 
+## File dates in 0.82.4
+
+Use `LISTFILES * * A (ALLDATES` for text or `FILELIST * * A (ALLDATES`
+for the interactive directory. LABEL and DATE show only the last change.
+UTC timestamps prefixed with ~ are estimates. Dashes indicate missing dates.
+Preview an optional backfill with `EXEC DATEMIG A CHECK` after installing
+[DATEMIG.EXEC](CMS/DATEMIG.EXEC). See the [0.82.4 command guide](README-0.82.4.md).
+
 [CMS grid](CMS-GRID.md) · [XEDIT](XEDIT.md) · [CP commands](CP.md) ·
 [Release 0.64.0](RELEASE-0.64.0.md)
 

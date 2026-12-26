@@ -1,5 +1,12 @@
 # MVS / TSO guest access · 0.46.0
 
+## Automatic MVS IPL in 0.82.4
+
+If SYSPROF already issued `ADDRESS CP 'AUTOLOG MVSG TSO'` successfully,
+skip manual IPL. TSO is available with or without the optional TSO keyword.
+Use an existing TSO profile or complete the one-time setup below.
+See the [0.82.4 command guide](../README-0.82.4.md).
+
 [ISPF, storage, devices and REXX](SESSION.md)
 
 This release adds an emulator-specific subset of RACF-style user administration and a TSO-like line interface. See [ISPF and TSO](SESSION.md). This is a local educational emulator. Its CP and filesystem administrators control the entire installation.

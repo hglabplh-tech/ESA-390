@@ -1,5 +1,11 @@
 # ES/9000 local lab · 0.65.0
 
+## Starting installed guests at CP IPL
+
+Install the reviewed [SYSPROF sample](CMS/SYSPROF.EXEC) on MAIN D.
+The profile can issue `ADDRESS CP 'AUTOLOG MVSG TSO'` and
+`ADDRESS CP 'AUTOLOG VSE'`. See the [0.82.4 command guide](README-0.82.4.md) before restarting CP.
+
 [CMS, CP and MVS command lines](COMMAND-LINES.md) · [Command index](COMMAND-INDEX.md)
 
 [Editor, session ports and portable images](RELEASE-0.51.md)

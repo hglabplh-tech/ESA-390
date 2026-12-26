@@ -1,5 +1,21 @@
 # ESA/390 0.13.0 · Control Program
 
+## Operator startup in 0.82.4
+
+The temporary OPERATOR session executes SYSPROF EXEC A on its dedicated
+disk at IPL. MAIN can edit the same file with XEDIT SYSPROF EXEC D.
+Only the automatically invoked profile receives the AUTOLOG handler.
+
+| REXX in SYSPROF | Meaning |
+| --- | --- |
+| `ADDRESS CP 'AUTOLOG VSE'` | Start the installed VSE guest disconnected. |
+| `ADDRESS CP 'AUTOLOG MVSG'` | IPL the MVS guest from its configured address. |
+| `ADDRESS CP 'AUTOLOG MVSG TSO'` | Optional MVS-only keyword. Personal TSO login remains separate. |
+
+Use the installed guest IDs. AUTOLOGON is not a supported alias.
+Check CP QUERY NAMES after IPL. DSC is the expected disconnected state.
+See the [profile example](CMS/SYSPROF.EXEC) and [0.82.4 command guide](README-0.82.4.md).
+
 [Full-screen FILELIST and CP user commands](FILELIST.md)
 
 [EPROP, SMSG and MSG ALL](EPROP.md) · [Permissions](PRIVILEGES.md) · [I/O-Threads](IO-SYSLOG.md)

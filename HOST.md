@@ -1,5 +1,7 @@
 # ADDRESS HOST in ESA/390 0.82.4
 
+[0.82.4 command guide](README-0.82.4.md) · [DATEMIG wrapper](CMS/DATEMIG.EXEC)
+
 A CMS REXX EXEC can exchange individual files with dedicated host directories.
 HOST is an explicit command environment. It never invokes a shell. Plain CMS,
 CP, guest SVC and TSO command routing remain unchanged. The local operator
@@ -73,6 +75,8 @@ exit rc
 
 | Command | Result |
 | --- | --- |
+| MIGRATE DATES mode CHECK | Count missing dates and check capacity on one writable CMS disk. |
+| MIGRATE DATES mode APPLY | Fill missing dates with marked UTC estimates. MAIN or OPERATOR only. |
 | DIR [pattern] (STEM name. | Sorted regular filenames, with count in name.0. Omit the pattern to list all eligible files. |
 | EXISTS [UPLOAD or DOWNLOAD] filename | RC 0 if a regular file exists, 8 if absent. Defaults to the upload directory. |
 | UPLOAD fn ft fm [format] [REPLACE] filename | Read host bytes into one CMS member. |

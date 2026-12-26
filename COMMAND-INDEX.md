@@ -1,10 +1,28 @@
-# Command coverage in ESA/390 0.76.0
+# Command coverage in ESA/390 0.82.4
+
+[Command formats by environment](COMMANDS.md)
+
+## 0.82.4 command supplement
+
+The following scoped commands and EXECs supplement the historical command tables.
+
+| Name or search term | Syntax and scope |
+| --- | --- |
+| SYSPROF | Automatic SYSPROF EXEC A at CP IPL. Edit on MAIN D. |
+| AUTOLOG / AUTOLOGON | Only `ADDRESS CP 'AUTOLOG guest [TSO]'` is implemented in SYSPROF. Omit brackets. |
+| TSO | `TSO MVSG SYSADM` in text mode or `TSO MVSG` in the GUI. |
+| LISTFILE / LISTFILES | `LISTFILES * * A (ALLDATES` lists both timestamps. LABEL or DATE lists last change. |
+| FILELIST | `FILELIST * * A (ALLDATES` or `EXEC FILELIST * * A (ALLDATES`. |
+| MIGRATE DATES | `ADDRESS HOST 'MIGRATE DATES A CHECK'` previews. Replace CHECK with APPLY to write. |
+| DATEMIG | `EXEC DATEMIG A CHECK` or `EXEC DATEMIG A APPLY` after installing the wrapper. |
+
+See the [0.82.4 command guide](README-0.82.4.md) for options, permissions, return codes and recovery.
 
 See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for operand restrictions, references and security boundaries. A handler means some functionality is implemented. An alias shares a handler. Reference-only names are not counted as executable. The index covers command names, not all operands, subcommands, optional products or external EXECs.
 
 ## CMS
 
-144 supported spellings including 25 aliases in the alias table. 90 of 180 names in the reference inventory have a route.
+148 supported spellings including 25 aliases in the alias table. 91 of 181 names in the reference inventory have a route.
 
 | Verb | In reference inventory | Implementation |
 |---|---|---|
@@ -108,6 +126,7 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | HELP | Yes | Handler |
 | HELPCONV | Yes | Reference only |
 | HOLD | — | Handler |
+| ICONV | Yes | Handler |
 | IDENTIFY | Yes | Handler |
 | IMMCMD | Yes | Reference only |
 | INCLUDE | Yes | Reference only |
@@ -152,6 +171,9 @@ See [documentation](DOCUMENTATION.md) and [command lines](COMMAND-LINES.md) for 
 | PEEK | Yes | Handler |
 | PIPE | Yes | Handler |
 | PIPMOD | Yes | Reference only |
+| PL1 | — | Handler |
+| PLI | — | Handler |
+| PLILINK | — | Handler |
 | PRELOAD | Yes | Handler |
 | PRINT | Yes | Handler |
 | PROGMAP | Yes | Handler |

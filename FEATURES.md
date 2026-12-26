@@ -1,47 +1,36 @@
-# ESA/390 features
+# ESA/390 0.82.4 features
 
-Teaching Edition · 0.81.2
+[Start the machine](START.md) · [Command reference](COMMANDS.md) · [Regression results](REGRESSION-0.82.4.md)
 
-ESA/390 is an educational mainframe emulator written in Clojure and Java. It implements selected features of historical systems. Start with the [teaching labs](LESSONS.md) to trace a command from a terminal to a regression test.
+## Operator changes in 0.82.4
 
-## Processor and assembler
+- Preview missing CMS timestamps on one writable FBA minidisk with `ADDRESS HOST 'MIGRATE DATES A CHECK'`. Review capacity, back up the stopped VM and use APPLY only on the intended disk.
+- Run the supplied [DATEMIG EXEC](CMS/DATEMIG.EXEC) for the same operation. Migration requires MAIN or OPERATOR and an enabling HOST policy.
+- Keep existing disks online without reformatting. `LISTFILES * * A (ALLDATES` and `FILELIST * * A (ALLDATES` show creation and last update in UTC. A dash indicates missing information. A tilde marks an estimate based on migration time.
+- Follow the [operator guide](README-0.82.4.md) to install and verify SYSPROF, check disconnected guests and sign on to TSO.
 
-- Assemble HLASM-style programs with labels, directives and base registers.
-- Follow instructions through the interpreter and inspect registers, condition codes and branches.
-- Work with object decks and supervisor calls.
-- Call assembler routines from C and pass integer parameters from assembler to C.
+## CP and terminals
 
-## VM, CMS and terminals
+- [Manage users and privileges](PRIVILEGES.md), guest sessions, storage, disks, spool routing and operator messages.
+- Maintain OPERATOR A through MAIN D. At CP IPL, [SYSPROF EXEC](SERVICES.md) can issue AUTOLOG for installed guests. TSO requires a separate user sign-on.
+- Use local 3270 screens, network terminals, login panels and [guest EBCDIC code pages](CODEPAGE.md). Convert compatible text files with ICONV.
+- Compare configuration versions and plan [offline migrations](MIGRATION.md) independently of CMS directory dates.
 
-- Create virtual machines, assign minidisks and manage guest sessions through CP.
-- Format and access CMS disks, list files and edit records with [XEDIT](XEDIT.md).
-- Use 3270 panels, protected fields, function keys and session reconnection.
-- Exchange messages and route records through reader, punch and printer queues.
+## CMS workspace
 
-## Programming inside the guest
+- Access minidisks, manage file definitions, browse directories with [FILELIST](FILELIST.md) and edit records with [XEDIT](XEDIT.md).
+- Process reader, punch, printer and tape data. Combine filters, sources and sinks with [CMS Pipelines](PIPE.md).
+- Compile, display and decode [3270 panels](PANELS.md). Configure key assignments and run editor macros.
 
-- Automate commands with REXX procedures, stems, data stacks and explicit host environments.
-- Read and write records with [EXECIO](EXECIO.md) and capture CP replies.
-- Pass arguments to C programs with foreground CMS and TSO CRUN. Compare an empty argument with the null pointer at the end of argv.
-- Call REXX from C and inspect the exit status separately from returned data. See [C90 arguments](ARGUMENTS.md).
-- Explore [FORTRAN 77](FORTRAN.md) arrays, subroutines and formatted I/O.
-- Explore [COBOL](COBOL.md) record layouts, decimal arithmetic, sequential files and calls.
+## Programming and automation
 
-## Batch jobs, files and transactions
+- [Assemble and link programs](COMMANDS.md#08-language-processors-and-linkage) using guest assembler, C90, PL/I, FORTRAN 77 or COBOL facilities. Use the batch chapter for the corresponding job steps.
+- Run EXEC2 or REXX. Use [EXECIO](EXECIO.md) for record, spool and CP operations. Collect output in stems and check return codes before issuing another command.
+- Register [ADDRESS handlers](RXENV.md) in REXX, C, PL/I or assembler. RESIDENT and SYSTEM services can retain state. SYSTEM requests are serialized.
+- Use [HOST](HOST.md) for controlled file exchange and [TCP/IP](TCPIP.md) for permitted network operations.
 
-- Submit sample MVS and DOS/VSE jobs and inspect their output.
-- Allocate MVS data sets and use DD names to separate program logic from file selection.
-- Explore [VSAM](VSAM.md) records and keys.
-- Use [CICS examples](CICS-C.md) to follow a transaction through queue operations, a syncpoint or rollback.
+## Guest operating systems
 
-## Build and study
-
-- Run the portable JAR with Java 21 or [build from source](BUILD.md).
-- Compare expected output with automated tests and browse the offline [API reference](api/index.html).
-- Consult the [documentation index](DOCUMENTATION.md) for individual command and language limits. The guest languages and operating systems implement subsets.
-
-## Planned companion project
-
-A separate project is planned for additional examples and work on ALGOL. ALGOL is not included in this release.
-
-[Support the project](SPONSORING.md) · [Community guidelines](CODE-OF-CONDUCT.md) · [EPL-2.0](LICENSE)
+- Submit jobs to [DOS/VSE](VSE/README.md), inspect catalogs and phases, and define CICS programs, maps and transactions.
+- Work with the [MVS console](MVS/README.md), submit batch jobs and manage allocated data sets from [TSO](MVS/TSO.md).
+- Consult the [coverage index](COMMAND-INDEX.md) for aliases and reference-only names. Each teaching implementation supports a subset of the corresponding IBM environment.

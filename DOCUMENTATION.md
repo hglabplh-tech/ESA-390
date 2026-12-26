@@ -1,5 +1,9 @@
 # ESA/390 documentation
 
+[Features](FEATURES.md) · [Command reference](COMMANDS.md) · [Regression results](REGRESSION-0.82.4.md)
+
+[0.82.4 command guide](README-0.82.4.md) · SYSPROF, AUTOLOG, TSO, file dates and ADDRESS HOST migration
+
 [Programmable REXX ADDRESS environments](RXENV.md)
 
 [REXX ADDRESS HOST and upload privileges](HOST.md)

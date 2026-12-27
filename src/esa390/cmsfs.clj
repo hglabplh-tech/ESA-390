@@ -156,6 +156,11 @@
               [(count fs) (count changes)])
             :list (vec (sort (keys fs)))
             :dates (:dates (meta fs) {})
+            ;; Snapshot FILELIST attributes and times in one disk read, including legacy files.
+            :directory-info
+            (into {} (for [[id member] fs
+                           :let [[created changed flags] (get-in (meta fs) [:dates id])]]
+                       [id [created changed flags (or (:recfm member) "F") (or (:lrecl member) 80)]]))
             (:read :stored) (let [member (or (fs filename) (throw (ex-info "File not found" {})))]
                               (if (= op :stored) member
                                 (let [text (member-text member)]

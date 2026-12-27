@@ -2,8 +2,18 @@
 
 ## File dates in 0.82.4
 
-Use `LISTFILES * * A (ALLDATES` for text or `FILELIST * * A (ALLDATES`
-for the interactive directory. LABEL and DATE show only the last change.
+Interactive FILELIST shows the last-change date and time by default for
+every filter, including `FILELIST`, `FILELIST * * A` and `FILELIST * * *`.
+The two protected columns following file mode give the record format
+(RECFM) and logical record length (LRECL), for example V 120 or F 80.
+Members without stored attributes use the CMS FILEATTR defaults F 80.
+
+The standard screen reserves 28 positions for prefix commands. Use
+`FILELIST * * * (ALLDATES` to include creation time. This compact view
+leaves seven prefix positions. Use the standard view for longer commands.
+DATE and LABEL explicitly select the standard view. LISTFILE and LISTFILES
+text output is unchanged.
+
 UTC timestamps prefixed with ~ are estimates. Dashes indicate missing dates.
 Preview an optional backfill with `EXEC DATEMIG A CHECK` after installing
 [DATEMIG.EXEC](CMS/DATEMIG.EXEC). See the [0.82.4 command guide](README-0.82.4.md).

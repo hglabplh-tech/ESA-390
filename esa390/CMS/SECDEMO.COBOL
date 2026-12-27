@@ -1,0 +1,21 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. SECDEMO.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       77 TOTAL PIC 99 VALUE ZERO.
+       PROCEDURE DIVISION.
+       MAIN SECTION.
+       BEGIN-HERE.
+           PERFORM WORK-PART 2 TIMES.
+           PERFORM STEP-A THRU STEP-B.
+           DISPLAY "SECTION " TOTAL.
+           STOP RUN.
+       WORK-PART SECTION.
+       STEP-A.
+           ADD 1 TO TOTAL.
+       STEP-B.
+           ADD 2 TO TOTAL.
+       OTHER-PART SECTION.
+       STEP-C.
+           DISPLAY "BAD".
+           STOP RUN.

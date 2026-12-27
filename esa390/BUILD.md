@@ -103,3 +103,16 @@ Only Instructions, channel, emit, guest and vtoc are copied to a temporary
 source directory for 0.82.4. This prevents a second definition of the MVS
 Frames interface when extracted sources look newer than the compiled entries.
 When changing the AOT build, review the list of source-only namespaces.
+
+### TLS regression
+
+Run `sh tools/test-tls.sh` from a clean release tree. This launcher uses
+an ephemeral certificate and loopback sockets. Set JAVA_HOME to select
+both keytool and java. If a target JAR exists it takes priority over the
+root JAR, so rebuild it after applying source updates.
+
+Keep the application source roots off the TLS classpath. When an extractor
+changes timestamps, Clojure can reload a loose storage.clj and create a
+second Frames interface. Compiled proxies then fail a cast even though
+the printed interface names match. The TLS tests need only the selected
+JAR and the two test roots. See [the regression report](REGRESSION-0.82.4.md).

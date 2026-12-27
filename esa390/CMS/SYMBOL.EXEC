@@ -1,0 +1,14 @@
+/* REXX - Compare a quoted name with the value of an expression. */
+drop myvar other
+say symbol('MYVAR')       /* LIT */
+myvar = ""
+say symbol("MYVAR")       /* VAR */
+myvar = 'OTHER'
+say symbol('MYVAR')       /* VAR */
+say symbol(myvar)         /* LIT - tests OTHER */
+other = 42
+say symbol(myvar)         /* VAR - OTHER is now assigned */
+drop myvar
+say symbol('MYVAR')       /* LIT */
+say symbol('123ABC')      /* BAD */
+exit 0

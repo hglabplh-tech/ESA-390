@@ -29,6 +29,8 @@
 - Register [ADDRESS handlers](RXENV.md) in REXX, C, PL/I or assembler. RESIDENT and SYSTEM services can retain state. SYSTEM requests are serialized.
 - Use [HOST](HOST.md) for controlled file exchange and [TCP/IP](TCPIP.md) for permitted network operations.
 
+- [Language lab](LANGUAGE-LAB.md) checkpoint 7 in CMS, MVS and DOS/VSE.
+
 ## Guest operating systems
 
 - Submit jobs to [DOS/VSE](VSE/README.md), inspect catalogs and phases, and define CICS programs, maps and transactions.

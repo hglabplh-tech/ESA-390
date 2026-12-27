@@ -44,7 +44,7 @@ the matching quote character for a literal quote.
 
 Required IDENTIFICATION DIVISION (or ID DIVISION), PROGRAM-ID and
 PROCEDURE DIVISION. Optional empty ENVIRONMENT DIVISION and DATA DIVISION
-with WORKING-STORAGE SECTION. Elementary level 01 and 77 items only.
+with FILE, WORKING-STORAGE and LINKAGE sections. Grouped records are supported. Multiple level-01 descriptions of one FD share one equal-width DISPLAY area.
 
 | Supported picture | Example | Representation |
 | --- | --- | --- |
@@ -83,9 +83,7 @@ Use spaces around arithmetic operators (a hyphen can be part of a COBOL
 data name). COMPUTE accepts arithmetic parentheses and +, -, *, /.
 Relations accept =, <>, <, >, <=, >=, EQUAL TO, GREATER THAN, LESS THAN,
 with optional IS/NOT. Period terminates a sentence and conditional scope.
-PERFORM calls a single paragraph and returns at its end; TIMES accepts
-a numeric field or literal. No inline PERFORM, THRU ranges, compound
-condition grammar, CALL, external subprograms or structured END-IF.
+PERFORM accepts a paragraph or section, an optional inclusive THRU or THROUGH range and an optional TIMES count. See [the language lab](LANGUAGE-LAB.md). Inline PERFORM and structured END-IF remain outside this subset.
 Do not place GO TO across a PERFORM range; transfer semantics outside
 the supported subset have not been standardized.
 
@@ -135,7 +133,7 @@ or paragraph calls, 4000 output records/1 MiB output in CMS.
 The sequential-file portion of milestone 1 is now implemented.
 See [COBOL-FILES.md](COBOL-FILES.md) for SELECT, FILEDEF, FD, sequential
 OPEN/READ/WRITE/CLOSE, file-status handling and the new CMS example.
-Grouped records and OCCURS remain separate future milestones.
+Grouped records and fixed OCCURS are described below.
 
 ## Structured data (0.74.0)
 

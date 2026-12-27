@@ -540,15 +540,17 @@
                  (setm (assoc modes b [a m])) :ok)
       "RELEASE" (do (ensure! (modes a) "Unknown file mode") (setm (dissoc modes a)) (swap! (:live cp) update-in [tok :read-modes] disj a) (when (= a (:current-mode me)) (swap! (:live cp) update tok dissoc :current-mode)) :ok)
       "FILELIST"
-      (let [fm (list-mode (cond (empty? a) "*" (empty? b) a (empty? c) "*" :else c))
+      ;; Only the interactive directory needs timestamps. Preserve plain file IDs for callers.
+      (let [display (or display (when (= payload :view) "DATE"))
+            fm (list-mode (cond (empty? a) "*" (empty? b) a (empty? c) "*" :else c))
             modes-to-read (if (= fm "*") (sort (keys modes)) [fm])
             nf (file-pattern (if (empty? b) "*" a))
             tf (file-pattern (if (empty? b) "*" b))]
         (ensure! (nil? text) "FILELIST [name type] [mode]")
         (let [stamps (when display (into {} (for [m modes-to-read]
-                                              [m (fs/operate (resolve-mode m) :dates nil nil)])))
+                                              [m (fs/operate (resolve-mode m) (if (= payload :view) :directory-info :dates) nil nil)])))
               ids (vec (for [m modes-to-read
-                   id (fs/operate (resolve-mode m) :list nil nil)
+                   id (if (= payload :view) (sort (keys (stamps m))) (fs/operate (resolve-mode m) :list nil nil))
                    :let [[n ft] (s/split id #" ")]
                    :when (and (re-matches nf n) (re-matches tf ft))]
                (str id " " m)))
@@ -556,9 +558,9 @@
                                            (.atZone (java.time.Instant/ofEpochMilli ms) java.time.ZoneOffset/UTC))
                              "---- -- -- --:--:--"))
               dates (when display (into {} (for [id ids :let [[n t m] (s/split id #" ")
-                                                              [created changed flags] (get-in stamps [m (str n " " t)])]]
+                                                              [created changed flags recfm lrecl] (get-in stamps [m (str n " " t)])]]
                                              [id [(str (when (bit-test (or flags 0) 1) "~") (fmt changed))
-                                                  (str (when (bit-test (or flags 0) 0) "~") (fmt created))]])))]
+                                                  (str (when (bit-test (or flags 0) 0) "~") (fmt created)) recfm lrecl]])))]
           (cond
             (nil? display) ids
             (= payload :view) (with-meta ids {:dates dates :all? (= display "ALLDATES")})

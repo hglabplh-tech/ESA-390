@@ -36,7 +36,9 @@
          (cp/password! h "A" pw)
          (is (thrown? Exception (cp/logon! h "A")))
          (is (thrown? Exception (cp/logon! h "A" (.toCharArray "wrong"))))
-         (is (nil? (:credential (cp/admin! h "QUERY USER A"))))
+         (let [lines (cp/admin! h "QUERY DIRECTORY A")]
+           (is (some #{"DISK 191 A RW"} lines))
+           (is (not (re-find #"(?i)credential|password|hash|salt" (str lines)))))
          (let [a (cp/logon! h "A" pw) b (accounts/login h "B")
                cmd #(cp/command! h a %) guest #(cp/command! h b %)]
            (is (= ["A" "B" "EPROP" "MAIN" "OPERATOR" "SYSLOG"] (cmd "ADMIN QUERY USERS")))

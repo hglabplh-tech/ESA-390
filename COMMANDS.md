@@ -79,7 +79,8 @@ Start with `QUERY STATE`. Verify the directory before IPL. Local UPLOAD reads a 
 | `QUERY USERID` | Return the effective user ID. |
 | `QUERY NAMES` | List attached and disconnected sessions. DSC indicates a disconnected guest. |
 | `QUERY USERS` | List directory users, including offline accounts. |
-| `QUERY USER userid` | Inspect a single account without its credential. |
+| `QUERY USER userid` or `QUERY USERS userid` | Show the guest console address or DSC. Offline and unknown IDs both return userid NOT LOGGED ON. |
+| `QUERY DIRECTORY [userid]` | **ESA390 VM extension**. Inspect configured accounts even when logged off. |
 | `QUERY SYSTEM \| QUERY PROFILE` | Inspect the guest type or PROFILE execution status. |
 | `QUERY STORAGE \| QUERY DISK` | Show storage limits or assigned minidisks. |
 | `QUERY IO \| QUERY TIME` | Inspect host I/O status or time. |
@@ -101,7 +102,13 @@ Start with `QUERY STATE`. Verify the directory before IPL. Local UPLOAD reads a 
 | `LOGOFF` | End the VM session and release its resident handlers. |
 | `FORCE [USER] userid [DISC]` | Terminate a session or detach its console with authority. |
 
-Example — `CP QUERY NAMES`. A DSC entry identifies a disconnected session. Use `QUERY USERS` to include offline users.
+The single-guest form follows the [IBM status query](https://www.ibm.com/docs/en/zvm/7.2.0?topic=zvm-check-status-users) for a local guest. For example, `CP QUERY USER MVS` can report a terminal address or DSC (logged on with a disconnected console). A session alone does not establish that the guest IPL completed. ESA390 uses local offline message text. SSI and EXTENDED are outside this implementation. The operand-free `QUERY USERS` retains the ESA390 ID list for existing EXECs.
+
+### QUERY DIRECTORY [userid] — ESA390 VM extension
+
+This VM needs a separate command to inspect persistent definitions, including offline guests. This is a project-specific command outside IBM CP. The first two output lines identify the extension and its purpose. Without an operand, the remaining lines show all configured IDs and their session status. With an ID, the command adds storage limits in bytes, role, disk addresses, volumes, modes and explicit grants. Unknown directory IDs raise an error.
+
+MAIN and OPERATOR can inspect the directory. Use `GRANT DEV QUERY DIRECTORY MVS VIA DIRECT` to allow a single entry or `GRANT DEV QUERY DIRECTORY * VIA DIRECT` for all entries. A QUERY USER grant only permits status queries. Programs reading the former QUERY USER map must switch to the new text format and obtain directory permission.
 
 ## 03 CP directory, authorization and installation
 
@@ -457,7 +464,7 @@ differ from IBM. FORMAT supports explicit exponential notation.
 
 DATATYPE(text[,option]) supports A B C D L M N S U W X. The C and D
 checks inspect shift delimiters and byte pairs only. Full DBCS processing
-is outside this single-byte emulator. SYMBOL(name) classifies symbols.
+is outside this single-byte emulator.
 SOURCELINE([n]) provides source text or line count, USERID() the guest
 account when supplied by CMS or TSO, and LINESIZE() the 80-column width.
 
@@ -468,6 +475,35 @@ also write SESSION GLOBALV A or LASTING GLOBALV A, using an emulator-specific
 file format. Only LASTING is restored at fresh login before PROFILE EXEC.
 Existing files with incompatible headers are refused. The selectors require
 a CMS context. The caller needs write access to A for file updates.
+
+#### SYMBOL — test a variable name
+
+Use `SYMBOL('MYVAR')` or `SYMBOL("MYVAR")` to test MYVAR itself. Without
+quotes, `SYMBOL(myvar)` evaluates MYVAR first and tests its contents as a
+name. Use that form only for intentional indirect lookup.
+
+| Result | Meaning in this release |
+| --- | --- |
+| `LIT` | Valid variable name with no assigned value, including after DROP. |
+| `VAR` | Assigned variable, including an empty string. |
+| `BAD` | Invalid variable name according to the guest assignment grammar, such as `123ABC`. |
+
+~~~rexx
+/* REXX */
+drop myvar
+say symbol('MYVAR')    /* LIT */
+myvar = ""
+say symbol("MYVAR")    /* VAR */
+myvar = 'OTHER'
+drop other
+say symbol(myvar)      /* LIT because OTHER is unassigned */
+say symbol('MYVAR')    /* VAR */
+drop myvar
+say symbol('MYVAR')    /* LIT */
+say symbol('123ABC')   /* BAD */
+~~~
+
+Run [SYMBOL EXEC](CMS/SYMBOL.EXEC) in CMS to try both forms.
 
 ## 11 EXECIO in ADDRESS CMS
 

@@ -4,6 +4,8 @@
 
 ## Operator changes in 0.82.4
 
+- QUERY USER userid reports local session status. [QUERY DIRECTORY](COMMANDS.md#query-directory-userid--esa390-vm-extension) is a separately authorized ESA390 extension for offline and online definitions.
+
 - Preview missing CMS timestamps on one writable FBA minidisk with `ADDRESS HOST 'MIGRATE DATES A CHECK'`. Review capacity, back up the stopped VM and use APPLY only on the intended disk.
 - Run the supplied [DATEMIG EXEC](CMS/DATEMIG.EXEC) for the same operation. Migration requires MAIN or OPERATOR and an enabling HOST policy.
 - Keep existing disks online without reformatting. `LISTFILES * * A (ALLDATES` and `FILELIST * * A (ALLDATES` show creation and last update in UTC. A dash indicates missing information. A tilde marks an estimate based on migration time.
@@ -28,6 +30,8 @@
 - Run EXEC2 or REXX. Use [EXECIO](EXECIO.md) for record, spool and CP operations. Collect output in stems and check return codes before issuing another command.
 - Register [ADDRESS handlers](RXENV.md) in REXX, C, PL/I or assembler. RESIDENT and SYSTEM services can retain state. SYSTEM requests are serialized.
 - Use [HOST](HOST.md) for controlled file exchange and [TCP/IP](TCPIP.md) for permitted network operations.
+
+- [Language lab](LANGUAGE-LAB.md) checkpoint 7 in CMS, MVS and DOS/VSE.
 
 ## Guest operating systems
 

@@ -278,7 +278,9 @@
       "LINESIZE" "80"
       "SOURCELINE" (if x (p/check (get source-lines (offset x)) "Source line out of range") (str (count source-lines)))
       "SYMBOL" (let [id (s/upper-case x)]
-                 (cond (not (re-matches #"[A-Z0-9_@$#!?.]+" id)) "BAD"
+                 ;; Use the same name grammar as assignment. Membership also
+                 ;; recognizes a variable explicitly assigned the empty string.
+                 (cond (not (p/variable? id)) "BAD"
                        (or (contains? @vars (p/resolve-name vars id))
                            (and (s/includes? id ".") (contains? @vars (str (first (s/split id #"\.")) ".")))) "VAR"
                        :else "LIT"))

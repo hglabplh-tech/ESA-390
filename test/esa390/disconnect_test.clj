@@ -60,6 +60,7 @@
             (let [ipl (cp/command! h mv "D IPLINFO")]
               (cp/command! h mv "DISC HOLD")
               (cp/command! h vs "DISCONNECT")
+              (is (= "MVSG     - DSC" (run "CP QUERY USER MVSG")))
               (is (every? (set (run "CP QUERY NAMES")) ["MAIN     - 2000" "MVSG     - DSC" "VSE      - DSC"]))
               (is (true? (:ready @(get-in @(:live h) [mv :mvs-state]))))
               (run "WRITE CHECK JCL A //CHECK JOB\n//GO EXEC PGM=IEFBR14")

@@ -54,7 +54,9 @@ GRANT ALL sets the operator role. REVOKE ALL sets the role of USER and deletes a
 | GRANT DEV QUERY NAMES VIA EPROP | Allow query by a released EPROP program |
 | GRANT DEV MSG ALL VIA DIRECT | Allow direct broadcasting |
 | GRANT DEV QUERY USERS VIA DIRECT | Query user directory directly via CP |
-| GRANT DEV QUERY USER TEST | Information about TEST without password check value |
+| GRANT DEV QUERY USER TEST | Console status of TEST |
+| GRANT DEV QUERY DIRECTORY TEST | Inspect only the TEST definition (ESA390 extension) |
+| GRANT DEV QUERY DIRECTORY * | Inspect the entire directory (ESA390 extension) |
 | GRANT DEV QUERY NAMES | List registered identifiers |
 | GRANT DEV QUERY TIME | Request system time |
 | GRANT DEV QUERY USERID VIA MSG | Requesting the identity of the executing operator |

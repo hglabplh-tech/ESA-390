@@ -6,7 +6,7 @@
 
 (def ^{:static true :edit "2026-12-20"} operations
   "The value sets the number of user identifiers to be checked. LINK checks the source and the receiver."
-  {"HOST UPLOAD" 0 "QUERY NAMES" 0 "QUERY USERS" 0 "QUERY TIME" 0 "QUERY USERID" 0 "QUERY USER" 1
+  {"HOST UPLOAD" 0 "QUERY NAMES" 0 "QUERY USERS" 0 "QUERY TIME" 0 "QUERY USERID" 0 "QUERY USER" 1 "QUERY DIRECTORY" 1
    "CREATE USER" 1 "CHANGE USER" 1 "DROP USER" 1 "FORCE USER" 1 "PASSWORD" 1
    "INSTALL CMS" 1 "INSTALL VSE" 1 "INSTALL VSAM" 1 "INSTALL MVS" 1 "INSTALL CICS" 1
    "ASSIGN DISK" 1 "DROP DISK" 1 "LINK DISK" 2 "DETACH DISK" 1
@@ -27,7 +27,7 @@
 
 
 (def main-direct
-  #{"QUERY NAMES" "QUERY USERS" "QUERY USER" "QUERY TIME" "QUERY USERID" "QUERY RIGHTS"
+  #{"QUERY NAMES" "QUERY USERS" "QUERY USER" "QUERY DIRECTORY" "QUERY TIME" "QUERY USERID" "QUERY RIGHTS"
     "MSG ALL" "MSG OPERATOR" "SMSG EPROP" "EXEC EPROP" "SYSLOG ALL" "CICS STATUS"})
 
 
@@ -98,6 +98,7 @@
   (let [[a b c d e :as words] (s/split cmd #"\s+")
         op (operation words)
         targets (case op
+                  "QUERY DIRECTORY" [(or c "*")]
                   "FORCE USER" [(if (and (= b "USER") c) c b)]
                   "PASSWORD" [b]
                   "LINK DISK" [c e]

@@ -202,12 +202,46 @@
                           {:volume vol :start p :length n :mode mode :source [u a]}))))
 
 
+(defn- ^{:static true :edit "2026-12-27"} session-line
+  "Use the same console address and disconnect marker for both status commands."
+  [{:keys [uid disconnected? console-address]}]
+  (format "%-8s - %s" uid (if disconnected? "DSC" (format "%04X" console-address))))
+
+
+(defn- ^{:static true :edit "2026-12-27"} query-session
+  "Look only at logged-on guests so a status grant cannot reveal offline definitions."
+  [cp uid]
+  (if-let [guest (some #(when (= uid (:uid %)) %) (vals @(:live cp)))]
+    (session-line guest)
+    (str uid " NOT LOGGED ON")))
+
+
+(defn- ^{:static true :edit "2026-12-27"} query-directory
+  "Show selected configuration fields only. Never print the backing account map."
+  [cp db uid]
+  (let [banner ["ESA390 VM EXTENSION - QUERY DIRECTORY (not an IBM CP command)"
+                "Needed on this VM to inspect configured users, including offline guests."]
+        ids (if uid [uid] (sort (keys (:users db))))]
+    (into banner
+          (mapcat
+           (fn [id]
+             (let [{:keys [storage max disks role grants]} (user db id)]
+               (cons (query-session cp id)
+                     (when uid
+                       (concat
+                        [(str "STORAGE " storage " MAX " max " BYTES")
+                         (str "ROLE " (or role "USER"))]
+                        (for [[addr disk] (sort-by key disks)]
+                          (str "DISK " addr " " (:volume disk) " " (:mode disk)))
+                        (for [[op scope route] (sort-by str grants)]
+                          (s/join " " (concat ["GRANT" op] scope ["VIA" route]))))))))
+           ids))))
+
+
 (defn- ^{:static true :edit "2026-12-24"} query-names
   "List a consistent snapshot of logged-on guests with their current console status."
   [cp]
-  (let [entries (mapv (fn [{:keys [uid disconnected? console-address]}]
-                        (format "%-8s - %s" uid (if disconnected? "DSC" (format "%04X" console-address))))
-                      (sort-by :uid (vals @(:live cp))))]
+  (let [entries (mapv session-line (sort-by :uid (vals @(:live cp))))]
     ;; Preserve one entry per guest for callers while fitting four entries per console row.
     (with-meta entries {:console-text (s/join "\n" (map #(s/join ", " %) (partition-all 4 entries)))})))
 
@@ -277,7 +311,9 @@
                                 (update :users (fn [users] (into {} (for [[k spec] users :let [spec (if (:vse spec) (update-in spec [:vse :senders] disj u) spec)]]
                                    [k (if (= u (get-in spec [:spool-options :punch :to]))
                                         (update-in spec [:spool-options :punch] dissoc :to) spec)]))))))))
-        ["QUERY" "USER"] (do (arity! args 1) (assoc (dissoc (user db u) :credential :phases :decks :c-library) :online? (boolean (online cp u))))
+        ["QUERY" "USER"] (do (arity! args 1) (query-session cp u))
+        ["QUERY" "DIRECTORY"] (do (ensure! (<= (count args) 1) "QUERY DIRECTORY [userid]")
+                                  (query-directory cp db u))
         ["QUERY" "USERS"] (do (arity! args 0) (vec (sort (keys (:users db)))))
         ["QUERY" "NAMES"] (do (arity! args 0) (query-names cp))
         ["ASSIGN" "DISK"] (assign! cp db args)
@@ -1145,7 +1181,7 @@
                                    [id (select-keys (:vse u) [:address :serial])]))
                   "SYSTEM" (:system me)
                   "PROFILE" (:profile me)
-                  ("USER" "USERS" "NAMES" "TIME") (operator! cp uid line)
+                  ("USER" "USERS" "DIRECTORY" "NAMES" "TIME") (operator! cp uid line)
                   "STORAGE" {:bytes (count (:memory cpu)) :max (:max spec)}
                   "DISK" (:disks spec)
                   ("RDR" "READER" "PUN" "PUNCH" "PRT" "PRINTER") (spool! cp uid line)

@@ -49,7 +49,8 @@
        (with-open [host (cp/open! root)]
          (let [m (cp/logon! host "MAIN" pw) d (cp/logon! host "DEV" pw)
                dev #(cp/command! host d %)]
-           (is (= 1048576 (:storage (dev "QUERY USER BATCH"))))
+           (is (= "BATCH NOT LOGGED ON" (dev "QUERY USER BATCH") (dev "QUERY USERS BATCH")))
+           (is (thrown? Exception (dev "QUERY DIRECTORY BATCH")))
            (is (thrown? Exception (dev "QUERY USER MAIN")))
            (is (= 8 (:rc (dev "MSG OPERATOR QUERY USER BATCH"))))
            (is (true? (:full (cp/command! host m "GRANT DEV ALL"))))

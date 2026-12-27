@@ -66,7 +66,7 @@
 
 
 (def cp-queries
-  (words "CODEPAGE USER USERS NAMES RIGHTS TIME IO VTOC LISTCAT JOBS PHASES VSE USERID SYSTEM DISK STORAGE PROFILE LANGUAGE SMSG EMSG RDR READER PUN PUNCH PRT PRINTER"))
+  (words "CODEPAGE USER USERS DIRECTORY NAMES RIGHTS TIME IO VTOC LISTCAT JOBS PHASES VSE USERID SYSTEM DISK STORAGE PROFILE LANGUAGE SMSG EMSG RDR READER PUN PUNCH PRT PRINTER"))
 
 
 (def spool-devices (words "PRT PRINTER PUN PUNCH RDR READER"))
@@ -76,7 +76,9 @@
   "Canonicalize user-directory and logged-on-list aliases before CP authorization."
   [line]
   (let [v (s/upper-case (s/trim (or line "")))]
-    (cond (re-matches #"LIST\s+USERS" v) "QUERY USERS"
+    (cond (re-matches #"(?:Q|QUERY)\s+USERS?\s+\S+" v) (str "QUERY USER " (last (s/split v #"\s+")))
+          (re-matches #"Q\s+DIRECTORY(?:\s+\S+)?" v) (str "QUERY" (subs v 1))
+          (re-matches #"LIST\s+USERS" v) "QUERY USERS"
           (re-matches #"(?:Q|QUERY|LIST)\s+(?:ONLINE|LOGGEDON|LOGGED\s+ON)(?:\s+USERS)?" v) "QUERY NAMES"
           :else line)))
 

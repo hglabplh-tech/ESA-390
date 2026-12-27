@@ -1,0 +1,11 @@
+/* Backfill missing file dates on one accessed CMS disk. */
+parse upper arg disk action extra
+if disk = '' | extra <> '' then do
+  say 'Usage: EXEC DATEMIG mode CHECK or APPLY'
+  exit 16
+end
+if action = '' then action = 'CHECK'
+address HOST 'MIGRATE DATES' disk action
+code = rc
+say 'Migration RC' code
+exit code

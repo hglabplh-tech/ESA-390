@@ -63,7 +63,7 @@ differ from IBM. FORMAT supports explicit exponential notation.
 
 DATATYPE(text[,option]) supports A B C D L M N S U W X. The C and D
 checks inspect shift delimiters and byte pairs only. Full DBCS processing
-is outside this single-byte emulator. SYMBOL(name) classifies symbols.
+is outside this single-byte emulator.
 SOURCELINE([n]) provides source text or line count, USERID() the guest
 account when supplied by CMS or TSO, and LINESIZE() the 80-column width.
 
@@ -74,6 +74,35 @@ also write SESSION GLOBALV A or LASTING GLOBALV A, using an emulator-specific
 file format. Only LASTING is restored at fresh login before PROFILE EXEC.
 Existing files with incompatible headers are refused. The selectors require
 a CMS context. The caller needs write access to A for file updates.
+
+#### SYMBOL — test a variable name
+
+Use `SYMBOL('MYVAR')` or `SYMBOL("MYVAR")` to test MYVAR itself. Without
+quotes, `SYMBOL(myvar)` evaluates MYVAR first and tests its contents as a
+name. Use that form only for intentional indirect lookup.
+
+| Result | Meaning in this release |
+| --- | --- |
+| `LIT` | Valid variable name with no assigned value, including after DROP. |
+| `VAR` | Assigned variable, including an empty string. |
+| `BAD` | Invalid variable name according to the guest assignment grammar, such as `123ABC`. |
+
+~~~rexx
+/* REXX */
+drop myvar
+say symbol('MYVAR')    /* LIT */
+myvar = ""
+say symbol("MYVAR")    /* VAR */
+myvar = 'OTHER'
+drop other
+say symbol(myvar)      /* LIT because OTHER is unassigned */
+say symbol('MYVAR')    /* VAR */
+drop myvar
+say symbol('MYVAR')    /* LIT */
+say symbol('123ABC')   /* BAD */
+~~~
+
+Run [SYMBOL EXEC](CMS/SYMBOL.EXEC) in CMS to try both forms.
 
 ## Try it in CMS
 

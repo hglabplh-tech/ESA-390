@@ -98,7 +98,9 @@ The command accepts only the user identifier. Enter the new password in the sepa
 | CREATE USER id size [max] | Create the user. Without max, size is considered an upper limit |
 | CHANGE USER id STORAGE size [max] | Change the standard and optional maximum. The user must be logged out |
 | DROP USER id | Logged-out users whose notes in the input, assignments and dependent links are removed. Images and data are preserved |
-| The QUERY USERS or QUERY USER id | Request user list or directory entry |
+| QUERY USERS | List configured IDs (legacy ESA390 behavior) |
+| QUERY USER id | Show local console status |
+| QUERY DIRECTORY [id] | ESA390 VM extension for inspecting persistent definitions, including offline users |
 | FORMAT volser CKD/ECKD/FBA units path | Create a new record. Use one of the three type names |
 | REGISTER id type path | Enter the existing image under an internal name. Type CKD, ECKD, FBA or JCL |
 | ASSIGN DISK id vdev pack start length R/RW | Exclusively assigning area. Specify R or RW |

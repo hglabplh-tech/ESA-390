@@ -542,6 +542,7 @@ public final class Cobol72 {
      * @param id guest identifier
      * @param fields fields for Program
      * @param code code for Program
+     * @param ends exclusive instruction limits for paragraphs and sections
      * @param labels labels for Program
      * @param files files for Program
      * @param roots roots for Program
@@ -549,7 +550,7 @@ public final class Cobol72 {
      * @param linkage linkage for Program
      * @param using using for Program
      */
-    private record Program(String id,Map<String,Field> fields, List<Statement> code, Map<String,Integer> labels,
+    private record Program(String id,Map<String,Field> fields, List<Statement> code, Map<String,Integer> labels, Map<String,Integer> ends,
                            Map<String,FileSpec> files,List<Field> roots,int storageSize,List<Field> linkage,List<Field> using) {}
     /** Open sequential file and current record position. */
     private static final class FileState {
@@ -667,7 +668,7 @@ public final class Cobol72 {
             Field last=null;
             while(peek().matches("[0-9]{2}")){
                 int level=Integer.parseInt(take());
-                if(fileRecord&&!result.isEmpty()&&level==1){i--;break;}
+
                 if(level==88){
                     check(last!=null&&!last.group(),"88 requires elementary parent");
                     String n=name();unique(n);if(!eat("VALUE"))expect("VALUES");if(!eat("IS"))eat("ARE");
@@ -713,6 +714,8 @@ public final class Cobol72 {
                 if(pic!=null)pic=pic.representation(rep);
                 if(initial!=null){for(Field a=parent;a!=null;a=a.parent)check(a.overlay==null,"VALUE in REDEFINES");
                     check(overlay==null,"VALUE in REDEFINES");initial=pic.store(initial);}
+                // Alternate 01 descriptions of one FD share the same record area.
+                if(fileRecord && level==1 && !result.isEmpty())overlay=result.get(0);
                 Field f=new Field(n,level,occurs,table,parent,overlay,pic,initial);
                 fields.put(n,f);if(parent==null)result.add(f);else parent.children.add(f);
                 if(level==1||level==77)stack.clear();
@@ -796,10 +799,17 @@ public final class Cobol72 {
                         if(eat("RECORD")){expect("CONTAINS");expected=count();eat("CHARACTERS");}
                         expect(".");
                         List<Field> record=dataEntries(true);
-                        check(record.size()==1&&record.get(0).level==1,"FD requires one level 01 record");
-                        Field root=record.get(0);check(root.textRecord()&&(root.group()||!root.pic.numeric),"FD requires a DISPLAY text record or group");roots.add(root);layout(record,0);
+                        check(!record.isEmpty(),"FD requires a level 01 record");
+                        Field root=record.get(0);
+                        layout(record,0);
                         check(expected==0||root.size==expected,"FD RECORD CONTAINS mismatch");
-                        recordOwners.put(root.name,f);files.put(f,new FileSpec(selects.get(f),root.name,root.size));
+                        for(Field view:record){
+                            check(view.level==1&&view.textRecord()&&(view.group()||!view.pic.numeric),"FD requires DISPLAY text records");
+                            check(view.size==root.size,"Alternate FD records require identical fixed widths");
+                            recordOwners.put(view.name,f);
+                        }
+                        roots.addAll(record);
+                        files.put(f,new FileSpec(selects.get(f),root.name,root.size));
                     }
                 }
                 if(eat("WORKING-STORAGE")) {expect("SECTION");expect(".");roots.addAll(dataEntries(false));}
@@ -832,18 +842,29 @@ public final class Cobol72 {
             }
             check(using.size()==linkage.size()&&using.containsAll(linkage),"LINKAGE roots must appear in PROCEDURE USING");
             expect(".");
+            // The first paragraph can start at exactly the same instruction as its section.
+            Map<String,Integer> ends=new HashMap<>();
+            String section=null, paragraph=null;
             while(!at("<EOF>")){
                 if(!VERBS.contains(peek())){
-                    String n=name();if(eat("SECTION")){}expect(".");
+                    String n=name();boolean isSection=eat("SECTION");expect(".");
+                    if(paragraph!=null)ends.put(paragraph,code.size());
+                    paragraph=null;
+                    if(isSection){
+                        if(section!=null)ends.put(section,code.size());
+                        section=n;
+                    }else paragraph=n;
                     check(labels.putIfAbsent(n,code.size())==null,"duplicate paragraph "+n);
                 } else {
                     while(!at(".")) code.add(statement());
                     expect(".");
                 }
             }
+            if(paragraph!=null)ends.put(paragraph,code.size());
+            if(section!=null)ends.put(section,code.size());
             check(!code.isEmpty(),"empty PROCEDURE DIVISION");
             for(String target:targets)check(labels.containsKey(target),"unknown paragraph "+target);
-            return new Program(programId,fields,code,labels,files,List.copyOf(roots),storageSize,List.copyOf(linkage),List.copyOf(using));
+            return new Program(programId,fields,code,labels,ends,files,List.copyOf(roots),storageSize,List.copyOf(linkage),List.copyOf(using));
         }
         /** Resolve a declared file.
          * @return resulting text
@@ -967,10 +988,12 @@ public final class Cobol72 {
                 }
                 case "PERFORM": {
                     String n=name();targets.add(n);
+                    String last=(eat("THRU")||eat("THROUGH"))?name():n;
+                    targets.add(last);
                     boolean repeated=!boundary();
                     Expr times=repeated?atom():m->BigDecimal.ONE;
                     if(repeated)expect("TIMES");
-                    return m->{int k=decimal(times.get(m)).intValueExact();check(k>=0&&k<=MAX_STEPS,"PERFORM count");for(int j=0;j<k;j++){m.step();m.perform(n);}};
+                    return m->{int k=decimal(times.get(m)).intValueExact();check(k>=0&&k<=MAX_STEPS,"PERFORM count");for(int j=0;j<k;j++){m.step();m.perform(n,last);}};
                 }
                 case "OPEN": {
                     String mode=take();check(Set.of("INPUT","OUTPUT").contains(mode),"OPEN INPUT or OUTPUT");
@@ -1264,15 +1287,24 @@ public final class Cobol72 {
         boolean test(CondRef c){
             Object v=get(c.ref);for(Range r:c.condition.ranges)if(compare(v,r.low)>=0&&compare(v,r.high)<=0)return true;return false;
         }
-        /** Execute the requested paragraph range.
+        /** Execute the requested paragraph or section range.
+         * @param last final paragraph or section
          * @param n count or position
          */
-        void perform(String n){
+        void perform(String n,String last){
             check(++calls<=64,"PERFORM nesting limit");
             try {
-                int start=p.labels.get(n),end=p.code.size();
-                for(int label:p.labels.values())if(label>start&&label<end)end=label;
-                for(int j=start;j<end;j++){step();p.code.get(j).exec(this);}
+                int start=p.labels.get(n),end=p.ends.get(last);
+                check(p.labels.get(last)>=start,"Reversed PERFORM range");
+                for(int j=start;j<end;){
+                    step();
+                    try{p.code.get(j++).exec(this);}
+                    catch(Jump jump){
+                        int target=p.labels.get(jump.label);
+                        if(target<start||target>=end)throw jump;
+                        j=target;
+                    }
+                }
             }finally{calls--;}
         }
         /** Complete outstanding file operations.

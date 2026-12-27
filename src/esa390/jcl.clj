@@ -33,6 +33,15 @@
       (let [[data tail] (split-with #(not= "/*" (s/trim %)) more)]
         (check (seq tail) "Missing /*" line)
         (recur (next tail) (conj out [(str "// EXEC " (s/upper-case (second (re-find #"(?i)EXEC\s+(\w+)" line)))) (vec data)])))
+      ;; A linked VSE phase can consume in-stream SYSIN. Stop at a control
+      ;; card so a later step's delimiter cannot swallow the next EXEC.
+      (and (re-matches #"(?i)//\s+EXEC\s+(?:PGM=)?(?!LNKEDT\b)[A-Z0-9@$#]+(?:,SIZE=AUTO)?\s*" line)
+           (seq more)
+           (not (re-find #"^\s*(?://|/&)" (first more))))
+      (let [[data tail] (split-with #(not (re-find #"^\s*(?://|/&|/\*\s*$)" %)) more)]
+        (if (= "/*" (some-> (first tail) s/trim))
+          (recur (next tail) (conj out [(s/upper-case (s/trim line)) (vec data)]))
+          (recur more (conj out [(s/upper-case (s/trim line)) nil]))))
       (re-matches #"(?i)//\S+\s+DD\s+\*\s*" line)
       (let [[data tail] (split-with #(not= "/*" (s/trim %)) more)]
         (check (seq tail) "Missing /*" line)
@@ -140,7 +149,7 @@
                        (let [[_ pgm] (re-matches #"(?:PGM=)?([A-Z0-9@$#]+)(?:,SIZE=AUTO)?" arg)]
                        (check pgm "Bad EXEC" line)
                        (recur (next rows) units {} nil
-                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (assoc files "SYSIN" {:data data}) files)})))))
+                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (do (check (not (files "SYSIN")) "Duplicate SYSIN binding" line) (assoc files "SYSIN" {:data data})) files)})))))
               (throw (ex-info "Unsupported VSE card" {:card line})))))))))
 
 

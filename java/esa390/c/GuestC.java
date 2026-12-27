@@ -8,21 +8,30 @@ import java.util.function.BooleanSupplier;
 
 /** Parse a bounded integer C dialect into closures over a private guest address space. */
 public final class GuestC {
-  /**
-   * Scalar, pointer or aggregate layout.
-   *
-   * @param size object width
-   * @param base pointed-to type
-   * @param fields named structure fields
-   */
-  private record Type(int size, Type base, Map<String, Field> fields) {
+  /** A tag has one identity even while parsing a pointer to its incomplete layout. */
+  private static final class Type {
+    int size;
+    int alignment;
+    final Type base;
+    final Map<String, Field> fields;
+    private Type pointer;
+
+    /** Scalar and pointer layouts are complete immediately. */
+    Type(int size, Type base, Map<String, Field> fields) {
+      this.size = size;
+      this.alignment = size > 1 ? 4 : 1;
+      this.base = base;
+      this.fields = fields;
+    }
+
     /**
      * Form a 31-bit address stored in a fullword.
      *
      * @return pointer type
      */
-    Type pointer() {
-      return new Type(4, this, null);
+    synchronized Type pointer() {
+      if (pointer == null) pointer = new Type(4, this, null);
+      return pointer;
     }
   }
 
@@ -30,11 +39,13 @@ public final class GuestC {
    * Structure component.
    *
    * @param type member type
+   * @param count fixed array length, or zero for a scalar
    * @param offset displacement
    */
-  private record Field(Type type, int offset) {}
+  private record Field(Type type, int offset, int count) {}
 
   /** Integer and character types. */
+  private static final Type VOID = new Type(1, null, null);
   private static final Type INT = new Type(4, null, null), CHAR = new Type(1, null, null);
 
   /**
@@ -180,6 +191,11 @@ public final class GuestC {
 
   /** Known structure tags. */
   private final Map<String, Type> structs = new HashMap<>();
+  /** Tags share one namespace, so a struct cannot reuse a union tag. */
+  private final Set<String> defining = new HashSet<>();
+  private final Set<String> unionTags = new HashSet<>();
+  /** Simple typedef names recognized in declarations and casts. */
+  private final Map<String, Type> aliases = new HashMap<>();
 
   /** Global initialization statements. */
   private final List<Stmt> globals = new ArrayList<>();
@@ -328,6 +344,15 @@ public final class GuestC {
     }
     try {
       while (at < code.size()) {
+        if (eat("typedef")) {
+          Type base = type();
+          do {
+            Type alias = stars(base);
+            if (aliases.putIfAbsent(name(), alias) != null) throw bad("Duplicate typedef");
+          } while (eat(","));
+          need(";");
+          continue;
+        }
         Type t = type();
         if (eat(";")) continue;
         Type result = stars(t);
@@ -431,6 +456,7 @@ public final class GuestC {
    * @return whether a type follows
    */
   private boolean typed() {
+    if (aliases.containsKey(peek())) return true;
     return Set.of(
             "unsigned",
             "signed",
@@ -445,6 +471,7 @@ public final class GuestC {
             "void",
             "FILE",
             "struct",
+            "union",
             "const")
         .contains(peek());
   }
@@ -456,31 +483,55 @@ public final class GuestC {
    */
   private Type type() {
     eat("const");
+    if (aliases.containsKey(peek())) return aliases.get(pop());
     boolean sign = eat("unsigned") || eat("signed");
-    if (eat("char") || eat("void")) return CHAR;
+    if (eat("char")) return CHAR;
+    if (eat("void")) return VOID;
     if (eat("long")) {
       eat("int");
       return INT;
     }
     if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("pthread_cond_t") || eat("sem_t") || eat("size_t") || sign) return INT;
-    need("struct");
-    String tag = name();
-    if (eat("{")) {
-      int size = 0;
-      Map<String, Field> fields = new HashMap<>();
-      while (!eat("}")) {
-        Type t = stars(type());
+    boolean union = eat("union");
+    if (!union) need("struct");
+    String tag = peek().equals("{") ? ":anonymous" + at : name();
+    if (structs.containsKey(tag) && unionTags.contains(tag) != union)
+      throw bad("Wrong aggregate kind " + tag);
+    if (union) unionTags.add(tag);
+    Type result = structs.computeIfAbsent(tag, k -> new Type(0, null, new LinkedHashMap<>()));
+    if (!eat("{")) return result;
+    if (result.size != 0 || !defining.add(tag)) throw bad("Duplicate aggregate " + tag);
+    Map<String, Field> fields = result.fields;
+    int size = 0, alignment = 1;
+    while (!eat("}")) {
+      Type base = type();
+      do {
+        Type t = stars(base);
         String id = name();
-        need(";");
-        if (t.size > 1) size = (size + 3) & ~3;
-        fields.put(id, new Field(t, size));
-        size = Math.addExact(size, t.size);
-        if (size > 1048576) throw bad("Structure too large");
-      }
-      structs.put(tag, new Type((size + 3) & ~3, null, fields));
+        int count = 0;
+        if (eat("[")) {
+          String k = pop();
+          count = constants.containsKey(k) ? constants.get(k) : Integer.decode(k);
+          if (count < 1) throw bad("Invalid member array length");
+          need("]");
+        }
+        if (t.size == 0) throw bad("Incomplete member " + id);
+        int align = t.alignment;
+        alignment = Math.max(alignment, align);
+        int offset = union ? 0 : (size + align - 1) & -align;
+        if (fields.putIfAbsent(id, new Field(t, offset, count)) != null)
+          throw bad("Duplicate member " + id);
+        int width = Math.multiplyExact(t.size, Math.max(1, count));
+        size = Math.max(size, Math.addExact(offset, width));
+        if (size > 1048576) throw bad("Aggregate too large");
+      } while (eat(","));
+      need(";");
     }
-    if (!structs.containsKey(tag)) throw bad("Unknown struct " + tag);
-    return structs.get(tag);
+    if (fields.isEmpty()) throw bad("Empty aggregate");
+    result.size = (size + alignment - 1) & -alignment;
+    result.alignment = alignment;
+    defining.remove(tag);
+    return result;
   }
 
   /**
@@ -528,6 +579,14 @@ public final class GuestC {
    */
   private Value word(int v) {
     return new Value(INT, v);
+  }
+
+  /** Copy complete objects of the same declared type, including padding. */
+  private Value assign(Value dst, Value src) {
+    if (dst.t.fields == null) return store(dst, val(src));
+    if (dst.t != src.t || dst.p == 0 || src.p == 0) throw bad("Incompatible aggregate assignment");
+    heap.write(dst.p, heap.read(src.p, dst.t.size));
+    return dst;
   }
 
   /**
@@ -630,6 +689,7 @@ public final class GuestC {
    * @return initializer
    */
   private Stmt declaration(Type base, Type t, String id) {
+    if (t.size == 0) throw bad("Incomplete object " + id);
     boolean arr = eat("[");
     int n = 0;
     if (arr && !eat("]")) {
@@ -651,7 +711,7 @@ public final class GuestC {
         return rest == null ? null : rest.run();
       Value a = bind(id, t, count);
       if (literal != null) heap.string(a.v, literal);
-      if (e != null) store(a, val(e.eval()));
+      if (e != null) assign(a, e.eval());
       return rest == null ? null : rest.run();
     };
   }
@@ -735,6 +795,7 @@ public final class GuestC {
     }
     if (typed()) {
       Type t = type();
+      if (eat(";")) return () -> null;
       return declaration(t, stars(t), name());
     }
     Expr e = expr(1);
@@ -755,8 +816,16 @@ public final class GuestC {
    */
   private Value binary(Value a, String op, Value b) {
     int x = val(a), y = val(b);
+    // Integer + pointer has the same element stride as pointer + integer.
+    if (a.t.base == null && b.t.base != null && op.equals("+")) return binary(b, op, a);
+    if (a.t.base == null && b.t.base != null && op.equals("-")) throw bad("Integer minus pointer");
     if (a.t.base != null && (op.equals("+") || op.equals("-"))) {
-      if (b.t.base != null && op.equals("-")) return word((x - y) / a.t.base.size);
+      // ESA390 extension: VOID has a byte stride for untyped storage.
+      if (a.t.base.size == 0) throw bad("Arithmetic on incomplete type");
+      if (b.t.base != null) {
+        if (!op.equals("-") || a.t.base != b.t.base) throw bad("Incompatible pointer arithmetic");
+        return word((x - y) / a.t.base.size);
+      }
       return new Value(a.t, x + (op.equals("+") ? y : -y) * a.t.base.size);
     }
     return word(
@@ -811,7 +880,7 @@ public final class GuestC {
             if (op.equals("&&")) return word(val(a) != 0 && val(right.eval()) != 0 ? 1 : 0);
             if (op.equals("||")) return word(val(a) != 0 || val(right.eval()) != 0 ? 1 : 0);
             Value b = right.eval();
-            if (op.equals("=")) return store(a, val(b));
+            if (op.equals("=")) return assign(a, b);
             if (op.endsWith("=") && "+-*/%".contains(op.substring(0, 1)))
               return store(a, val(binary(a, op.substring(0, 1), b)));
             return binary(a, op, b);
@@ -828,7 +897,7 @@ public final class GuestC {
    * @return element lvalue
    */
   private Value deref(Value a) {
-    if (a.t.base == null || val(a) == 0) throw bad("Invalid pointer");
+    if (a.t.base == null || a.t.base.size == 0 || val(a) == 0) throw bad("Invalid pointer");
     return new Value(a.t.base, 0, val(a), a.t.base.size);
   }
 
@@ -843,6 +912,7 @@ public final class GuestC {
       boolean paren = eat("(");
       if (paren && typed()) {
         int n = stars(type()).size;
+        if (n == 0) throw bad("Incomplete sizeof operand");
         need(")");
         return () -> word(n);
       }
@@ -926,6 +996,7 @@ public final class GuestC {
               if (a.t.fields == null || !a.t.fields.containsKey(member))
                 throw bad("Unknown member " + member);
               Field f = a.t.fields.get(member);
+              if (f.count > 0) return new Value(f.type.pointer(), a.p + f.offset, 0, f.count * f.type.size);
               return new Value(f.type, 0, a.p + f.offset, f.type.size);
             };
       } else if (peek().equals("++") || peek().equals("--")) {

@@ -251,3 +251,15 @@ say value('k',,'GLOBAL demo')")
            (is (= ["one" "two" "three"] (:output (cmd "EXEC READV"))))
            (cmd "LOGOFF")
            (is (= ["" "" "three"] (:output (cp/command! h (accounts/login h "USER") "EXEC READV"))))))))))
+
+
+(deftest ^{:doc "Check quoted names, indirect lookup, empty values, DROP and invalid variable names."} symbol-classification
+  (is (= ["LIT" "VAR" "VAR" "LIT" "VAR" "LIT" "BAD"]
+         (:output (run-rx (slurp "CMS/SYMBOL.EXEC")))))
+  (is (= ["BAD BAD BAD" "VAR VAR LIT" "LIT"]
+         (:output (run-rx "say symbol('') symbol('A B') symbol('A-B')
+                           i = 1
+                           a.i = ''
+                           say symbol('a.i') symbol('A.1') symbol('A.2')
+                           drop a.i
+                           say symbol('A.1')")))))

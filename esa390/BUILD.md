@@ -60,3 +60,46 @@ Run `sh tools/test-release.sh` with JDK 21. Some ZIP readers reset
 timestamps. When Java or Clojure sources are newer than the selected JAR,
 the test script rebuilds it before mixing the test sources with compiled
 classes. To run the application directly, use the JAR alone.
+
+### Desktop regression on JDK 21
+
+On macOS, use an interactive login session. Enable Accessibility for the
+launching terminal when needed. Leave the mouse and keyboard idle during
+the foreground test. Use a disposable desktop with no sensitive windows.
+
+~~~sh
+export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+HEADLESS=false sh tools/test-release.sh
+~~~
+
+On Linux select a desktop JDK with the X11 backend and an active display
+with a window manager. A headless-only JRE cannot drive Swing windows even
+when Xorg is running. To check the runtime alone from the release directory
+before running any tests, use the same Java installation as the suite.
+
+~~~sh
+"$JAVA_HOME/bin/java" -Djava.awt.headless=false -cp ESA390-0.82.4.jar clojure.main tools/desktop-probe.clj
+~~~
+
+The probe starts AWT, synchronizes with the event queue and creates a Robot
+without injecting input. A successful probe still requires a successful
+five-window test. A failed probe starts the regular suite in a fresh headless
+JVM so network and grid tests can run. Test failures take precedence.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | All tests for the requested mode passed. The default headless mode excludes real desktop input. |
+| 1 | Test failure or execution error. Check the first exception. |
+| 2 | Invalid runner configuration or requested desktop unavailable with a passing fallback suite. |
+
+A build or JVM startup error may also propagate its own exit code.
+
+Run `sh tools/test-desktop-runner.sh` for six isolated launcher tests. They
+simulate process results and verify mode selection, call order and exit
+codes. They do not operate the desktop.
+
+The release test classpath loads compiled namespaces from the selected JAR.
+Only Instructions, channel, emit, guest and vtoc are copied to a temporary
+source directory for 0.82.4. This prevents a second definition of the MVS
+Frames interface when extracted sources look newer than the compiled entries.
+When changing the AOT build, review the list of source-only namespaces.

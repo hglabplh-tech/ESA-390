@@ -1,0 +1,18 @@
+      PROGRAM PUTF77
+      INTEGER IRC
+      CHARACTER*40 VAL
+      CALL LSTPUT('1.ID','A01',IRC)
+      IF (IRC.NE.0) STOP 8
+      CALL LSTPUT('1.CUSTOMER','Ada Lovelace',IRC)
+      IF (IRC.NE.0) STOP 8
+      CALL LSTPUT('2.ID','B02',IRC)
+      IF (IRC.NE.0) STOP 8
+      CALL LSTPUT('2.CUSTOMER','Grace Hopper',IRC)
+      IF (IRC.NE.0) STOP 8
+      CALL LSTOPEN('PUTLIST',IRC)
+      IF (IRC.NE.0) STOP 8
+      CALL LSTGET('AID',VAL)
+      PRINT *,VAL
+      CALL LSTGET('SELECTED.CUSTOMER',VAL)
+      PRINT *,VAL
+      END

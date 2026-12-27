@@ -1,0 +1,52 @@
+OUTPUT HEAD 1 2 78 COLOR(YELLOW),BGCOLOR(EXT-NAVY)  ESA390   /   User directory
+OUTPUT SRC 2 3 45 COLOR(WHITE) QUERY DIRECTORY   (ESA390 extension)
+OUTPUT LISTPAGE 2 53 26 COLOR(TURQ)
+TEXT 3 3 Type S beside one user and press Enter, or select by cursor.
+OUTPUT MARK 4 2 1 COLOR(TURQ) >
+OUTPUT LISTSTATUS 20 3 75 COLOR(YELLOW)
+OUTPUT KEYS 22 3 74 COLOR(PINK) PF7 Up    PF8 Down    Enter Details    PF3 Exit
+)CONTROL LIST USERS. 5 19
+ROWHEADER UID 5 10 User ID
+COLUMN STATE 19 18 Session
+COLUMN TERM 41 12 Console
+STYLE SELECT = COLOR(WHITE),USCORE
+STYLE HEADER = COLOR(TURQ),USCORE
+STYLE DATA UID = COLOR(PALEGREEN)
+)REXX INIT
+/* CP returns two explanatory lines before the account rows. */
+users.0 = raw.0 - 2
+onlinecount = 0
+dsccount = 0
+offlinecount = 0
+do idx = 1 to users.0
+  k = idx + 2
+  users.idx.uid = word(raw.k,1)
+  users.idx.term = '-'
+  users.idx.state = 'OFFLINE'
+  if word(raw.k,2) = '-' then do
+    if word(raw.k,3) = 'DSC' then do
+      users.idx.state = 'DISCONNECTED'
+      dsccount = dsccount + 1
+    end
+    else do
+      users.idx.state = 'CONNECTED'
+      users.idx.term = word(raw.k,3)
+      onlinecount = onlinecount + 1
+    end
+  end
+  else offlinecount = offlinecount + 1
+  if users.idx.uid = savedid then call ListCursor idx
+end
+liststatus = 'Connected' onlinecount '   Disconnected' dsccount
+liststatus = liststatus '   Offline' offlinecount
+if notice <> '' then liststatus = notice
+notice = ''
+)REXX SUBMIT
+savedpos = listpos
+if savedpos > 0 then savedid = users.savedpos.uid
+if listsel.0 = 1 & listact.1 = 'S' then do
+  selected = listsel.1
+  chosen = users.selected.uid
+end
+else notice = 'Select one user with S or place the cursor on a user.'
+)ENDCONTROL

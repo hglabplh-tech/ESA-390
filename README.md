@@ -1,5 +1,7 @@
 # ESA/390 0.82.4
 
+[Cumulative HOST and panel installation](INSTALL-USELISTS.md)
+
 ![3278-2 login with the four-colour VM logo and UserID and Password fields](VMLOGIN.png)
 
 The 80 × 24 preview comes from the bundled [VMLOGIN panel](CMS/VMLOGIN.PANEL). The cursor starts at row 19, column 15. A saved local login panel can override this default.

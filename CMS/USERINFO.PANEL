@@ -1,0 +1,33 @@
+OUTPUT HEAD 1 2 78 COLOR(YELLOW),BGCOLOR(EXT-NAVY)  ESA390   /   User details
+OUTPUT SRC 2 3 45 COLOR(WHITE) QUERY DIRECTORY userid   (ESA390 extension)
+OUTPUT LISTPAGE 2 53 26 COLOR(TURQ)
+TEXT 3 3 Read-only directory entry. Storage and maximum are in bytes.
+OUTPUT LISTSTATUS 20 3 75 COLOR(YELLOW)
+OUTPUT KEYS 22 3 74 COLOR(PINK) PF7 Up    PF8 Down    PF3 Back to directory
+)CONTROL LIST DETAIL. 5 19
+ROWHEADER KIND 5 10 Attribute
+COLUMN VAL 17 63 Value
+STYLE HEADER = COLOR(TURQ),USCORE
+STYLE DATA KIND = COLOR(PALEGREEN)
+)REXX INIT
+liststatus = 'User ID:' savedid
+detail.0 = 0
+do k = 3 to info.0
+  attr = word(info.k,1)
+  valtext = subword(info.k,2)
+  if k = 3 then do
+    attr = 'SESSION'
+    valtext = info.k
+  end
+  /* Wrap long grants instead of losing their last operands. */
+  do forever
+    j = detail.0 + 1
+    detail.0 = j
+    detail.j.kind = attr
+    detail.j.val = left(valtext,63)
+    if length(valtext) <= 63 then leave
+    valtext = substr(valtext,64)
+    attr = ''
+  end
+end
+)ENDCONTROL

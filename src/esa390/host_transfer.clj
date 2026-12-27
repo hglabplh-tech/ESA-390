@@ -111,9 +111,31 @@
         {:rc 0}))))
 
 
+(defn- ^{:static true :edit "2026-12-27"} selected-root
+  "Named directories narrow the current CP authority. Never retain a resolved path."
+  [policy side alias uid]
+  (if (= alias "DEFAULT")
+    (get policy side)
+    (let [entry (get-in policy [(if (= side :upload-root) :upload-dirs :download-dirs) alias])]
+      (require! (and (map? entry) (set? (:users entry)) (contains? (:users entry) uid)) 12)
+      (:path entry))))
+
+
+(defn- ^{:static true :edit "2026-12-27"} select-directory!
+  "Switch one direction for this EXEC only, after validating access and availability."
+  [host policy selection uid admin? grant? args]
+  (let [[_ direction alias] (re-matches #"(UPLOAD|DOWNLOAD)\s+([A-Z][A-Z0-9_-]{0,31})" (s/upper-case (or args "")))
+        upload? (= direction "UPLOAD") side (if upload? :upload-root :download-root)]
+    (require! alias 16)
+    (require! (or admin? (and grant? upload?)) 12)
+    (directory host (selected-root policy side alias uid) (when-not admin? uid))
+    (swap! selection assoc side alias)
+    {:rc 0}))
+
+
 (defn ^{:static true :edit "2026-12-26"} issue
   "Resolve the current principal and grants for every command under the CP monitor."
-  [host tok line]
+  [host tok line selection]
   (locking host
     (try
       (let [me (get @(:live host) tok) uid (:uid me) db @(:state host)
@@ -121,10 +143,17 @@
             admin? (and (#{"MAIN" "OPERATOR"} uid) (set? users) (contains? users uid))
             grant? (contains? (get-in db [:users uid :grants] #{}) ["HOST UPLOAD" [] "ANY"])
             [verb args] (s/split (s/trim line) #"\s+" 2)
-            op (s/upper-case verb)]
+            op (s/upper-case verb)
+            side (if (or (= op "DOWNLOAD")
+                         (and (= op "EXISTS") (re-find #"(?i)^DOWNLOAD\s+" (or args ""))))
+                   :download-root :upload-root)]
         (require! (and (string? uid) (re-matches #"[A-Z0-9@$#]{1,8}" uid) (true? (:enabled policy))
-                       (or admin? (and grant? (= op "UPLOAD")))) 12)
-        (case op
+                       (or admin? (and grant? (#{"UPLOAD" "USE"} op)))) 12)
+        (let [policy (if (#{"DIR" "EXISTS" "UPLOAD" "DOWNLOAD"} op)
+                       (assoc policy side (selected-root policy side (get @selection side "DEFAULT") uid))
+                       policy)]
+         (case op
+          "USE" (select-directory! host policy selection uid admin? grant? args)
           "MIGRATE" (let [[_ m action] (re-matches #"(?i)DATES\s+([A-Z])1?\s+(CHECK|APPLY)" (or args ""))]
                       (require! m 16)
                       (let [mode (s/upper-case m) apply? (= "APPLY" (s/upper-case action))
@@ -137,7 +166,7 @@
                      (require! name 16)
                      {:rc (if (regular? (local-file (directory host (key policy) nil) name)) 0 8)})
           ("UPLOAD" "DOWNLOAD") (copy-member host tok me policy admin? (= op "UPLOAD") args)
-          {:rc 16}))
+          {:rc 16})))
       (catch NoSuchFileException _ {:rc 8})
       (catch AccessDeniedException _ {:rc 12})
       (catch InvalidPathException _ {:rc 16})

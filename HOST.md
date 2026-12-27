@@ -172,3 +172,45 @@ does not change VM version stamps, MVS, VSE or physical disk formats.
 For a ready-made wrapper, transfer [DATEMIG.EXEC](CMS/DATEMIG.EXEC)
 to DATEMIG EXEC A using TEXT. EXEC DATEMIG A defaults to CHECK.
 Use EXEC DATEMIG A APPLY to write and LISTFILES * * A (ALLDATES to inspect.
+
+## Named directories in ADDRESS HOST
+
+The first open of an older state adds empty :upload-dirs and :download-dirs maps to an existing policy. Existing keys including :enabled, :allow-replace, roots and the version stamp are preserved. Missing policies still receive the original defaults. No disk conversion, new grant or host directory creation is performed.
+
+Stop CP, back up cp.edn and edit the existing :host-transfer entry. Retain any local settings. Example for macOS:
+
+```clojure
+:host-transfer
+{:enabled true
+ :users #{"MAIN" "OPERATOR"}
+ :upload-root "host-upload"
+ :download-root "host-download"
+ :allow-replace false
+ :upload-dirs {"SOURCES" {:path "/Volumes/INTENSO/ESA390-Transfer/sources"
+                          :users #{"MAIN" "OPERATOR" "DEV"}}}
+ :download-dirs {"BACKUP" {:path "exports/backup"
+                           :users #{"MAIN" "OPERATOR"}}}}
+```
+
+Create the directories with appropriate host permissions before starting CP. Relative paths start at the VM state directory. Keep the two original roots available. Alias keys are uppercase strings, starting with a letter, then letters, digits, hyphens or underscores, up to 32 characters. DEFAULT is reserved. Commands ignore alias case. Root path rules, file limits and replacement rules above apply unchanged.
+
+```rexx
+/* REXX */
+address HOST
+'USE UPLOAD SOURCES'
+if rc <> 0 then exit rc
+'USE DOWNLOAD BACKUP'
+if rc <> 0 then exit rc
+'UPLOAD DEMO PLI A TEXT DEMO.PLI'
+if rc <> 0 then exit rc
+'DOWNLOAD DEMO PLI A TEXT DEMO.PLI'
+if rc <> 0 then exit rc
+'USE UPLOAD DEFAULT'
+if rc <> 0 then exit rc
+'USE DOWNLOAD DEFAULT'
+exit rc
+```
+
+UPLOAD, DIR and EXISTS UPLOAD use the selected input. DOWNLOAD and EXISTS DOWNLOAD use the selected output. A failed USE leaves the previous selection active. Always check RC. RC 8 indicates a missing directory, 12 unknown or denied alias, 16 malformed syntax. Selections belong to one EXEC invocation, including its internal procedures. New EXEC invocations use defaults. See [HOSTUSE.EXEC](CMS/HOSTUSE.EXEC) for a batch example using simple CMS-compatible .PLI filenames. Copy it to A as text and run EXEC HOSTUSE.
+
+Membership in an alias's :users is an additional condition. MAIN and OPERATOR must also be enabled in the top-level policy. DEV needs both membership and GRANT DEV HOST UPLOAD. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). DEV can select only an upload alias, can write only its own writable CMS disk and cannot list, download or replace. A delegated grant still permits the user's original default inbox. No free host path is accepted by USE.

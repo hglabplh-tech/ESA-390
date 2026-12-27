@@ -1,4 +1,8 @@
-# REXX built-in functions in ESA/390 0.81.0
+# REXX built-in functions in ESA/390 0.82.4
+
+[REXX list built-ins](REXX-LISTS.md) — ListInit, ListColumn, ListStyle, ListDisplay, ListUp, ListDown, ListCursor and ListSelect support colors, underlining, PF7/PF8, multiple selections and mixed file-based panels.
+[ListControl and ListHeading](REXX-LISTS.md#file-defined-list-control-and-equivalent-exec) support an explicit REXX-enabled control or a layout built entirely by an EXEC.
+
 
 [Home](README.md) · [Control structures](REXX-CONTROL.md) · [Command results](REXX-RETURN.md) · [IBM REXX/VM Reference, chapter 3](https://www.ibm.com/support/pages/zvm/library/730pdfs/73631401.pdf)
 

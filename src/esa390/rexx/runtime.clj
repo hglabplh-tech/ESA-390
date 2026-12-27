@@ -383,7 +383,7 @@
         tcp-context (tcp/make-context)
         ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
                        :source-lines (vec (s/split-lines source)) :rng (java.util.Random.)
-                       :internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+                       :clauses clauses :internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :rexx-list (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
                        :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})

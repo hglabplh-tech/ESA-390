@@ -1,0 +1,19 @@
+/* REXX - Mark several rows, for example S and B, then press Enter. */
+item.0 = 35
+do i = 1 to item.0
+  item.i.userid = 'USER' || i
+  item.i.name = 'Example customer' i
+  item.i.status = 'ACTIVE'
+end
+call ListInit 'Customers', 4, 18
+call ListColumn 'USERID', 5, 8
+call ListColumn 'NAME', 15, 30
+call ListColumn 'STATUS', 48, 12
+call ListDisplay 'ITEM.', 'AUTO'
+if aid = 'ENTER' then do
+  do j = 1 to listsel.0
+    n = listsel.j
+    say listact.j n item.n.userid item.n.name
+  end
+end
+exit 0

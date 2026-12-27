@@ -1,0 +1,32 @@
+/* REXX - Read-only CP directory browser for ESA390 ListControl. */
+savedid = ''
+notice = ''
+do forever
+  address CP 'QUERY DIRECTORY' with output stem raw.
+  if rc <> 0 then do
+    errcode = rc
+    say 'QUERY DIRECTORY failed:' raw.1
+    exit errcode
+  end
+  if raw.0 < 3 then do
+    say 'No directory entries returned.'
+    exit 0
+  end
+  chosen = ''
+  call ListControl 'USERDIR A'
+  if aid = 'PF3' | aid = 'CLEAR' then leave
+  if chosen <> '' then do
+    savedid = chosen
+    address CP 'QUERY DIRECTORY' savedid with output stem info.
+    if rc <> 0 then do
+      notice = 'Cannot read' savedid info.1
+    end
+    else do
+      call ListControl 'USERINFO A'
+      do while aid <> 'PF3' & aid <> 'CLEAR'
+        call ListControl 'USERINFO A'
+      end
+    end
+  end
+end
+exit 0

@@ -1,0 +1,33 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PUTCOB.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 PNAME PIC X(8) VALUE 'PUTLIST'.
+       01 LKEY PIC X(32).
+       01 LVALUE PIC X(40).
+       PROCEDURE DIVISION.
+           MOVE '1.ID' TO LKEY.
+           MOVE 'A01' TO LVALUE.
+           CALL 'LSTPUT' USING LKEY LVALUE.
+           IF RETURN-CODE NOT = 0 STOP RUN.
+           MOVE '1.CUSTOMER' TO LKEY.
+           MOVE 'Ada Lovelace' TO LVALUE.
+           CALL 'LSTPUT' USING LKEY LVALUE.
+           IF RETURN-CODE NOT = 0 STOP RUN.
+           MOVE '2.ID' TO LKEY.
+           MOVE 'B02' TO LVALUE.
+           CALL 'LSTPUT' USING LKEY LVALUE.
+           IF RETURN-CODE NOT = 0 STOP RUN.
+           MOVE '2.CUSTOMER' TO LKEY.
+           MOVE 'Grace Hopper' TO LVALUE.
+           CALL 'LSTPUT' USING LKEY LVALUE.
+           IF RETURN-CODE NOT = 0 STOP RUN.
+           CALL 'LSTOPEN' USING PNAME.
+           IF RETURN-CODE NOT = 0 STOP RUN.
+           MOVE 'AID' TO LKEY.
+           CALL 'LSTGET' USING LKEY LVALUE.
+           DISPLAY LVALUE.
+           MOVE 'SELECTED.CUSTOMER' TO LKEY.
+           CALL 'LSTGET' USING LKEY LVALUE.
+           DISPLAY LVALUE.
+           STOP RUN.

@@ -18,6 +18,14 @@ public final class Cobol72 {
     public static final String MAGIC = "ESA390 COBOL72 1\n";
     /** Per-invocation terminal adapter. Null input represents EOF. */
     public interface Devices {
+    /** Open an interactive CMS list or read a public result key.
+     * @param action lstopen, lstput or lstget
+     * @param key panel name or result selector
+     * @return decimal status for open, text for get
+     */
+    default String listCall(String action, String key) {
+      return action.equals("lstget") ? "" : "8";
+    }
         /** Dispatch a translated transaction using scalar guest fields.
          * @param site translated command index
          * @param get scalar field reader
@@ -1037,6 +1045,20 @@ public final class Cobol72 {
                         List<Address> actual=new ArrayList<>();
                         String name=render(target.get(m)).trim().toUpperCase(Locale.ROOT);
                         for(CallArg a:args){Address v=m.address(a.ref);actual.add(a.content?v.content():v);}
+                        if (name.equals("LSTPUT")) {
+                            check(args.size()==2,"LSTPUT requires a cell key and a value");
+                            String pair=m.raw(actual.get(0))+(char)0+m.raw(actual.get(1)).stripTrailing();
+                            m.put(m.scalar("RETURN-CODE"),new BigDecimal(m.io.listCall("lstput",pair)));
+                            return;
+                        }
+                        if (name.equals("LSTOPEN") || name.equals("LSTGET")) {
+                            boolean open=name.equals("LSTOPEN");
+                            check(args.size()==(open?1:2) && (open || !args.get(1).content),"Invalid list arguments");
+                            String answer=m.io.listCall(open?"lstopen":"lstget",m.raw(actual.get(0)));
+                            if (!open) m.put(args.get(1).ref,answer);
+                            m.put(m.scalar("RETURN-CODE"),open?new BigDecimal(answer):BigDecimal.ZERO);
+                            return;
+                        }
                         int rc=m.ctx.call(name,actual);m.put(m.scalar("RETURN-CODE"),BigDecimal.valueOf(rc));
                     };
                 }

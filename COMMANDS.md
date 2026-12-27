@@ -1,5 +1,15 @@
 # ESA/390 0.82.4 command reference
 
+`PANELDEMO LIST` on the local ES/9000 console adds missing [HOST and list examples](LIST-GUEST.md) to the current CMS A disk. Existing files are preserved.
+
+[CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
+
+[ADDRESS HOST named directories](HOST.md#named-directories-in-address-host) — USE UPLOAD alias and USE DOWNLOAD alias select authorized paths for one EXEC.
+
+[REXX list built-ins](REXX-LISTS.md) — ListInit, ListColumn, ListStyle, ListDisplay, ListUp, ListDown, ListCursor and ListSelect support colors, underlining, PF7/PF8, multiple selections and mixed file-based panels.
+[ListControl and ListHeading](REXX-LISTS.md#file-defined-list-control-and-equivalent-exec) support an explicit REXX-enabled control or a layout built entirely by an EXEC.
+
+
 [Operator walkthrough](README-0.82.4.md) · [Name index](COMMAND-INDEX.md) · [Features](FEATURES.md) · [Authorization](PRIVILEGES.md)
 
 ## Reading a command description

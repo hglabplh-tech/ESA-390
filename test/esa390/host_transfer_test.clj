@@ -93,7 +93,7 @@
          (is (= old (dissoc db :host-transfer)))
          (spit file (pr-str (assoc db :host-transfer custom)))
          (with-open [h (cp/open! home)]
-           (is (= custom (:host-transfer @(:state h))))
+           (is (= (merge {:upload-dirs {} :download-dirs {}} custom) (:host-transfer @(:state h))))
            (is (= 12 (:rc (execute h (accounts/login h "MAIN") "address HOST 'DIR *'"))))))))))
 
 
@@ -117,7 +117,7 @@
        (with-open [h (cp/open! home)]
          (let [m (accounts/login h "MAIN") d (accounts/login h "DEV")
                call (fn [t s] (:rc (execute h t (str "address HOST '" s "'"))))]
-           (is (= policy (:host-transfer @(:state h))))
+           (is (= (merge {:upload-dirs {} :download-dirs {}} policy) (:host-transfer @(:state h))))
            (is (= 0 (call d "UPLOAD ITEM DATA A TEXT local")))
            (is (= "user" (cp/command! h d "TYPE ITEM DATA A")))
            (is (= 12 (call d "UPLOAD ITEM DATA A TEXT REPLACE local")))
@@ -148,3 +148,33 @@
          (cp/admin! h "INSTALL CMS DEV AB")
          (cp/admin! h "GRANT DEV HOST UPLOAD")
          (is (= 12 (:rc (run (accounts/login h "DEV") "A APPLY")))))))))
+
+
+(deftest ^{:doc "Check aliases, root selection lifetime, ACLs and isolated delegated uploads."} named-directories
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           file (io/file home "cp.edn")
+           in (io/file home "source files") out (io/file root "exports")
+           dev (io/file in "DEV")]
+       (doseq [d [dev out (io/file home "host-upload") (io/file home "host-download")]] (.mkdirs d))
+       (spit (io/file in "INPUT.TXT") "example")
+       (spit (io/file dev "PRIVATE.TXT") "private")
+       (spit file (pr-str (update (edn/read-string (slurp file)) :host-transfer assoc
+                          :upload-dirs {"SRC" {:path "source files" :users #{"MAIN" "DEV"}}}
+                          :download-dirs {"OUT" {:path (.getCanonicalPath out) :users #{"MAIN" "DEV"}}})))
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER DEV 1M")
+         (cp/admin! h "INSTALL CMS DEV AB")
+         (let [m (accounts/login h "MAIN") d (accounts/login h "DEV")
+               run (fn [t lines] (execute h t (str "address HOST\n" lines)))]
+           (is (= ["0" "0" "INPUT.TXT" "0" "0" "0" "12" "0" "0" "8"]
+                  (:output (run m "'USE UPLOAD SRC'\nsay rc\n'USE DOWNLOAD OUT'\nsay rc\n'DIR *.TXT (STEM F.'\nsay f.1\n'UPLOAD DATA TXT A TEXT INPUT.TXT'\nsay rc\n'DOWNLOAD DATA TXT A TEXT SAVED.TXT'\nsay rc\n'EXISTS DOWNLOAD SAVED.TXT'\nsay rc\n'USE UPLOAD BAD'\nsay rc\n'EXISTS INPUT.TXT'\nsay rc\n'USE UPLOAD DEFAULT'\nsay rc\n'EXISTS INPUT.TXT'\nsay rc"))))
+           (is (= "example" (slurp (io/file out "SAVED.TXT"))))
+           (is (= 8 (:rc (run m "'EXISTS DOWNLOAD SAVED.TXT'"))))
+           (is (= 12 (:rc (run d "'USE UPLOAD SRC'"))))
+           (cp/admin! h "GRANT DEV HOST UPLOAD")
+           (is (= 0 (:rc (run d "'USE UPLOAD SRC'\n'UPLOAD P TXT A TEXT PRIVATE.TXT'"))))
+           (is (= 12 (:rc (run d "'USE DOWNLOAD OUT'"))))
+           (is (= 12 (:rc (run d "'USE UPLOAD SRC'\n'DIR *'"))))
+           (is (= 16 (:rc (run m "'USE UPLOAD ../OTHER'"))))))))))

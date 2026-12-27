@@ -1,5 +1,11 @@
 # ESA/390 0.65.3 · 3270 panel definitions
 
+[CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
+
+[REXX list built-ins](REXX-LISTS.md) — ListInit, ListColumn, ListStyle, ListDisplay, ListUp, ListDown, ListCursor and ListSelect support colors, underlining, PF7/PF8, multiple selections and mixed file-based panels.
+[ListControl and ListHeading](REXX-LISTS.md#file-defined-list-control-and-equivalent-exec) support an explicit REXX-enabled control or a layout built entirely by an EXEC.
+
+
 [REXX stems](#rexx-panel-results) · [Global logon](#change-the-vm-logon-screen-for-all-users) · [Example](#complete-example) · [Grammar](#source-grammar) · [Attributes](#field-attributes) · [HILITE](#hilite-and-outline) · [CAPS](#caps-and-mixed-case) · [NUMERIC](#numeric-and-validation) · [Keys](#key-bindings) · [All 256 colors](#color-reference) · [Assembler](#panel-interface)
 [Compile panels under CMS, VSE/CICS and MVS](PANEL-COMPILE.md)
 
@@ -76,6 +82,154 @@ OUTPUT INFO 1 3 28 ATTR(NOTICE) Ready for input
 FIELD COMMENT 3 3 40 - Mixed Case
 FIELD EMPTY 5 3 20
 ```
+
+## List control syntax and complete examples
+
+After the static body, a trusted CMS PANEL may end with one list control. Invoke it with ListControl. PANELC and ordinary LOAD handle static panels only. The handler runs synchronously with the authority and variables of the calling EXEC. Only call trusted files.
+
+```text
+)CONTROL LIST stem first-row last-row
+{ROWHEADER tail column width [caption] | COLUMN tail column width [caption]}
+{STYLE target = attributes}
+[CURSOR record-index]
+[)REXX INIT
+  REXX instructions]
+[)REXX SUBMIT
+  REXX instructions]
+)ENDCONTROL
+```
+
+The first and last data rows are inclusive. Reserve the preceding row for headings. ROWHEADER identifies a protected row label, COLUMN identifies a value. Both use a stem tail as the data key. Set the record count in stem.0. A caption may contain spaces. Keep two spare cells between independently styled columns. OUTPUT LISTSTATUS shows the message assigned in INIT. OUTPUT LISTPAGE tracks the visible record range.
+
+### Example 1. Customer list defined in a PANEL
+
+Put both files on A as variable-length text, for example V 120. Run `EXEC LSTPANEL`. Initialization runs once. PF7 and PF8 change pages. Enter runs SUBMIT with the current fields and selections. PF3 returns without running SUBMIT.
+
+**LSTPANEL.EXEC**
+
+```rexx
+/* REXX - Only invoke a trusted panel containing executable REXX. */
+call ListControl 'LSTPANEL A'
+exit 0
+```
+
+**LSTPANEL.PANEL**
+
+```text
+OUTPUT HEAD 1 2 78 COLOR(YELLOW),BGCOLOR(EXT-NAVY)  ESA390    /    Customer selection
+OUTPUT LABEL 2 3 11 COLOR(WHITE) Reference
+FIELD REF 2 16 16 COLOR(WHITE),HILITE(USCORE)
+OUTPUT LISTPAGE 2 54 24 COLOR(TURQ)
+OUTPUT HELP 3 3 74 COLOR(PALEGREEN) Mark rows with S or B, or place the cursor on a customer.
+OUTPUT MARK 4 2 1 COLOR(TURQ) >
+OUTPUT UP 22 3 10 COLOR(PINK) PF7 Up
+OUTPUT DOWN 22 16 11 COLOR(PINK) PF8 Down
+OUTPUT ACCEPT 22 30 14 COLOR(PINK) Enter Select
+OUTPUT EXIT 22 47 10 COLOR(PINK) PF3 Exit
+KEY PF7 UP
+KEY PF8 DOWN
+KEY ENTER SELECT
+KEY PF3 EXIT
+OUTPUT LISTSTATUS 20 3 72 COLOR(YELLOW)
+)CONTROL LIST ITEM. 5 19
+ROWHEADER ID 5 8 Account
+COLUMN CUSTOMER 16 36 Customer name
+STYLE SELECT = COLOR(WHITE),USCORE
+STYLE HEADER = COLOR(TURQ),USCORE
+STYLE DATA ID = COLOR(PALEGREEN)
+CURSOR 3
+)REXX INIT
+item.0 = 35
+do i = 1 to item.0
+  item.i.id = 'C' || i
+  item.i.customer = 'Customer' i
+end
+liststatus = item.0 'customers available. Press Enter to confirm.'
+)REXX SUBMIT
+say 'Reference:' field.ref
+do j = 1 to listsel.0
+  n = listsel.j
+  say listact.j n item.n.customer
+end
+)ENDCONTROL
+```
+
+### Example 2. The same screen built entirely in REXX
+
+Run `EXEC LSTDYN` with this single file on A. The asterisk requests the current in-memory ADDRESS PANEL definition. ListHeading assigns captions separately from the stem tails. No external PANEL or STREAM is needed.
+
+**LSTDYN.EXEC**
+
+```rexx
+/* REXX - The entire layout lives in this EXEC. */
+address PANEL
+'CLEAR'
+'OUTPUT HEAD 1 2 78 COLOR(YELLOW),BGCOLOR(EXT-NAVY)  ESA390    /    Customer selection'
+if rc <> 0 then exit rc
+'OUTPUT LABEL 2 3 11 COLOR(WHITE) Reference'
+if rc <> 0 then exit rc
+'FIELD REF 2 16 16 COLOR(WHITE),HILITE(USCORE)'
+if rc <> 0 then exit rc
+'OUTPUT LISTPAGE 2 54 24 COLOR(TURQ)'
+if rc <> 0 then exit rc
+'OUTPUT HELP 3 3 74 COLOR(PALEGREEN) Mark rows with S or B, or place the cursor on a customer.'
+if rc <> 0 then exit rc
+'OUTPUT MARK 4 2 1 COLOR(TURQ) >'
+if rc <> 0 then exit rc
+'OUTPUT UP 22 3 10 COLOR(PINK) PF7 Up'
+if rc <> 0 then exit rc
+'OUTPUT DOWN 22 16 11 COLOR(PINK) PF8 Down'
+if rc <> 0 then exit rc
+'OUTPUT ACCEPT 22 30 14 COLOR(PINK) Enter Select'
+if rc <> 0 then exit rc
+'OUTPUT EXIT 22 47 10 COLOR(PINK) PF3 Exit'
+if rc <> 0 then exit rc
+'KEY PF7 UP'
+if rc <> 0 then exit rc
+'KEY PF8 DOWN'
+if rc <> 0 then exit rc
+'KEY ENTER SELECT'
+if rc <> 0 then exit rc
+'KEY PF3 EXIT'
+if rc <> 0 then exit rc
+'OUTPUT LISTSTATUS 20 3 72 COLOR(YELLOW)'
+if rc <> 0 then exit rc
+item.0 = 35
+do i = 1 to item.0
+  item.i.id = 'C' || i
+  item.i.customer = 'Customer' i
+end
+call ListInit 'Customers', 5, 19
+call ListColumn 'ID', 5, 8
+call ListColumn 'CUSTOMER', 16, 36
+call ListStyle 'SELECT', 'COLOR(WHITE),USCORE'
+call ListStyle 'HEADER', 'COLOR(TURQ),USCORE'
+call ListStyle 'DATA ID', 'COLOR(PALEGREEN)'
+call ListHeading 'ID', 'Account'
+call ListHeading 'CUSTOMER', 'Customer name'
+liststatus = item.0 'customers available. Press Enter to confirm.'
+call ListCursor 3
+call ListDisplay 'ITEM.', 'AUTO', '*'
+if aid = 'ENTER' then do
+  say 'Reference:' field.ref
+  do j = 1 to listsel.0
+    n = listsel.j
+    say listact.j n item.n.customer
+  end
+end
+exit 0
+```
+
+### Check both examples
+
+Type ABC in Reference, press PF8 and then Enter. The selection refers to the first record on page two. Both programs print the following lines.
+
+```text
+Reference: ABC
+S 16 Customer 16
+```
+
+For multiple selections enter S and B in the first two marks on the same page before pressing Enter. Commit marks before paging. See [ListStyle and selection details](REXX-LISTS.md).
 
 ## Field attributes
 

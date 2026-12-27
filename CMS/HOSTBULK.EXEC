@@ -1,0 +1,24 @@
+/* REXX - EXEC HOSTBULK UPLOAD or EXEC HOSTBULK DOWNLOAD */
+parse upper arg direction
+direction = strip(direction)
+if direction <> 'UPLOAD' & direction <> 'DOWNLOAD' then do
+  say 'Usage: EXEC HOSTBULK UPLOAD or EXEC HOSTBULK DOWNLOAD'
+  exit 16
+end
+/* Edit this list to transfer other text members. */
+files.0 = 3
+files.1 = 'USERDIR.EXEC'
+files.2 = 'USERDIR.PANEL'
+files.3 = 'USERINFO.PANEL'
+worst = 0
+address HOST
+do i = 1 to files.0
+  file = files.i
+  parse var file fn '.' ft
+  direction fn ft 'A TEXT' file
+  code = rc
+  if code = 4 then say 'Skipped existing' file
+  else say direction file 'RC='code
+  if code > worst then worst = code
+end
+exit worst

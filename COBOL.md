@@ -1,5 +1,7 @@
 # COBOL-72 for ESA390 / CMS — phase 1
 
+[CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
+
 This is a new bounded language interpreter with a checked compile/load path,
 similar to [FORTRAN 77](FORTRAN.md). It targets common ANSI X3.23-1968 /
 COBOL-72 era source idioms. It is not the IBM OS/VS COBOL compiler, does

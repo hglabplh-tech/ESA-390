@@ -13,6 +13,14 @@ import java.nio.charset.StandardCharsets;
 public final class Fortran77 {
   /** Guest services supplied by the owning CMS session. */
   public interface Devices {
+    /** Open an interactive CMS list or read a public result key.
+     * @param action lstopen, lstput or lstget
+     * @param key panel name or result selector
+     * @return decimal status for open, text for get
+     */
+    default String fortranListCall(String action, String key) {
+      return action.equals("lstget") ? "" : "8";
+    }
         /** Dispatch a translated transaction using scalar guest fields.
          * @param site translated command index
          * @param get scalar field reader
@@ -1099,6 +1107,22 @@ public final class Fortran77 {
      * @return result of call
      */
     Object call(String id, List<Var> args) {
+      if (!entries.containsKey(id) && id.equals("LSTPUT")) {
+        check(args.size() == 3 && args.get(0).type.equals("CHARACTER")
+            && args.get(1).type.equals("CHARACTER") && args.get(2).type.equals("INTEGER"), "Invalid LSTPUT arguments");
+        String pair = show(args.get(0).data[0].value) + (char)0 + show(args.get(1).data[0].value).stripTrailing();
+        args.get(2).data[0].value = Integer.valueOf(io.fortranListCall("lstput", pair));
+        return 0;
+      }
+      if (!entries.containsKey(id) && (id.equals("LSTOPEN") || id.equals("LSTGET"))) {
+        boolean open = id.equals("LSTOPEN");
+        check(args.size() == 2 && args.get(0).type.equals("CHARACTER")
+            && args.get(1).type.equals(open ? "INTEGER" : "CHARACTER"), "Invalid list arguments");
+        String answer = io.fortranListCall(open ? "lstopen" : "lstget", show(args.get(0).data[0].value));
+        Var dst = args.get(1);
+        dst.data[0].value = dst.cast(open ? Integer.valueOf(answer) : answer);
+        return 0;
+      }
       check(depth++ < 48, "Call depth exceeded");
       int before = storage;
       try {

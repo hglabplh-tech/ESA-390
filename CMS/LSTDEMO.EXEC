@@ -1,0 +1,21 @@
+/* REXX - Navigate a flat stem and select a record with Enter. */
+item.0 = 35
+do i = 1 to item.0
+  item.i = 'Example record' i
+end
+call ListInit 'Records', 4, 18
+call ListCursor 2
+do forever
+  call ListDisplay 'ITEM.'
+  if aid = 'PF7' then call ListUp
+  if aid = 'PF8' then call ListDown
+  if aid = 'PF3' | aid = 'CLEAR' then leave
+  if aid = 'ENTER' then do
+    n = ListSelect()
+    if n > 0 then do
+      say 'Selected' n item.n
+      leave
+    end
+  end
+end
+exit 0

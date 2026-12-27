@@ -1,0 +1,22 @@
+/* REXX - Use configured aliases. Stop if either selection fails. */
+address HOST
+'USE UPLOAD SOURCES'
+if rc <> 0 then exit rc
+'USE DOWNLOAD BACKUP'
+if rc <> 0 then exit rc
+'DIR *.PLI (STEM FILES.'
+if rc <> 0 then exit rc
+worst = 0
+do i = 1 to files.0
+  file = files.i
+  parse var file fn '.' ft
+  'UPLOAD' fn ft 'A TEXT' file
+  code = rc
+  if code = 0 then do
+    'DOWNLOAD' fn ft 'A TEXT' file
+    code = rc
+  end
+  say file 'RC='code
+  if code > worst then worst = code
+end
+exit worst

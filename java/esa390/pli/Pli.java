@@ -422,7 +422,7 @@ public final class Pli {
     boolean valid =
         switch (name) {
           case "RXREGISTER" -> n == 4 || n == 5;
-          case "RXSET", "RXENV", "PANEL",
+          case "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
                   "PANELVALUE",
                   "PANELNAME",
                   "PANELGET",
@@ -435,7 +435,7 @@ public final class Pli {
                   "FIXED",
                   "TRUNCATE" ->
               n == 1;
-          case "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
+          case "LSTPUT", "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
           case "DECIMAL", "DEC", "BIN", "BINARY" -> n >= 1 && n <= 3;
           case "RXWORD", "RXCMD", "RXNAME", "PANELCOUNT", "PANELAID", "PANELRC", "HEAPUSED", "HEAPFREE", "NULL", "PI" -> n == 0;
           case "SUBSTR", "INDEX" -> n == 2 || n == 3;
@@ -2552,6 +2552,10 @@ public final class Pli {
       return Integer.parseInt(f.vm.device.invoke("rxenv", "RXENV", str(a[0]))[0]);
     if (name.equals("RXCMD") || name.equals("RXNAME"))
       return f.vm.device.invoke(name.equals("RXCMD") ? "rxcmd" : "rxname", "RXENV", "")[0];
+    if (name.equals("LSTPUT"))
+      return Integer.parseInt(f.vm.device.invoke("lstput", "LIST", str(a[0]) + (char)0 + str(a[1]))[0]);
+    if (name.equals("LSTOPEN")) return Integer.parseInt(f.vm.device.invoke("lstopen", "LIST", str(a[0]))[0]);
+    if (name.equals("LSTGET")) return f.vm.device.invoke("lstget", "LIST", str(a[0]))[0];
     if (name.startsWith("PANEL")) return f.vm.panel(name, a);
     switch (name) {
       case "HEAPUSED":

@@ -1,0 +1,69 @@
+/* REXX - LSTTEST EXEC A. Read the static panel once. */
+address CMS
+'EXECIO * DISKR LSTTEST PANEL A (STEM layout. FINIS'
+if rc <> 0 then exit rc
+item.0 = 35
+do i = 1 to item.0
+  item.i = 'Customer' i
+end
+top = 1
+focus = 3
+reftext = ''
+address PANEL
+do forever
+  'CLEAR'
+  do k = 1 to layout.0
+    line = strip(layout.k)
+    if line <> '' then do
+      address PANEL line
+      if rc <> 0 then exit rc
+    end
+  end
+  'FIELD REF 2 16 16 COLOR(WHITE),HILITE(USCORE)' reftext
+  if rc <> 0 then exit rc
+  last = min(top + 14,item.0)
+  'OUTPUT PAGE 2 54 24 COLOR(TURQ) Rows' top 'to' last 'of' item.0
+  if rc <> 0 then exit rc
+  /* Only actual records get a selection field. */
+  do i = top to last
+    r = 5 + i - top
+    id = 'SEL' || i
+    flags = 'COLOR(WHITE),HILITE(USCORE)'
+    if i = focus then flags = flags || ',CURSOR'
+    'FIELD' id r '2 1' flags
+    if rc <> 0 then exit rc
+    'TEXT' r '5 C' || i
+    if rc <> 0 then exit rc
+    'TEXT' r '16' item.i
+    if rc <> 0 then exit rc
+  end
+  'DISPLAY'
+  if rc <> 0 then exit rc
+  reftext = field.ref
+  if aid = 'PF3' | aid = 'CLEAR' then leave
+  if aid = 'PF7' & top > 1 then do
+    top = top - 15
+    focus = top
+  end
+  if aid = 'PF8' & last < item.0 then do
+    top = top + 15
+    focus = top
+  end
+  if aid = 'ENTER' then do
+    say 'Reference:' reftext
+    marked = 0
+    do i = top to last
+      id = 'SEL' || i
+      action = translate(strip(field.id))
+      if action <> '' then do
+        say action i item.i
+        marked = marked + 1
+      end
+    end
+    /* Enter without marks selects the cursor row. */
+    i = top + panel.row - 5
+    if marked = 0 & i >= top & i <= last then say 'S' i item.i
+    leave
+  end
+end
+exit 0

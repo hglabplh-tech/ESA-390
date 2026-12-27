@@ -1,5 +1,7 @@
 # PL/I on ESA/390 0.82.4
 
+[CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
+
 [Programmable REXX ADDRESS environments](RXENV.md)
 
 This teaching compiler targets the ESA/390 guest runtime. It accepts a

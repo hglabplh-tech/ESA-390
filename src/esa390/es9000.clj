@@ -184,7 +184,7 @@
                   "RUNASM" (cp/execute! cp tok (assets/text (case a "FORTRAN" "examples/fortran.asm"
                                                            "OPERATOR" "examples/operator.asm")))
                   "VSEDEMO" (lab/vse-demo! cp tok)
-                  "PANELDEMO" (lab/install-demo! cp tok)
+                  "PANELDEMO" (if (= a "LIST") (lab/install-list-examples! cp tok) (lab/install-demo! cp tok))
                   "PANEL" (do (when-not (:grid @m) (display/open! cp tok :guest))
                               (let [work (cp/launch! cp tok (if a (cp/command! cp tok (str "TYPE " a " ASSEMBLE A")) (assets/text "examples/panel.asm")))]
                                 (swap! m assoc :job work) "PANEL STARTED   /   PF3 TO RETURN"))

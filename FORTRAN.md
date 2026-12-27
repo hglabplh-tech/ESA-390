@@ -1,5 +1,7 @@
 # CMS FORTRAN 77 guest runtime · 0.67.0
 
+[CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
+
 This release implements a FORTRAN 77 subset inside the CMS guest environment. It uses Java in the existing VM process and requires no native compiler. The [interpreter](java/esa390/fortran/Fortran77.java) receives terminal and file services from [the CMS session](src/esa390/cp.clj).
 
 ## First run

@@ -10,6 +10,11 @@ void *getmain(size_t size, int region);
 void freemain(void *ptr);
 /* Caller supplies pointer slots. Strings live until program exit. */
 int panel(const char *name, char **values, int capacity);
+/* CMS list control. Supply a writable buffer including space for NUL. */
+/* Stage one cell for the next open, for example "1.ID", "A01". */
+int lstput(const char *key, const char *value);
+int lstopen(const char *panel);
+int lstget(const char *key, char *buffer, int capacity);
 /* Pass "EXECNAME optional text". Read return_count() immediately. */
 int rexx_stem(const char *name, const char *stem, char **values, int capacity);
 int guest_command(const char *env, const char *line, char **rows, int capacity);

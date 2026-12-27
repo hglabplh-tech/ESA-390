@@ -141,7 +141,7 @@ public final class GuestC {
                + " memmove memcmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
-               + " sscanf perror cics_call panel rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
+               + " sscanf perror cics_call panel lstopen lstput lstget rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid pli_call asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
@@ -1071,6 +1071,22 @@ public final class GuestC {
           heap.put(a[3], 4, result[0]);
           return word(0);
         }
+      case "lstput":
+        if (taskId != 0 || a.length != 2 || x == 0 || y == 0) return word(16);
+        return word(Integer.parseInt(device.invoke("lstput", "LIST", heap.string(x) + (char)0 + heap.string(y))[0]));
+      case "lstopen": {
+        if (taskId != 0 || a.length != 1) return word(16);
+        long start = System.nanoTime();
+        try { return word(Integer.parseInt(device.invoke("lstopen", "LIST", heap.string(x))[0])); }
+        finally { deadline += System.nanoTime() - start; }
+      }
+      case "lstget": {
+        if (taskId != 0 || a.length != 3 || z <= 0) return word(16);
+        String value = device.invoke("lstget", "LIST", heap.string(x))[0];
+        if (value.length() >= z) return word(34);
+        heap.string(y, value);
+        return word(0);
+      }
       case "rxregister":
         if (taskId != 0 || (a.length != 4 && a.length != 5)) return word(16);
         String registration = "REGISTER ENVIRONMENT " + heap.string(x) + " " + heap.string(y)

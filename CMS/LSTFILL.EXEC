@@ -1,0 +1,7 @@
+/* REXX - Transient ADDRESS handler. Return one row per SAY. */
+parse upper arg request
+if request <> 'FILL' then exit 16
+do rec = 1 to 35
+  say 'C' || rec 'Customer' rec
+end
+exit 0

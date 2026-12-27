@@ -115,10 +115,13 @@
                      (not (contains? data :host-transfer))
                      (assoc :host-transfer {:enabled true :users #{"MAIN" "OPERATOR"}
                                             :upload-root "host-upload" :download-root "host-download"
-                                            :allow-replace false}))]
+                                            :allow-replace false}))
+              data (if (map? (:host-transfer data))
+                     (update data :host-transfer #(merge {:upload-dirs {} :download-dirs {}} %))
+                     data)]
           (esa390.CodePage/open (get data :codepage "037"))
           (try
-            (when (or (not (contains? directory :host-transfer)) (not= (:ipl-installed directory) (:ipl-installed data)))
+            (when (or (not= (:host-transfer directory) (:host-transfer data)) (not= (:ipl-installed directory) (:ipl-installed data)))
               (store/write! file data))
             (let [runtime (store/start! root data marker)
                   host (->CP file (atom data) (atom {}) ch lock
@@ -964,9 +967,11 @@
         lang (case op ("XEDIT" "REXX") :rexx "EXEC2" :exec2
                    (if (re-find #"^\s*/\*" source) :rexx :exec2))
         external rx/*io*
+        host-selection (atom {})
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :cards (:execio-cards (session cp tok))
             :environment-control #(environment-control cp tok % (atom []))
+            :list-sink (:list-sink callback) :list-input (:list-input callback)
             :rx-request (:request callback)
             :address-dispatch (fn [name line]
                                 (env/dispatch tok (:environments (session cp tok)) name line
@@ -975,7 +980,7 @@
                                                 (run-script cp tok "REXX" member (:command request)
                                                             nil {:image image :request request}))))
             :host-command (fn [line]
-                            ((requiring-resolve 'esa390.host-transfer/issue) cp tok line))
+                            ((requiring-resolve 'esa390.host-transfer/issue) cp tok line host-selection))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
             :publish #(publish-records! cp tok %1 %2)
             :attributes (fn [id] (let [m (stored-member cp tok id)]
@@ -1258,11 +1263,46 @@
     {:rc 0 :output [id]}))
 
 
+(defn- ^{:static true :edit "2026-12-27"} list-service
+  "Stage cells for one open. Isolate input and the last result in this guest invocation."
+  [cp tok]
+  (let [result (atom nil) pending (atom {})]
+    (fn [action operand]
+      (case action
+        "lstput"
+        (let [[address value] (s/split operand #"\x00" 2)
+              [_ row col] (re-matches #"([1-9][0-9]{0,5}|1000000)\.([A-Z][A-Z0-9_]*)" (s/upper-case (s/trim address)))
+              cell [row col]]
+          (cond
+            (or (not row) (nil? value) (re-find #"[\p{Cntrl}]" value)) "16"
+            (or (> (count value) 1024) (> (count col) 80)
+                (and (>= (count @pending) 4096) (not (contains? @pending cell)))) "28"
+            :else (do (swap! pending assoc cell value) "0")))
+        "lstopen"
+        (let [key (s/upper-case (s/trim operand))
+              cells (first (reset-vals! pending {}))]
+          (reset! result nil)
+          (try
+            (ensure! (re-matches #"[A-Z0-9@$#]{1,8}" key) "Invalid panel name")
+            (let [snapshot (atom nil)
+                  reply (run-script cp tok "REXX" "LSTOPEN" nil nil
+                                    {:image (str "/* REXX */\ncall ListControl '" key " A'\nexit 0")
+                                     :list-input cells :list-sink snapshot})]
+              (if (and (= 0 (:rc reply)) @snapshot)
+                (do (reset! result @snapshot) "0")
+                (str (if (zero? (:rc reply)) 8 (:rc reply)))))
+            (catch Exception _ "8")))
+        "lstget" (if-let [lookup @result] (lookup (s/upper-case (s/trim operand))) "")
+        "16"))))
+
+
 (defn- ^{:static true :edit "2026-12-22"} fortran-run!
   "Bind the interpreter to CMS disk mappings, keyboard and console for this run."
   [cp tok deck]
   (let [output (atom []) size (atom 0)
+        lists (list-service cp tok)
         devices (reify Fortran77$Devices
+                  (fortranListCall [_ op key] (lists op key))
                   (input [_] (when-let [f (:input rx/*io*)] (f)))
                   (print [_ line]
                     (ensure! (and (< (count @output) 4000) (<= (swap! size + (count line)) 1048576)) "Output limit")
@@ -1314,7 +1354,9 @@
   "Run one COBOL deck with fresh working storage and the current CMS console."
   [cp tok deck]
   (let [output (atom []) size (atom 0)
+        lists (list-service cp tok)
         devices (reify Cobol72$Devices
+                  (listCall [_ op key] (lists op key))
                   (input [_] (when-let [f (:input rx/*io*)] (f)))
                   (print [_ line]
                     (ensure! (and (< (count @output) 4000) (<= (swap! size + (count line)) 1048576)) "Output limit")
@@ -2220,6 +2262,7 @@
                  (when-let [echo (:echo rx/*io*)] (echo line))))]
     (cd/device
      {:emit emit
+      :list-call (list-service cp tok)
       :rx-control #(environment-control cp tok % output)
       :rx-request request
       :guest-command (fn [env line]

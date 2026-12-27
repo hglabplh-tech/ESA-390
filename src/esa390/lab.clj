@@ -14,6 +14,29 @@
      "COLORS EXEC" (assets/text "CMS/COLORS.EXEC")
      "COLORS STREAM" (ps/encode (ps/parse-source (assets/text "CMS/COLORS.PANEL")))
      "CLIENT PANEL" source "CLIENT STREAM" (ps/encode (ps/parse-source source))
+     "LSTDEMO EXEC" (assets/text "CMS/LSTDEMO.EXEC")
+     "LSTCOL EXEC" (assets/text "CMS/LSTCOL.EXEC")
+     "LSTTEST EXEC" (assets/text "CMS/LSTTEST.EXEC")
+     "LSTPANEL EXEC" (assets/text "CMS/LSTPANEL.EXEC")
+     "LSTDYN EXEC" (assets/text "CMS/LSTDYN.EXEC")
+     "PUTLIST PANEL" (assets/text "CMS/PUTLIST.PANEL")
+     "PUTC90 C" (assets/text "CMS/PUTC90.C")
+     "PUTPLI PLI" (assets/text "CMS/PUTPLI.PLI")
+     "PUTF77 FORTRAN" (assets/text "CMS/PUTF77.FORTRAN")
+     "PUTCOB COBOL" (assets/text "CMS/PUTCOB.COBOL")
+     "USERDIR EXEC" (assets/text "CMS/USERDIR.EXEC")
+     "USERDIR PANEL" (assets/text "CMS/USERDIR.PANEL")
+     "USERINFO PANEL" (assets/text "CMS/USERINFO.PANEL")
+     "HOSTBULK EXEC" (assets/text "CMS/HOSTBULK.EXEC")
+     "LSTGUEST PANEL" (assets/text "CMS/LSTGUEST.PANEL")
+     "HOSTUSE EXEC" (assets/text "CMS/HOSTUSE.EXEC")
+     "LSTFILL EXEC" (assets/text "CMS/LSTFILL.EXEC")
+     "LSTC C" (assets/text "CMS/LSTC.C")
+     "LSTPLI PLI" (assets/text "CMS/LSTPLI.PLI")
+     "LSTF77 FORTRAN" (assets/text "CMS/LSTF77.FORTRAN")
+     "LSTCOB COBOL" (assets/text "CMS/LSTCOB.COBOL")
+     "LSTPANEL PANEL" (assets/text "CMS/LSTPANEL.PANEL")
+     "LSTTEST PANEL" (assets/text "CMS/LSTTEST.PANEL")
      "CLIENT EXEC" (assets/text "CMS/CLIENT.EXEC")
      "CLIENT ASSEMBLE" (assets/text "examples/client.asm")}
           (for [member ["RXMEMC.C" "RXMEMP.PLI" "RXMEMA.ASSEMBLE" "RXMEMR.EXEC" "RXREG.EXEC" "RXSRV.EXEC" "RXSYS.EXEC" "RXSYS.ASSEMBLE" "RXSELF.C"
@@ -32,6 +55,18 @@
       (doseq [[id data] (demo-files) :when (not (existing (str id " A")))]
         (cp/command! host tok (str "WRITE " id " A " data)))
       "CLIENT demo installed. Existing files preserved.")))
+
+
+(defn ^{:static true :edit "2026-12-27"} install-list-examples!
+  "Copy only missing HOST and list examples to the logged-in user's A disk."
+  [host tok]
+  (locking host
+    (let [examples (filter (fn [[id _]] (re-find #"^(LST|HOST|PUT|USERDIR |USERINFO )" id)) (demo-files))
+          existing (set (cp/command! host tok "FILELIST A"))
+          missing (remove (fn [[id _]] (existing (str id " A"))) examples)]
+      (doseq [[id data] missing]
+        (cp/command! host tok (str "WRITE " id " A " data)))
+      (str "Installed " (count missing) " HOST/list members. Existing members preserved."))))
 
 
 (defn ^{:static true :edit "2026-12-20"} create!

@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.rexx.expression
   (:refer-clojure :exclude [num])
-  (:require [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
+  (:require [esa390.rexx.lists :as lists] [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
   (:import [java.math BigInteger]))
 
 
@@ -71,6 +71,7 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (bi/validate! f args)
   (case f
+      ("LISTITEM" "LISTCONTROL" "LISTHEADING" "LISTINIT" "LISTSTYLE" "LISTCOLUMN" "LISTDISPLAY" "LISTUP" "LISTDOWN" "LISTSELECT" "LISTCURSOR") (lists/invoke ctx f args)
       ("RXREGISTER" "RXENV")
       (str (if-let [control (:environment-control ctx)]
              (control (if (= f "RXREGISTER") (str "REGISTER ENVIRONMENT " (s/join " " args)) x))

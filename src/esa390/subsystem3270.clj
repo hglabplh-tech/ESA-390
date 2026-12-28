@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.subsystem3270
   "3278 model 2 presentation space with boot-time EBCDIC selection."
-  (:require [esa390.attributes3270 :as xa] [esa390.cms :as cms] [esa390.svc :as svc] [clojure.string :as s]))
+  (:require [esa390.keyboard :as kb] [esa390.attributes3270 :as xa] [esa390.cms :as cms] [esa390.svc :as svc] [clojure.string :as s]))
 
 
 (def ^{:static true :edit "2026-12-20"} size
@@ -210,7 +210,7 @@
 (defn ^{:static true :edit "2026-12-20"} press
   "Process the AID button."
   [t key]
-  (let [aid (aids key) m (:fields t)]
+  (let [key (get kb/aid-names key key) aid (aids key) m (:fields t)]
     (check (and aid (not (:locked? t))))
     (when (= key :enter)
       (doseq [[p attrs] (:extended t) :let [v (get attrs 193 0) a (m p)]

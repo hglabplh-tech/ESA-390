@@ -1,0 +1,40 @@
+ESA390 0.82.4 corrected delivery, 28 December 2026
+==================================================
+Input: ESA824-Regression-Complete.zip
+Input SHA-256: ff5085640ed1426acef43cb7883d190a879596b01d213abeef11417199152e3b
+Tested and distributed JAR SHA-256: a0ac782e57d211ae1f13994f0fa89f2090b35d65d093fdd3a16c3083d609652d
+Patch base: ESA824-SVC202-Full.zip
+Base SHA-256: dabad0980824de2ecc879f6ed0d9e1183b3b36687b0baca41e42e553549ccbc4
+
+The complete release suite ran against the shipped JAR with HEADLESS=false.
+All 50 test namespaces ran. No headless fallback or Robot skip.
+Ran 239 tests containing 10208 assertions.
+0 failures, 0 errors.
+Linux, OpenJDK 21.0.13.1, Xvfb 1920x1080x24, Java AWT Robot.
+Native macOS and Windows desktops were not tested.
+
+Separate runs overlap the suite. Do not add these counts.
+Five foreground Swing windows, five CP sessions: 21 assertions passed.
+Same Robot test on a fresh offline build: 21 assertions passed.
+TLS: Ran 28 tests containing 260 assertions. 0 failures, 0 errors.
+Offline rebuild FILELIST, persistent keys and XEDIT:
+Ran 14 tests containing 315 assertions. 0 failures, 0 errors.
+Shutdown: Two terminals disconnected without errors [5001 5002]
+Launcher: 6 launcher checks passed.
+The rejected login panel warning comes from a deliberately invalid saved panel.
+Previous targeted logs are retained for comparison.
+
+No runtime changes were needed after testing the corrected delivery.
+The cumulative patch includes the FILELIST and password corrections since SVC202.
+The verification-only diff starts at the corrected delivery.
+No VM state, password verifiers or recovery disks are included.
+
+Repeat in a fresh project directory on a desktop with Robot permissions:
+HEADLESS=false sh tools/test-release.sh
+java -Djava.awt.headless=false -cp 'ESA390-0.82.4.jar:src:test:CICS/test' clojure.main verification/robot.clj
+sh tools/test-tls.sh
+sh tools/test-desktop-runner.sh
+java -Djava.awt.headless=false -cp ESA390-0.82.4.jar clojure.main tools/shutdown-3270.clj
+python3 tools/check_docs.py
+For a fresh build run sh build.sh --offline first. This places a JAR in target.
+Use INSTALL.md before starting. Never overlay a VM state directory.

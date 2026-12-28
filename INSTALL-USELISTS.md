@@ -1,5 +1,7 @@
 # ESA390 0.82.4 cumulative HOST and panel package
 
+[Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples.
+
 Use one archive only. The full source archive includes a runnable root JAR. The cumulative patch overlays the project root containing Build.java and project.clj. It includes the directory query, list controls, HOST aliases, language interfaces and LSTPUT. It targets the FILELIST Verified v2 baseline on the 0.82.4 regression release. Back up local source changes before extracting. Never unpack into VM state.
 
 On macOS or Linux, from the extracted project root, run one command with the existing state directory containing cp.edn.

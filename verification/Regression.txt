@@ -1,0 +1,12 @@
+ESA390 0.82.4 keyboard update
+Base ESA824-Verified-Full.zip SHA256 43fcdd68237f3defd5972541ea0584c4b5afcf64af91eaefa03c423b5fcc7a1b
+JAR SHA256 4650d98d1abd1d52bd60cbcdad07c873ab79c1efdd77ebb7360ec02fa83e5347
+Linux Java 21 Xvfb, HEADLESS=false sh tools/test-release.sh
+51 namespaces
+Ran 241 tests containing 10779 assertions.
+0 failures, 0 errors.
+Standalone Robot FILELIST and five-window tests passed.
+GuestTasks worker cleanup repeated 100 times, 400 assertions passed.
+Initial IPL and resume tested on both private recovery variants on Linux.
+No native Mac run. See MAC-RECOVERY.md. See keys-*.log for this run.
+Other logs and baseline.txt are historical evidence from the prior ZIP.

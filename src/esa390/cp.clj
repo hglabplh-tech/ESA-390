@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -299,7 +299,7 @@
             (name! u) (ensure! (not (get-in db [:users u])) "User exists")
             (let [n (size a) mx (size (or b a))]
               (ensure! (<= n mx) "Above maximum")
-              (commit! cp (assoc-in db [:users u] {:storage n :max mx :disks {} :protected true}))))
+              (commit! cp (assoc-in db [:users u] {:storage n :max mx :disks {} :protected true :initial-login (str (UUID/randomUUID))}))))
         ["CHANGE" "USER"]
         (do (ensure! (and (= a "STORAGE") (#{3 4} (count args))) "CHANGE USER id STORAGE size [max]")
             (let [mx (if (nth args 3 nil) (size (nth args 3)) (:max (user db u))) n (size b)]
@@ -355,7 +355,27 @@
       (user db u)
       (ensure! (not= u "SYSLOG") "Service account")
       (ensure! (not (online cp u)) "Log off before changing password")
-      (commit! cp (assoc-in db [:users u :credential] (auth/credential chars))))))
+      (commit! cp (update-in db [:users u] #(-> % (assoc :credential (auth/credential chars)) (dissoc :initial-login)))))))
+
+
+(defn ^{:static true :edit "2026-12-28"} initial-login
+  "Return the pending enrollment ID for an ordinary new CP or CMS account."
+  [cp uid]
+  (let [db @(:state cp) u (s/upper-case uid) spec (get-in db [:users u])]
+    (when (and (not (#{"MAIN" "OPERATOR" "SYSLOG" "EPROP"} u))
+               (not (rights/privileged? db u)) (not (:delegate spec))
+               (or (nil? (:system spec)) (= :cms (:system spec)))
+               (nil? (:credential spec)))
+      (:initial-login spec))))
+
+
+(defn ^{:static true :edit "2026-12-28"} enroll!
+  "Reject stale dialogs after a reset, simultaneous enrollment or account replacement."
+  [cp uid ticket chars]
+  (locking cp
+    (active cp)
+    (ensure! (and ticket (= ticket (initial-login cp uid))) "First login no longer available")
+    (password! cp uid chars)))
 
 
 (defn ^{:static true :edit "2026-12-20"} set-password!
@@ -522,7 +542,7 @@
                                (assoc t :cells (reduce #(assoc %1 %2 0) (:cells t) (range p (+ p 5)))) t)
                              (first args)))))
                    :insert (do (ensure! (:editor (session cp tok)) "XEDIT only")
-                               (if (:buffer t) (xp/stroke t 155 nil false) (xp/edit-key t :insert)))
+                               (if (:buffer t) (xp/stroke t :INSERT nil false) (xp/edit-key t :insert)))
                    (:home :delete :erase) (do (ensure! (:editor (session cp tok)) "XEDIT only") (xp/edit-key t action))
                    :press (term/press t (first args))
                    :tab (term/tab t)
@@ -1558,7 +1578,8 @@
 (defn ^{:static true :edit "2026-12-22"} editor-key!
   "Processes a button; FILELIST launches arbitrary CMS programs outside the CP monitor."
   [cp tok key]
-  (let [{:keys [getbuf putbuf] :as host} (editor-host cp tok)]
+  (let [key (or (kb/pf-index key) (when (= key :ENTER) :enter) key)
+        {:keys [getbuf putbuf] :as host} (editor-host cp tok)]
     (if (locking cp (:directory (getbuf)))
       (let [line (locking cp
                    (let [screen (screen cp tok) e (fl/capture (getbuf) screen)
@@ -2319,6 +2340,52 @@
                             (cd/raw value)))))))))})))
 
 
+(defn- ^{:static true :edit "2026-12-27"} svc-command
+  "Use the current user's command path and a private list context for this RUN."
+  [cp tok lists output state {:keys [ia tokens command eplist call-type]}]
+  (let [op (s/upper-case (or command ""))
+        args (or (:arguments eplist) (s/join " " (rest tokens)))
+        done (fn [cpu rc] (cms/return-202 cpu ia rc))]
+    (try
+      (case (when (seq tokens) op)
+        "LSTPUT" (done state (parse-long (lists "lstput" (s/replace-first args #" " (str (char 0))))))
+        "LSTOPEN" (done state (parse-long (lists "lstopen" args)))
+        "LSTGET" (let [a (cms/reg state 2) n (cms/reg state 3)
+                       bs (.getBytes ^String (lists "lstget" args) (esa390.CodePage/name))]
+                   (if (or (zero? n) (> n 65536) (> (count bs) n) (> (+ a n) (count (:memory state))))
+                     (done state 28)
+                     (done (guest-cc/write-b state a (concat (map #(bit-and 255 %) bs)
+                                                              (repeat (- n (count bs)) 64))) 0)))
+        (cond
+          (#{5 16 254 255} call-type) (done state -6)
+          (= 2 call-type)
+          (let [r (env/dispatch tok (:environments (session cp tok)) op args
+                                #(c-driver cp tok %1 %2) (:system-environments cp)
+                                (fn [member image request]
+                                  (run-script cp tok "REXX" member (:command request)
+                                              nil {:image image :request request})))]
+            (swap! output into (:output r))
+            (done state (or (:rc r) -3)))
+          (#{"RUN" "LOADMOD" "START" "CRUN" "LOAD"} op) (done state -2)
+          (or (cli/supported op) (#{"CP" "MSG" "SMSG" "Z"} op))
+          (let [reply (command! cp tok (str op " " args))]
+            ;; CRUN clients inspect the nested script response, including its language and RC.
+            (when (and (nil? cd/*command-words*) (seq (:output reply)))
+              (swap! output into (:output reply)))
+            (done (assoc state :response reply) (or (:rc reply) 0)))
+          (and (seq tokens) (re-matches #"[A-Z0-9@$#]{1,8}" op) (file-mode cp tok op "EXEC"))
+          (let [reply (run-script cp tok "EXEC" op (not-empty args))]
+            (swap! output into (:output reply))
+            (done state (:rc reply)))
+          :else (done state -3)))
+      (catch Exception e
+        (let [rc (cond
+                   (and (= op "CP") (re-find #"(?i)unknown" (str e))) -1
+                   (= "CMS EXEC file not found" (.getMessage e)) -3
+                   :else (or (:rc (ex-data e)) 16))]
+          (done (assoc state :response {:error (.getMessage e)}) rc))))))
+
+
 (defn ^{:static true :edit "2026-12-20"} run!
   "Runs the IR with the devices of the registered VM."
   [cp tok ir & [image]]
@@ -2351,21 +2418,16 @@
                   program)))]
     (try
       (let [
-          bridge (fn [state _]
-                   (let [{:keys [tokens]} (cms/decode-202 state)
-                         command (s/upper-case (first tokens))]
-                     (ensure! (#{"TAPE" "SUBMIT" "EXEC" "EXEC2" "REXX" "CP" "MSG" "SMSG" "NOTE" "QUERY" "SET" "Z" "RECEIVE" "ACCESS" "RELEASE" "FILELIST" "TYPE" "WRITE" "ERASE" "PUNCH" "PRINT" "SPOOL" "READ"} command)
-                              "Unsupported CMS bridge command")
-                     (let [reply (command! cp tok (s/join " " tokens))]
-                       (-> state (assoc :response reply) (assoc-in [:gpr 15] (get reply :rc 0))))))
+          output (atom [])
+          lists (list-service cp tok)
+          bridge (fn [state args] (svc-command cp tok lists output state args))
           allowed? (fn [] (when-let [uid (get-in @(:live cp) [tok :uid])]
                             (let [db @(:state cp)]
                               ;; Preserve the existing CPU policy independently of direct CP commands.
                               (or (rights/privileged? db uid) (rights/main-delegated? db uid)))))
           _ (when-not (allowed?) (swap! (:psw cpu) assoc :problem 1))
-          output (atom [])
           guest (-> cpu (assoc :steps 0 :halted? false :operator-check allowed?)
-                    (dissoc :response) cms/install (svc/install 202 bridge)
+                    (dissoc :response) cms/install (assoc :cms-execute bridge)
                     (svc/install 242 (env/service #(environment-control cp tok % output)))
                     (svc/install 254 (cd/service (c-driver cp tok output)))
                     (svc/install 4 cd/storage-service) (svc/install 5 cd/storage-service)
@@ -2376,7 +2438,7 @@
                     (svc/install 251 (fn [s i] (virtual-io cp tok s i))))
           end (binding [env/*scope* (env/enter tok)]
                 (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
-      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check) :svc-table dissoc 4 5 120 242 254 202 244 245 246 247 248 249 250 251 252 253)))
+      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute) :svc-table dissoc 4 5 120 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) "ERROR" (str "GUEST " (.getSimpleName (class e))))

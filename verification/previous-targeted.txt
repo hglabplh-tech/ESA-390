@@ -1,0 +1,8 @@
+ESA390 0.82.4 corrected FILELIST and initial sign-on
+Targeted regression on the corrected build. 36 tests, 757 assertions, 0 failures, 0 errors.
+The five-window Robot test skipped on the headless JVM. This is not a full graphical run.
+The windows rerun includes an additional remote-enrollment denial check.
+The SVC tests ran separately from an extracted Full ZIP. Reruns overlap.
+Run the supplied shell command from the project root after sh build.sh --offline.
+Use HEADLESS=false sh tools/test-release.sh on a desktop for the full suite.
+See INSTALL.md for the safe startup path. This package contains no private VM state.

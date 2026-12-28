@@ -1,0 +1,135 @@
+Desktop probe passed for /workspace/scratch/7bf286409fd2/gui/usr/lib/jvm/java-21-openjdk-amd64
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 241 tests containing 10779 assertions.
+0 failures, 0 errors.

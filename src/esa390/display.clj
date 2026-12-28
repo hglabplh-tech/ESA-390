@@ -1,7 +1,7 @@
 ;; display.clj — Graphical 3270 session.
 ;; MAINTENANCE.md
 (ns esa390.display
-  (:require [esa390.rexx.runtime :as rx] [esa390.app-icon :as icon] [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
+  (:require [esa390.keyboard :as kb] [esa390.rexx.runtime :as rx] [esa390.app-icon :as icon] [esa390.login :as signin] [esa390.graphics :as graphics] [esa390.attributes3270 :as xa] [esa390.cp :as cp] [esa390.subsystem3270 :as t] [clojure.string :as s])
   (:import [javax.swing JFrame JPanel SwingUtilities Timer]
            [java.awt Font Color Dimension RenderingHints]
            [java.awt.event KeyAdapter KeyEvent ActionListener WindowAdapter]))
@@ -95,31 +95,28 @@
              (keyTyped [e] (when (and (not= KeyEvent/CHAR_UNDEFINED (.getKeyChar e))
                                       (not (t/shortcut-alt? e))
                                       (not (Character/isISOControl (.getKeyChar e))))
-                             (if (:buffer @view) (edit :stroke :text (str (.getKeyChar e)) false) (edit :text (str (.getKeyChar e))))))
+                             (if (:buffer @view) (edit :stroke :text (kb/typed (.getKeyChar e)) false) (edit :text (kb/typed (.getKeyChar e))))))
              (keyPressed [e]
-               (let [raw (.getKeyCode e) k (if (and (:buffer @view) (t/shortcut-alt? e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
+               (let [[k] (kb/event (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e) (:buffer @view))]
                  (cond
                    (and (= mode :command) (cp/editing? host tok)
-                        (or (= k 10) (= k 27) (and (number? k) (<= 112 k 123))))
-                   (do (if (= k 27) (cp/xedit! host tok "RESET" nil)
-                         (cp/editor-key! host tok (if (= k 10) :enter (+ (- k 111) (if (.isShiftDown e) 12 0)))))
+                        (or (= k :ENTER) (= k :ESC) (kb/pf-index k)))
+                   (do (if (= k :ESC) (cp/xedit! host tok "RESET" nil)
+                         (cp/editor-key! host tok (if (= k :ENTER) :enter (kb/pf-index k))))
                        (refresh))
-                   (and (or (:buffer @view) (:filelist @view)) (#{8 9 20 33 34 35 36 37 38 39 40 127 155 :toggle-prefix} k))
+                   (and (or (:buffer @view) (:filelist @view)) (and (kb/editing k) (not (kb/aid-names k))))
                    (edit :stroke k nil (.isShiftDown e))
-                   (and (= mode :command) (cp/editing? host tok) (#{36 35 155 127} k))
-                   (edit ({36 :home 35 :erase 155 :insert 127 :delete} k))
-                   (= k 9) (edit :tab)
-                   (= k 8) (edit :backspace)
-                   (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                   (and (= mode :command) (= k 114)) (.dispose frame)
-                   (and (= mode :command) (= k 10))
+                   (and (= mode :command) (cp/editing? host tok) (kb/actions k))
+                   (edit (kb/actions k))
+                   (= k :TAB) (edit :tab)
+                   (= k :BACKSPACE) (edit :backspace)
+                   (kb/arrows k) (edit :move (kb/arrows k))
+                   (and (= mode :command) (= k :PF3)) (.dispose frame)
+                   (and (= mode :command) (= k :ENTER))
                    (try (submit host tok) (refresh) (catch Exception _ (edit :reset)))
-                   (and (= mode :command) (= k 27)) (edit :reset)
+                   (and (= mode :command) (= k :ESC)) (edit :reset)
                    (= mode :guest)
-                   (cond (and (t/shortcut-alt? e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
-                         (= k 10) (edit :press :enter)
-                         (= k 27) (edit :press :clear)
-                         (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0)))))))))))
+                   (cond (kb/aid-names k) (edit :press (kb/aid-names k))))))))
          (.addWindowFocusListener frame (proxy [WindowAdapter] [] (windowGainedFocus [_] (focus!))))
          (.addMouseListener panel (proxy [java.awt.event.MouseAdapter] [] (mousePressed [_] (focus!))))
          (.addWindowListener frame (proxy [WindowAdapter] []
@@ -153,18 +150,15 @@
       (proxy [KeyAdapter] []
         (keyTyped [e] (let [c (.getKeyChar e)]
                         (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (t/shortcut-alt? e))
-                          (if (:ispf-editor (screen)) (edit :stroke :text (str c) false) (edit :text (str c))))))
+                          (if (:ispf-editor (screen)) (edit :stroke :text (kb/typed c) false) (edit :text (kb/typed c))))))
         (keyPressed [e]
-          (let [raw (.getKeyCode e) k (if (and (:ispf-editor (screen)) (t/shortcut-alt? e)) (case raw 79 155 80 :toggle-prefix 85 20 raw) raw)]
-            (cond (and (:ispf-editor (screen)) (#{8 9 20 35 36 37 38 39 40 127 155 :toggle-prefix} k))
+          (let [[k] (kb/event (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e) (:ispf-editor (screen)))]
+            (cond (and (:ispf-editor (screen)) (and (kb/editing k) (not (kb/aid-names k))))
                   (edit :stroke k nil (.isShiftDown e))
-                  (= k 9) (edit :tab)
-                  (= k 8) (edit :backspace)
-                  (#{37 38 39 40} k) (edit :move ({37 -1 38 -80 39 1 40 80} k))
-                  (and (t/shortcut-alt? e) (<= 49 k 51)) (edit :press (keyword (str "pa" (- k 48))))
-                  (= k 10) (edit :press :enter)
-                  (= k 27) (edit :press :clear)
-                  (and (number? k) (<= 112 k 123)) (edit :press (keyword (str "pf" (+ (- k 111) (if (.isShiftDown e) 12 0))))))))))
+                  (= k :TAB) (edit :tab)
+                  (= k :BACKSPACE) (edit :backspace)
+                  (kb/arrows k) (edit :move (kb/arrows k))
+                  (kb/aid-names k) (edit :press (kb/aid-names k)))))))
     (.add d view) (.pack d) (.setResizable d false) (.setLocationRelativeTo d *owner*)
     (let [timer (Timer. 250 (reify ActionListener (actionPerformed [_ _] (.repaint view))))]
       (.start timer)

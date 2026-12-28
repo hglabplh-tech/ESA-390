@@ -1,0 +1,3 @@
+/* REXX - Only invoke a trusted panel containing executable REXX. */
+call ListControl 'LSTPANEL B'
+exit 0

@@ -1,6 +1,6 @@
 ;; controller3270.clj — ESA terminal transport and text printer. See EXTENSIONS.md.
 (ns esa390.controller3270
-  (:require [esa390.app-icon :as icon] [esa390.subsystem3270 :as t] [esa390.display :as display]
+  (:require [esa390.keyboard :as kb] [esa390.app-icon :as icon] [esa390.subsystem3270 :as t] [esa390.display :as display]
             [clojure.string :as s] [clojure.edn :as edn])
   (:import [java.net ServerSocket Socket InetAddress]
            [java.io DataInputStream DataOutputStream Closeable]
@@ -161,13 +161,18 @@
     (do (.writeInt out code) (.writeChar out (int c)) (.writeBoolean out shift) (.writeBoolean out alt))
     (.writeInt out -1))
   (.flush out)
-  (let [n (.readInt in)]
+  ;; An orderly shutdown may finish a poll without sending another frame.
+  ;; Once any header byte arrives, a short read is a protocol error.
+  (let [first-byte (.read in)
+        _ (when (neg? first-byte) (throw (ex-info "Terminal disconnected" {::closed true})))
+        n (reduce (fn [v _] (+ (* 256 v) (.readUnsignedByte in))) first-byte (range 3))
+        read-frame (fn [size] (let [b (byte-array size)] (.readFully in b) b))]
     (when-not (<= 0 n 1048576) (throw (java.io.IOException. "Invalid record size")))
     (when (pos? n)
-      (let [screen (t/write-stream (t/blank) (.readNBytes in n))
+      (let [screen (t/write-stream (t/blank) (read-frame n))
             insert (.readBoolean in) length (.readInt in)]
         (when-not (<= 0 length 1048576) (throw (java.io.IOException. "Invalid graphics size")))
-        (let [data (edn/read-string (String. ^bytes (.readNBytes in length) "UTF-8"))
+        (let [data (edn/read-string (String. ^bytes (read-frame length) "UTF-8"))
               page (when (map? data) (:esa390/page data))]
           (if page
             (do (when-not (#{"Cp273" "Cp1141" "Cp1047"} page)
@@ -190,10 +195,9 @@
     (when-not (or (.isMetaDown e) (and (.isControlDown e) (not (t/layout-text? e))))
       (cond
         (= (.getID e) KeyEvent/KEY_PRESSED)
-        (when (or (and (not alt) (or (#{8 9 10 20 27 33 34 35 36 37 38 39 40 127 155} code)
-                                    (<= 112 code 123)))
-                  (and alt (#{49 50 51 79 80 85} code)))
-          [code c shift alt])
+        (let [k (kb/key-code code shift)]
+          (when (if alt (kb/shortcuts k) (or (kb/editing k) (kb/pf-index k)))
+            [code c shift alt]))
         (= (.getID e) KeyEvent/KEY_TYPED)
         (when-not (or alt (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c))
           [0 c shift alt])))))
@@ -260,7 +264,7 @@
                     (when-let [new (exchange in out (.poll keys 100 java.util.concurrent.TimeUnit/MILLISECONDS))]
                       (reset! screen new) (.repaint view)))))
               (catch Exception e
-                (when (.isDisplayable frame) (report-failure! (str "terminal port " port) e)))
+                (when (and (.isDisplayable frame) (not (::closed (ex-data e)))) (report-failure! (str "terminal port " port) e)))
               (finally (reset! screen (t/blank)) (.repaint view)
                        (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))
     {:frame ready :screen #(deref screen) :port port}))

@@ -1,7 +1,7 @@
 ;; panel.clj — XEDIT screen and input fields.
 ;; MAINTENANCE.md
 (ns esa390.xedit.panel
-  (:require [esa390.xedit.core :as x] [esa390.subsystem3270 :as t] [clojure.string :as s]))
+  (:require [esa390.keyboard :as kb] [esa390.xedit.core :as x] [esa390.subsystem3270 :as t] [clojure.string :as s]))
 
 
 (defn ^{:static true :edit "2026-12-20"} field
@@ -156,7 +156,7 @@
         prefix (and (not cmd) (< c 6)) lo (cond cmd 6 prefix 1 :else 7)
         hi (if prefix 5 79)
         go (fn [row col] (assoc screen :cursor (+ (* 80 row) col)))]
-    (case key
+    (case (kb/key-code key)
       :text (reduce
              (fn [v ch]
                (let [at (:cursor v) col (mod at 80) row (quot at 80)
@@ -165,20 +165,20 @@
                          (update v :cells #(reduce (fn [cells i] (assoc cells i 0)) % (range (inc f) (+ f 6)))) v)
                      out (t/type-text (if (and (:ins? v) (not pre)) (edit-key v :insert) v) (str ch))]
                  (if (= col 79) (assoc out :cursor (if (< row 20) (+ at 8) at)) out))) screen text)
-      36 (go 22 6)
-      35 (let [line ((t/display screen) r)]
+      :HOME (go 22 6)
+      :END (let [line ((t/display screen) r)]
            (go r (min hi (+ lo (count (s/trimr (subs line lo (inc hi))))))))
-      37 (go r (cond (= c 7) 5 (> c lo) (dec c) :else lo))
-      39 (go r (cond (and prefix (= c 5)) 7 :else (min hi (inc c))))
-      38 (if cmd (go 20 7) (go (max 2 (dec r)) c))
-      40 (if cmd (go 2 7) (go (min 20 (inc r)) c))
-      9 (if shift
+      :LEFT (go r (cond (= c 7) 5 (> c lo) (dec c) :else lo))
+      :RIGHT (go r (cond (and prefix (= c 5)) 7 :else (min hi (inc c))))
+      :UP (if cmd (go 20 7) (go (max 2 (dec r)) c))
+      :DOWN (if cmd (go 2 7) (go (min 20 (inc r)) c))
+      :TAB (if shift
           (cond cmd (go 20 7) (not prefix) (go r 1) (= r 2) (go 22 6) :else (go (dec r) 7))
           (t/tab screen))
-      8 (if (> c lo) (edit-key (go r (dec c)) :delete) screen)
-      127 (edit-key screen :delete)
-      20 (update-in screen [:buffer :settings :case] #(if (= % "UPPER") "MIXED" "UPPER"))
-      155 (update screen :ins? not)
+      :BACKSPACE (if (> c lo) (edit-key (go r (dec c)) :delete) screen)
+      :DELETE (edit-key screen :delete)
+      :CAPS (update-in screen [:buffer :settings :case] #(if (= % "UPPER") "MIXED" "UPPER"))
+      :INSERT (update screen :ins? not)
       screen)))
 
 
@@ -203,15 +203,16 @@
 
 (defn ^{:static true :edit "2026-12-21"} stroke
   "Edit the complete record behind the 73-column viewport."
-  [v k text shift]
-  (if (and (= k :text) (> (count text) 1))
+  [v code text shift]
+  (let [k (kb/key-code code)]
+   (if (and (= k :text) (> (count text) 1))
     (reduce #(stroke %1 k (str %2) shift) v text)
     (let [e (:buffer v) p (:cursor v) r (quot p 80) c (mod p 80)
           data (and e (<= 2 r 20) (>= c 7))
           i (when data (+ (x/first-row e) (- r 2)))
-          out (if (and data (or (= k :text) (= k 127) (and (= k 8) (> c 7))))
+          out (if (and data (or (= k :text) (= k :DELETE) (and (= k :BACKSPACE) (> c 7))))
                 (let [old (get (:draft v) i (get (:lines e) (dec i) ""))
-                      j (dec (:col e)) at (+ j (- c 7) (if (= k 8) -1 0))
+                      j (dec (:col e)) at (+ j (- c 7) (if (= k :BACKSPACE) -1 0))
                       typed (= k :text)
                       row (str (subs old 0 (min at (count old)))
                                (when typed (apply str (repeat (- at (count old)) " ")))
@@ -221,7 +222,7 @@
                   (-> v (assoc-in [:draft i] row)
                       (update-in [:fields f] bit-set 0)
                       (paint-text (inc f) 73 (subs row (min j (count row))))
-                      (assoc :cursor (cond (= k 8) (dec p) (and typed (< c 79)) (inc p) :else p))))
+                      (assoc :cursor (cond (= k :BACKSPACE) (dec p) (and typed (< c 79)) (inc p) :else p))))
                 (if (= k :toggle-prefix)
                   (let [buf (update-in e [:settings :number] not)]
                     (reduce (fn [view row]
@@ -232,8 +233,8 @@
                             (assoc v :buffer buf) (range 2 21)))
                   (basic-stroke v k text shift)))
           out (cond
-                (and data (= c 79) (#{:text 39} k) (< (:col e) 99960)) (scroll-data out 40)
-                (and data (= c 7) (= k 37) (> (:col e) 1))
+                (and data (= c 79) (#{:text :RIGHT} k) (< (:col e) 99960)) (scroll-data out 40)
+                (and data (= c 7) (= k :LEFT) (> (:col e) 1))
                 (scroll-data (assoc out :cursor p) (- (min 40 (dec (:col e)))))
                 :else out)
           e (:buffer out)
@@ -247,5 +248,5 @@
                           (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) (x/size e)
                           (:recfm e) (:lrecl e) (+ (:col e) (max 0 (- col 7)))
                           (if (:ins? out) "INS" "OVR") (if (or (seq (:draft out)) (x/dirty? e)) "Changed" "Saved")))
-          (#{20 155 :toggle-prefix} k) (paint-text 1681 79 (mode-legend e (:ins? out)))
-          (seq (:draft out)) (paint-text 81 79 (or err "")))))))
+          (#{:CAPS :INSERT :toggle-prefix} k) (paint-text 1681 79 (mode-legend e (:ins? out)))
+          (seq (:draft out)) (paint-text 81 79 (or err ""))))))))

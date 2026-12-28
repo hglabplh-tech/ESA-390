@@ -1,5 +1,7 @@
 # VM/CMS · Register and memory on the supervisor call
 
+[Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples.
+
 ## File dates in 0.82.4
 
 Use `LISTFILES * * A (ALLDATES` for text or `FILELIST * * A (ALLDATES`
@@ -52,10 +54,10 @@ For example, R1 = 0x0B000100 selects call type 0B and a PLIST at 0x100. R1 = 0x0
 |---|---|---|
 | 00 | Programme | Token list |
 | 01 | EXEC or ECF | Token List and EPLIST |
-| 02 | SUBCOM | Specific list, explicitly switch on EPLIST per interface |
+| 02 | SUBCOM | Eight-byte header, EPLIST if R0 is nonzero at SVC entry |
 | 03 | NONUCXE | Token List and EPLIST |
 | 04 | NONUCXT | Token List, CMS converts type to 00 on entry |
-| 05 | Function call | PLIST raw, EPLIST base fields |
+| 05 | Function call | Eight-byte header, EPLIST base fields |
 | 06 | Instant command | Rejected from SVC 202 |
 | 0B | Terminal call | Token List and EPLIST |
 | 0C–0E | CMS EXEC with different reporting options | Token list |
@@ -69,7 +71,7 @@ Automatic selection is a VM preset. For different contracts `:cms-eplist?` expli
 | +0 | EPLCMD | Pointer on command tokens |
 | +4 | EPLARGBG | Start of arguments |
 | +8 | EPLARGND | End, in this reference exclusively |
-| +12 and following | User word and other data | Read separately depending on the service |
+| +12 | EPLUWORD | Fullword returned as :epluser |
 
 ## Already established program entry
 

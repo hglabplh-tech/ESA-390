@@ -25,7 +25,7 @@
   "Overlay the account profile after PROFILE.XEDIT and when returning to an older buffer."
   [host e]
   (if-let [bindings (and e (:pf-profile host) ((:pf-profile host) (if (:directory e) :filelist :xedit)))]
-    (assoc-in e [:settings :pf] bindings) e))
+    (assoc-in e [:settings :pf] (if (:directory e) (fl/safe-profile bindings) bindings)) e))
 
 
 (defn ^{:static true :edit "2026-12-22"} creation-options

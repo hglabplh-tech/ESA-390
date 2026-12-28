@@ -1,0 +1,9 @@
+
+Testing esa390.svc202-test
+
+Testing esa390.keyboard-test
+
+Ran 3 tests containing 572 assertions.
+0 failures, 0 errors.
+Running robot-filelist on a graphical desktop with java.awt.Robot
+{:test 1, :pass 5, :fail 0, :error 0}

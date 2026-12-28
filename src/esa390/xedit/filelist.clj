@@ -1,13 +1,24 @@
 ;; FILELIST.md — Interactive CMS directory, selection, drafts and configurable keys.
 (ns esa390.xedit.filelist
-  (:require [clojure.string :as s] [esa390.subsystem3270 :as t]
+  (:require [esa390.keyboard :as kb] [clojure.string :as s] [esa390.subsystem3270 :as t]
             [esa390.xedit.core :as x] [esa390.xedit.panel :as p]))
 
 
 (def page-size 19)
 
 
-(def default-pf {1 "HELP" 3 "QUIT" 4 "CMDLINE" 5 "XEDIT" 7 "ERASE" 8 "FORWARD"})
+(def default-pf {1 "HELP" 3 "QUIT" 4 "CMDLINE" 5 "XEDIT" 6 "ERASE" 7 "BACKWARD" 8 "FORWARD"})
+
+
+(defn ^{:static true :edit "2026-12-28"} safe-profile
+  "Repair legacy destructive paging keys without changing other editor profiles."
+  [bindings]
+  (let [legacy? (fn [n] (re-matches #"(?i)\s*(?:(?:CMS|COMMAND)\s+)?(?:ER|ERASE|DELETE)(?:\s+.*)?\s*" (get bindings n "")))]
+    (cond-> bindings
+      (legacy? 7) (assoc 7 "BACKWARD")
+      (legacy? 8) (assoc 8 "FORWARD")
+      (and (legacy? 7) (not (contains? bindings 6))) (assoc 6 "ERASE")
+      (and (legacy? 7) (= "REFRESH" (get bindings 5))) (assoc 5 "XEDIT"))))
 
 
 (def local-commands
@@ -124,23 +135,23 @@
         cmd? (= r 22) lo (if cmd? 6 1) hi (if cmd? 79 (prefix-width (:filelist screen)))
         input? (and (or cmd? (row-id (:filelist screen) r)) (<= lo c hi))
         at #(assoc screen :cursor (+ (* r 80) %))]
-    (case key
-      38 (navigate screen -1)
-      40 (navigate screen 1)
-      33 (navigate screen (- page-size))
-      34 (navigate screen page-size)
-      36 (assoc screen :cursor 1766)
-      35 (if input? (at (min hi (+ lo (count (s/trimr (subs ((t/display screen) r) lo (inc hi))))))) screen)
-      37 (at (max lo (dec c)))
-      39 (at (min hi (inc c)))
-      9 (if shift
+    (case (kb/key-code key)
+      :UP (navigate screen -1)
+      :DOWN (navigate screen 1)
+      :PAGE-UP (navigate screen (- page-size))
+      :PAGE-DOWN (navigate screen page-size)
+      :HOME (assoc screen :cursor 1766)
+      :END (if input? (at (min hi (+ lo (count (s/trimr (subs ((t/display screen) r) lo (inc hi))))))) screen)
+      :LEFT (at (max lo (dec c)))
+      :RIGHT (at (min hi (inc c)))
+      :TAB (if shift
           (let [prev (if cmd? (min 20 (+ 1 (count (:lines (:filelist screen))) (- (dec (:top (:filelist screen))))))
                        (dec r))]
             (if (and (>= prev 2) (row-id (:filelist screen) prev))
               (assoc screen :cursor (+ (* 80 prev) 1)) (assoc screen :cursor 1766)))
           (t/tab screen))
-      8 (if (and input? (> c lo)) (p/edit-key (at (dec c)) :delete) screen)
-      127 (if input? (p/edit-key screen :delete) screen)
+      :BACKSPACE (if (and input? (> c lo)) (p/edit-key (at (dec c)) :delete) screen)
+      :DELETE (if input? (p/edit-key screen :delete) screen)
       :text (if input? (t/type-text screen (subs text 0 (min (count text) (inc (- hi c))))) screen)
       screen)))
 
@@ -160,13 +171,14 @@
   (let [cmd (get-in e [:settings :pf key] "") op (s/upper-case (first (s/split cmd #"\s+" 2)))]
     (cond (or (s/blank? cmd) (local-commands op) (re-find #"(?i)^(CP|CMS|COMMAND)\s+" cmd)) cmd
           (or (not (:row-focused? e)) (:focus-command e) (zero? (:pos e))) "MSG Place cursor on a file row"
+          (#{"ERASE" "ER" "DELETE"} op) "ASKERASE"
           :else (str "PFX " (:pos e) " " cmd))))
 
 
 (defn ^{:static true :edit "2026-12-22"} set-key
   "Accept SET PF 5, SET PF5, SET 'PF5', and SET F5 forms; OFF unbinds."
   [e arg]
-  (x/set-pf e arg))
+  (update-in (x/set-pf e arg) [:settings :pf] safe-profile))
 
 
 (defn ^{:static true :edit "2026-12-22"} prefix-command
@@ -196,7 +208,10 @@
 (defn ^{:static true :edit "2026-12-22"} issue!
   "Run a directory command, binding prefixes to exact file IDs and refreshing after completion."
   [{:keys [putbuf getbuf list-files command close open macro execute-file save-pf!]} line]
-  (let [e (getbuf) [raw arg] (s/split (s/trim line) #"\s+" 2) op (s/upper-case raw)
+  (let [original (getbuf)
+        pending (:erase-target original)
+        e (dissoc original :erase-target)
+        [raw arg] (s/split (s/trim line) #"\s+" 2) op (s/upper-case raw)
         arg (or arg "")
         store #(putbuf (assoc % :command-draft "" :focus-command (boolean (:focus-command %))))
         move #(store (select-row e %))
@@ -216,12 +231,21 @@
                                    (str "RC " rc (when (seq output) (str " " (first output)))))
                           {:rc rc :output output :message (:message (getbuf))})
                       result)))]
+    (when pending (putbuf e))
     (case op
+      "ASKERASE" (let [id (get (:lines e) (dec (:pos e)))]
+                   (x/check (and id (:row-focused? e) (not (:focus-command e))) "Place cursor on a file row")
+                   (store (assoc e :erase-target id :focus-command true
+                                   :message (str "Erase " id "? Type YES and Enter. Any other command cancels."))))
+      "YES" (do (x/check (and pending (= pending (get (:lines e) (dec (:pos e))))
+                              (s/blank? arg) (some #{pending} (list-files (:directory e))))
+                         "No matching erase request")
+                (perform (update e :prefixes dissoc pending) (str "ERASE " pending) pending))
       "" (store e)
       ("QUIT" "QQUIT" "EXIT") (close e)
       "CMDLINE" (store (assoc e :focus-command true))
       "MSG" (store (assoc e :message arg))
-      "HELP" (store (assoc e :message "Up/Down; PgUp/PgDn; PF5 XEDIT; PF7 ERASE; SET PF5 command; QUERY PF"))
+      "HELP" (store (assoc e :message "PF5 XEDIT; PF6 ERASE (confirm); PF7 Up; PF8 Down; QUERY PF"))
       "SET" (let [next (set-key e arg)]
               (when save-pf! (save-pf! :filelist (get-in next [:settings :pf])))
               (store next))

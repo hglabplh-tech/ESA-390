@@ -1,6 +1,6 @@
 ;; grid.clj — In-place 3270 terminal for CMS. See CMS-GRID.md.
 (ns esa390.cms.grid
-  (:require [clojure.string :as s] [esa390.commands :as commands] [esa390.cp :as cp] [esa390.display :as display]
+  (:require [esa390.keyboard :as kb] [clojure.string :as s] [esa390.commands :as commands] [esa390.cp :as cp] [esa390.display :as display]
             [esa390.subsystem3270 :as t] [esa390.rexx.runtime :as rx])
   (:import [javax.swing JPanel SwingUtilities Timer]
            [java.awt Dimension]
@@ -43,19 +43,19 @@
   [{:keys [line pos history index] :as state} key text]
   (let [a (subs line 0 pos) b (subs line pos)
         recall (fn [n] (let [v (get history n "")] (assoc state :index n :line v :pos (count v))))]
-    (case key
+    (case (kb/key-code key)
       :text (assoc state :line (str a (t/check-input text) b) :pos (+ pos (count text)) :scroll 0)
-      8 (if (zero? pos) state (assoc state :line (str (subs a 0 (dec pos)) b) :pos (dec pos)))
-      127 (assoc state :line (str a (apply str (next b))))
-      37 (assoc state :pos (max 0 (dec pos)))
-      39 (assoc state :pos (min (count line) (inc pos)))
-      36 (assoc state :pos 0)
-      35 (assoc state :pos (count line))
-      38 (recall (max 0 (dec index)))
-      40 (recall (min (count history) (inc index)))
-      (27 114) (recall (count history))
-      (118 33) (update state :scroll + 20)
-      (119 34) (update state :scroll #(max 0 (- % 20)))
+      :BACKSPACE (if (zero? pos) state (assoc state :line (str (subs a 0 (dec pos)) b) :pos (dec pos)))
+      :DELETE (assoc state :line (str a (apply str (next b))))
+      :LEFT (assoc state :pos (max 0 (dec pos)))
+      :RIGHT (assoc state :pos (min (count line) (inc pos)))
+      :HOME (assoc state :pos 0)
+      :END (assoc state :pos (count line))
+      :UP (recall (max 0 (dec index)))
+      :DOWN (recall (min (count history) (inc index)))
+      (:ESC :PF3) (recall (count history))
+      (:PF7 :PAGE-UP) (update state :scroll + 20)
+      (:PF8 :PAGE-DOWN) (update state :scroll #(max 0 (- % 20)))
       state)))
 
 
@@ -110,11 +110,11 @@
                        ispf? (and screen (:ispf-editor (screen)))
                        directory? (and (editor?) (not screen) (get-in @(:live cp) [tok :editor :directory]))
                        record-editor? (or ispf? (and (editor?) (not screen) (not directory?)))
-                       k (if (and record-editor? alt) (case k 79 155 80 :toggle-prefix 85 20 k) k)
-                       k (if (or ispf? record-editor?) (get {33 118 34 119} k k) k)
-                       pf (when (and (number? k) (<= 112 k 123)) (+ (- k 111) (if shift 12 0)))
-                       aid (cond (and alt (#{49 50 51} k)) (keyword (str "pa" (- k 48)))
-                                 pf (keyword (str "pf" pf)) (= k 10) :enter (= k 27) :clear)]
+                       [k text] (kb/event k text shift alt record-editor?)
+                       k (if record-editor? (get {:PAGE-UP (if shift :PF19 :PF7)
+                                                  :PAGE-DOWN (if shift :PF20 :PF8)} k k) k)
+                       pf (kb/pf-index k)
+                       aid (kb/aid-names k)]
                    (cond
                      (seq @inbox)
                      (when (= aid :enter)
@@ -126,8 +126,8 @@
                      (when-not (and @pending (not screen) (not @request))
                        (let [send (or terminal #(apply cp/terminal! cp tok %&))]
                          (cond
-                           (and ispf? (= k 115)) (send :stroke 36 nil false)
-                           (and ispf? (not aid)) (send :stroke k text shift)
+                           (and ispf? (= k :PF4)) (send :stroke :HOME nil false)
+                           (and ispf? (not aid)) (when-not (kb/printable k) (send :stroke k text shift))
                            (and (or screen (asm?)) aid) (do (send :press aid) (when (and screen (:reply (screen))) (finish true)))
                            (and (not screen) (= aid :enter)
                                 (not (get-in @(:live cp) [tok :editor :directory]))
@@ -136,7 +136,7 @@
                                        (not-any? #(odd? (get-in v [:fields (* 80 %)] 0)) (range 2 21))
                                        (even? (get-in v [:fields 1765] 0)))))
                            (send :move (- 87 (mod (:cursor (cp/screen cp tok)) 80)))
-                           (and (not screen) aid)
+                           (and (not screen) (or pf (= k :ENTER) (= k :ESC)))
                            (do (reset! pending-screen (cp/screen cp tok))
                                (reset! pending true)
                                (.execute worker
@@ -144,18 +144,18 @@
                                                                           :echo (fn [line] (SwingUtilities/invokeLater
                                                                                             #(.append output (str line "\n"))))
                                                                           :input #(wait! {})}]
-                                               (if (= k 27) (cp/terminal! cp tok :home)
+                                               (if (= k :ESC) (cp/terminal! cp tok :home)
                                                  (cp/editor-key! cp tok (or pf :enter))))
                                              (finally (reset! pending false) (reset! pending-screen nil) (refresh))))))
                            (and (not screen) (editor?))
-                           (send :stroke k text shift)
+                           (when-not (kb/printable k) (send :stroke k text shift))
                            text (send :text text)
-                           (= k 9) (send :tab)
-                           (= k 8) (send :backspace)
-                           (#{37 38 39 40} k) (send :move ({37 -1 38 -80 39 1 40 80} k))
-                           (and (not screen) (#{36 35 155 127} k)) (send ({36 :home 35 :erase 155 :insert 127 :delete} k)))))
+                           (= k :TAB) (send :tab)
+                           (= k :BACKSPACE) (send :backspace)
+                           (kb/arrows k) (send :move (kb/arrows k))
+                           (and (not screen) (kb/actions k)) (send (kb/actions k)))))
                      (or @request (not @busy))
-                     (if (= k 10)
+                     (if (= k :ENTER)
                        (let [{:keys [line history]} @state
                              line (enter-line line)
                              h (if (or @request (s/blank? line)) history (vec (take-last 100 (conj history (if (:tso @machine) line (commands/safe-password-line line))))))]

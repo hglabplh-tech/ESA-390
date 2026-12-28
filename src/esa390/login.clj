@@ -63,6 +63,28 @@
         (try (f chars) (finally (java.util.Arrays/fill chars (char 0))))))))
 
 
+(defn ^{:static true :edit "2026-12-28"} new-password!
+  "Ask for two hidden values. Never run the setter after cancellation or mismatch."
+  [driver uid accept]
+  (loop [message "Use 12 to 54 characters"]
+    (let [panel (t/build-panel
+                  [{:row 6 :col 12 :width 55 :text (str "ES9000   /   Password   " uid)}
+                   {:row 8 :col 12 :width 55 :text "New password"}
+                   {:row 9 :col 12 :width 54 :id :new :cursor true :input true :hidden true :xa {194 15}}
+                   {:row 11 :col 12 :width 55 :text "Confirm password"}
+                   {:row 12 :col 12 :width 54 :id :confirm :input true :hidden true :xa {194 15}}
+                   {:row 15 :col 12 :width 55 :text message}
+                   {:row 17 :col 12 :width 55 :text "TAB Next field    ENTER Save    ESC Cancel"}])]
+      (when-let [v (ask! driver panel nil)]
+        (let [a (get v :new "") b (get v :confirm "")]
+          (cond
+            (not= a b) (recur "Passwords do not match. Please try again.")
+            (< (count a) 12) (recur "Password too short. Use 12 to 54 characters.")
+            :else (let [chars (.toCharArray a)]
+                    (try (accept chars)
+                         (finally (java.util.Arrays/fill ^chars chars (char 0)))))))))))
+
+
 (defn ^{:static true :edit "2026-12-21"} anonymous
   "Handle a single public CP query without creating a VM or calling a privileged dispatcher."
   [line]

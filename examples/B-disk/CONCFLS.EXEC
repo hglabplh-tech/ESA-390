@@ -1,0 +1,16 @@
+/* REXX - Read two CMS files without changing either file. */
+parse upper arg fn ft fm fn1 ft1 fm1 extra
+if fn = '' | ft = '' | fm = '' | fn1 = '' | ft1 = '' | fm1 = '' | extra <> '' then do
+  say 'Usage: CONCFLS fn ft fm fn1 ft1 fm1'
+  exit 24
+end
+address CMS 'EXECIO * DISKR' fn ft fm '(STEM lines. FINIS'
+firstRC = rc
+say 'First read RC' firstRC
+if firstRC <> 0 then exit firstRC
+address CMS 'EXECIO * DISKR' fn1 ft1 fm1 '(STEM seclines. FINIS'
+secondRC = rc
+say 'Second read RC' secondRC
+if secondRC <> 0 then exit secondRC
+say 'Records read:' lines.0 seclines.0
+exit 0

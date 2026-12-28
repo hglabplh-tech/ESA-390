@@ -8,7 +8,7 @@
   "Leads the guest user's text session to LOGOFF."
   [dir uid]
   (with-open [host (cp/open! dir)]
-    (when-let [tok (c/secret #(cp/logon! host uid %))]
+    (when-let [tok (c/login-user! host uid)]
       (loop []
         (print (str uid "> ")) (flush)
         (when-let [line (read-line)]

@@ -254,8 +254,29 @@ final class GuestTasks implements AutoCloseable {
    * @param handle registered handle
    * @param task corresponding task
    */
-  synchronized void consume(int handle, Task task) {
-    tasks.remove(handle, task);
+  void consume(int handle, Task task) {
+    // FutureTask publishes its result before the thread runs its finally block.
+    // Cleanup can acquire this registry, so join outside the monitor.
+    awaitExit(task);
+    synchronized (this) {
+      tasks.remove(handle, task);
+    }
+  }
+
+  /**
+   * Wait for final cleanup without losing a cancellation signal on the caller.
+   * @param task a completed or cancelled child
+   */
+  private static void awaitExit(Task task) {
+    boolean interrupted = false;
+    while (task.thread.isAlive()) {
+      try {
+        task.thread.join();
+      } catch (InterruptedException ex) {
+        interrupted = true;
+      }
+    }
+    if (interrupted) Thread.currentThread().interrupt();
   }
 
   /**
@@ -295,18 +316,8 @@ final class GuestTasks implements AutoCloseable {
    */
   private static void stop(List<Task> outstanding) {
     for (Task task : outstanding) task.result.cancel(true);
-    boolean interrupted = Thread.interrupted();
-    for (Task task : outstanding) {
-      task.thread.interrupt();
-      while (task.thread.isAlive()) {
-        try {
-          task.thread.join();
-        } catch (InterruptedException ex) {
-          interrupted = true;
-        }
-      }
-    }
-    if (interrupted) Thread.currentThread().interrupt();
+    for (Task task : outstanding) task.thread.interrupt();
+    for (Task task : outstanding) awaitExit(task);
   }
 
   /** A lock namespace belongs to one guest address space, not to the whole VM. */

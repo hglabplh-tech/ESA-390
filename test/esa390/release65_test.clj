@@ -42,7 +42,7 @@
          (cp/admin! h "INSTALL CMS OTHER AB")
          (let [tok (accounts/login h "OTHER")]
            (cp/interactive! h tok "FILELIST *")
-           (is (= "ERASE" (get-in @(:live h) [tok :editor :settings :pf 7])))
+           (is (= "BACKWARD" (get-in @(:live h) [tok :editor :settings :pf 7])))
            (cp/xedit! h tok "QUIT" nil)
            (cp/command! h tok "XEDIT OTHER DATA A")
            (is (= "BACKWARD" (get-in @(:live h) [tok :editor :settings :pf 7])))))

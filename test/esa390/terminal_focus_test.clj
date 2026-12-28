@@ -119,7 +119,7 @@
              (let [main (clients 0)]
                ((:type main) "CP PASSWORD PWUSER") ((:key main) 10)
                (poll-until! main #(contains-screen? main "ES9000   /   Password") "Missing password prompt")
-               ((:type main) replacement-password)
+               ((:type main) replacement-password) ((:key main) 9) ((:type main) replacement-password)
                (is (not (contains-screen? main replacement-password)))
                ((:key main) 10)
                (poll-until! main #(contains-screen? main ":ok") "Password change did not complete")
@@ -133,7 +133,7 @@
                                 (char-array replacement-password)))
                ((:type main) "CP MSG OPERATOR PASSWORD PWUSER") ((:key main) 10)
                (poll-until! main #(contains-screen? main "ES9000   /   Password") "Missing delegated password prompt")
-               ((:type main) test-password) ((:key main) 10)
+               ((:type main) test-password) ((:key main) 9) ((:type main) test-password) ((:key main) 10)
                (poll-until! main #(and (s/includes? (first (rows main)) "READY")
                                         (contains-screen? main "CP MSG OPERATOR PASSWORD PWUSER")
                                         (not (contains-screen? main "ES9000   /   Password")))
@@ -465,3 +465,54 @@
     (is (= "Z" (get-in changed [:lines 99])))
     (is (= "Z" (get-in insert [:lines 100])))
     (is (= "00101" (nth (labels (x/command insert "BOTTOM" "" {})) 8)))))
+
+
+(deftest ^{:doc "Replay the legacy FILELIST profile through real 3270 keyboard packets on disposable files."} robot-filelist
+  (if (GraphicsEnvironment/isHeadless)
+    (println "SKIP robot-filelist: requires an AWT desktop")
+    (sandbox
+     (fn [root]
+       (let [m (boot! root) host (:cp @m) robot (doto (Robot.) (.setAutoDelay 25))
+             win (es/open-window! m "LOGIN") frame (deref (:frame win) 5000 nil)
+             tap #(tap! robot %) visible #(contains-screen? win %)]
+         (try
+           (await! #(visible "UserID") "Missing logon panel")
+           (activate! robot frame)
+           (type! robot "main") (tap KeyEvent/VK_TAB)
+           (type! robot test-password) (tap KeyEvent/VK_ENTER)
+           (await! #(visible "CMS READY") "Login failed")
+           (let [tok ((tokens host) "MAIN") c #(cp/command! host tok %)
+                 buf #(get-in @(:live host) [tok :editor])
+                 snapshot #(mapv (fn [id] [id (c (str "TYPE " id))]) (c "FILELIST B"))]
+             (swap! (:state host) assoc-in [:users "MAIN" :pf-profiles :filelist]
+                    {1 "HELP" 3 "QUIT" 4 "CMDLINE" 5 "REFRESH" 7 "ERASE" 8 "FORWARD"})
+             (doseq [i (range 1 43)] (c (format "WRITE G%03d DATA B row%d" i i)))
+             (let [before (snapshot)]
+               (type! robot "filelist b") (tap KeyEvent/VK_ENTER)
+               (await! #(visible "7=BACKWARD") "Legacy PF7 binding not repaired")
+               (is (= ["XEDIT" "ERASE" "BACKWARD" "FORWARD"]
+                      (mapv (get-in (buf) [:settings :pf]) [5 6 7 8])))
+               (tap KeyEvent/VK_F8)
+               (await! #(and (= 20 (:pos (buf))) (visible "G030")) "PF8 failed")
+               (tap KeyEvent/VK_F7)
+               (await! #(and (= 1 (:pos (buf))) (visible "G001")) "PF7 failed")
+               (is (= before (snapshot)))
+               (tap KeyEvent/VK_F5)
+               (await! #(and (= "G001 DATA B" (:id (buf))) (visible "row1")) "PF5 failed")
+               (tap KeyEvent/VK_F3)
+               (await! #(visible "7=BACKWARD") "PF3 failed")
+               (tap KeyEvent/VK_F6)
+               (await! #(visible "Erase G001 DATA B?") "Missing confirmation")
+               (is (= before (snapshot)))
+               (type! robot "help") (tap KeyEvent/VK_ENTER)
+               (await! #(not (visible "Erase G001 DATA B?")) "Cancel failed")
+               (is (= before (snapshot)))
+               (tap KeyEvent/VK_DOWN)
+               (tap KeyEvent/VK_F6)
+               (await! #(visible "Erase G001 DATA B?") "No second prompt")
+               (type! robot "yes") (tap KeyEvent/VK_ENTER)
+               (await! #(= 41 (count (:lines (buf)))) "YES did not remove exactly one file")
+               (is (= (vec (rest before)) (snapshot)))))
+           (finally
+             (when frame (es/edt! #(.dispose ^JFrame frame)))
+             (es/stop! m))))))))

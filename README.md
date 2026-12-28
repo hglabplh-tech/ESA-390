@@ -1,5 +1,10 @@
 # ESA/390 0.82.4
 
+[Mac recovery and keyboard verification](MAC-RECOVERY.md) · [Keyboard mapping](CMS-GRID.md)
+**0.82.4 correction** — [FILELIST keys and deletion confirmation](FILELIST.md) · [Local first login and password confirmation](INSTALL.md)
+
+[Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples. See the [regression report](REGRESSION-SVC202.md).
+
 [Cumulative HOST and panel installation](INSTALL-USELISTS.md)
 
 ![3278-2 login with the four-colour VM logo and UserID and Password fields](VMLOGIN.png)

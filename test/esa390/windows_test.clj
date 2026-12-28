@@ -152,6 +152,9 @@
              (es/edt! (:start v))
              (doseq [i (range 1 24)] (c (format "WRITE G%03d DATA B row%d" i i)))
              (c "WRITE PROMPT EXEC B /* REXX */\nsay 'Enter text';pull v;say v;exit 0")
+             ;; Reproduce a saved 0.82.4 profile on an isolated test account.
+             (swap! (:state host) assoc-in [:users "MAIN" :pf-profiles :filelist]
+                    {1 "HELP" 3 "QUIT" 4 "CMDLINE" 5 "REFRESH" 7 "ERASE" 8 "FORWARD"})
              (send! "FILELIST G* DATA B")
              (is (wait-for #(and (:directory (b)) (not @(:busy p)))))
              (key! 34 nil) (is (= 20 (:pos (b))))
@@ -161,7 +164,28 @@
              (is (wait-for #(= "G001 DATA B" (:id (b)))))
              (key! 114 nil) (barrier!)
              (is (wait-for #(= "G* DATA B" (:directory (b)))))
-             (key! 118 nil) (barrier!)
+             (is (= ["XEDIT" "ERASE" "BACKWARD" "FORWARD"]
+                    (mapv (get-in (b) [:settings :pf]) [5 6 7 8])))
+             (let [snapshot #(mapv (fn [id] [id (c (str "TYPE " id))]) (c "FILELIST G* DATA B"))
+                   before (snapshot)]
+               (doseq [_ (range 3)]
+                 (key! 119 nil) (barrier!)
+                 (is (= 20 (:pos (b))))
+                 (key! 118 nil) (barrier!)
+                 (is (= 1 (:pos (b)))))
+               (key! 118 nil) (barrier!)
+               (is (= before (snapshot)))
+               (key! 117 nil) (barrier!)
+               (is (= "G001 DATA B" (:erase-target (b))))
+               (is (= before (snapshot)))
+               (send! "HELP") (barrier!)
+               (is (nil? (:erase-target (b))))
+               (is (= before (snapshot)))
+               (key! 40 nil) (barrier!)
+               (key! 38 nil) (barrier!)
+               (key! 117 nil) (barrier!)
+               (is (= "G001 DATA B" (:erase-target (b)))))
+             (send! "YES") (barrier!)
              (is (wait-for #(= 22 (count (:lines (b))))))
              (is (empty? (c "FILELIST G001 DATA B")))
              (is (= "row2" (c "TYPE G002 DATA B")))
@@ -183,3 +207,62 @@
              (is (wait-for #(nil? (b))))
              (finally (es/edt! (:close v)) (es/disconnect! g))))
          (finally (es/stop! m)))))))
+
+
+(deftest ^{:doc "Check enrollment, mismatch, cancellation, stale forms and ordinary login."} initial-password
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [m (atom {:cp host :phase :running :local-window true :remote true})
+             accepted "temporary-passphrase"
+             login (fn [uid driver]
+                     (binding [esa390.rexx.runtime/*io*
+                               {:login (fn [auth] (auth uid (char-array 0))) :panel-driver driver}]
+                       (es/issue! m "LOGIN" nil)))]
+         (is (nil? (cp/initial-login host "MAIN")))
+         (doseq [uid ["FIRSTCP" "FIRSTCMS"]]
+           (cp/admin! host (str "CREATE USER " uid " 1M"))
+           (when (= uid "FIRSTCMS") (cp/admin! host "INSTALL CMS FIRSTCMS AB"))
+           (let [ticket (cp/initial-login host uid) tries (atom 0)]
+             (is (string? ticket))
+             (is (nil? (login uid (fn [_ term _] (term :press :pf3)))))
+             (is (nil? (:tok @m)))
+             (is (= ticket (cp/initial-login host uid)))
+             (is (string?
+                  (login uid (fn [screen term _]
+                               (let [n (swap! tries inc)]
+                                 (assert (<= n 2))
+                                 (when (= n 2)
+                                   (is (.contains (str (t/display (screen))) "do not match"))
+                                   (is (nil? (:tok @m))))
+                                 (term :text accepted)
+                                 (term :tab)
+                                 (term :text (if (= n 1) "different-value" accepted))
+                                 (is (not (.contains (str (t/display (screen))) accepted)))
+                                 (term :press :enter))))))
+             (is (= 2 @tries))
+             (is (= uid (:uid @m)))
+             (is (nil? (cp/initial-login host uid)))
+             (es/issue! m "LOGOFF" nil)
+             (is (thrown? Exception (cp/enroll! host uid ticket (char-array "different-value"))))
+             (is (thrown? Exception (cp/logon! host uid (char-array 0))))
+             (cp/command! host (cp/logon! host uid (char-array accepted)) "LOGOFF"))))))))
+
+
+(deftest ^{:doc "Remote guests cannot claim new accounts. An admin reset invalidates outstanding enrollment."} enrollment-boundary
+  (sandbox
+   (fn [root]
+     (with-open [host (cp/open! root)]
+       (let [m (atom {:cp host :phase :running :remote true})
+             reader (fn [f] (f (char-array 0)))]
+         (cp/admin! host "CREATE USER NEWUSER 1M")
+         (let [ticket (cp/initial-login host "NEWUSER")]
+           (is (string? ticket))
+           (is (thrown-with-msg? Exception #"Authentication failed" (es/issue! m "LOGIN NEWUSER" reader)))
+           (is (nil? (:tok @m)))
+           (is (= ticket (cp/initial-login host "NEWUSER")))
+           (cp/password! host "NEWUSER" (char-array "temporary-passphrase"))
+           (is (nil? (cp/initial-login host "NEWUSER")))
+           (is (thrown? Exception (cp/enroll! host "NEWUSER" ticket (char-array "different-value"))))
+           (is (thrown? Exception (cp/logon! host "NEWUSER" (char-array "different-value"))))
+           (cp/command! host (cp/logon! host "NEWUSER" (char-array "temporary-passphrase")) "LOGOFF")))))))

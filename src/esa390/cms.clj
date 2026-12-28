@@ -1,7 +1,7 @@
 ;; cms.clj — Decoding the CMS-SVC parameters.
 ;; MAINTENANCE.md
 (ns esa390.cms
-  "Conversational Monitor System guest interface. No guest service is executed."
+  "Conversational Monitor System guest interface. See SVC202.md for the CP execution bridge."
   (:require [esa390.PSW :as psw] [clojure.string :as str]))
 
 
@@ -80,7 +80,7 @@
   [cpu a]
   (check (pos? a) "Missing EPLIST pointer" {:address a})
   (let [[cmd start end] (map #(word cpu (+ a %)) [0 4 8])]
-    {:address a :eplcmd cmd :eplargbg start :eplargnd end
+    {:address a :eplcmd cmd :eplargbg start :eplargnd end :epluser (word cpu (+ a 12))
      :arguments (text cpu (storage cpu start (- end start)))}))
 
 
@@ -95,7 +95,8 @@
   "Determines the parameters of the guest call."
   [cpu type p extended?]
   (let [layout (get cpu :cms-layout
-                    (cond (#{2 5 16 254 255} type) :opaque
+                    (cond (#{2 5} type) :header
+                          (#{16 254 255} type) :opaque
                           (#{0 1 3 4 11 12 13 14} type) :tokens
                           :else :opaque))
         base {:call-type type :kind (get call-types type :unknown)
@@ -105,7 +106,8 @@
                            (check (not (str/blank? (first ts))) "Missing command" {:plist p})
                            {:command (first ts) :tokens ts})
                  :opaque {}
-                 :header {:header (storage cpu p 8)}
+                 :header (let [raw (storage cpu p 8)]
+                           {:header raw :command (str/trimr (text cpu raw))})
                  (throw (ex-info "Unknown CMS layout" {:layout layout})))]
     (cond-> (merge base parsed)
       extended? (assoc :eplist (eplist cpu (reg cpu 0))))))
@@ -115,11 +117,12 @@
   "Evaluates call type and parameters of SVC 202."
   [cpu]
   (let [r1 (reg cpu 1) t (hi r1) p (lo24 r1)
-        ia (or (get (:locations cpu) (:pc cpu)) (:ia (psw/snapshot cpu)))]
+        ia (or (when (:next-pc cpu) (:pc cpu)) (get (:locations cpu) (:pc cpu)) (:ia (psw/snapshot cpu)))]
     (check (< -1 ia 0x1000000) "SVC 202 must be below 16 MiB" {:ia ia})
     (check (not= 6 t) "Immediate command is not a SVC 202 call" {:type t})
     (check (pos? p) "Missing R1 PLIST address" {:r1 r1})
-    (assoc (params cpu t p (get cpu :cms-eplist? (boolean (#{1 3 5 11} t))))
+    (assoc (params cpu t p (get cpu :cms-eplist? (boolean (or (#{1 3 5 11} t)
+                                                                  (and (= 2 t) (pos? (reg cpu 0)))))))
            :phase :before-svc :ia ia :r1 r1)))
 
 
@@ -153,8 +156,10 @@
   "Decodes the registers and parameters for CMS-SVC 202 and records the job in the CPU state."
   [cpu ir]
   (let [{:keys [command plist eplist] :as args} (decode-202 cpu)]
-    ;; TODO enqueue the requested command, provide linkage and return R15.
-    (pending cpu ir args)))
+    ;; Standalone instruction tests can still inspect the decoded call.
+    (if-let [execute (:cms-execute cpu)]
+      (execute cpu args)
+      (pending cpu ir args))))
 
 
 (defn ^{:static true :edit "2026-12-20"} svc-203
@@ -304,3 +309,18 @@
   "Select this profile before installing VM-specific overrides."
   [cpu]
   (assoc cpu :svc-catalog catalog :svc-table jump-table))
+
+
+(defn ^{:static true :edit "2026-12-27"} return-202
+  "Restore caller linkage. A zero high byte marks an optional inline AL4 word."
+  [cpu ia rc]
+  (let [state (assoc-in cpu [:gpr 15] rc)
+        a (+ ia 2)
+        binary? (contains? cpu :next-pc)
+        next-index (inc (:pc cpu))]
+    (if (and (or binary? (= (+ a 4) (get (:locations cpu) next-index)))
+             (<= (+ a 4) (count (:memory cpu))) (zero? (nth (:memory cpu) a)))
+      (let [handler (word cpu a)
+            target (if (or (zero? rc) (= 1 handler)) (+ a 4) handler)]
+        (assoc state :next-pc (if binary? target (get (:address-index cpu) target))))
+      state)))

@@ -56,13 +56,24 @@ to the command line. Tab moves to the next writable field.
 | PF3 | QUIT (return to CMS or previous editor buffer) |
 | PF4 | CMDLINE |
 | PF5 | XEDIT the selected FN FT FM |
-| PF7 | ERASE the selected FN FT FM immediately |
+| PF6 | Request deletion of the selected FN FT FM |
+| PF7 | BACKWARD one 19-line page |
 | PF8 | FORWARD one 19-line page |
 
-PF7 does not ask for confirmation. It operates only on a real file row
-under the cursor, never on a blank row or the command line. Existing disk
-access and read-only protections apply. In XEDIT PF7 still means backward;
-the FILELIST key assignments are independent of XEDIT. PF5 preserves the
+PF6 identifies the selected file and prompts for confirmation. Verify its
+name, type and mode, then type YES on the FILELIST command line and press
+Enter. To cancel, enter HELP or another navigation command. The code checks
+the selection and directory again. Typed ERASE commands and row prefixes
+retain their existing CMS semantics and do not use this prompt.
+
+Existing FILELIST accounts with ERASE on PF7 are repaired in memory when
+the directory opens. A legacy PF5 REFRESH becomes XEDIT in that profile,
+and an absent PF6 receives the confirmation action. Existing custom
+non-destructive bindings remain in effect. Use QUERY PF to check them.
+These changes do not rewrite the saved disk or the XEDIT editor key map.
+The corrected JAR is required for older profiles.
+
+The FILELIST key assignments are independent of XEDIT. PF5 preserves the
 directory, filter, selection, drafts and key assignments in the XEDIT ring.
 FILE (save and exit), QUIT (if unchanged), or QQUIT (discard) returns to
 the refreshed FILELIST. Other sessions retain their own selection and PF
@@ -112,7 +123,9 @@ QUERY PF and QUIT. PFX n command selects a numbered row explicitly.
 Use the command line:
 
 ```text
-SET 'PF7' TYPE
+SET 'PF7' BACKWARD
+SET PF8 FORWARD
+SET PF6 ERASE
 SET PF5 XEDIT
 SET PF 9 COPYFILE COPY DATA A
 SET PF10 BACKWARD
@@ -168,7 +181,15 @@ editor data is discarded. FORCE user and FORCE USER user are equivalent.
 
 See [list_test.clj](test/esa390/list_test.clj) and [windows_test.clj](test/esa390/windows_test.clj).
 The former covers page-edge scrolling, preserved prefix drafts, selection
-and save/exit, PF7 deletion/read-only protection, rebinding, exact EXEC
+and save/exit, PF7/PF8 paging, PF6 confirmation, rebinding, exact EXEC
 selection and CP authorization. The grid test exercises the terminal event
 handler including PageUp/PageDown (never ERASE), the nested editor, and
 program input.
+
+### Testing a recovered profile
+
+See [Mac recovery](MAC-RECOVERY.md). The FILELIST Robot test runs in
+a disposable session with 42 members and a legacy PF7 ERASE profile.
+It compares member contents across paging and cancellation, opens the
+selected member with PF5 and checks that YES removes only that member.
+Never test deletion on a working volume.

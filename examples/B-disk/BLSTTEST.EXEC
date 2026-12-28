@@ -1,0 +1,22 @@
+/* REXX - Combine LSTTEST PANEL A with a dynamic table. */
+item.0 = 35
+do i = 1 to item.0
+  item.i.id = 'C' || i
+  item.i.customer = 'Customer' i
+end
+call ListInit 'Customers', 5, 19
+call ListColumn 'ID', 5, 8
+call ListColumn 'CUSTOMER', 16, 36
+call ListStyle 'SELECT', 'COLOR(WHITE),USCORE'
+call ListStyle 'HEADER', 'COLOR(TURQ),USCORE'
+call ListStyle 'DATA ID', 'COLOR(PALEGREEN)'
+call ListCursor 3
+call ListDisplay 'ITEM.', 'AUTO', 'LSTTEST B'
+if aid = 'ENTER' then do
+  say 'Reference:' field.ref
+  do j = 1 to listsel.0
+    n = listsel.j
+    say listact.j n item.n.customer
+  end
+end
+exit 0

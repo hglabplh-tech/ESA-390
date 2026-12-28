@@ -1,0 +1,21 @@
+
+Testing esa390.windows-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+SKIP five-foreground-windows: run on a graphical desktop with Java Robot access
+
+Testing esa390.cp-test
+
+Testing esa390.rights-test
+
+Testing esa390.tso-test
+
+Testing esa390.list-test
+
+Testing esa390.release65-test
+
+Testing esa390.xedit-test
+
+Ran 36 tests containing 757 assertions.
+0 failures, 0 errors.

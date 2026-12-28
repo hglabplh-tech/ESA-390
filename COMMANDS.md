@@ -1,5 +1,9 @@
 # ESA/390 0.82.4 command reference
 
+**0.82.4 correction** — [FILELIST keys and deletion confirmation](FILELIST.md) · [Local first login and password confirmation](INSTALL.md)
+
+[Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples.
+
 `PANELDEMO LIST` on the local ES/9000 console adds missing [HOST and list examples](LIST-GUEST.md) to the current CMS A disk. Existing files are preserved.
 
 [CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.

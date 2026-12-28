@@ -1,0 +1,4 @@
+/* REXX - return a deliberately nonzero code to an assembler program. */
+parse arg code
+say 'Returning' code
+exit code

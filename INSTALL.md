@@ -1,4 +1,56 @@
-# 0.20.0 — CP users and CMS disks
+# ESA390 0.82.4 correction for active installations
+
+## Before starting
+
+Keep an independent copy of the complete VM state, matching JAR and
+previous shutdown archive. A later shutdown can replace shutdown.zip.
+Use the full package in a new project directory or extract the patch over
+the ESA824-SVC202 project root. Never extract software into the VM state.
+For a first check use an independent recovered state and the bundled root
+JAR directly, so an older target JAR cannot take precedence.
+
+```sh
+java -jar ESA390-0.82.4.jar --state-dir "$HOME/ESA-Extended"
+```
+
+Check QUERY STATE. At the FILELIST command line use QUERY PF. Expect PF5
+XEDIT, PF6 ERASE with a YES prompt, PF7 BACKWARD and PF8 FORWARD. Legacy
+PF7 ERASE maps are corrected on load. See [FILELIST](FILELIST.md) for
+the difference between PF6 and an explicit ERASE command. Never use an
+older JAR with the legacy PF7 profile.
+
+## First sign-on for new CP and CMS users
+
+From MAIN, for a new ordinary CMS user, issue the following commands.
+
+```text
+MSG OPERATOR CREATE USER STUDENT 1M
+MSG OPERATOR INSTALL CMS STUDENT AB
+```
+
+For CP only, omit INSTALL CMS. On the local VMLOGIN screen type STUDENT,
+leave the password blank and press Enter. Enter the new password twice
+using Tab to move between the hidden fields. Press Enter to save or ESC to
+cancel. Use 12 to 54 representable characters on the panel. Local named
+LOGIN STUDENT opens setup directly. A mismatch clears the fields and
+displays a retry message. The normal session starts only after the new
+credential is saved and validated. Subsequent logins require the password.
+
+Any user with access to a trusted local console could claim a pending
+ordinary account. Supervise the first sign-on or set an initial password
+before handing over access. For remote 3270 access set it locally first
+with MSG OPERATOR PASSWORD STUDENT. Network clients cannot enroll by
+supplying just a userid. The initial local setup is limited to newly
+created accounts with a pending identifier. Existing uninitialized
+accounts, MAIN, OPERATOR, SYSLOG, EPROP, privileged operators and
+delegated accounts are excluded. Existing passwords remain unchanged.
+An administrative password assignment invalidates pending enrollment.
+The local prompt also confirms interactive password changes, including
+the ES/9000 TSO password commands. TSO keeps separate accounts and rules.
+
+## Existing lab procedures
+
+### CP users and CMS disks
 For a fresh lab use POWER ON, IPL 249, PASSWORD MAIN and LOGIN. The LOGIN button opens a 3270 dialog. LOGIN MAIN uses the password prompt. The panel supports CP037 passwords up to 54 columns. Use the named login for longer passwords. Never type secrets in the command line.
 
 After login as MAIN enter

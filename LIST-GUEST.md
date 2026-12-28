@@ -1,4 +1,6 @@
-# A REXX list control from four CMS languages
+# CMS list controls from assembler, C90, PL/I, Fortran and COBOL
+
+[Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples.
 
 This is an ESA390 0.82.4 extension for interactive CMS programs. See the [ListControl reference](REXX-LISTS.md) and [host transfers](HOST.md). The first argument to LSTOPEN is the name of a trusted PANEL on disk A. The panel contains executable REXX running with the caller's authority. Do not execute untrusted panel or filler files.
 

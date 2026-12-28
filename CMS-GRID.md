@@ -65,3 +65,22 @@ For a custom REXX macro, save the following as HELLO XEDIT A and issue RELOAD, Q
 The prefix commands are built in. An explicit MACRO C or MACRO CC invokes a user macro. Bare C or CC in the command field tries the macro first. C/old/new/ still invokes CHANGE.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## Keyboard input in 0.82.4
+
+Use esa390.keyboard/key-code for AWT key presses and character-key for
+typed text. A press cannot distinguish upper and lower case. Keep AID
+codes separate from the byte used to represent a character on disk.
+
+| Source | Input | Clojure result |
+|---|---|---|
+| AWT | 10 | :ENTER |
+| AWT | 112 through 123 | :PF1 through :PF12 |
+| AWT with Shift | F1 through F12 | :PF13 through :PF24 |
+| Typed text | 0 through 9 | :0 through :9 |
+| Typed text | A through Z or a through z | :A through :Z or :a through :z |
+| ebcdic-key | Cp037 byte 193 | :A |
+
+Pass the selected code page to ebcdic-key. Punctuation and national
+characters can differ between pages. Typed punctuation remains a character.
+The 3270 protocol still uses its existing AID names. See [FILELIST](FILELIST.md).

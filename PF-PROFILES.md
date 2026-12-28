@@ -1,5 +1,7 @@
 # Per-user PF profiles (0.65.0)
 
+**0.82.4 correction** — [FILELIST keys and deletion confirmation](FILELIST.md) · [Local first login and password confirmation](INSTALL.md)
+
 [FILELIST](FILELIST.md) · [XEDIT](XEDIT.md) · [State](STATE.md) · [Release](RELEASE-0.65.0.md)
 
 Each authenticated CMS account stores two separate maps in the existing

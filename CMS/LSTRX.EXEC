@@ -1,0 +1,4 @@
+/* REXX - show the selected row passed by the assembler caller. */
+parse arg row
+say 'Selected row' strip(row)
+exit 0

@@ -1,0 +1,14 @@
+/* REXX */
+address PANEL 
+'COMPILE BDEMO B'
+if rc <> 0 then exit rc
+'LOAD BDEMO B'
+if rc <> 0 then exit rc
+'SET STATUS Panel Test demo'
+if rc <> 0 then exit rc
+'DISPLAY'
+if rc <> 0 then exit rc
+say field.thename
+say field.plz
+/* No write to TEMP DATA A during the diagnostic run. */
+exit 0

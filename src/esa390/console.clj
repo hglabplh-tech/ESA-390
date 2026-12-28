@@ -13,6 +13,26 @@
     (when chars (try (f chars) (finally (java.util.Arrays/fill ^chars chars (char 0)))))))
 
 
+(defn ^{:static true :edit "2026-12-28"} confirmed!
+  "Prompt twice on a trusted text terminal. The reader clears the temporary arrays."
+  [reader setter]
+  (println "New password")
+  (reader (fn [a]
+            (println "Confirm password")
+            (reader (fn [b]
+                      (when-not (java.util.Arrays/equals ^chars a ^chars b)
+                        (throw (ex-info "Passwords do not match" {})))
+                      (setter a))))))
+
+
+(defn ^{:static true :edit "2026-12-28"} login-user!
+  "Require successful enrollment before the first local console login."
+  [host uid]
+  (if-let [ticket (cp/initial-login host uid)]
+    (confirmed! secret (fn [chars] (cp/enroll! host uid ticket chars) (cp/logon! host uid chars)))
+    (secret #(cp/logon! host uid %))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} run-console
   "Read and process CP commands until the end of the session."
   [& [dir]]
@@ -32,12 +52,12 @@
                   (let [{:keys [userid route qualified]} pwd]
                     (when-not userid (throw (ex-info "Usage: PASSWORD userid (enter the password in the separate protected prompt)" {})))
                     (if-let [tok (@sessions @current)]
-                      (secret #(cp/set-password! host tok userid % route))
+                      (confirmed! secret #(cp/set-password! host tok userid % route))
                       (do (when qualified (throw (ex-info "Use PASSWORD userid at the trusted operator console" {})))
-                          (secret #(cp/password! host userid %)))))
+                          (confirmed! secret #(cp/password! host userid %)))))
                   (case (s/upper-case op)
                   "" nil
-                  ("LOGIN" "LOGON") (when-let [token (secret #(cp/logon! host uid %))]
+                  ("LOGIN" "LOGON") (when-let [token (login-user! host uid)]
                             (swap! sessions assoc uid token) (reset! current uid))
                   ("UPLOAD" "DOWNLOAD") (println (transfer/command! host (@sessions @current) line))
                   "IMPORTTEXT" (when @current

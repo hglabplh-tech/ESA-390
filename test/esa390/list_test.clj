@@ -57,7 +57,7 @@
            (cp/xedit! h tok "QUIT" nil)
            (is (thrown? Exception (c "ERASE FILELIST EXEC P")))
            (cp/interactive! h tok "FILELIST FILELIST EXEC P")
-           (is (pos? (:rc (cp/editor-key! h tok 7))))
+           (is (zero? (:rc (cp/editor-key! h tok 7))))
            (is (= ["FILELIST EXEC P"] (get-in @(:live h) [tok :editor :lines])))
            (cp/editor-key! h tok 3)
            (is (thrown? Exception (c "WRITE BAD DATA P no")))
@@ -87,7 +87,7 @@
          (is (clojure.string/includes? (view "FILELIST R* DATA B") "FILE LIST R* DATA B"))
          (is (= 1 (:pos (b))))
          (is (= 19 (count (filter #(clojure.string/includes? % " DATA") (subvec (t/display (screen)) 2 21)))))
-         (is (clojure.string/includes? (last (t/display (screen))) "7=ERASE"))
+         (is (clojure.string/includes? (last (t/display (screen))) "7=BACKWARD"))
          ;; Type a prefix then scroll without executing it or losing it.
          (text "TYPE")
          (dotimes [_ 24] (stroke 40))
@@ -104,6 +104,19 @@
          (is (= 25 (:pos (b))))
          (is (= "updated" (c "TYPE R025 DATA B")))
          (is (= 0 (:rc (key 7))))
+         (is (= 6 (:pos (b))))
+         (is (= 0 (:rc (key 8))))
+         (is (= 25 (:pos (b))))
+         (is (= 0 (:rc (key 6))))
+         (is (= "updated" (c "TYPE R025 DATA B")))
+         (is (= "R025 DATA B" (:erase-target (b))))
+         (is (= 0 (:rc (command "HELP"))))
+         (is (nil? (:erase-target (b))))
+         (is (= "updated" (c "TYPE R025 DATA B")))
+         (let [row (- 25 (:top (b))) target (+ 161 (* 80 row))]
+           (cp/terminal! h tok :move (- target (:cursor (screen)))))
+         (is (= 0 (:rc (key 6))))
+         (is (= 0 (:rc (command "YES"))))
          (is (= 41 (count (c "FILELIST R* DATA B"))))
          (is (empty? (c "FILELIST R025 DATA B")))
          (is (= "data-26" (c "TYPE R026 DATA B")))
@@ -119,6 +132,7 @@
            (is (= 41 (count (c "FILELIST R* DATA B"))))
            (is (= [(c (str "TYPE " id))] (:last-output (b)))))
          (is (= 0 (:rc (command "SET PF 7 ERASE"))))
+         (is (= "BACKWARD" (get-in (b) [:settings :pf 7])))
          (stroke 33) (is (= 41 (count (c "FILELIST R* DATA B"))))
          (stroke 34) (is (= 41 (count (c "FILELIST R* DATA B"))))
          (command "TOP")
@@ -142,7 +156,7 @@
          (is (= "RUNME EXEC B" (first (:lines (b)))))
          ;; A blank row must not erase the still-selected file.
          (cp/terminal! h tok :move (- 321 (:cursor (screen))))
-         (is (= 0 (:rc (key 7))))
+         (is (= 0 (:rc (key 6))))
          (is (= ["RUNME EXEC B"] (:lines (b))))
          (is (clojure.string/includes? (:message (b)) "Place cursor"))
          (is (= 0 (:rc (key 3))))
@@ -191,3 +205,12 @@
            (is (= {:forced "U2"} (cmd "FORCE USER U2")))
            (is (= ["MAIN     - 2000" "OPERATOR - 2003"] (cmd "CP QUERY NAMES")))
            (is (thrown? Exception (cmd "CP FORCE USER U2")))))))))
+
+
+(deftest ^{:doc "Check historical FILELIST profiles and keep a non-destructive custom key."} paging-profile
+  (let [repair esa390.xedit.filelist/safe-profile
+        old {1 "HELP" 3 "QUIT" 4 "CMDLINE" 5 "REFRESH" 7 "ERASE" 8 "FORWARD"}]
+    (is (= ["XEDIT" "ERASE" "BACKWARD" "FORWARD"] (mapv (repair old) [5 6 7 8])))
+    (is (= (repair old) (repair (repair old))))
+    (is (= "TYPE" (get (repair {7 "TYPE"}) 7)))
+    (is (= "FORWARD" (get (repair {8 "CMS ERASE"}) 8)))))

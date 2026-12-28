@@ -1,0 +1,51 @@
+LSTASM   CSECT
+         USING LSTASM,12
+         LA 1,PUTID
+         SVC 202
+         DC AL4(DONE)
+* Pass long names and mixed-case values using the extended list.
+         LA 0,EPL
+         LA 1,PUTNAME
+         O 1,FLAG
+         SVC 202
+         DC AL4(DONE)
+         LA 1,OPEN
+         SVC 202
+         DC AL4(DONE)
+         LA 2,VALUE
+         LHI 3,24
+         LA 1,GET
+         SVC 202
+         DC AL4(DONE)
+         LA 1,CALLRX
+         SVC 202
+         DC AL4(1)
+DONE     SVC 246
+PUTID    DC CL8'LSTPUT'
+         DC CL8'1.ID'
+         DC CL8'A01'
+         DC X'FFFFFFFFFFFFFFFF'
+FLAG     DC X'01000000'
+EPL      DC A(CMD)
+         DC A(ARGS)
+         DC A(LIMIT)
+         DC F'0'
+CMD      DC C'LSTPUT '
+ARGS     DC C'1.CUSTOMER Ada Lovelace'
+LIMIT    DC X'00'
+PUTNAME  DC CL8'LSTPUT'
+         DC CL8'1.CUSTOM'
+         DC CL8'Ada'
+         DC CL8'Lovelace'
+         DC X'FFFFFFFFFFFFFFFF'
+OPEN     DC CL8'LSTOPEN'
+         DC CL8'PUTLIST'
+         DC X'FFFFFFFFFFFFFFFF'
+GET      DC CL8'LSTGET'
+         DC CL8'SELECTED'
+         DC X'FFFFFFFFFFFFFFFF'
+CALLRX   DC CL8'EXEC'
+         DC CL8'LSTRX'
+VALUE    DC CL24' '
+         DC X'FFFFFFFFFFFFFFFF'
+         END LSTASM

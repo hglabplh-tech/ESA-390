@@ -49,6 +49,14 @@
        "EXEC CLIENT  |  PANEL CLIENT  |  PANELDEMO  |  EXEC RXPANEL   |   REXX COUNT 5   |   CP MSG OPERATOR QUERY NAMES"))
 
 
+(defn- ^{:static true :edit "2026-12-28"} confirm-password!
+  "Use the active terminal for both fields before committing CP or TSO credentials."
+  [secret uid setter]
+  (if-let [driver (:panel-driver rx/*io*)]
+    (signin/new-password! driver uid setter)
+    (console/confirmed! secret setter)))
+
+
 (defn- ^{:static true :edit "2026-12-20"} tso-command!
   "Holds the TSO input in the guest and requests passwords separately from the command text."
   [m input secret]
@@ -59,7 +67,7 @@
       (do (try (cp/tso! cp guest :logout token "" nil) (catch Exception _ nil))
           (swap! m dissoc :tso) "TSO LOGOFF")
       (let [r (if (re-matches #"(?:ADDUSER\s+\S+(?:\s+SPECIAL)?|ALTUSER\s+\S+\s+PASSWORD|PASSWORD)" cmd)
-                (secret send)
+                (confirm-password! secret "TSO" send)
                 (ispf/command! #(cp/tso! cp guest :context token "" nil)
                                #(cp/tso! cp guest :command token % nil)
                                #(cp/tso! cp guest :spool token % nil) original))]
@@ -81,7 +89,8 @@
     (let [{:keys [phase dir cp tok image cics]} @m
           input (s/trim line) cmd (s/upper-case input)
           [op a b] (s/split cmd #"\s+" 3)
-          pwd (commands/password-request cmd)]
+          pwd (commands/password-request cmd)
+          new-pass (partial confirm-password! secret)]
       (cond
         (and (not (:guest? @m)) (= op "NET3270"))
         (do (check (and cp (nil? tok)) "Use the operator console after IPL")
@@ -98,7 +107,7 @@
         (throw (ex-info "Local console required" {}))
         (:tso @m) (tso-command! m input secret)
         (and (= op "MVSINIT") tok (= :mvs (:system @m)) a (nil? b))
-        (secret #(cp/tso! cp (:uid @m) :init tok a %))
+        (confirm-password! secret a #(cp/tso! cp (:uid @m) :init tok a %))
         (= op "TSO")
         (let [guest (or a (when (= :mvs (:system @m)) (:uid @m)))
               _ (check (and cp guest) "TSO guest [userid]")
@@ -120,12 +129,12 @@
           (check cp "IPL 249 first")
           (check secret "Password prompt required")
           (if tok
-            (secret #(cp/set-password! cp tok userid % route))
+            (new-pass userid #(cp/set-password! cp tok userid % route))
             (do (check (and (not qualified) (#{"MAIN" "OPERATOR"} userid)
                             (get-in @(:state cp) [:users userid :protected])
                             (nil? (get-in @(:state cp) [:users userid :credential])))
                        "Initial password only. Use trusted CP console for changes")
-                (secret #(cp/password! cp userid %)))))
+                (new-pass userid #(cp/password! cp userid %)))))
         (and tok (= op "CP") (= a "MSG"))
         (cp/command! cp tok input)
         (:transaction @m) (session/command! m cmd)
@@ -163,16 +172,27 @@
           (check cp "IPL 249 first")
           (case op
             ("LOGIN" "LOGON") (do (check (not tok) "Log off first")
-                        (let [auth (fn [uid chars]
+                        (let [authenticate (fn [uid chars]
                                      (let [[t lease resumed?] (cp/logon-console! cp uid chars (:console-id @m))
                                            system (get-in @(:live cp) [t :system])]
                                        (swap! m assoc :tok t :lease lease :uid uid :system system)
-                                       (str uid (if resumed? "  RECONNECTED" (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY")))))]
-                          (if a (secret #(auth a %))
+                                       (str uid (if resumed? "  RECONNECTED" (case system :mvs "  MVS IPL REQUIRED" :vse "  DOS/VSE READY" "  CMS READY")))))
+                              pending (fn [uid]
+                                        (when (or (not (:remote @m)) (:local-window @m))
+                                          (cp/initial-login cp uid)))
+                              auth (fn [uid chars]
+                                     (if-let [ticket (and (zero? (alength ^chars chars)) (pending uid))]
+                                       (new-pass uid (fn [value]
+                                                       (cp/enroll! cp uid ticket value)
+                                                       (authenticate uid value)))
+                                       (authenticate uid chars)))
+                              named (fn [uid] (if (pending uid) (auth uid (char-array 0))
+                                                (secret #(auth uid %))))]
+                          (if a (named a)
                             (cond (:login rx/*io*) ((:login rx/*io*) auth)
                               (SwingUtilities/isEventDispatchThread) (display/login! auth) :else
                               (do (print "Username> ") (flush)
-                                  (let [uid (s/upper-case (read-line))] (secret #(auth uid %))))))))
+                                  (let [uid (s/upper-case (read-line))] (named uid)))))))
             (do (check tok "LOGIN required")
                 (case op
                   "LOGOFF" (do (try (cp/command! cp tok "LOGOFF")

@@ -1,0 +1,15 @@
+LSTCALL  CSECT
+* Exercise a REXX return code without opening a terminal panel.
+         USING LSTCALL,12
+         LA 1,PLIST
+         SVC 202
+         DC AL4(ERROR)
+         LHI 4,0
+         SVC 246
+ERROR    LR 4,15
+         SVC 246
+PLIST    DC CL8'EXEC'
+         DC CL8'LSTCODE'
+         DC CL8'7'
+         DC X'FFFFFFFFFFFFFFFF'
+         END LSTCALL

@@ -2,7 +2,7 @@
 ;; HOST.md
 (ns esa390.host-transfer-test
   (:require [clojure.test :refer :all] [clojure.java.io :as io] [clojure.edn :as edn]
-            [esa390.cp :as cp] [esa390.lab :as lab] [esa390.accounts :as accounts]
+            [esa390.cp :as cp] [esa390.host-transfer] [esa390.lab :as lab] [esa390.accounts :as accounts]
             [esa390.cp-test :refer [sandbox]])
   (:import [java.nio.file Files]))
 
@@ -63,7 +63,7 @@
            (is (= 0 (call d upload)))
            (cp/command! h d "ACCESS 192 B (RR")
            (is (= 12 (call d "UPLOAD OTHER PLI B TEXT A.PLI")))
-           (is (thrown? Exception (cp/admin! h "GRANT DEV HOST DOWNLOAD")))
+           (is (thrown? Exception (cp/admin! h "GRANT DEV HOST DOWNLOAD UNKNOWN")))
            (is (= "private" (cp/command! h d "TYPE FILE PLI A")))
            (is (= 8 (call d "UPLOAD OTHER PLI A TEXT Z.PLI")))
            (doseq [line ["DIR *" "EXISTS A.PLI" "DOWNLOAD FILE PLI A TEXT leak"
@@ -236,3 +236,73 @@
            (c "CP DELETE HOST UPLOAD SRC")
            (is (= "source" (slurp (io/file out "OUT.TXT"))))
            (is (= "private" (slurp (io/file inbox "IN.TXT"))))))))))
+
+
+(deftest ^{:doc "Check granted BULKXFR, independent directory rights, linked disks and live revocation."} delegated-bulk
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           uid "HGLABPLH" inbox (io/file home "Incoming" uid)
+           out (io/file home "Outgoing" uid)]
+       (doseq [f [inbox out (io/file home "Incoming" "OTHER") (io/file home "Second" uid)]]
+         (.mkdirs f))
+       (spit (io/file home "Incoming" "OTHER" "SECRET.TXT") "not mine")
+       (spit (io/file home "Incoming" "TOP.TXT") "administrator")
+       (doseq [f ["ONE.TXT" "TWO.TXT"]] (spit (io/file inbox f) f))
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER HGLABPLH 1M")
+         (cp/admin! h "INSTALL CMS HGLABPLH AB")
+         (cp/admin! h "LINK DISK MAIN 191 HGLABPLH 194 R")
+         (let [main (accounts/login h "MAIN") t (accounts/login h uid)
+               m #(cp/command! h main %) c #(cp/command! h t %)
+               grant #(m (str "CP GRANT HGLABPLH HOST " %))
+               run #(execute h t (str "address HOST\n" %))
+               up #(run (str "'USE UPLOAD SRC'\n'" % "'"))
+               down #(run (str "'USE DOWNLOAD OUT'\n'" % "'"))]
+           (m "CP DEFINE HOST UPLOAD SRC Incoming")
+           (m "CP DEFINE HOST UPLOAD OTHER Second")
+           (m "CP DEFINE HOST DOWNLOAD OUT Outgoing")
+           (m "WRITE PRIVATE TXT A private")
+           (c "ACCESS 194 D")
+           (c (str "WRITE BULKXFR EXEC A " (slurp "examples/host/BULKXFR.EXEC")))
+           (is (thrown? Exception (c "CP GRANT HGLABPLH HOST DOWNLOAD OUT")))
+           (is (= 12 (:rc (c "EXEC BULKXFR UP * TXT B TEXT SRC"))))
+           (grant "DIR SRC")
+           (is (= ["2 ONE.TXT TWO.TXT"] (:output (run "'USE UPLOAD SRC'\n'DIR *.TXT (STEM F.'\nsay f.0 f.1 f.2"))))
+           (is (= 12 (:rc (up "UPLOAD ONE TXT B TEXT ONE.TXT"))))
+           (is (= 12 (:rc (up "EXISTS ONE.TXT"))))
+           (grant "UPLOAD SRC")
+           (is (= 0 (:rc (c "EXEC BULKXFR UP * TXT B TEXT SRC"))))
+           (is (= 12 (:rc (c "EXEC BULKXFR DOWN * TXT B TEXT OUT"))))
+           (grant "DOWNLOAD OUT")
+           (is (= 0 (:rc (c "EXEC BULKXFR DOWN * TXT B TEXT OUT"))))
+           (doseq [f ["ONE.TXT" "TWO.TXT"]] (is (= f (slurp (io/file out f)))))
+           (is (= 12 (:rc (down "DOWNLOAD PRIVATE TXT D TEXT LEAK.TXT"))))
+           (is (not (.exists (io/file out "LEAK.TXT"))))
+           (is (= 12 (:rc (down "EXISTS DOWNLOAD ONE.TXT"))))
+           (grant "EXISTS SRC")
+           (grant "EXISTS DOWNLOAD OUT")
+           (is (= 0 (:rc (up "EXISTS UPLOAD ONE.TXT"))))
+           (is (= 8 (:rc (up "EXISTS TOP.TXT"))))
+           (is (= 12 (:rc (up "EXISTS ../OTHER/SECRET.TXT"))))
+           (is (= 0 (:rc (down "EXISTS DOWNLOAD ONE.TXT"))))
+           (is (= 12 (:rc (run "'USE UPLOAD OTHER'"))))
+           (is (= 12 (:rc (run "'DIR *'"))))
+           (spit (io/file out "ONE.TXT") "keep")
+           (is (= 4 (:rc (down "DOWNLOAD ONE TXT B TEXT ONE.TXT"))))
+           (is (= "keep" (slurp (io/file out "ONE.TXT"))))
+           (is (= 12 (:rc (up "UPLOAD ONE TXT B TEXT REPLACE ONE.TXT"))))
+           (m "CP REVOKE HGLABPLH HOST DIR SRC")
+           (is (= 12 (:rc (up "DIR *"))))
+           (is (= 0 (:rc (up "EXISTS ONE.TXT"))))))
+       (with-open [h (cp/open! home)]
+         (let [t (accounts/login h uid)
+               selected (atom {}) issue #(esa390.host-transfer/issue h t % selected)]
+           (is (= 0 (:rc (issue "USE DOWNLOAD OUT"))))
+           (is (= 0 (:rc (issue "EXISTS DOWNLOAD ONE.TXT"))))
+           (cp/admin! h "REVOKE HGLABPLH HOST DOWNLOAD OUT")
+           (is (= 12 (:rc (issue "DOWNLOAD ONE TXT B TEXT NEW.TXT"))))
+           (is (= 0 (:rc (issue "EXISTS DOWNLOAD ONE.TXT"))))
+           (cp/admin! h "DELETE HOST DOWNLOAD OUT")
+           (cp/admin! h "DEFINE HOST DOWNLOAD OUT Outgoing")
+           (is (= 12 (:rc (issue "EXISTS DOWNLOAD ONE.TXT"))))))))))

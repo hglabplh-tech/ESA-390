@@ -1,0 +1,29 @@
+ESA390 0.82.5 HOST grants regression, 2026-12-29
+Patch base ESA824-HOST-Admin-Full.zip SHA256 6d8def4866d0596d1ce4c0bdf973d935ba5f38db7e3a9a8b43988e0decca9c61
+Java 21 release JAR SHA256 669deee89c6f41add12aabae64ef78dbdb473364c97378039d2fca23aad99fc6
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+52 test namespaces, desktop probe passed, no skips reported
+Ran 246 tests containing 10851 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 6 tests containing 101 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+Private transfers from a temporary HGLABPLH account passed with named
+aliases and original private roots. The wrong direction, linked disk,
+other users' files, replacement attempts, missing grants and revoked
+rights were checked. Separate offline commands supplied the rights
+for an independent CMS upload/download round trip.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Batch file, stdin, invalid quoting, stop on error and Swing Run passed.
+Terminal shutdown on ports 5001 and 5002 passed.
+See verification/host-grants/*.log. Earlier reports are historical.

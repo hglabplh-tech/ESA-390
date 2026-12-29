@@ -79,7 +79,10 @@
           [address disk] (get-in me [:modes mode])]
       (require! (and disk (or (not upload?) (and (= "RW" (:mode disk))
                                            (not (contains? (:read-modes me) mode))))
-                     (or admin? (= [(:uid me) address] (:source disk)))) 12)
+                     (or admin? (let [db @(:state host)
+                                      current (get-in db [:users (:uid me) :disks address])]
+                                  (and (= [(:uid me) address] (:source disk))
+                                       (= disk (merge (get-in db [:volumes (:volume current)]) current)))))) 12)
       (require! (not (and upload? (= codec "RAW"))) 16)
       (let [dir (directory host (if upload? (:upload-root policy) (:download-root policy))
                            (when-not admin? (:uid me)))
@@ -107,7 +110,7 @@
   (if (= alias "DEFAULT")
     (get policy side)
     (let [entry (get-in policy [(if (= side :upload-root) :upload-dirs :download-dirs) alias])]
-      (require! (and (map? entry) (set? (:users entry)) (contains? (:users entry) uid)) 12)
+      (require! (and (map? entry) (set? (:users entry)) (or (nil? uid) (contains? (:users entry) uid))) 12)
       (:path entry))))
 
 
@@ -117,8 +120,8 @@
   (let [[_ direction alias] (re-matches #"(UPLOAD|DOWNLOAD)\s+([A-Z][A-Z0-9_-]{0,31})" (s/upper-case (or args "")))
         upload? (= direction "UPLOAD") side (if upload? :upload-root :download-root)]
     (require! alias 16)
-    (require! (or admin? (and upload? (grant? alias))) 12)
-    (directory host (selected-root policy side alias uid) (when-not admin? uid))
+    (require! (or admin? (some #(grant? % side alias) (if upload? ["UPLOAD" "DIR" "EXISTS"] ["DOWNLOAD" "EXISTS"]))) 12)
+    (directory host (selected-root policy side alias (when admin? uid)) (when-not admin? uid))
     (swap! selection assoc side alias)
     {:rc 0}))
 
@@ -132,10 +135,16 @@
             policy (:host-transfer db) users (:users policy)
             admin? (and (#{"MAIN" "OPERATOR"} uid) (set? users) (contains? users uid))
             grants (get-in db [:users uid :grants] #{})
-            grant? (fn [alias]
-                     (or (contains? grants ["HOST UPLOAD" [] "ANY"])
-                         (and (not= alias "DEFAULT")
-                              (contains? grants ["HOST UPLOAD" [alias] "ANY"]))))
+            grant? (fn [operation direction selected]
+                     (let [scope (if (= selected "DEFAULT") [] [selected])
+                           rule? (fn [op args] (contains? grants [(str "HOST " op) args "ANY"]))]
+                       (case operation
+                         "UPLOAD" (and (or (empty? scope)
+                                           (contains? (get-in policy [:upload-dirs selected :users]) uid))
+                                       (or (rule? "UPLOAD" []) (rule? "UPLOAD" scope)))
+                         "EXISTS" (rule? "EXISTS" [(if (= direction :upload-root) "UPLOAD" "DOWNLOAD") selected])
+                         ("DOWNLOAD" "DIR") (rule? operation scope)
+                         false)))
             [verb args] (s/split (s/trim line) #"\s+" 2)
             op (s/upper-case verb)
             side (if (or (= op "DOWNLOAD")
@@ -146,9 +155,9 @@
                          (get policy (if (= side :upload-root) :upload-default :download-default) "DEFAULT")
                          "DEFAULT"))]
         (require! (and (string? uid) (re-matches #"[A-Z0-9@$#]{1,8}" uid) (true? (:enabled policy))
-                       (or admin? (= op "USE") (and (= op "UPLOAD") (grant? alias)))) 12)
+                       (or admin? (= op "USE") (grant? op side alias))) 12)
         (let [policy (if (#{"DIR" "EXISTS" "UPLOAD" "DOWNLOAD"} op)
-                       (assoc policy side (selected-root policy side alias uid))
+                       (assoc policy side (selected-root policy side alias (when admin? uid)))
                        policy)]
          (case op
           "USE" (select-directory! host policy selection uid admin? grant? args)
@@ -158,11 +167,11 @@
                             [total n] (cp/migrate-dates! host tok mode apply?)]
                         {:rc 0 :output [(format "DISK %s FILES %d %s %d" mode total
                                                (if apply? "UPDATED" "PENDING") n)]}))
-          "DIR" (listing (directory host (:upload-root policy) nil) args)
+          "DIR" (listing (directory host (:upload-root policy) (when-not admin? uid)) args)
           "EXISTS" (let [[_ side name] (re-matches #"(?i)(?:(UPLOAD|DOWNLOAD)\s+)?(.+)" (or args ""))
                          key (if (= "DOWNLOAD" (s/upper-case (or side ""))) :download-root :upload-root)]
                      (require! name 16)
-                     {:rc (if (regular? (local-file (directory host (key policy) nil) name)) 0 8)})
+                     {:rc (if (regular? (local-file (directory host (key policy) (when-not admin? uid)) name)) 0 8)})
           ("UPLOAD" "DOWNLOAD") (copy-member host tok me policy admin? (= op "UPLOAD") args)
           {:rc 16})))
       (catch NoSuchFileException _ {:rc 8})

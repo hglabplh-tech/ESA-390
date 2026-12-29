@@ -1,5 +1,5 @@
 /* REXX - ESA390 0.82.4. Never request replacement. */
-parse upper arg way pat typ disk fmt extra
+parse upper arg way pat typ disk fmt folder extra
 if fmt = '' then fmt = 'AUTO'
 chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@$#'
 bad = (way <> 'UP' & way <> 'DOWN') | extra <> ''
@@ -9,8 +9,21 @@ if pat = '' | typ = '' then bad = 1
 if verify(pat || typ,chars || '*?') <> 0 then bad = 1
 if wordpos(fmt,'AUTO TEXT BINARY TEXT273 UTF8 ASCII DECK') = 0 then bad = 1
 if bad then do
-  say 'Usage: BULKXFR UP|DOWN fn ft fm [AUTO|TEXT|BINARY]'
+  say 'Usage: BULKXFR UP|DOWN fn ft fm [format [alias]]'
   exit 24
+end
+if folder <> '' then do
+  if way = 'UP' then do
+    address HOST 'USE UPLOAD' folder
+  end
+  else do
+    address HOST 'USE DOWNLOAD' folder
+  end
+  selectrc = rc
+  if selectrc <> 0 then do
+    say 'Directory selection failed RC' selectrc
+    exit selectrc
+  end
 end
 if way = 'UP' then do
   mask = pat || '.' || typ

@@ -1,4 +1,6 @@
-# ESA/390 0.82.4 command reference
+# ESA/390 0.82.5 command reference
+
+[Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 
 [HOST administration](HOST-ADMIN.md) covers live CP and offline directory settings, defaults and scoped grants.
 

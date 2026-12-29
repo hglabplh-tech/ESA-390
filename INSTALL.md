@@ -1,4 +1,4 @@
-# ESA390 0.82.4 correction for active installations
+# ESA390 0.82.5 correction for active installations
 
 ## Before starting
 
@@ -10,7 +10,7 @@ For a first check use an independent recovered state and the bundled root
 JAR directly, so an older target JAR cannot take precedence.
 
 ```sh
-java -jar ESA390-0.82.4.jar --state-dir "$HOME/ESA-Extended"
+java -jar ESA390-0.82.5.jar --state-dir "$HOME/ESA-Extended"
 ```
 
 Check QUERY STATE. At the FILELIST command line use QUERY PF. Expect PF5

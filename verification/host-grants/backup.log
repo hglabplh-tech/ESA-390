@@ -1,0 +1,25 @@
+{:status :saved,
+ :path
+ "<workspace>/test-roundtrip.WIYCNITx/VM copy.zip",
+ :utc "2026-12-29T01:50:39.826196907Z",
+ :volumes 14,
+ :files 22,
+ :bytes 26731496}
+{:status :verified,
+ :path
+ "<workspace>/test-roundtrip.WIYCNITx/VM copy.zip",
+ :utc "2026-12-29T01:50:39.826196907Z",
+ :volumes 14,
+ :files 22,
+ :bytes 26731496}
+{:status :restored,
+ :path
+ "<workspace>/test-roundtrip.WIYCNITx/state copy",
+ :utc "2026-12-29T01:50:39.826196907Z",
+ :volumes 14,
+ :files 22,
+ :bytes 26731496}
+21 matching files excluding metadata and lock
+VM-ADMIN stopped: Integrity failure: main191.fba
+CP READY  /  CMS AVAILABLE
+Original files unchanged

@@ -1,4 +1,6 @@
-# ADDRESS HOST in ESA/390 0.82.4
+# ADDRESS HOST in ESA/390 0.82.5
+
+[Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 
 [HOST administration](HOST-ADMIN.md) covers live CP and offline directory settings, defaults and scoped grants.
 
@@ -101,9 +103,9 @@ and :allow-replace true and applies only to uploads.
 
 ## Delegation
 
-Only MAIN and OPERATOR named in the policy have all four commands.
+MAIN and OPERATOR named in the policy have all four commands by default.
 Removing one from :users disables that account's default access. Other
-accounts need an explicit HOST UPLOAD grant. A generic role or an entry
+accounts need explicit grants for each operation. A generic role or an entry
 in :users alone is insufficient. From MAIN, for an existing DEV account,
 issue the following commands as needed.
 
@@ -127,7 +129,7 @@ address HOST 'UPLOAD PLLOOP PLI A TEXT PLLOOP.PLI'
 exit rc
 ```
 
-The target must be DEV's own writable minidisk. The guest cannot name a
+The target must be DEV's own writable minidisk. With UPLOAD alone the guest cannot name a
 different owner, use a linked disk, replace an existing member, enumerate
 or probe host files with DIR or EXISTS, or export data. Clear the private
 inbox before reusing a user ID. Revoke stops subsequent requests.
@@ -215,4 +217,4 @@ exit rc
 
 UPLOAD, DIR and EXISTS UPLOAD use the selected input. DOWNLOAD and EXISTS DOWNLOAD use the selected output. A failed USE leaves the previous selection active. Always check RC. RC 8 indicates a missing directory, 12 unknown or denied alias, 16 malformed syntax. Selections belong to one EXEC invocation, including its internal procedures. New administrative EXEC invocations use the configured alias defaults. USE DEFAULT explicitly selects the original root. See [HOSTUSE.EXEC](CMS/HOSTUSE.EXEC) for a batch example using simple CMS-compatible .PLI filenames. Copy it to A as text and run EXEC HOSTUSE.
 
-Membership in an alias's :users is an additional condition. MAIN and OPERATOR must also be enabled in the top-level policy. GRANT DEV HOST UPLOAD SOURCES supplies both the scoped grant and membership in SOURCES. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). DEV can select only an upload alias, can write only its own writable CMS disk and cannot list, download or replace. The legacy unscoped grant also permits the original inbox. A scoped grant alone requires USE for its alias. No free host path is accepted by USE.
+Membership in an alias's :users is required for administrative access and delegated UPLOAD. MAIN and OPERATOR must also be enabled in the top-level policy. GRANT DEV HOST UPLOAD SOURCES supplies both the scoped grant and membership in SOURCES. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). UPLOAD alone allows writing to an owned writable disk. DIR, DOWNLOAD and EXISTS require independent grants. Delegated REPLACE is prohibited. The legacy unscoped grant also permits the original inbox. A scoped grant alone requires USE for its alias. No free host path is accepted by USE.

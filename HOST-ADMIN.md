@@ -1,4 +1,6 @@
-# HOST directory administration for ESA/390 0.82.4
+# HOST directory administration for ESA/390 0.82.5
+
+[Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 
 These are ESA/390 teaching-system extensions. They configure the REXX
 ADDRESS HOST environment. The desktop file chooser and operator-side
@@ -159,9 +161,9 @@ if rc <> 0 then exit rc
 exit rc
 ```
 
-A scoped grant requires explicit USE. It does not open the default inbox,
-another alias, a linked disk, DIR, EXISTS, DOWNLOAD or REPLACE. The
-delegated user cannot run BULKXFR because it requires DIR or DOWNLOAD.
+A scoped UPLOAD grant requires explicit USE. It does not open the default inbox,
+another alias, a linked disk, DIR, EXISTS, DOWNLOAD or REPLACE. For BULKXFR,
+grant DIR and UPLOAD for input or DOWNLOAD for export. Pass the alias after the format.
 A separate legacy unscoped grant remains effective until revoked.
 Guest transfer RC 4 means an existing destination, 8 means a missing
 file or directory, 12 means access denied or an unknown alias, and 16
@@ -191,8 +193,8 @@ temporary source members, runs the TEXT program and compares content
 after repeat uploads and downloads. It never uses the operator's state.
 
 ```sh
-java -cp 'ESA390-0.82.4.jar:test:CICS/test' clojure.main verification/host-scenario.clj
-java -cp 'admin:ESA390-0.82.4.jar' clojure.main -m esa390.admin.tests
+java -cp 'ESA390-0.82.5.jar:test:CICS/test' clojure.main verification/host-scenario.clj
+java -cp 'admin:ESA390-0.82.5.jar' clojure.main -m esa390.admin.tests
 HEADLESS=false sh tools/test-release.sh
 ```
 

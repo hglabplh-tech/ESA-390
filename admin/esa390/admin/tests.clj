@@ -188,7 +188,7 @@
       (is (not (s/includes? (command "QUERY" "HOST" "UPLOAD") "Saved output")))
       (let [before (slurp cp)]
         (is (thrown? Exception (command "DELETE" "HOST" "DOWNLOAD" "OUT")))
-        (is (thrown? Exception (command "GRANT" "DEV" "HOST" "DOWNLOAD" "OUT")))
+        (is (thrown? Exception (command "GRANT" "DEV" "HOST" "DOWNLOAD" "UNKNOWN")))
         (is (thrown? Exception (command "SET" "HOST" "UPLOAD" "DEFAULT" "UNKNOWN")))
         (is (thrown? Exception (command "DEFINE" "HOST" "UPLOAD" "BAD" ".")))
         (is (= before (slurp cp))))
@@ -201,6 +201,44 @@
       (is (= policy (:host-transfer (store/document cp))))
       (is (empty? (get-in (store/document cp) [:users "DEV" :grants])))
       (is (= "preserve" (slurp (io/file src "KEEP"))))
+      (finally (doseq [f (reverse (file-seq root))] (io/delete-file f))))))
+
+
+(deftest ^{:doc "Check HOST discovery and export rules with alias collisions, bare verbs and offline cleanup."} host-discovery
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory "ESA grants " (make-array java.nio.file.attribute.FileAttribute 0)))
+        cp (io/file root "cp.edn")
+        cmd (fn [& args] (cli/command (into ["HOST" (str root)] args)))
+        rules #(get-in (store/document cp) [:users "HGLABPLH" :grants])
+        grant (fn [& args] (apply cmd "GRANT" "HGLABPLH" "HOST" args))
+        revoke (fn [& args] (apply cmd "REVOKE" "HGLABPLH" "HOST" args))]
+    (try
+      (spit (io/file root "state.edn") (pr-str (assoc stamp :phase :stopped)))
+      (spit cp (pr-str (-> db (assoc :host-transfer {:enabled true :upload-dirs {} :download-dirs {}})
+                           (assoc-in [:users "HGLABPLH"] {:grants #{}}))))
+      (doseq [side ["UPLOAD" "DOWNLOAD"]]
+        (.mkdir (io/file root side))
+        (cmd "DEFINE" "HOST" side "WORK" side))
+      (is (thrown? Exception (grant "EXISTS" "WORK")))
+      (is (thrown? Exception (grant "DIR" "BAD")))
+      (is (thrown? Exception (grant "DOWNLOAD" "WORK" "EXTRA")))
+      (is (empty? (rules)))
+      (grant "DIR" "WORK")
+      (grant "EXISTS" "UPLOAD" "WORK")
+      (grant "DOWNLOAD" "WORK")
+      (grant "EXISTS" "DOWNLOAD" "WORK")
+      (is (= 4 (count (rules))))
+      (is (not (contains? (get-in (store/document cp) [:host-transfer :upload-dirs "WORK" :users]) "HGLABPLH")))
+      (cmd "DELETE" "HOST" "UPLOAD" "WORK")
+      (is (= #{["HOST DOWNLOAD" ["WORK"] "ANY"] ["HOST EXISTS" ["DOWNLOAD" "WORK"] "ANY"]} (rules)))
+      (revoke "EXISTS" "WORK")
+      (is (= 1 (count (rules))))
+      (cmd "DELETE" "HOST" "DOWNLOAD" "WORK")
+      (is (empty? (rules)))
+      (doseq [op ["DOWNLOAD" "DIR" "EXISTS"]]
+        (grant op)
+        (is (= 1 (count (rules))))
+        (revoke op)
+        (is (empty? (rules))))
       (finally (doseq [f (reverse (file-seq root))] (io/delete-file f))))))
 
 

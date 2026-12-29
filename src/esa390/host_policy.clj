@@ -11,7 +11,7 @@
 (defn ^{:static true :edit "2026-12-29"} command?
   "Recognize only HOST administration, leaving other CP and CMS operands alone."
   [line]
-  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+HOST\s+UPLOAD)(?:\s|$)" (s/trim line))))
+  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+HOST\s+(?:UPLOAD|DOWNLOAD|DIR|EXISTS))(?:\s|$)" (s/trim line))))
 
 
 (defn- ^{:static true :edit "2026-12-29"} check
@@ -62,22 +62,60 @@
           db [:upload-dirs :download-dirs]))
 
 
+(defn- ^{:static true :edit "2026-12-29"} grant-side
+  "Bind discovery to the input directory and qualify existence checks by direction."
+  [op scope]
+  (case op
+    ("HOST UPLOAD" "HOST DIR") "UPLOAD"
+    "HOST DOWNLOAD" "DOWNLOAD"
+    "HOST EXISTS" (first scope)
+    nil))
+
+
+(defn- ^{:static true :edit "2026-12-29"} discard-alias
+  "Remove rights when a mapping disappears, even if its name is later reused."
+  [db side alias]
+  (reduce-kv
+   (fn [d uid user]
+     (if (:grants user)
+       (update-in d [:users uid :grants]
+                  #(set (remove (fn [[op scope]]
+                                  (and (= side (grant-side op scope)) (= alias (last scope)))) %)))
+       d))
+   db (:users db)))
+
+
 (defn- ^{:static true :edit "2026-12-29"} permission
-  "Keep explicit alias grants separate from the legacy default-inbox grant."
-  [db grant? uid alias]
-  (let [verb (if grant? "GRANT" "REVOKE")
-        path [:users uid :grants]
-        rule ["HOST UPLOAD" [alias] "ANY"]
-        members [:host-transfer :upload-dirs alias :users]]
+  "Keep explicit grants per operation. General revocation clears that verb only."
+  [db grant? uid verb args]
+  (let [path [:users uid :grants]
+        op (str "HOST " verb)
+        [a b] args
+        qualified? (and (= verb "EXISTS") (sides a) b)
+        alias (if qualified? b (or a "DEFAULT"))
+        candidates (filter #(get-in db [:host-transfer (first (sides %)) alias]) (keys sides))
+        side (case verb
+               "EXISTS" (cond qualified? a (= alias "DEFAULT") "UPLOAD"
+                              (= 1 (count candidates)) (first candidates)
+                              :else nil)
+               "DIR" "UPLOAD" verb)
+        members [:host-transfer (first (sides side)) alias :users]
+        scope (cond (= verb "EXISTS") [side alias] (= alias "DEFAULT") [] :else [alias])
+        rule [op scope "ANY"]]
     (check (and (get-in db [:users uid]) (not (#{"MAIN" "OPERATOR" "SYSLOG" "EPROP"} uid)))
            "Unknown or reserved account")
-    (if alias
-      (do (check (set? (get-in db members)) "Unknown upload alias")
-          (-> db (update-in path (fnil (if grant? conj disj) #{}) rule)
-              (update-in members (if grant? conj disj) uid)))
-      (if grant? (rights/change db verb uid ["HOST" "UPLOAD"])
-        (-> db (update-in path #(set (remove (fn [[op]] (= op "HOST UPLOAD")) %)))
-            (clean-user uid))))))
+    (check (and (sides side) (<= (count args) (if qualified? 2 1))
+                (re-matches #"[A-Z][A-Z0-9_-]{0,31}" alias)
+                (or (= alias "DEFAULT") (set? (get-in db members))))
+           "Expected an existing alias or DEFAULT. Qualify ambiguous EXISTS with UPLOAD or DOWNLOAD.")
+    (if (and (not grant?) (empty? args))
+      (cond-> (update-in db path #(set (remove (fn [[action]] (= op action)) %)))
+        (= verb "UPLOAD") (clean-user uid))
+      ;; Only upload grants use the legacy membership list. Adding DIR must
+      ;; never extend an existing unscoped UPLOAD grant to another alias.
+      (cond-> (update-in db path (fnil (if grant? conj disj) #{}) rule)
+        (and (= verb "UPLOAD") (not= alias "DEFAULT"))
+        (update-in members (if grant? conj disj) uid)))))
 
 
 (defn ^{:static true :edit "2026-12-29"} execute
@@ -95,10 +133,8 @@
       (= verb "QUERY")
       (do (check (<= (count words) 3) "QUERY HOST [UPLOAD|DOWNLOAD]") [db (listing policy side)])
       (#{"GRANT" "REVOKE"} verb)
-      (do (check (and (empty? more) (or (nil? tail) (and (valid? tail) (not= "DEFAULT" tail))))
-                 "GRANT|REVOKE userid HOST UPLOAD [alias]")
-          (let [next (permission db (= verb "GRANT") who tail)]
-            [next (rights/describe-user next who)]))
+      (let [next (permission db (= verb "GRANT") who id (drop 4 words))]
+        [next (rights/describe-user next who)])
       :else
       (do (check (and dirs (valid? id)) "Expected UPLOAD or DOWNLOAD and an alias")
           (case verb
@@ -122,10 +158,5 @@
             "DELETE"
             (do (check (and (= 4 (count words)) entry (not= id "DEFAULT")) "Unknown alias or extra operands")
                 (check (not= id (policy chosen)) "Select a different default first")
-                [(cond-> (update-in db [:host-transfer dirs] dissoc id)
-                   (= side "UPLOAD")
-                   (update :users (fn [users]
-                                    (into {} (for [[uid user] users]
-                                               [uid (if (:grants user)
-                                                      (update user :grants disj ["HOST UPLOAD" [id] "ANY"]) user)])))))
+                [(discard-alias (update-in db [:host-transfer dirs] dissoc id) side id)
                  (str "REMOVED HOST ALIAS " side " " id)]))))))

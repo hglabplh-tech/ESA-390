@@ -1,0 +1,7 @@
+Generating 2,048 bit RSA key pair and self-signed certificate (SHA384withRSA) with a validity of 1 days
+	for: CN=localhost
+
+Testing esa390.extensions-test
+
+Ran 28 tests containing 260 assertions.
+0 failures, 0 errors.

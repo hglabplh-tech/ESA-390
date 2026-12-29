@@ -87,7 +87,7 @@ Static input fields are available as FIELD.id. They survive automatic paging wit
 The panel tests in [panel_test.clj](test/esa390/panel_test.clj) feed 3270 AIDs through the actual stream encoder and decoder. They also load the template from a temporary formatted 191 disk, scroll and verify the selected index. Run from the project root on Unix after building.
 
 ```sh
-java -Djava.awt.headless=true -cp 'target/ESA390-0.82.4.jar:src:resources:CICS/src:test:CICS/test' clojure.main -e "(require 'esa390.panel-test) (clojure.test/run-tests 'esa390.panel-test) (shutdown-agents)"
+java -Djava.awt.headless=true -cp 'target/ESA390-0.82.5.jar:src:resources:CICS/src:test:CICS/test' clojure.main -e "(require 'esa390.panel-test) (clojure.test/run-tests 'esa390.panel-test) (shutdown-agents)"
 ```
 
 ## File-defined list control and equivalent EXEC

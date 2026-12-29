@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -707,16 +707,26 @@
   (let [db @(:state cp) route (or route "DIRECT")
         cmd (s/upper-case (s/trim (cmd/user-query line)))
         [_ victim detach] (re-matches #"FORCE\s+(?:USER\s+)?([A-Z0-9@$#]{1,8})(?:\s+(DISC|DISCO|DISCON|DISCONN|DISCONNE|DISCONNEC|DISCONNECT))?" cmd)
-        action (if (hp/command? line)
+        admin? (or (and (= actor "OPERATOR") (rights/privileged? db actor))
+                   (rights/main-delegated? db actor))
+        action (cond
+                 (re-find #"^CLI(?: +|$)" cmd)
+                 (do (ensure! (and admin? (= "MSG" route)) "Operator delegation required") "LIVE CLI")
+                 (and (not admin?) (= route "DIRECT") (re-find #"^QUERY +HOST(?: +|$)" cmd))
+                 "PRIVATE HOST"
+                 (hp/command? line)
                  (do (ensure! (and (#{"DIRECT" "MSG"} route)
                                    (or (and (= actor "OPERATOR") (rights/privileged? db actor))
                                        (rights/main-delegated? db actor))) "CP authorization required for HOST")
                      "HOST")
-                 (rights/authorize! db actor (if detach (str "FORCE USER " victim) cmd) route))]
+                 :else (rights/authorize! db actor (if detach (str "FORCE USER " victim) cmd) route))]
     (log/record! cp actor "INFO"
                  (str route " " (if (re-matches #"(GRANT|REVOKE|SET) [A-Z0-9@$#]{1,9}" action)
                                   action (if (rights/operations action) action "ADMIN"))))
     (cond
+      (= action "PRIVATE HOST") (hp/private-listing db actor line)
+      (= action "LIVE CLI") (live-admin/execute! (.toFile (.getParent (:path cp))) db
+                                                #(commit! cp %) (rest (s/split cmd #" +")))
       (= action "HOST") (admin! cp line)
       (= action "MSG ALL") (broadcast! cp actor (nth (s/split (s/trim line) #"\s+" 3) 2 nil))
       detach (detach-console! cp (ensure! (online cp victim) "User offline"))

@@ -47,3 +47,20 @@ retrying. Success returns 0. Use only trusted input, since offline commands
 have the privileges of the local administrator.
 
 See [disk backup](DISK-BACKUP.md) and [migration](MIGRATION.md).
+
+## Release 0.82.6
+
+Launch the graphical editor with sh cli-gui.sh or sh cli.sh --gui.
+Choose State folder, enter the user, select a template and click Append.
+For New CMS disk, enter device, serial and optional MiB in the operands
+field. For Backup or Verify archive enter a ZIP path. Open batch loads
+a UTF-8 file for review. Clear removes the editor text. Run executes all
+lines, including previously appended commands. Clear completed commands
+before preparing a different operation. The GUI is a local offline tool.
+Use MAIN for [live OPERATOR commands](README-0.82.6.md).
+
+    HOST "STATE_DIR" GRANT userid QUERY HOST
+    HOST "STATE_DIR" REVOKE userid QUERY HOST
+    VOLUMES "STATE_DIR"
+    DISKS "STATE_DIR" userid
+    NEWDISK "STATE_DIR" userid vdev serial [MiB]

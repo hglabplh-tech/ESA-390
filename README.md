@@ -1,6 +1,8 @@
-# ESA/390 0.82.5
+# ESA/390 0.82.6
 
-[Release history](RELEASES.md) · [0.82.5 upgrade](README-0.82.5.md) · [Batch and GUI](CLI.md) · [Regression](verification/HOST-GRANTS.txt)
+[Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
+
+[Release history](RELEASES.md) · [0.82.6 upgrade](README-0.82.6.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA826.txt)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

@@ -1,4 +1,6 @@
-# ESA/390 0.82.5 command reference
+# ESA/390 0.82.6 command reference
+
+[Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 
@@ -883,3 +885,17 @@ Here `vm-admin` identifies the offline launcher. Use the launcher supplied for y
 | `// EXEC name` | Run the linked phase. See CMS/COBVSE.JCL and CMS/F77V.JCL. |
 
 These are job steps. Retain the JOB card, input definitions and termination records from the named sample deck.
+
+## CP administration extensions in 0.82.6
+
+| Command | Purpose |
+| --- | --- |
+| CP GRANT userid QUERY HOST | Allow a private listing only. |
+| CP REVOKE userid QUERY HOST | Withdraw listing permission immediately. |
+| CP QUERY HOST [UPLOAD or DOWNLOAD] | Show assigned aliases for authorized guests. |
+| CP MSG OPERATOR CLI HELP | List live commands for MAIN. |
+| CP MSG OPERATOR CLI RELEASE | Show software version. |
+| CP MSG OPERATOR CLI VERSION | Show configuration ID. |
+| CP MSG OPERATOR CLI VOLUMES | List volumes with kind and unit count. |
+| CP MSG OPERATOR CLI DISKS userid | List device mappings. |
+| CP MSG OPERATOR CLI NEWDISK userid vdev serial [MiB] | Create and assign a fresh CMS disk. |

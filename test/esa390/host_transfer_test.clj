@@ -306,3 +306,42 @@
            (cp/admin! h "DELETE HOST DOWNLOAD OUT")
            (cp/admin! h "DEFINE HOST DOWNLOAD OUT Outgoing")
            (is (= 12 (:rc (issue "EXISTS DOWNLOAD ONE.TXT"))))))))))
+
+
+(deftest ^{:doc "Check live changes, guest isolation and new volume publication."} private-query
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))]
+       (.mkdir (io/file home "SecretPath"))
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER HGLABPLH 1M")
+         (cp/admin! h "INSTALL CMS HGLABPLH AB")
+         (let [main (accounts/login h "MAIN") t (accounts/login h "HGLABPLH")
+               m #(cp/command! h main %) c #(cp/command! h t %)
+               query #(c "CP QUERY HOST")
+               live #(m (str "CP MSG OPERATOR CLI " %))]
+           (m "CP DEFINE HOST UPLOAD SRC SecretPath")
+           (m "CP DEFINE HOST DOWNLOAD OUT SecretPath")
+           (m "CP DEFINE HOST DOWNLOAD HIDDEN SecretPath")
+           (is (thrown? Exception (query)))
+           (m "CP GRANT HGLABPLH QUERY HOST")
+           (is (= "HOST ENABLED" (query)))
+           (is (thrown? Exception (c "CP GRANT HGLABPLH QUERY HOST")))
+           (is (thrown? Exception (c "CP DELETE HOST UPLOAD SRC")))
+           (doseq [v ["UPLOAD SRC" "DIR SRC" "EXISTS UPLOAD SRC" "DOWNLOAD OUT" "EXISTS DOWNLOAD OUT"]]
+             (m (str "CP GRANT HGLABPLH HOST " v)))
+           (is (= "HOST ENABLED\nUPLOAD SRC READ DIR EXISTS\nDOWNLOAD OUT WRITE EXISTS" (query)))
+           (is (= "HOST ENABLED\nDOWNLOAD OUT WRITE EXISTS" (c "CP QUERY HOST DOWNLOAD")))
+           (m "CP REVOKE HGLABPLH HOST UPLOAD SRC")
+           (is (= "HOST ENABLED\nUPLOAD SRC DIR EXISTS" (c "CP QUERY HOST UPLOAD")))
+           (m "CP REVOKE HGLABPLH QUERY HOST")
+           (is (thrown? Exception (query)))
+           (is (= "0.82.6" (:result (live "RELEASE"))))
+           (is (= 8 (:rc (live "RESTORE somewhere"))))
+           (is (= 0 (:rc (live "NEWDISK HGLABPLH 194 HG0194 4"))))
+           (is (= 8 (:rc (live "NEWDISK HGLABPLH 194 OTHER 4"))))
+           (is (re-find #"HG0194" (:result (live "VOLUMES"))))
+           (is (re-find #"194 HG0194 RW" (:result (live "DISKS HGLABPLH"))))
+           (is (= :ok (c "ACCESS 194 E")))
+           (c "WRITE TEST DATA E hello")
+           (is (= "hello" (c "TYPE TEST DATA E")))))))))

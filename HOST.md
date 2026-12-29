@@ -1,4 +1,6 @@
-# ADDRESS HOST in ESA/390 0.82.5
+# ADDRESS HOST in ESA/390 0.82.6
+
+[Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

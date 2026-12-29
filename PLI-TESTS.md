@@ -42,7 +42,7 @@ APPLY as an ENTRY value. Removing RECURSIVE should fail on re-entry.
 Run sh tools/test-release.sh from the project root for the project suite.
 For just PL/I use JDK 21 from the extracted full archive.
 
-    java -cp 'ESA390-0.82.5.jar:test' clojure.main -e "(require 'esa390.pli-test 'esa390.pli18-test 'esa390.pli19-test) (clojure.test/run-tests 'esa390.pli-test 'esa390.pli18-test 'esa390.pli19-test) (shutdown-agents)"
+    java -cp 'ESA390-0.82.6.jar:test' clojure.main -e "(require 'esa390.pli-test 'esa390.pli18-test 'esa390.pli19-test) (clojure.test/run-tests 'esa390.pli-test 'esa390.pli18-test 'esa390.pli19-test) (shutdown-agents)"
 
 The three namespaces passed 16 tests with 95 assertions. The separate
 numeric and practical scripts in the review archive add 87 and 66 cases.

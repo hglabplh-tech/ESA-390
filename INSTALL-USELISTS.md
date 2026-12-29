@@ -10,6 +10,6 @@ On macOS or Linux, from the extracted project root, run one command with the exi
 sh start.sh --offline --state-dir "/absolute/path/to/your/vm-state"
 ```
 
-This rebuilds once and launches the resulting target JAR. Keep the existing state arguments if previously configured. To skip building use java -jar ESA390-0.82.5.jar with the same arguments. No disk format conversion is needed. See [HOST.md](HOST.md) for automatic configuration adoption and alias permissions.
+This rebuilds once and launches the resulting target JAR. Keep the existing state arguments if previously configured. To skip building use java -jar ESA390-0.82.6.jar with the same arguments. No disk format conversion is needed. See [HOST.md](HOST.md) for automatic configuration adoption and alias permissions.
 
 New labs include the samples. For an existing installation, log on to MAIN with a writable A disk and enter PANELDEMO LIST in the local ES/9000 console. This copies only missing examples from the JAR. Existing local edits are preserved. Check existing files separately when upgrading a customized sample. Then run the [LSTPUT examples](LIST-GUEST.md). EXEC USERDIR opens the directory browser. EXEC HOSTUSE requires configured SOURCES and BACKUP aliases. See [REXX-LISTS.md](REXX-LISTS.md) for the panel-only variants.

@@ -1,0 +1,34 @@
+ESA390 0.82.6 HOST grants regression, 2026-12-29
+Patch base ESA825-Full.zip SHA256 a041e5f578e3cdc54618cb246e05238ad57aee93e2e28487cd8cf330ed30b741
+Java 21 release JAR SHA256 e67fd51dbae74dd2057feea4b15ea53171bbd67c19104825c193f9ca0a8c20a2
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+52 test namespaces, desktop probe passed, no skips reported
+Ran 247 tests containing 10867 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 6 tests containing 104 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+Private transfers from a temporary HGLABPLH account passed with named
+aliases and original private roots. The wrong direction, linked disk,
+other users' files, replacement attempts, missing grants and revoked
+rights were checked. Separate offline commands supplied the rights
+for an independent CMS upload/download round trip.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Batch file, stdin, invalid quoting, stop on error and Swing Run passed.
+Offline rebuild and HOST tests with the rebuilt JAR passed.
+Private query filtering and live grant/revoke passed. CLI templates for
+GRANT and REVOKE were checked in Swing. Offline and live creation of
+CMS disks and reading a saved member after reopening the VM passed.
+MSG OPERATOR by itself could not create disks.
+Terminal shutdown on ports 5001 and 5002 passed.
+See verification/esa826/*.log. Earlier reports are historical.

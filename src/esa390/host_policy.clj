@@ -11,7 +11,7 @@
 (defn ^{:static true :edit "2026-12-29"} command?
   "Recognize only HOST administration, leaving other CP and CMS operands alone."
   [line]
-  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+HOST\s+(?:UPLOAD|DOWNLOAD|DIR|EXISTS))(?:\s|$)" (s/trim line))))
+  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+(?:QUERY\s+HOST|HOST\s+(?:UPLOAD|DOWNLOAD|DIR|EXISTS)))(?:\s|$)" (s/trim line))))
 
 
 (defn- ^{:static true :edit "2026-12-29"} check
@@ -85,6 +85,42 @@
    db (:users db)))
 
 
+(defn ^{:static true :edit "2026-12-29"} permissions
+  "Share the effective transfer rules between the execution and display paths."
+  [db uid]
+  (let [grants (get-in db [:users uid :grants] #{})
+            policy (:host-transfer db)]
+    (fn [operation direction selected]
+                     (let [scope (if (= selected "DEFAULT") [] [selected])
+                           rule? (fn [op args] (contains? grants [(str "HOST " op) args "ANY"]))]
+                       (case operation
+                         "UPLOAD" (and (or (empty? scope)
+                                           (contains? (get-in policy [:upload-dirs selected :users]) uid))
+                                       (or (rule? "UPLOAD" []) (rule? "UPLOAD" scope)))
+                         "EXISTS" (rule? "EXISTS" [(if (= direction :upload-root) "UPLOAD" "DOWNLOAD") selected])
+                         ("DOWNLOAD" "DIR") (rule? operation scope)
+                         false)))))
+
+
+(defn ^{:static true :edit "2026-12-29"} private-listing
+  "List only assigned aliases. Never render paths, membership lists or other users."
+  [db uid line]
+  (let [[valid side] (re-matches #"QUERY\s+HOST(?:\s+(UPLOAD|DOWNLOAD))?" (s/upper-case (s/trim line)))
+        policy (:host-transfer db)
+        allowed (permissions db uid)]
+    (check (and valid (contains? (get-in db [:users uid :grants]) ["QUERY HOST" [] "ANY"]))
+           "CP authorization required for HOST")
+    (s/join "\n"
+      (cons (if (:enabled policy) "HOST ENABLED" "HOST DISABLED")
+            (for [d (if side [side] ["UPLOAD" "DOWNLOAD"])
+                  :let [[dirs root] (sides d)]
+                  alias (sort (conj (set (keys (policy dirs))) "DEFAULT"))
+                  :let [ops (if (= d "UPLOAD") ["UPLOAD" "DIR" "EXISTS"] ["DOWNLOAD" "EXISTS"])
+                        visible (filter #(allowed % root alias) ops)]
+                  :when (seq visible)]
+              (s/join " " (concat [d alias] (map #(case % "UPLOAD" "READ" "DOWNLOAD" "WRITE" %) visible))))))))
+
+
 (defn- ^{:static true :edit "2026-12-29"} permission
   "Keep explicit grants per operation. General revocation clears that verb only."
   [db grant? uid verb args]
@@ -130,6 +166,12 @@
     (check (map? policy) "Missing HOST policy. Start this release once.")
     (check (command? line) "Unknown HOST command")
     (cond
+      (and (#{"GRANT" "REVOKE"} verb) (= side "QUERY"))
+      (do (check (and (= 4 (count words)) (= id "HOST") (get-in db [:users who])
+                      (not (#{"MAIN" "OPERATOR" "SYSLOG" "EPROP"} who))) "Expected ordinary user and QUERY HOST")
+          (let [next (update-in db [:users who :grants] (fnil (if (= verb "GRANT") conj disj) #{})
+                                ["QUERY HOST" [] "ANY"])]
+            [next (rights/describe-user next who)]))
       (= verb "QUERY")
       (do (check (<= (count words) 3) "QUERY HOST [UPLOAD|DOWNLOAD]") [db (listing policy side)])
       (#{"GRANT" "REVOKE"} verb)

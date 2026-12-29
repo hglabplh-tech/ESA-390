@@ -1,4 +1,6 @@
-# Private HOST transfers on ESA/390 0.82.5
+# Private HOST transfers on ESA/390 0.82.6
+
+[Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
 Use the updated JAR, offline admin tree and [BULKXFR.EXEC](examples/host/BULKXFR.EXEC)
 together. Install in a new application folder. Start the new JAR once

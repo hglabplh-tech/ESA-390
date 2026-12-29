@@ -1,7 +1,7 @@
 ;; cli.clj — Offline storage administration entry point.
 ;; MIGRATION.md
 (ns esa390.admin.cli
-  (:require [esa390.admin.frontend :as front] [esa390.host-policy :as hp] [esa390.state :as state] [esa390.admin.backup :as backup] [esa390.admin.schema :as schema :refer [check]] [esa390.admin.storage :as store]
+  (:require [esa390.live-admin :as live] [esa390.admin.frontend :as front] [esa390.host-policy :as hp] [esa390.state :as state] [esa390.admin.backup :as backup] [esa390.admin.schema :as schema :refer [check]] [esa390.admin.storage :as store]
             [esa390.admin.engine :as engine] [clojure.java.io :as io] [clojure.string :as s]
             [clojure.pprint :as pp]))
 
@@ -58,7 +58,7 @@
 
 (def ^{:static true :edit "2026-12-25"} usage
   "Commands available before opening the CP directory."
-  (str "RELEASE | BATCH FILE|- | GUI | CONSOLE DIR\nHOST STATE_DIR DEFINE|SET|QUERY|GRANT|REVOKE|DELETE HOST-OPERANDS (same as CP)\nBACKUP STATE_DIR NEW.zip | VERIFY ARCHIVE.zip | RESTORE ARCHIVE.zip NEW_STATE_DIR\nVM-ADMIN VERSION | NEW-ID | CONSOLE DIR | FORMAT KIND SERIAL UNITS PATH | REGISTER DIR ID KIND PATH\n"
+  (str "RELEASE | BATCH FILE|- | GUI | CONSOLE DIR\nVOLUMES DIR | DISKS DIR USER | NEWDISK DIR USER VDEV SERIAL [MiB]\nHOST STATE_DIR DEFINE|SET|QUERY|GRANT|REVOKE|DELETE HOST-OPERANDS (same as CP)\nBACKUP STATE_DIR NEW.zip | VERIFY ARCHIVE.zip | RESTORE ARCHIVE.zip NEW_STATE_DIR\nVM-ADMIN VERSION | NEW-ID | CONSOLE DIR | FORMAT KIND SERIAL UNITS PATH | REGISTER DIR ID KIND PATH\n"
        "SKELETON EXPORT DIR FILE | VALIDATE FILE | DIFF OLD NEW\n"
        "MIGPLAN OLD NEW PLAN\nMIGRATE CHECK|APPLY DIR [PLAN_OR_DIRECTORY]\n"
        "MIGRATE ROLLBACK DIR BACKUP.zip | HISTORY DIR | EXTERNAL DIR PROGRAM"))
@@ -75,6 +75,14 @@
       "GUI" (do (exact 1) (front/gui! command))
       "RELEASE" (do (exact 1) (with-open [stream (io/input-stream (io/resource "META-INF/MANIFEST.MF"))]
                                (.getValue (.getMainAttributes (java.util.jar.Manifest. stream)) "Implementation-Version")))
+      ("VOLUMES" "DISKS" "NEWDISK")
+      (do (check sub usage)
+          (store/locked! sub
+            (fn [root db marker]
+              (store/compatible! db marker)
+              (check (= (expected) (:configuration-version db)) "Configuration migration required")
+              (live/execute! root db #(state/write! (.toPath (io/file root "cp.edn")) %)
+                             (cons op (drop 2 args))))))
       "HOST" (do (check (and sub a) usage)
                  (store/locked! sub
                    (fn [root db marker]

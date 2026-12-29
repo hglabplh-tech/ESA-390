@@ -8,14 +8,14 @@ Use Java 17+ on the Mac that runs the emulator. These commands connect the local
 
 ## Desktop
 
-1. Launch ESA390-0.82.5.jar, POWER ON, IPL 249 and LOGIN MAIN. Set PASSWORD MAIN first on a new lab.
+1. Launch ESA390-0.82.6.jar, POWER ON, IPL 249 and LOGIN MAIN. Set PASSWORD MAIN first on a new lab.
 2. Select UPLOAD and choose a Mac file. Review the suggested CMS name, type and mode. Names and types have up to eight characters. The suggested name may be shortened. Use A for the default 191 disk. Choose the transfer format and confirm. Existing CMS targets require confirmation.
 3. For DOWNLOAD, choose a CMS member and transfer format, then a **new** Mac filename. Existing local files are never replaced.
 4. Save an open XEDIT buffer before downloading. The transfer reads the saved file. Reopen after replacing an open member. Use RELOAD to refresh preloaded XEDIT macros.
 
 ## Console
 
-Use the local ES/9000 console or the trusted operator console. Start in text mode with java -jar ESA390-0.82.5.jar --text. Enter the commands after login. The 3270 guest command line, REXX and guest SVCs have no access to these Mac path commands.
+Use the local ES/9000 console or the trusted operator console. Start in text mode with java -jar ESA390-0.82.6.jar --text. Enter the commands after login. The 3270 guest command line, REXX and guest SVCs have no access to these Mac path commands.
 
 ~~~text
 FILELIST A

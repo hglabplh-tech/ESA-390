@@ -134,17 +134,7 @@
       (let [me (get @(:live host) tok) uid (:uid me) db @(:state host)
             policy (:host-transfer db) users (:users policy)
             admin? (and (#{"MAIN" "OPERATOR"} uid) (set? users) (contains? users uid))
-            grants (get-in db [:users uid :grants] #{})
-            grant? (fn [operation direction selected]
-                     (let [scope (if (= selected "DEFAULT") [] [selected])
-                           rule? (fn [op args] (contains? grants [(str "HOST " op) args "ANY"]))]
-                       (case operation
-                         "UPLOAD" (and (or (empty? scope)
-                                           (contains? (get-in policy [:upload-dirs selected :users]) uid))
-                                       (or (rule? "UPLOAD" []) (rule? "UPLOAD" scope)))
-                         "EXISTS" (rule? "EXISTS" [(if (= direction :upload-root) "UPLOAD" "DOWNLOAD") selected])
-                         ("DOWNLOAD" "DIR") (rule? operation scope)
-                         false)))
+            grant? (hp/permissions db uid)
             [verb args] (s/split (s/trim line) #"\s+" 2)
             op (s/upper-case verb)
             side (if (or (= op "DOWNLOAD")

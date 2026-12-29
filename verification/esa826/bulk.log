@@ -1,0 +1,6 @@
+Revocation invalidates a prior selection immediately
+UP * EXEC B TEXT [ONE.EXEC RC 0 TWO.EXEC RC 0 Transferred 2 Skipped 0 Errors 0]
+DOWN * EXEC B TEXT [ONE EXEC B RC 0 TWO EXEC B RC 0 Transferred 2 Skipped 0 Errors 0]
+UP * * B [ABC.DATA RC 0 ONE.EXEC RC 4 TWO.EXEC RC 4 Transferred 1 Skipped 2 Errors 0]
+DOWN * * B [ABC DATA B RC 0 ONE EXEC B RC 4 TWO EXEC B RC 4 Transferred 1 Skipped 2 Errors 0]
+Compiled bulk transfer and overwrite protection passed

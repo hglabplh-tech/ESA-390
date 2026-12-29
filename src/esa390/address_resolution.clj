@@ -11,7 +11,7 @@
   [st x]
   (let [[v m] (expr/evaluate st x)]
     (d/check (or (empty? m) (= [1] (vec (vals m)))) "Not simply relocatable" x)
-    [v (first (keys m)) (keyword (re-find #"[A-Z@#$][A-Z0-9@#$]*" (s/upper-case x)))]))
+    [v (first (keys m)) (keyword (re-find #"[A-Z@#$][A-Z0-9@#$_]*" (s/upper-case x)))]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} choose-base
@@ -29,14 +29,21 @@
 (defn- ^{:static true :edit "2026-12-20"} operand
   "Puts symbol values into an operand."
   [st kind x]
-  (let [;; Resolve absolute EQU fields inside addresses before scalar parsing.
+  (let [x (s/replace x #"(?i)\bL'([A-Z@#$][A-Z0-9@#$_]*)"
+                     (fn [[_ sym]] (str (or (get-in st [:lengths (keyword (s/upper-case sym))])
+                                           (throw (ex-info "Unknown length" {:symbol sym}))))))
+        ;; Resolve absolute EQU fields inside addresses before scalar parsing.
         x (if-let [[_ prefix fields] (and (f/parts kind) (re-matches #"([^()]+)\(([^()]*)\)" x))]
             (str prefix "("
                  (s/join "," (for [field (s/split fields #"," -1)
                                    :let [token (s/trim field) k (keyword (s/upper-case token))]]
-                               (if (and (contains? (:symbols st) k) (nil? (get-in st [:domains k])))
-                                 (str (get-in st [:symbols k])) token))) ")") x)
-        [_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$]*|\*)(?:[+-]\d+)?)(?:\((.*)\))?" x)]
+                               (if (re-matches #"[A-Z@#$][A-Z0-9@#$_]*[-+].+" token)
+                                 (str (first (expression st token)))
+                                 (if (and (contains? (:symbols st) k) (nil? (get-in st [:domains k])))
+                                 (str (get-in st [:symbols k])) token)))) ")") x)
+        x (if (and (not (f/parts kind)) (re-matches #"(?i)[A-Z0-9@#$_]+[-+].+" x))
+            (let [[n dom] (expression st x)] (d/check (nil? dom) "Absolute operand required" x) (str n)) x)
+        [_ expr inner] (re-matches #"(?i)((?:[A-Z@#$][A-Z0-9@#$_]*|\*)(?:[+*/-][A-Z0-9@#$_]+)*)(?:\((.*)\))?" x)]
     (if (or (nil? expr) (and (= kind :r) (re-matches #"(?i)R\d+" x))) x
       (let [[target domain key] (expression st expr)]
         (cond
@@ -47,12 +54,14 @@
           (f/parts kind)
           (let [[disp reg] (choose-base st target domain)
                 length (or inner (get-in st [:lengths key]) 1)]
-            (d/check (not (and inner (s/includes? inner ","))) "Symbol mit expliziter Basis" x)
+            (if (and (nil? domain) inner)
+              (str disp "(" inner ")")
+              (do (d/check (not (and inner (s/includes? inner ","))) "Symbol mit expliziter Basis" x)
             (case kind
               :db (do (d/check (nil? inner) "Überzähliges Feld" x) (str disp "(" reg ")"))
               :dxb (str disp "(" inner "," reg ")")
               (:dl4b :dl8b) (str disp "(" length "," reg ")")
-              :drb (do (d/check inner "Register fehlt" x) (str disp "(" inner "," reg ")"))))
+              :drb (do (d/check inner "Register fehlt" x) (str disp "(" inner "," reg ")"))))))
           :else (do (d/check (nil? domain) "Absoluter Operand erwartet" x) (str target)))))))
 
 
@@ -81,7 +90,14 @@
   "Replaces still open address fields after the icon resolution."
   [st]
   (reduce (fn [state {:keys [offset index row bases base-domains]}]
-            (let [ir (instruction (assoc st :offset offset :bases bases :base-domains base-domains) row)
+            (let [resolved (update-vals bases
+                             (fn [[source at delta]]
+                               (let [[n dom] (expression (assoc st :offset at :dummy nil) source)]
+                                 [(+ n delta) (or dom :code)])))
+                  ir (try (instruction (assoc st :offset offset :dummy nil :bases (update-vals resolved first)
+                                         :base-domains (update-vals resolved second)) row)
+                          (catch clojure.lang.ExceptionInfo e
+                            (throw (ex-info (.getMessage e) (assoc (ex-data e) :row row) e))))
                   bs (obj/encode ir)]
               (d/check (= (size (:op row)) (count bs)) "Befehlslänge" row)
               (-> state (assoc-in [:instructions index] ir)

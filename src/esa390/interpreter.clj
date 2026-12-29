@@ -37,7 +37,11 @@
      (when-not handler
        (throw (ex-info "Mnemonic im Profil nicht verfügbar" {:mnemonic m :pc (:pc cpu)})))
      (let [cpu (psw/ensure-atom cpu)
-           result (handler cpu ir)
+           result (try (handler cpu ir)
+                       (catch Exception e
+                         (if (and (:os-interrupt cpu) (not= base :SVC))
+                           ((:os-interrupt cpu) cpu e)
+                           (throw e))))
            state (if (nil? result) cpu result)]
        (when-not (map? state)
          (throw (ex-info "Handler muss nil oder eine Zustandsmap liefern" {:mnemonic m})))

@@ -86,8 +86,13 @@
   "Read the numerical operand."
   [s]
   (cond
+    (re-matches #"C'.'" s) (bit-and 255 (first (.getBytes (subs s 2 3) (esa390.CodePage/name))))
+    (re-matches #"B'[01]+'" s) (Long/parseLong (subs s 2 (dec (count s))) 2)
     (re-matches #"X'[0-9A-F]+'" s) (Long/parseLong (subs s 2 (dec (count s))) 16)
     (re-matches #"0X[0-9A-F]+" s) (Long/parseLong (subs s 2) 16)
+    (re-matches #"[0-9]+[-+][0-9]+" s)
+    (let [[_ a op b] (re-matches #"(\d+)([-+])(\d+)" s)]
+      ((if (= op "+") + -) (parse-long a) (parse-long b)))
     (re-matches #"[+-]?[0-9]+" s) (Long/parseLong s)
     :else (throw (ex-info "Zahl erwartet" {:token s}))))
 
@@ -131,7 +136,7 @@
         [m mask] (get aliases (keyword name) [(keyword name)])
         fmt (f/formats m)
         ks (f/columns fmt)
-        tokens (if args (mapv str/trim (str/split args #",(?![^()]*\))" -1)) [])
+        tokens (if args (dir/split-fields args) [])
         ts (if mask (into [(str mask)] tokens) tokens)]
     (when-not fmt (throw (ex-info "Unbekannter Befehl" {:line line})))
     (when-not (= (count ks) (count ts))
@@ -158,8 +163,8 @@
   [line]
   (let [s (str/trim line)
         [a b c] (str/split s #"\s+" 3)
-        labelled (and b (known? (op-key b))
-                      (or (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
+        labelled (and b (not (and (nil? c) (known? (op-key a)) (= :END (op-key b)))) (known? (op-key b))
+                      (or (and c (#{"END" "COM" "PUNCH" "ENTRY"} (str/upper-case a)) (not (str/starts-with? line " "))) (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
         label (when labelled (op-key a))
         op (op-key (if labelled b a))
         args (if labelled c (second (str/split s #"\s+" 2)))]
@@ -174,8 +179,8 @@
   [line]
   (let [s (str/trim line)
         [a b c] (str/split s #"\s+" 3)
-        labelled (and b (known? (op-key b))
-                      (or (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
+        labelled (and b (not (and (nil? c) (known? (op-key a)) (= :END (op-key b)))) (known? (op-key b))
+                      (or (and c (#{"END" "COM" "PUNCH" "ENTRY"} (str/upper-case a)) (not (str/starts-with? line " "))) (not (known? (op-key a))) (and (not (dir/directives (op-key a))) (dir/directives (op-key b)))))
         op (op-key (if labelled b a))
         args (if labelled c (second (str/split s #"\s+" 2)))]
     (if (or (dir/directives op) (not (known? op)) (nil? args))
@@ -185,7 +190,7 @@
           {:op op :label (when labelled (op-key a)) :operands tokens}
           (try (parse-line line)
                (catch clojure.lang.ExceptionInfo err
-                 (if (some #(re-find #"(?i)[A-Z@#$]" %) tokens)
+                 (if (some #(re-find #"(?i)[A-Z@#$*]" %) tokens)
                    {:op op :label (when labelled (op-key a)) :operands tokens}
                    (throw err)))))))))
 

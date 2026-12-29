@@ -19,8 +19,9 @@
 (defn ^{:static true :edit "2026-12-20"} evaluate
   "Calculate the expression with the available symbols."
   [st text]
-  (let [source (s/upper-case (s/trim text))
-        ts (vec (re-seq #"X'[0-9A-F]+'|[A-Z@#$][A-Z0-9@#$]*|\d+|\S" source))
+  (let [source (s/upper-case (s/replace (s/trim text) #"(?i)\bC'(''|[^'])'"
+                     (fn [[_ ch]] (str (bit-and 255 (first (.getBytes (if (= ch "''") "'" ch) (esa390.CodePage/name))))))))
+        ts (vec (re-seq #"B'[01]+'|X'[0-9A-F]+'|[A-Z@#$][A-Z0-9@#$_]*|\d+|\S" source))
         pos (volatile! 0)
         peek! #(get ts @pos)
         eat! #(let [t (peek!)] (vswap! pos inc) t)]
@@ -33,6 +34,7 @@
                   (= t "+") (primary)
                   (= t "*") [(:offset st) {(or (:dummy st) :code) 1}]
                   (and t (re-matches #"\d+" t)) [(Long/parseLong t) {}]
+                  (and t (re-matches #"B'[01]+'" t)) [(Long/parseLong (subs t 2 (dec (count t))) 2) {}]
                   (and t (re-matches #"X'[0-9A-F]+'" t))
                   [(Long/parseLong (subs t 2 (dec (count t))) 16) {}]
                   (contains? (:symbols st) k)

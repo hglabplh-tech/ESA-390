@@ -76,7 +76,8 @@
 
 (defn ^{:static true :edit "2026-12-20"} link
   "Binds text sections and determines the entry address. See docs/OBJECT-DECK.md."
-  [sources capacity]
+  [sources capacity & [origin]]
+  (check (<= 0 (or origin 0) capacity) "Invalid load origin")
   (let [decks (mapv cards sources)
         all (for [[idx rows] (map-indexed vector decks) row rows] (assoc row :deck idx))
         syms (mapcat #(symbols (:deck %) %) (filter #(= "ESD" (:kind %)) all))
@@ -84,7 +85,7 @@
         [size table] (reduce (fn [[n tab] {:keys [id length] :as sec}]
                                (let [a (* 8 (quot (+ n 7) 8))]
                                  (check (not (tab id)) "Duplicate ESDID")
-                                 [(+ a length) (assoc tab id (assoc sec :base a))])) [0 {}] sections)
+                                 [(+ a length) (assoc tab id (assoc sec :base a))])) [(or origin 0) {}] sections)
         _ (check (<= 1 size (min 0xfffffe capacity)) "Insufficient CMS storage")
         resolve-pos (fn [id offset n]
                       (let [{:keys [base length origin]} (check (table id) "Unknown section")

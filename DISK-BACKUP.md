@@ -42,7 +42,7 @@ before starting the copy. A cloned configuration retains these settings.
 Use the actual printed path in the next command.
 
 ```sh
-java -jar ESA390-0.82.8.jar --state-dir "$HOME/ESA390-Restored-20261229-121500"
+java -jar ESA390-0.82.9.jar --state-dir "$HOME/ESA390-Restored-20261229-121500"
 ```
 
 Confirm QUERY STATE before POWER ON and IPL 249. Keep the original until
@@ -100,7 +100,7 @@ different formats. These commands accept archives created by BACKUP only.
 ## Offline regression
 
 ```sh
-java -cp 'admin:ESA390-0.82.8.jar' clojure.main -m esa390.admin.tests
+java -cp 'admin:ESA390-0.82.9.jar' clojure.main -m esa390.admin.tests
 ```
 
 See [README](README.md) for the application overview.

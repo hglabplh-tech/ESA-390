@@ -1,12 +1,12 @@
-# ESA/390 0.82.8
+# ESA/390 0.82.9
 
-[Assembler macros, conditional assembly and ALGOL F results](MACRO-828.md)
+[OS macros and the ALGOL F compiler](OS-829.md) · [Conditional assembly](MACRO-828.md)
 
 [PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
-[Release history](RELEASES.md) · [0.82.8 upgrade](README-0.82.8.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA828.txt)
+[Release history](RELEASES.md) · [0.82.9 upgrade](README-0.82.9.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA829.txt)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

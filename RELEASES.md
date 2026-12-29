@@ -30,3 +30,5 @@ Historical summaries use archived patches and the retained build and screen guid
 - [0.82.7](RELEASE-0.82.7.md) — HOST directory modes and redefinition
 
 - [0.82.8](RELEASE-0.82.8.md) — Assembler macros and CMS library search
+
+- [0.82.9](RELEASE-0.82.9.md) — OS services and ALGOL F compiler execution

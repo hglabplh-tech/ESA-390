@@ -1,4 +1,4 @@
-# HOST directory administration for ESA/390 0.82.8
+# HOST directory administration for ESA/390 0.82.9
 
 [PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
@@ -13,7 +13,7 @@ transfer commands are independent.
 ## Install
 
 Use the complete release or apply the patch to an extracted copy of
-ESA827-Full.zip. The extension includes a new JAR and new admin
+ESA828-Full.zip. The extension includes a new JAR and new admin
 sources. Stop the previous VM and launch the updated JAR once. No disk
 format conversion or installation-time configuration edit is needed.
 Keep the JAR, scripts and admin tree together. When upgrading an existing
@@ -196,8 +196,8 @@ temporary source members, runs the TEXT program and compares content
 after repeat uploads and downloads. It never uses the operator's state.
 
 ```sh
-java -cp 'ESA390-0.82.8.jar:test:CICS/test' clojure.main verification/host-scenario.clj
-java -cp 'admin:ESA390-0.82.8.jar' clojure.main -m esa390.admin.tests
+java -cp 'ESA390-0.82.9.jar:test:CICS/test' clojure.main verification/host-scenario.clj
+java -cp 'admin:ESA390-0.82.9.jar' clojure.main -m esa390.admin.tests
 HEADLESS=false sh tools/test-release.sh
 ```
 

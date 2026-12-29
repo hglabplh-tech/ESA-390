@@ -32,6 +32,8 @@
         (or (nil? c) (and (not quoted) (= c \;)))
         (do (check (and (not quoted) (zero? depth)) "Offenes Feld" line)
             (conj result (s/trim field)))
+        (and (not quoted) (= c \') (re-find #"(?:^|[(,+-])L$" field))
+        (recur (next xs) false depth (str field c) result)
         (= c \') (recur (next xs) (not quoted) depth (str field c) result)
         quoted (recur (next xs) true depth (str field c) result)
         (= c \() (recur (next xs) false (inc depth) (str field c) result)

@@ -1,0 +1,45 @@
+ESA390 0.82.9 OS macro and ALGOL F regression, 2026-12-29
+Patch base ESA828-Full.zip SHA256 f208fa9d5e7e386f7a8babf78903198dc161a4d3655ffc339bf5b3e1206c1bee
+Java 21 release JAR SHA256 b728f9e6be3b28416660bdfce8f851d18d39fa129ba3c4748dc4688f8ad8c85b
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+54 test namespaces, desktop probe passed, no skips reported
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Both MACRO-828.md examples passed. See verification/macro828.clj.
+SPIE transfer, missing LOAD/DELETE, storage errors, EODAD and fallback disable passed
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 6 tests containing 120 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+One keyboard run logged a controller ExceptionInfo on port 5001 during
+FILELIST with no failed assertions. An independent repeat passed all 749
+assertions without this message. Its cause has not been established.
+Private transfers from a temporary HGLABPLH account passed with named
+aliases and original private roots. The wrong direction, linked disk,
+other users' files, replacement attempts, missing grants and revoked
+rights were checked. Separate offline commands supplied the rights
+for an independent CMS upload/download round trip.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Batch file, stdin, invalid quoting, stop on error and Swing Run passed.
+Offline rebuild, macro and HOST tests with the rebuilt JAR passed.
+Private and shared uploads, shared and private downloads, the 30-file
+reproduction, offline and CP redirection and GUI mode templates passed.
+Private query filtering and live grant/revoke passed. CLI templates for
+GRANT and REVOKE were checked in Swing. Offline and live creation of
+CMS disks and reading a saved member after reopening the VM passed.
+MSG OPERATOR by itself could not create disks.
+Terminal shutdown on ports 5001 and 5002 passed.
+Separate ALGOL F build probe: 14 TEXT decks and 10 compiler phases linked.
+Minimal, integer assignment, REAL and FOR each returned 0 and produced
+FB80 decks. Undeclared X triggered IEX081I, RC 8. Generated programs
+were not linked or run. See OS-829.md.
+See verification/esa829/*.log. Earlier reports are historical.

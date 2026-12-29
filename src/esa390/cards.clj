@@ -12,7 +12,7 @@
       (let [c (nth text i)]
         (cond
           (and (= c \') (not quoted) (pos? i) (#{\T \K \N \L \D \O \S \I} (nth text (dec i)))
-               (= \& (get text (inc i)))) (recur (inc i) depth false)
+               (or (= \& (get text (inc i))) (and (= \L (nth text (dec i))) (or (= i 1) (#{\( \, \+ \-} (get text (- i 2))))))) (recur (inc i) depth false)
           (= c \') (recur (inc i) depth (not quoted))
           quoted (recur (inc i) depth true)
           (= c \() (recur (inc i) (inc depth) false)

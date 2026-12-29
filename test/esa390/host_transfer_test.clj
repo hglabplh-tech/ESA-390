@@ -336,7 +336,7 @@
            (is (= "HOST ENABLED\nUPLOAD SRC DIR EXISTS" (c "CP QUERY HOST UPLOAD")))
            (m "CP REVOKE HGLABPLH QUERY HOST")
            (is (thrown? Exception (query)))
-           (is (= "0.82.8" (:result (live "RELEASE"))))
+           (is (= "0.82.9" (:result (live "RELEASE"))))
            (is (= 8 (:rc (live "RESTORE somewhere"))))
            (is (= 0 (:rc (live "NEWDISK HGLABPLH 194 HG0194 4"))))
            (is (= 8 (:rc (live "NEWDISK HGLABPLH 194 OTHER 4"))))

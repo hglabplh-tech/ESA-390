@@ -84,7 +84,7 @@ Run the additional long-source test from the project directory on macOS
 or Linux with JDK 21.
 
 ```sh
-java -cp 'ESA390-0.82.8.jar:test:CICS/test' clojure.main verification/rexxc-long.clj
+java -cp 'ESA390-0.82.9.jar:test:CICS/test' clojure.main verification/rexxc-long.clj
 ```
 
 This checks repeated runs with different arguments and ADDRESS CMS LISTFILE.

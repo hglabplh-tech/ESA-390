@@ -1,7 +1,7 @@
 ;; supervisor.clj — MVS guest with cooperating and time-slice-controlled task change.
 ;; MVS/README.md
 (ns esa390.mvs.supervisor
-  (:require [esa390.cdevices :as cd] [esa390.mvs.storage :as storage] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.assembly :as asm] [esa390.cc :as cc] [esa390.svc :as svc]
+  (:require [esa390.os-monitor :as os] [esa390.cdevices :as cd] [esa390.mvs.storage :as storage] [esa390.assets :as assets] [esa390.vsam :as vs] [esa390.assembly :as asm] [esa390.cc :as cc] [esa390.svc :as svc]
             [esa390.PSW :as psw] [esa390.interpreter :as vm]))
 
 
@@ -138,10 +138,10 @@
 
 (defn ^{:static true :edit "2026-12-21"} execute
   "Builds one address space and runs TCBs on one to four real Java workers with independent PSWs."
-  [source storage output cancelled? & [{:keys [cpus quantum services-extra]
+  [source storage output cancelled? & [{:keys [cpus quantum services-extra os-dd os-entries]
                                        :or {cpus 2 quantum 64}}]]
   (check (and (<= 1 cpus 4) (<= 1 quantum 4096)) "Invalid dispatcher settings")
-  (let [{:keys [instructions bytes locations entry sections]}
+  (let [{:keys [instructions bytes locations entry sections symbols]}
         (asm/assemble source {:copies {"PANEL" (assets/text "src/esa390/PANEL.mac")
                                       "TASK" (assets/text "MVS/TASK.mac")
                                       "VSAM" (assets/text "src/esa390/VSAM.mac")}})
@@ -155,5 +155,5 @@
         memory (atom (storage/load-image storage bytes))
         executor (java.util.concurrent.Executors/newFixedThreadPool cpus)]
     (swap! (:psw initial) assoc :problem 1)
-    (try (dispatch instructions initial memory cpus quantum cancelled? executor)
+    (try (dispatch instructions (os/install initial output os-dd (merge (update-keys symbols name) os-entries)) memory cpus quantum cancelled? executor)
          (finally (.shutdownNow executor)))))

@@ -4,7 +4,7 @@
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
   (:require [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
-            [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
+            [esa390.os-monitor :as os] [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
             [esa390.classic :as disk] [esa390.dasd :as dasd] [esa390.jcl :as jcl]
@@ -2482,11 +2482,12 @@
                     (svc/install 120 cd/storage-service)
                     (svc/install 246 (fn [s _] (assoc s :halted? true)))
                     (install-terminal cp tok)
+                    (os/install #(swap! output conj %) nil (update-keys (:symbols image) name))
                     (svc/install 250 (fn [s i] (virtual-io cp tok s i)))
                     (svc/install 251 (fn [s i] (virtual-io cp tok s i))))
           end (binding [env/*scope* (env/enter tok)]
                 (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
-      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute) :svc-table dissoc 4 5 120 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
+      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute :wto :os-dd :os-entries :os-pool :os-pending :os-open :os-pos :os-trap :os-pica :os-interrupt :os-loaded) :svc-table dissoc 4 5 120 238 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) "ERROR" (str "GUEST " (.getSimpleName (class e))))

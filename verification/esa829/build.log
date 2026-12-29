@@ -1,0 +1,8 @@
+[1/3] Compiling Java
+[2/3] Compiling Clojure and packaging target/ESA390-0.82.9.jar
+Compiling cics.languages
+Compiling esa390.batch-languages
+Compiling esa390.mvs.station
+Compiling esa390.es9000
+:verified
+Built target/ESA390-0.82.9.jar

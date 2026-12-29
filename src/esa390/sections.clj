@@ -31,7 +31,7 @@
                     (#{:CSECT :RSECT :START} (:directive r))
                     (let [n (or (:label r) :DEFAULT)]
                       (cond
-                        (contains? groups n) [order groups n]
+                        (contains? groups n) [order (update groups n conj r) n]
                         (nil? k) [[n] {n (conj (get groups nil []) r)} n]
                         :else [(conj order n) (assoc groups n [r]) n]))
                     :else [order (update groups k (fnil conj []) r) k]))

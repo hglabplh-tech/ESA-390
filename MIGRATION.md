@@ -1,5 +1,8 @@
 # Offline configuration administration | ESA/390 0.82.4
 
+[HOST administration](HOST-ADMIN.md) covers live CP and offline directory settings, defaults and scoped grants.
+
+[Offline disk backup, verification and restore](DISK-BACKUP.md)
 See [ADDRESS HOST](HOST.md) for the separate, restricted CMS REXX interface added in 0.82.0.
 
 ## First start and later upgrades

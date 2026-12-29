@@ -1,7 +1,7 @@
 ;; cli.clj — Offline storage administration entry point.
 ;; MIGRATION.md
 (ns esa390.admin.cli
-  (:require [esa390.admin.schema :as schema :refer [check]] [esa390.admin.storage :as store]
+  (:require [esa390.host-policy :as hp] [esa390.state :as state] [esa390.admin.backup :as backup] [esa390.admin.schema :as schema :refer [check]] [esa390.admin.storage :as store]
             [esa390.admin.engine :as engine] [clojure.java.io :as io] [clojure.string :as s]
             [clojure.pprint :as pp]))
 
@@ -58,7 +58,7 @@
 
 (def ^{:static true :edit "2026-12-25"} usage
   "Commands available before opening the CP directory."
-  (str "VM-ADMIN VERSION | NEW-ID | CONSOLE DIR | FORMAT KIND SERIAL UNITS PATH | REGISTER DIR ID KIND PATH\n"
+  (str "HOST STATE_DIR DEFINE|SET|QUERY|GRANT|REVOKE|DELETE HOST-OPERANDS (same as CP)\nBACKUP STATE_DIR NEW.zip | VERIFY ARCHIVE.zip | RESTORE ARCHIVE.zip NEW_STATE_DIR\nVM-ADMIN VERSION | NEW-ID | CONSOLE DIR | FORMAT KIND SERIAL UNITS PATH | REGISTER DIR ID KIND PATH\n"
        "SKELETON EXPORT DIR FILE | VALIDATE FILE | DIFF OLD NEW\n"
        "MIGPLAN OLD NEW PLAN\nMIGRATE CHECK|APPLY DIR [PLAN_OR_DIRECTORY]\n"
        "MIGRATE ROLLBACK DIR BACKUP.zip | HISTORY DIR | EXTERNAL DIR PROGRAM"))
@@ -71,6 +71,18 @@
         exact #(check (= % (count args)) usage)]
     (case op
       "HELP" usage
+      "HOST" (do (check (and sub a) usage)
+                 (store/locked! sub
+                   (fn [root db marker]
+                     (check (= :stopped (:phase marker)) "Stop the VM first")
+                     (let [line (s/join " " (drop 2 args))
+                           [next result] (hp/execute (.toPath root) db line)]
+                       (when-not (= next db)
+                         (state/write! (.toPath (io/file root "cp.edn")) next))
+                       result))))
+      "BACKUP" (do (exact 3) (backup/create! sub a))
+      "VERIFY" (do (exact 2) (backup/verify! sub))
+      "RESTORE" (do (exact 3) (backup/restore! sub a))
       "VERSION" (expected)
       "NEW-ID" (str "VM-CFG-" (java.util.UUID/randomUUID))
       "FORMAT" (do (exact 5)

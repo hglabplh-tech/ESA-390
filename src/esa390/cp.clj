@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -261,11 +261,17 @@
                "Reserved account")
       (ensure! (not (and (= u "EPROP") (= op "INSTALL") (= sub "VSE"))) "EPROP requires CMS")
       (ensure! (not (and (= op "LINK") (= "SYSLOG" b))) "SYSLOG cannot mount disks")
-      (if (#{"GRANT" "REVOKE"} op)
-        (let [next (rights/change db op sub args)]
+      (cond
+        (hp/command? line)
+        (let [[next result] (hp/execute (.getParent (:path cp)) db line)]
+          (when-not (= next db) (commit! cp next))
+          result)
+        (#{"GRANT" "REVOKE"} op)
+        (let [next (cond-> (rights/change db op sub args)
+                     (and (= op "REVOKE") (= ["ALL"] (vec args))) (hp/clean-user sub))]
           (commit! cp next)
           (rights/describe-user next sub))
-        (case [op sub]
+        :else (case [op sub]
         ["QUERY" "RIGHTS"] (do (arity! args 1) (rights/describe-user db u))
         ["INSTALL" "CICS"]
         (do (arity! args 1)
@@ -309,7 +315,7 @@
         ["DROP" "USER"]
         (do (arity! args 1) (user db u) (ensure! (not (online cp u)) "User still online")
             (let [clean (reduce #(unlink %1 u %2) db (keys (:disks (user db u))))]
-              (commit! cp (-> clean (update :mvs-accounts dissoc u) (update :users dissoc u) (update :notes dissoc u)
+              (commit! cp (-> clean (hp/clean-user u) (update :mvs-accounts dissoc u) (update :users dissoc u) (update :notes dissoc u)
                                 (update :spool #(into {} (remove (fn [[_ f]] (= u (:owner f))) %)))
                                 (update :users (fn [users] (into {} (for [[k spec] users :let [spec (if (:vse spec) (update-in spec [:vse :senders] disj u) spec)]]
                                    [k (if (= u (get-in spec [:spool-options :punch :to]))
@@ -701,11 +707,17 @@
   (let [db @(:state cp) route (or route "DIRECT")
         cmd (s/upper-case (s/trim (cmd/user-query line)))
         [_ victim detach] (re-matches #"FORCE\s+(?:USER\s+)?([A-Z0-9@$#]{1,8})(?:\s+(DISC|DISCO|DISCON|DISCONN|DISCONNE|DISCONNEC|DISCONNECT))?" cmd)
-        action (rights/authorize! db actor (if detach (str "FORCE USER " victim) cmd) route)]
+        action (if (hp/command? line)
+                 (do (ensure! (and (#{"DIRECT" "MSG"} route)
+                                   (or (and (= actor "OPERATOR") (rights/privileged? db actor))
+                                       (rights/main-delegated? db actor))) "CP authorization required for HOST")
+                     "HOST")
+                 (rights/authorize! db actor (if detach (str "FORCE USER " victim) cmd) route))]
     (log/record! cp actor "INFO"
                  (str route " " (if (re-matches #"(GRANT|REVOKE|SET) [A-Z0-9@$#]{1,9}" action)
                                   action (if (rights/operations action) action "ADMIN"))))
     (cond
+      (= action "HOST") (admin! cp line)
       (= action "MSG ALL") (broadcast! cp actor (nth (s/split (s/trim line) #"\s+" 3) 2 nil))
       detach (detach-console! cp (ensure! (online cp victim) "User offline"))
       victim (let [token (ensure! (online cp victim) "User offline")]
@@ -1929,6 +1941,17 @@
       (s/ends-with? op ".XEDIT") (xedit! cp tok (str "MACRO " line) nil)
       (#{"X" "XEDIT"} op)
       (locking cp (xh/open! (editor-host cp tok) (or (second (s/split (s/trim line) #"\s+" 2)) "")))
+      (= op "REXXC")
+      (locking cp
+        (let [[_ n m dest] (re-matches #"REXXC\s+([A-Z0-9@$#]{1,8})\s+([A-Z])\s+([A-Z0-9@$#]{1,8})"
+                                       (s/upper-case (s/trim line)))
+              _ (ensure! n "REXXC source mode target")
+              id (str dest " ASSEMBLE " m)
+              _ (ensure! (not (some #{id} (cms-command cp tok (str "FILELIST " m)))) "Target exists")
+              code (rxc/assembly (cms-command cp tok (str "TYPE " n " EXEC " m)))]
+          (asm/assemble code)
+          (cms-command cp tok (str "WRITE " id) code)
+          {:rc 0 :output [id]}))
       (#{"EXEC" "EXEC2" "REXX"} op)
       (run-script cp tok op (s/upper-case (or arg "")) args)
       (#{"LOAD" "LOADMOD" "MODUL" "MODULE" "GENMOD" "ASSEMBLE"} op)
@@ -1959,11 +1982,13 @@
           command (cmd/cp-line (s/trim (or line "")))
           body (s/replace-first command #"(?i)^ADMIN\s+" "")
           action (rights/operation (s/split (s/upper-case body) #"\s+"))]
-      (if (and (rights/main-delegated? @(:state cp) (:uid me))
-               (rights/via-operator action))
+      (cond
+        (hp/command? body) (operator! cp (:uid me) body)
+        (and (rights/main-delegated? @(:state cp) (:uid me))
+             (rights/via-operator action))
         (let [{:keys [rc result error]} (dispatch-message cp tok me "OPERATOR" body :msg)]
           (if (zero? rc) result (throw (ex-info error {:rc rc :operation action :route "MSG"}))))
-        (service! cp tok command)))))
+        :else (service! cp tok command)))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} assert-writable!
@@ -2054,7 +2079,7 @@
                                 (not (get-in options [:synonyms raw]))
                                 (cmd/cp-line? line)) host)]
         ;; Shared verbs have separate operand tables. Never retry a failed guest handler.
-        (if (and fallback (or (not= line (cmd/user-query line)) (= raw "CREATE")
+        (if (and fallback (or (hp/command? line) (not= line (cmd/user-query line)) (= raw "CREATE")
                               (and (#{"Q" "QUERY"} raw) (not (cli/queries a)))
                               (and (= raw "SET") (#{"PRIVILEGE" "LOGIN"} a))))
           (host)
@@ -2428,6 +2453,9 @@
           _ (when-not (allowed?) (swap! (:psw cpu) assoc :problem 1))
           guest (-> cpu (assoc :steps 0 :halted? false :operator-check allowed?)
                     (dissoc :response) cms/install (assoc :cms-execute bridge)
+                    (svc/install 239 (rxc/service
+                                      #(run-script cp tok "REXX" "RXENTRY" (:args image) nil {:image %})
+                                      output))
                     (svc/install 242 (env/service #(environment-control cp tok % output)))
                     (svc/install 254 (cd/service (c-driver cp tok output)))
                     (svc/install 4 cd/storage-service) (svc/install 5 cd/storage-service)
@@ -2438,7 +2466,7 @@
                     (svc/install 251 (fn [s i] (virtual-io cp tok s i))))
           end (binding [env/*scope* (env/enter tok)]
                 (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
-      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute) :svc-table dissoc 4 5 120 242 254 202 244 245 246 247 248 249 250 251 252 253)))
+      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute) :svc-table dissoc 4 5 120 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) "ERROR" (str "GUEST " (.getSimpleName (class e))))

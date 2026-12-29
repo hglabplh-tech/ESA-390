@@ -1,0 +1,62 @@
+/* REXX - ESA390 0.82.4. Never request replacement. */
+parse upper arg way pat typ disk fmt extra
+if fmt = '' then fmt = 'AUTO'
+chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@$#'
+bad = (way <> 'UP' & way <> 'DOWN') | extra <> ''
+if length(disk) <> 1 then bad = 1
+if verify(disk,'ABCDEFGHIJKLMNOPQRSTUVWXYZ') <> 0 then bad = 1
+if pat = '' | typ = '' then bad = 1
+if verify(pat || typ,chars || '*?') <> 0 then bad = 1
+if wordpos(fmt,'AUTO TEXT BINARY TEXT273 UTF8 ASCII DECK') = 0 then bad = 1
+if bad then do
+  say 'Usage: BULKXFR UP|DOWN fn ft fm [AUTO|TEXT|BINARY]'
+  exit 24
+end
+if way = 'UP' then do
+  mask = pat || '.' || typ
+  address HOST 'DIR' mask with output stem files.
+end
+else do
+  address CMS 'LISTFILE' pat typ disk with output stem files.
+end
+listcode = rc
+if listcode <> 0 then do
+  say 'Listing failed RC' listcode
+  exit listcode
+end
+donecount = 0
+skipped = 0
+errors = 0
+do i = 1 to files.0
+  entry = files.i
+  if way = 'UP' then do
+    parse upper var entry fn '.' ft
+    target = disk
+  end
+  else do
+    parse upper var entry fn ft target rest
+  end
+  invalid = fn = '' | ft = '' | length(fn) > 8 | length(ft) > 8
+  if verify(fn || ft,chars) <> 0 | target <> disk then invalid = 1
+  if invalid then do
+    say 'Invalid CMS name:' entry
+    errors = errors + 1
+  end
+  else do
+    if way = 'UP' then do
+      address HOST 'UPLOAD' fn ft disk fmt entry
+    end
+    else do
+      dest = fn || '.' || ft
+      address HOST 'DOWNLOAD' fn ft disk fmt dest
+    end
+    code = rc
+    say entry 'RC' code
+    if code = 0 then donecount = donecount + 1
+    else if code = 4 then skipped = skipped + 1
+    else errors = errors + 1
+  end
+end
+say 'Transferred' donecount 'Skipped' skipped 'Errors' errors
+if errors > 0 then exit 8
+exit 0

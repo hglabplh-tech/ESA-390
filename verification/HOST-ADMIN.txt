@@ -1,0 +1,30 @@
+ESA390 0.82.4 HOST administration regression, 2026-12-29
+Patch base ESA824-Backup-Full.zip SHA256 c3974f914b6695e081264995105702b891c6bad755c7ad97908ff3ecc71bf9c7
+Java 21 release JAR SHA256 6dfd516cd009e7ff4972387b11c2f8e3b1d5fb8979c908d59decf6783ea48e7a
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+52 test namespaces, desktop probe passed, no skips reported
+Ran 245 tests containing 10822 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 5 tests containing 86 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+The old PF7 ERASE profile resolves in memory to XEDIT, ERASE with YES,
+BACKWARD and FORWARD. Tests compare all file contents across paging and
+cancellation and confirm only the selected disposable file is removed.
+Typed ERASE and row prefixes retain separate CMS behavior.
+Compiled bulk transfer, change of destination contents, RC 4 skips,
+mid-selection revocation and REXXC with source removed passed.
+Offline aliases survived separate CLI processes and backup/restore.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Terminal shutdown on ports 5001 and 5002 passed.
+See verification/host-admin/*.log for this run. Other reports are historical.

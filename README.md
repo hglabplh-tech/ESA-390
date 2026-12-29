@@ -1,5 +1,9 @@
 # ESA/390 0.82.4
 
+[HOST administration](HOST-ADMIN.md) covers live CP and offline directory settings, defaults and scoped grants.
+
+[Offline disk backup, verification and restore](DISK-BACKUP.md)
+[REXXC for CMS and MVS TSO](REXXC.md) embeds EXEC source in assembler data.
 [Mac recovery and keyboard verification](MAC-RECOVERY.md) · [Keyboard mapping](CMS-GRID.md)
 **0.82.4 correction** — [FILELIST keys and deletion confirmation](FILELIST.md) · [Local first login and password confirmation](INSTALL.md)
 

@@ -1,0 +1,28 @@
+REXXC extension to ESA390 0.82.4
+Baseline ESA824-Regression-Keys-Full.zip SHA256 e738885d91b7ddb8238268772e71cc4e559c27bf0ca429486ccf1b5e2bfebee0
+Tested JAR SHA256 6291ee1de4499a80b2761102172ea11b1cc3ca34737941d25a469cc68786853f
+Java 21 on Linux. Targeted integration tests, not the complete GUI regression.
+Regression.txt and the keys logs belong to the baseline.
+
+Testing esa390.rexx-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.svc202-test
+
+Testing esa390.tso-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.execio-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.keyboard-test
+
+Ran 35 tests containing 1061 assertions.
+0 failures, 0 errors.

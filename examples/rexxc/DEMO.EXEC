@@ -1,0 +1,4 @@
+/* REXX */
+parse arg who
+say 'Hello,' who
+exit 7

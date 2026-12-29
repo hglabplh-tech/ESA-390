@@ -1,0 +1,11 @@
+UP * EXEC B TEXT {:rc 0, :output [ONE.EXEC RC 0 TWO.EXEC RC 0 Transferred 2 Skipped 0 Errors 0]}
+UP * EXEC B TEXT {:rc 0, :output [ONE.EXEC RC 4 TWO.EXEC RC 4 Transferred 0 Skipped 2 Errors 0]}
+DOWN * EXEC B TEXT {:rc 0, :output [ONE EXEC B RC 0 TWO EXEC B RC 0 Transferred 2 Skipped 0 Errors 0]}
+DOWN * EXEC B TEXT {:rc 0, :output [ONE EXEC B RC 4 TWO EXEC B RC 4 Transferred 0 Skipped 2 Errors 0]}
+UP * * B {:rc 0, :output [ABC.DATA RC 0 ONE.EXEC RC 4 TWO.EXEC RC 4 Transferred 1 Skipped 2 Errors 0]}
+DOWN * * B {:rc 0, :output [ABC DATA B RC 0 ONE EXEC B RC 4 TWO EXEC B RC 4 Transferred 1 Skipped 2 Errors 0]}
+DOWN * XYZ B {:rc 0, :output [Transferred 0 Skipped 0 Errors 0]}
+DOWN {:rc 24, :output [Usage: BULKXFR UP|DOWN fn ft fm [AUTO|TEXT|BINARY]]}
+UP * EXEC B TEXT {:rc 8, :output [Invalid CMS name: LONGERNAME.EXEC ONE.EXEC RC 4 TWO.EXEC RC 4 Transferred 0 Skipped 2 Errors 1]}
+DOWN * EXEC B TEXT {:rc 0, :output [ONE EXEC B RC 4 TWO EXEC B RC 4 Transferred 0 Skipped 2 Errors 0]}
+Sentinels passed

@@ -1,0 +1,2 @@
+Running five-foreground-windows on a graphical desktop with java.awt.Robot
+{:test 1, :pass 21, :fail 0, :error 0}

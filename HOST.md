@@ -1,10 +1,12 @@
 # ADDRESS HOST in ESA/390 0.82.4
 
+[HOST administration](HOST-ADMIN.md) covers live CP and offline directory settings, defaults and scoped grants.
+
 [0.82.4 command guide](README-0.82.4.md) · [DATEMIG wrapper](CMS/DATEMIG.EXEC)
 
 A CMS REXX EXEC can exchange individual files with dedicated host directories.
-HOST is an explicit command environment. It never invokes a shell. Plain CMS,
-CP, guest SVC and TSO command routing remain unchanged. The local operator
+HOST is an explicit command environment. It never invokes a shell. Administrative settings use the CP HOST commands.
+Transfers run inside a CMS EXEC. The local operator
 console retains the independent [trusted transfer commands](TRANSFER.md).
 
 ## First start with an existing VM
@@ -177,7 +179,7 @@ Use EXEC DATEMIG A APPLY to write and LISTFILES * * A (ALLDATES to inspect.
 
 The first open of an older state adds empty :upload-dirs and :download-dirs maps to an existing policy. Existing keys including :enabled, :allow-replace, roots and the version stamp are preserved. Missing policies still receive the original defaults. No disk conversion, new grant or host directory creation is performed.
 
-Stop CP, back up cp.edn and edit the existing :host-transfer entry. Retain any local settings. Example for macOS:
+Use CP DEFINE HOST or the offline CLI as described in [HOST administration](HOST-ADMIN.md). The following example illustrates the persisted policy on macOS.
 
 ```clojure
 :host-transfer
@@ -211,6 +213,6 @@ if rc <> 0 then exit rc
 exit rc
 ```
 
-UPLOAD, DIR and EXISTS UPLOAD use the selected input. DOWNLOAD and EXISTS DOWNLOAD use the selected output. A failed USE leaves the previous selection active. Always check RC. RC 8 indicates a missing directory, 12 unknown or denied alias, 16 malformed syntax. Selections belong to one EXEC invocation, including its internal procedures. New EXEC invocations use defaults. See [HOSTUSE.EXEC](CMS/HOSTUSE.EXEC) for a batch example using simple CMS-compatible .PLI filenames. Copy it to A as text and run EXEC HOSTUSE.
+UPLOAD, DIR and EXISTS UPLOAD use the selected input. DOWNLOAD and EXISTS DOWNLOAD use the selected output. A failed USE leaves the previous selection active. Always check RC. RC 8 indicates a missing directory, 12 unknown or denied alias, 16 malformed syntax. Selections belong to one EXEC invocation, including its internal procedures. New administrative EXEC invocations use the configured alias defaults. USE DEFAULT explicitly selects the original root. See [HOSTUSE.EXEC](CMS/HOSTUSE.EXEC) for a batch example using simple CMS-compatible .PLI filenames. Copy it to A as text and run EXEC HOSTUSE.
 
-Membership in an alias's :users is an additional condition. MAIN and OPERATOR must also be enabled in the top-level policy. DEV needs both membership and GRANT DEV HOST UPLOAD. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). DEV can select only an upload alias, can write only its own writable CMS disk and cannot list, download or replace. A delegated grant still permits the user's original default inbox. No free host path is accepted by USE.
+Membership in an alias's :users is an additional condition. MAIN and OPERATOR must also be enabled in the top-level policy. GRANT DEV HOST UPLOAD SOURCES supplies both the scoped grant and membership in SOURCES. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). DEV can select only an upload alias, can write only its own writable CMS disk and cannot list, download or replace. The legacy unscoped grant also permits the original inbox. A scoped grant alone requires USE for its alias. No free host path is accepted by USE.

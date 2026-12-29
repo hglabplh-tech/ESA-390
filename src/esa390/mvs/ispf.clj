@@ -1,7 +1,7 @@
 ;; ispf.clj — TSO line environment, REXX bindings and ISPF panels.
 ;; MVS/SESSION.md
 (ns esa390.mvs.ispf
-  (:require [esa390.cdevices :as cd] [esa390.commands :as cmd] [esa390.mvs.command :as cli] [esa390.rexx.files :as files] [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
+  (:require [esa390.rexx.compiler :as rxc] [esa390.cdevices :as cd] [esa390.commands :as cmd] [esa390.mvs.command :as cli] [esa390.rexx.files :as files] [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
             [esa390.subsystem3270 :as t] [esa390.panel-stream :as ps] [esa390.assets :as assets]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.cms.script :as script]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as parse] [clojure.java.io :as io]))
@@ -501,16 +501,39 @@
                 "USERID" (:uid ctx)
                 "ISPF" (menu! run)
                 "EXECIO" (throw (ex-info "Use EXECIO in REXX" {}))
-                ("EXEC" "REXX")
+                "REXXC"
+                (let [src (dataset id) dest (dataset (s/upper-case (or args "")))
+                      rows (s/split-lines (rxc/assembly (source ctx src)))]
+                  (disk! ctx
+                    (fn [v]
+                      (check (not (some #(= dest (:name %)) (d/directory v))) "Target exists")
+                      (d/create! v dest {:lrecl 80 :tracks (inc (quot (count rows) 400))})
+                      (try (d/write-lines! v dest rows)
+                           (catch Exception e (d/delete! v dest) (throw e)))))
+                  dest)
+                ("EXEC" "REXX" "RXRUN")
                 (do (check (< *exec-depth* 16) "Nested EXEC limit")
-                    (let [id (if (and (:library @local) id (not (s/includes? id "."))) (str (:library @local) "." id) id)]
-                    (binding [*exec-depth* (inc *exec-depth*)
-                              rx/*io* (merge rx/*io* {:initial-env "MVS" :tcpip-enabled true :default-env "COMMAND" :panel-io show! :route-command host
+                    (let [compiled? (= op "RXRUN")
+                          id (if (and (not compiled?) (:library @local) id (not (s/includes? id ".")))
+                               (str (:library @local) "." id) id)
+                          program (source ctx (if (or compiled? (s/ends-with? id ".EXEC")) id (str id ".EXEC")))]
+                      (binding [*exec-depth* (inc *exec-depth*)
+                                rx/*io* (merge rx/*io* {:initial-env "MVS" :tcpip-enabled true :default-env "COMMAND" :panel-io show! :route-command host
                                                        :execio #(dd-operation context %1 %2)
                                                        :userid (:uid ctx) :source-id (str "MVS EXEC " id)})]
-                      (let [r (script/execute :rexx (source ctx (if (s/ends-with? id ".EXEC") id (str id ".EXEC")))
-                                              (if args [args] []) run)]
-                        (if (> *exec-depth* 1) r (str (s/join "\n" (:output r)) "\nRC " (:rc r)))))))
+                        (let [invoke (bound-fn [text] (script/execute :rexx text (if args [args] []) run))
+                              r (if compiled?
+                                  (let [out (atom [])
+                                        ;; Preserve the signed REXX code independently of the
+                                        ;; supervisor's nonnegative task maximum.
+                                        returned (atom nil)
+                                        service (rxc/service #(reset! returned (invoke %)) out)
+                                        result (sup/execute program (:storage ctx) #(swap! out conj %)
+                                                            (or (:cancelled? ctx) (constantly false))
+                                                            (assoc (:config ctx) :services-extra {239 service}))]
+                                    (assoc result :output @out :rc (get @returned :rc (:rc result))))
+                                  (invoke program))]
+                          (if (> *exec-depth* 1) r (str (s/join "\n" (:output r)) "\nRC " (:rc r)))))))
                 (if (cli/tso-basic op) (basic canonical) (cmd/unknown "TSO" op cmd/tso-reference)))))
           (dispatch [line]
             (let [[op tail] (cmd/split-line line)

@@ -1,5 +1,6 @@
 # Cold boot and portable VM state
 
+[Offline disk backup, verification and restore](DISK-BACKUP.md)
 [VM format version and offline migration](VM-VERSION.md)
 
 Start the packaged application with an absolute path, for example on macOS

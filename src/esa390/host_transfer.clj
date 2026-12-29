@@ -1,7 +1,7 @@
 ;; host_transfer.clj — Restricted CMS REXX transfers for one authenticated session.
 ;; HOST.md
 (ns esa390.host-transfer
-  (:require [clojure.string :as s] [esa390.cp :as cp] [esa390.transfer :as transfer])
+  (:require [esa390.host-policy :as hp] [clojure.string :as s] [esa390.cp :as cp] [esa390.transfer :as transfer])
   (:import [java.nio.file Files Path LinkOption OpenOption FileAlreadyExistsException
             NoSuchFileException AccessDeniedException InvalidPathException]))
 
@@ -15,17 +15,7 @@
 (defn- ^{:static true :edit "2026-12-26"} directory
   "Resolve trusted configuration relative to the locked state. Reject linked components."
   [host configured inbox]
-  (require! (and (string? configured) (not (s/blank? configured))) 12)
-  (let [base (.getParent ^Path (:path host))
-        root (.normalize (.resolve base ^String configured))
-        path (if inbox (.resolve root ^String inbox) root)]
-    (require! (and (.getParent root) (not (.startsWith base root))) 12)
-    (loop [p path]
-      (when p
-        (require! (not (Files/isSymbolicLink p)) 12)
-        (recur (.getParent p))))
-    (require! (Files/isDirectory path (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])) 8)
-    path))
+  (hp/directory (.getParent ^Path (:path host)) configured inbox))
 
 
 (defn- ^{:static true :edit "2026-12-26"} safe-name?
@@ -127,7 +117,7 @@
   (let [[_ direction alias] (re-matches #"(UPLOAD|DOWNLOAD)\s+([A-Z][A-Z0-9_-]{0,31})" (s/upper-case (or args "")))
         upload? (= direction "UPLOAD") side (if upload? :upload-root :download-root)]
     (require! alias 16)
-    (require! (or admin? (and grant? upload?)) 12)
+    (require! (or admin? (and upload? (grant? alias))) 12)
     (directory host (selected-root policy side alias uid) (when-not admin? uid))
     (swap! selection assoc side alias)
     {:rc 0}))
@@ -141,16 +131,24 @@
       (let [me (get @(:live host) tok) uid (:uid me) db @(:state host)
             policy (:host-transfer db) users (:users policy)
             admin? (and (#{"MAIN" "OPERATOR"} uid) (set? users) (contains? users uid))
-            grant? (contains? (get-in db [:users uid :grants] #{}) ["HOST UPLOAD" [] "ANY"])
+            grants (get-in db [:users uid :grants] #{})
+            grant? (fn [alias]
+                     (or (contains? grants ["HOST UPLOAD" [] "ANY"])
+                         (and (not= alias "DEFAULT")
+                              (contains? grants ["HOST UPLOAD" [alias] "ANY"]))))
             [verb args] (s/split (s/trim line) #"\s+" 2)
             op (s/upper-case verb)
             side (if (or (= op "DOWNLOAD")
                          (and (= op "EXISTS") (re-find #"(?i)^DOWNLOAD\s+" (or args ""))))
-                   :download-root :upload-root)]
+                   :download-root :upload-root)
+            alias (get @selection side
+                       (if admin?
+                         (get policy (if (= side :upload-root) :upload-default :download-default) "DEFAULT")
+                         "DEFAULT"))]
         (require! (and (string? uid) (re-matches #"[A-Z0-9@$#]{1,8}" uid) (true? (:enabled policy))
-                       (or admin? (and grant? (#{"UPLOAD" "USE"} op)))) 12)
+                       (or admin? (= op "USE") (and (= op "UPLOAD") (grant? alias)))) 12)
         (let [policy (if (#{"DIR" "EXISTS" "UPLOAD" "DOWNLOAD"} op)
-                       (assoc policy side (selected-root policy side (get @selection side "DEFAULT") uid))
+                       (assoc policy side (selected-root policy side alias uid))
                        policy)]
          (case op
           "USE" (select-directory! host policy selection uid admin? grant? args)

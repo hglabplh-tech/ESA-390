@@ -1,0 +1,10 @@
+ESA/390 0.82.4 offline administration extension, 2026-12-29
+Baseline ESA824-REXXC-Full.zip. Runtime JAR unchanged.
+Linux JDK 21. Offline administration suite passed 4 tests, 73 assertions.
+Round trip on a disposable recovered VM using the actual CLI
+14 registered volumes, 22 files, 26,731,496 payload bytes
+21 files identical, cp.edn rewritten with restored paths
+One altered FBA byte with regenerated ZIP CRC rejected before publication
+Restored state reached CP READY / CMS AVAILABLE after IPL 249
+All source hashes unchanged after boot of the restored copy
+No native Mac or Windows test. Earlier GUI results belong to the baseline.

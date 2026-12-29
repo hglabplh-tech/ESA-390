@@ -113,6 +113,97 @@
       (finally (doseq [f (reverse (file-seq root))] (io/delete-file f))))))
 
 
+(deftest ^{:doc "Preserve all volumes, shared assignments and external TSO files and refuse destructive restores."} disk-backup
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "vm backup " (make-array java.nio.file.attribute.FileAttribute 0)))
+        root (io/file dir "state") disk (io/file root "a.fba") ext (io/file dir "data.unusual")
+        mvs (io/file dir "mvs.data") side (str "." (java.util.UUID/randomUUID) ".dasd")
+        archive (io/file dir "offline.zip") clone (io/file dir "restored")
+        command (fn [& args] (cli/command (mapv str args)))
+        save #(command "backup" root archive)
+        restore #(command "restore" archive clone)
+        data (-> db (assoc :state-root (.getCanonicalPath root))
+                 (assoc-in [:volumes "PACK" :path] (.getCanonicalPath disk))
+                 (assoc-in [:volumes "EXT"] {:path (.getCanonicalPath ext) :kind :ckd})
+                 (assoc-in [:volumes "SYS"] {:path (.getCanonicalPath mvs) :kind :jcl})
+                 (assoc-in [:users "GUEST" :mvs] {:serial "SYS" :path (.getCanonicalPath mvs)}))]
+    (try
+      (.mkdir root)
+      (spit (io/file root "cp.edn") (pr-str data))
+      (spit (io/file root "state.edn") (pr-str (assoc stamp :phase :stopped)))
+      (spit disk "local")
+      (spit mvs "system")
+      (spit (str mvs side) "private")
+      (spit (io/file root "GUEST-CICS.img") "cics")
+      (is (thrown? Exception (save)))
+      (is (not (.exists archive)))
+      (spit ext "external")
+      (with-open [raf (java.io.RandomAccessFile. (io/file root "directory.lock") "rw") l (.lock (.getChannel raf))]
+        (is (thrown? Exception (save))))
+      (is (= 3 (:volumes (save))))
+      (is (thrown? Exception (save)))
+      (is (= :verified (:status (command "verify" archive))))
+      (spit ext "newer")
+      (is (thrown? Exception (command "restore" archive root)))
+      (is (= :restored (:status (restore))))
+      (is (thrown? Exception (restore)))
+      (let [copy (store/document (io/file clone "cp.edn"))
+            path #(get-in copy [:volumes % :path])]
+        (is (= "local" (slurp (path "PACK"))))
+        (is (= "external" (slurp (path "EXT"))))
+        (is (= "newer" (slurp ext)))
+        (is (= "system" (slurp (path "SYS"))))
+        (is (= (path "SYS") (get-in copy [:users "GUEST" :mvs :path])))
+        (is (= "private" (slurp (str (path "SYS") side))))
+        (is (= "cics" (slurp (io/file clone "GUEST-CICS.img"))))
+        (is (= (get-in data [:users "OPERATOR"]) (get-in copy [:users "OPERATOR"]))))
+      (with-open [raf (java.io.RandomAccessFile. archive "rw")]
+        (.seek raf (dec (.length raf))) (.write raf (int 0)))
+      (is (thrown? Exception (command "verify" archive)))
+      (is (thrown? Exception (command "restore" archive (io/file dir "bad"))))
+      (is (not (.exists (io/file dir "bad"))))
+      (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))
+
+
+(deftest ^{:doc "Check every offline HOST verb, cross-process persistence and exclusive ownership."} host-commands
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory "ESA admin " (make-array java.nio.file.attribute.FileAttribute 0)))
+        cp (io/file root "cp.edn") state (io/file root "state.edn")
+        command (fn [& args] (cli/command (into ["HOST" (str root)] args)))
+        policy {:enabled true :users #{"MAIN" "OPERATOR"} :upload-root "host-upload" :download-root "host-download"
+                :allow-replace false :upload-dirs {} :download-dirs {}}
+        src (io/file root "Mixed input") dest (io/file root "Saved output")]
+    (try
+      (.mkdir src) (.mkdir dest)
+      (spit (io/file src "KEEP") "preserve")
+      (spit cp (pr-str (-> db (assoc :host-transfer policy) (assoc-in [:users "DEV"] {:role "USER"}))))
+      (spit state (pr-str (assoc stamp :phase :stopped :generation 123)))
+      (with-open [raf (java.io.RandomAccessFile. (io/file root "directory.lock") "rw") l (.lock (.getChannel raf))]
+        (is (thrown? Exception (command "DEFINE" "HOST" "UPLOAD" "SRC" "Mixed input"))))
+      (command "DEFINE" "HOST" "UPLOAD" "SRC" "Mixed input")
+      (command "DEFINE" "HOST" "DOWNLOAD" "OUT" (.getCanonicalPath dest))
+      (command "SET" "HOST" "UPLOAD" "DEFAULT" "SRC")
+      (command "SET" "HOST" "DOWNLOAD" "DEFAULT" "OUT")
+      (command "GRANT" "DEV" "HOST" "UPLOAD" "SRC")
+      (is (s/includes? (command "QUERY" "HOST") "SRC * Mixed input USERS DEV,MAIN,OPERATOR"))
+      (is (s/includes? (command "QUERY" "HOST" "DOWNLOAD") "OUT * "))
+      (is (not (s/includes? (command "QUERY" "HOST" "UPLOAD") "Saved output")))
+      (let [before (slurp cp)]
+        (is (thrown? Exception (command "DELETE" "HOST" "DOWNLOAD" "OUT")))
+        (is (thrown? Exception (command "GRANT" "DEV" "HOST" "DOWNLOAD" "OUT")))
+        (is (thrown? Exception (command "SET" "HOST" "UPLOAD" "DEFAULT" "UNKNOWN")))
+        (is (thrown? Exception (command "DEFINE" "HOST" "UPLOAD" "BAD" ".")))
+        (is (= before (slurp cp))))
+      (command "REVOKE" "DEV" "HOST" "UPLOAD" "SRC")
+      (is (empty? (get-in (store/document cp) [:users "DEV" :grants])))
+      (command "GRANT" "DEV" "HOST" "UPLOAD" "SRC")
+      (doseq [[side alias] [["UPLOAD" "SRC"] ["DOWNLOAD" "OUT"]]]
+        (command "SET" "HOST" side "DEFAULT" "DEFAULT")
+        (command "DELETE" "HOST" side alias))
+      (is (= policy (:host-transfer (store/document cp))))
+      (is (empty? (get-in (store/document cp) [:users "DEV" :grants])))
+      (is (= "preserve" (slurp (io/file src "KEEP"))))
+      (finally (doseq [f (reverse (file-seq root))] (io/delete-file f))))))
+
+
 (defn ^{:static true :edit "2026-12-25"} -main
   "Run independently from the VM tests."
   [& _]

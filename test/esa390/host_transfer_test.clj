@@ -178,3 +178,61 @@
            (is (= 12 (:rc (run d "'USE DOWNLOAD OUT'"))))
            (is (= 12 (:rc (run d "'USE UPLOAD SRC'\n'DIR *'"))))
            (is (= 16 (:rc (run m "'USE UPLOAD ../OTHER'"))))))))))
+
+
+(deftest ^{:doc "Check live host aliases, case, permissions, defaults, restart and deletion without unlinking data."} administration
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           in (io/file home "My Sources") out (io/file home "My Exports")
+           inbox (io/file in "DEV")]
+       (.mkdirs inbox) (.mkdirs out)
+       (spit (io/file in "IN.TXT") "source")
+       (spit (io/file inbox "IN.TXT") "private")
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER DEV 1M")
+         (cp/admin! h "INSTALL CMS DEV AB")
+         (let [m (accounts/login h "MAIN") d (accounts/login h "DEV")
+               c #(cp/command! h m %) run #(execute h %1 (str "address HOST\n" %2))]
+           (doseq [line ["CP QUERY HOST" "CP DEFINE HOST UPLOAD BAD My Sources"
+                         "CP SET HOST UPLOAD DEFAULT SRC" "CP GRANT DEV HOST UPLOAD SRC"
+                         "CP DELETE HOST DOWNLOAD OUT"]]
+             (is (thrown? Exception (cp/command! h d line))))
+           (c "CP DEFINE HOST UPLOAD src \"My Sources\"")
+           (c (str "DEFINE HOST DOWNLOAD out " (.getCanonicalPath out)))
+           (is (thrown? Exception (c "CP DEFINE HOST UPLOAD SRC My Sources")))
+           (is (thrown? Exception (c "CP DEFINE HOST UPLOAD LOST missing")))
+           (c "SET HOST UPLOAD DEFAULT SRC")
+           (c "CP SET HOST DOWNLOAD DEFAULT OUT")
+           (is (re-find #"SRC \* My Sources" (c "QUERY HOST UPLOAD")))
+           (is (thrown? Exception (c "CP DELETE HOST UPLOAD SRC")))
+           (is (= 0 (:rc (run m "'UPLOAD DEMO TXT A TEXT IN.TXT'"))))
+           (is (= 0 (:rc (run m "'DOWNLOAD DEMO TXT A TEXT OUT.TXT'"))))
+           (is (= "source" (slurp (io/file out "OUT.TXT"))))
+           (is (= 12 (:rc (run d "'USE UPLOAD SRC'"))))
+           (c "GRANT DEV HOST UPLOAD SRC")
+           (is (= 12 (:rc (run d "'UPLOAD DEV TXT A TEXT IN.TXT'"))))
+           (is (= 0 (:rc (run d "'USE UPLOAD SRC'\n'UPLOAD DEV TXT A TEXT IN.TXT'"))))
+           (is (= "private" (cp/command! h d "TYPE DEV TXT A")))
+           (is (= 12 (:rc (run d "'USE DOWNLOAD OUT'"))))
+           (is (= 12 (:rc (run d "'DIR *'"))))
+           (is (= 12 (:rc (run d "'USE UPLOAD DEFAULT'"))))
+           (is (= "SRC" (get-in (edn/read-string (slurp (io/file home "cp.edn"))) [:host-transfer :upload-default])))))
+       (with-open [h (cp/open! home)]
+         (let [o (accounts/login h "OPERATOR") d (accounts/login h "DEV")
+               c #(cp/command! h o %)]
+           (is (re-find #"SRC \* My Sources" (c "CP QUERY HOST")))
+           (is (= 0 (:rc (execute h d "address HOST 'USE UPLOAD SRC'"))))
+           (c "CP REVOKE DEV ALL")
+           (c "CP GRANT DEV HOST UPLOAD")
+           (is (= 12 (:rc (execute h d "address HOST 'USE UPLOAD SRC'"))))
+           (c "CP REVOKE DEV HOST UPLOAD")
+           (c "CP GRANT DEV HOST UPLOAD SRC")
+           (c "CP REVOKE DEV HOST UPLOAD SRC")
+           (is (= 12 (:rc (execute h d "address HOST 'USE UPLOAD SRC'"))))
+           (c "CP SET HOST DOWNLOAD DEFAULT DEFAULT")
+           (c "CP DELETE HOST DOWNLOAD OUT")
+           (c "CP SET HOST UPLOAD DEFAULT DEFAULT")
+           (c "CP DELETE HOST UPLOAD SRC")
+           (is (= "source" (slurp (io/file out "OUT.TXT"))))
+           (is (= "private" (slurp (io/file inbox "IN.TXT"))))))))))

@@ -1,0 +1,3 @@
+[0.001s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/66 because it is locked by another process (errno = 11)
+{:response ["Total 55" "ADD TEXT A"], :rc 0}
+{:response ["Total 15" "ADD TEXT A"], :rc 0}

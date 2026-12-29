@@ -1,0 +1,34 @@
+:ok
+Line 1  HOST
+DEFINED HOST UPLOAD SRC PRIVATE
+
+Line 2  HOST
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SRC"]}
+
+Line 3  HOST
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SRC" "QUERY HOST"]}
+
+Line 4  NEWDISK
+CREATED HGLABPLH 194 LAB194 RW 4 MiB
+
+Line 5  DISKS
+191 D00005 RW 2 2046
+192 D00006 RW 2 2046
+194 LAB194 RW 2 8190
+195 D00001 R 2 2046
+
+5 commands completed
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SRC" "MSG OPERATOR"]}
+Offline and live permissions, disk allocation and restart passed

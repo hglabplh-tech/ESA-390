@@ -49,7 +49,7 @@
   (let [[op uid :as words] (mapv s/upper-case args)]
     (cond
       (= words ["HELP"]) "RELEASE | VERSION | VOLUMES | DISKS userid | NEWDISK userid vdev serial [MiB]"
-      (= words ["RELEASE"]) "0.82.7"
+      (= words ["RELEASE"]) "0.82.8"
       (= words ["VERSION"]) ver/expected
       (= words ["VOLUMES"])
       (s/join "\n" (for [[id v] (sort (:volumes db))] (str id " " (name (:kind v)) " " (:units v))))

@@ -1,0 +1,8 @@
+[0.005s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/5 because it is locked by another process (errno = 11)
+
+Testing esa390.admin.tests
+Verified metadata backup <temporary>/migration/backup/7d4d29ce-714f-43f0-b6d0-a1fade589eeb.zip
+Verified metadata backup <temporary>/migration/backup/410f8aaa-bcbb-4966-b85e-76019e78b1fd.zip
+
+Ran 6 tests containing 120 assertions.
+0 failures, 0 errors.

@@ -1,4 +1,6 @@
-# ESA/390 0.82.7 command reference
+# ESA/390 0.82.8 command reference
+
+[Assembler macros, conditional assembly and ALGOL F results](MACRO-828.md)
 
 [PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 

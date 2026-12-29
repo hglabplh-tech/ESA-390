@@ -1467,8 +1467,18 @@
         name (name! source) target (name! (or out name)) drive (or dest "A")
         src (if mode (cms-command cp tok (str "TYPE " name " ASSEMBLE " mode))
                 (cms-read cp tok name "ASSEMBLE"))
+        ;; Index CMS members once. Delayed reads avoid opening unused macro bodies.
+        members (fn [ft]
+                  (reduce (fn [index id]
+                            (let [[member] (s/split id #" ")]
+                              (if (contains? index member) index
+                                (assoc index member (delay (cms-command cp tok (str "TYPE " id)))))))
+                          {} (cms-command cp tok (str "FILELIST * " ft " *"))))
+        macros (members "MACRO")
         image (asm/assemble src {:source-format (case layout "FIXED" :fixed "FREE" :free :auto)
-                                 :copies {"PANEL" (hio/read-text (io/resource "esa390/PANEL.mac"))}})
+                                 :macro-library macros
+                                 :copies (merge macros (members "COPY")
+                                                {"PANEL" (hio/read-text (io/resource "esa390/PANEL.mac"))})})
         deck (module/object-file name image)
         types (case option ("IR" "INTERPRETER") ["IR"] "BOTH" ["TEXT" "IR"] "TXT" ["TXT"] ["TEXT"])
         files (mapv #(str target " " % " " drive) types)

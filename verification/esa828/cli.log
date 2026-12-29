@@ -1,0 +1,41 @@
+:ok
+DEFINED HOST UPLOAD SOURCES PRIVATE
+DEFINED HOST DOWNLOAD BACKUP PRIVATE
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST UPLOAD SOURCES"]}
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SOURCES" "HOST UPLOAD SOURCES"]}
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants
+ ["HOST DIR SOURCES" "HOST DOWNLOAD BACKUP" "HOST UPLOAD SOURCES"]}
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants
+ ["HOST DIR SOURCES"
+  "HOST DOWNLOAD BACKUP"
+  "HOST EXISTS UPLOAD SOURCES"
+  "HOST UPLOAD SOURCES"]}
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants
+ ["HOST DIR SOURCES"
+  "HOST DOWNLOAD BACKUP"
+  "HOST EXISTS DOWNLOAD BACKUP"
+  "HOST EXISTS UPLOAD SOURCES"
+  "HOST UPLOAD SOURCES"]}
+EXEC BULKXFR UP * EXEC B TEXT SOURCES [DEMO.EXEC RC 0 Transferred 1 Skipped 0 Errors 0]
+EXEC BULKXFR DOWN * EXEC B TEXT BACKUP [DEMO EXEC B RC 0 Transferred 1 Skipped 0 Errors 0]
+CLI to CMS private round trip passed

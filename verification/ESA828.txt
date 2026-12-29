@@ -1,0 +1,39 @@
+ESA390 0.82.8 Assembler macro regression, 2026-12-29
+Patch base ESA827-Full.zip SHA256 501b0342fcedd2091d7a80c23f523f2c70721ac3fc54a330807e0047265a46b2
+Java 21 release JAR SHA256 fb548b37f581195178046bfe2642bea3729088bf0d5d312b77308269b014d7e7
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+53 test namespaces, desktop probe passed, no skips reported
+Ran 253 tests containing 10915 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Both MACRO-828.md examples passed. See verification/macro828.clj.
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 6 tests containing 120 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+Private transfers from a temporary HGLABPLH account passed with named
+aliases and original private roots. The wrong direction, linked disk,
+other users' files, replacement attempts, missing grants and revoked
+rights were checked. Separate offline commands supplied the rights
+for an independent CMS upload/download round trip.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Batch file, stdin, invalid quoting, stop on error and Swing Run passed.
+Offline rebuild, macro and HOST tests with the rebuilt JAR passed.
+Private and shared uploads, shared and private downloads, the 30-file
+reproduction, offline and CP redirection and GUI mode templates passed.
+Private query filtering and live grant/revoke passed. CLI templates for
+GRANT and REVOKE were checked in Swing. Offline and live creation of
+CMS disks and reading a saved member after reopening the VM passed.
+MSG OPERATOR by itself could not create disks.
+Terminal shutdown on ports 5001 and 5002 passed.
+Separate ALGOL F build probe: 14 expansion reports, 3 TEXT decks,
+11 blocked at OS macros. No linked compiler. See MACRO-828.md.
+See verification/esa828/*.log. Earlier reports are historical.

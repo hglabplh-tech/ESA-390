@@ -1,16 +1,16 @@
-# ESA390 0.82.7 correction for active installations
+# ESA390 0.82.8 correction for active installations
 
 ## Before starting
 
 Keep an independent copy of the complete VM state, matching JAR and
 previous shutdown archive. A later shutdown can replace shutdown.zip.
 Use the full package in a new project directory or extract the patch over
-the ESA826-Full project root. Never extract software into the VM state.
+the ESA827-Full project root. Never extract software into the VM state.
 For a first check use an independent recovered state and the bundled root
 JAR directly, so an older target JAR cannot take precedence.
 
 ```sh
-java -jar ESA390-0.82.7.jar --state-dir "$HOME/ESA-Extended"
+java -jar ESA390-0.82.8.jar --state-dir "$HOME/ESA-Extended"
 ```
 
 Check QUERY STATE. At the FILELIST command line use QUERY PF. Expect PF5

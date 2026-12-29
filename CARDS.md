@@ -1,5 +1,7 @@
 # Fixed-column assembler input and CDABS
 
+[Assembler macros, conditional assembly and ALGOL F results](MACRO-828.md)
+
 This update applies to ESA/390 0.81.3 with ICONV. The JAR keeps that
 version number. Replace the old JAR or rebuild the updated project with
 JDK 21. The startup scripts prefer an existing target JAR. Use a fresh

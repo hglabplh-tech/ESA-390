@@ -1,0 +1,22 @@
+Testing #'esa390.keyboard-test/keyboard
+Testing #'esa390.xedit-test/cms-xedit
+Testing #'esa390.xedit-test/panel-scrolling
+Testing #'esa390.xedit-test/records-and-prefix
+Testing #'esa390.xedit-test/record-options
+Testing #'esa390.terminal-focus-test/insert-overwrite
+Testing #'esa390.terminal-focus-test/prefix-toggle
+Testing #'esa390.terminal-focus-test/caps-and-footer
+Testing #'esa390.terminal-focus-test/numbered-pages
+Testing #'esa390.windows-test/filelist-grid
+New password
+Confirm password
+New password
+Confirm password
+Testing #'esa390.windows-test/filelist-grid
+New password
+Confirm password
+New password
+Confirm password
+Testing #'esa390.terminal-focus-test/robot-filelist
+Testing #'esa390.terminal-focus-test/robot-filelist
+{:test 13, :pass 749, :fail 0, :error 0}

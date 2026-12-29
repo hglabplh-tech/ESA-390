@@ -194,7 +194,10 @@
   "Translates source code or IR into a map with icons, positions, machine bytes and entry point."
   ([input] (assemble input {}))
   ([input opts]
-   (let [rows (if (string? input)
-                (-> (macros/expand (cards/preprocess input (:source-format opts :auto)) (:copies opts)) source/synonyms p/parse-source)
-                input)]
+   (let [report (when (string? input)
+                  (macros/expand-report (cards/preprocess input (:source-format opts :auto))
+                                        (:copies opts) (:macro-library opts)
+                                        (assoc (:macro-options opts) :copy-hook (get-in opts [:directive-hooks :COPY]))))
+         _ (when-let [observe (:on-expansion opts)] (when report (observe report)))
+         rows (if report (-> (:source report) source/synonyms p/parse-source) input)]
      (sections/assemble (sections/split rows) #(build %1 opts %2)))))

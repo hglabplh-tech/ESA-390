@@ -27,3 +27,4 @@ Historical summaries use archived patches and the retained build and screen guid
 - [0.82.4](RELEASE-0.82.4.md) — SYSPROF command guide and file date migration
 - [0.82.5](RELEASE-0.82.5.md) — Scoped HOST grants and the offline command editor
 - [0.82.6](RELEASE-0.82.6.md) — Private HOST queries, administration GUI and live disk creation
+- [0.82.7](RELEASE-0.82.7.md) — HOST directory modes and redefinition

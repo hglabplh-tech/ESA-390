@@ -85,7 +85,7 @@
                                        (= disk (merge (get-in db [:volumes (:volume current)]) current)))))) 12)
       (require! (not (and upload? (= codec "RAW"))) 16)
       (let [dir (directory host (if upload? (:upload-root policy) (:download-root policy))
-                           (when-not admin? (:uid me)))
+                           (:guest-inbox policy))
             file (local-file dir path)
             present (some #{id} (cp/command! host tok (str "FILELIST " mode)))]
         (if upload?
@@ -114,6 +114,15 @@
       (:path entry))))
 
 
+(defn- ^{:static true :edit "2026-12-29"} inbox
+  "Only the directory changes for SHARED. Disk and replacement checks still use the real principal."
+  [policy side alias admin? uid]
+  (let [dirs (if (= side :upload-root) :upload-dirs :download-dirs)]
+    (when-not (or admin? (and (not= alias "DEFAULT")
+                              (= "SHARED" (get-in policy [dirs alias :mode]))))
+      uid)))
+
+
 (defn- ^{:static true :edit "2026-12-27"} select-directory!
   "Switch one direction for this EXEC only, after validating access and availability."
   [host policy selection uid admin? grant? args]
@@ -121,7 +130,7 @@
         upload? (= direction "UPLOAD") side (if upload? :upload-root :download-root)]
     (require! alias 16)
     (require! (or admin? (some #(grant? % side alias) (if upload? ["UPLOAD" "DIR" "EXISTS"] ["DOWNLOAD" "EXISTS"]))) 12)
-    (directory host (selected-root policy side alias (when admin? uid)) (when-not admin? uid))
+    (directory host (selected-root policy side alias (when admin? uid)) (inbox policy side alias admin? uid))
     (swap! selection assoc side alias)
     {:rc 0}))
 
@@ -147,7 +156,8 @@
         (require! (and (string? uid) (re-matches #"[A-Z0-9@$#]{1,8}" uid) (true? (:enabled policy))
                        (or admin? (= op "USE") (grant? op side alias))) 12)
         (let [policy (if (#{"DIR" "EXISTS" "UPLOAD" "DOWNLOAD"} op)
-                       (assoc policy side (selected-root policy side alias (when admin? uid)))
+                       (assoc policy side (selected-root policy side alias (when admin? uid))
+                              :guest-inbox (inbox policy side alias admin? uid))
                        policy)]
          (case op
           "USE" (select-directory! host policy selection uid admin? grant? args)
@@ -157,11 +167,11 @@
                             [total n] (cp/migrate-dates! host tok mode apply?)]
                         {:rc 0 :output [(format "DISK %s FILES %d %s %d" mode total
                                                (if apply? "UPDATED" "PENDING") n)]}))
-          "DIR" (listing (directory host (:upload-root policy) (when-not admin? uid)) args)
+          "DIR" (listing (directory host (:upload-root policy) (:guest-inbox policy)) args)
           "EXISTS" (let [[_ side name] (re-matches #"(?i)(?:(UPLOAD|DOWNLOAD)\s+)?(.+)" (or args ""))
                          key (if (= "DOWNLOAD" (s/upper-case (or side ""))) :download-root :upload-root)]
                      (require! name 16)
-                     {:rc (if (regular? (local-file (directory host (key policy) (when-not admin? uid)) name)) 0 8)})
+                     {:rc (if (regular? (local-file (directory host (key policy) (:guest-inbox policy)) name)) 0 8)})
           ("UPLOAD" "DOWNLOAD") (copy-member host tok me policy admin? (= op "UPLOAD") args)
           {:rc 16})))
       (catch NoSuchFileException _ {:rc 8})

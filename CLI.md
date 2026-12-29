@@ -1,5 +1,7 @@
 # Offline administration on Java 21
 
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
+
 In the application folder, run any of the following commands. Use the
 launcher alongside its matching vm-admin, admin directory and JAR.
 

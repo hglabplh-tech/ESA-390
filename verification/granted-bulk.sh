@@ -7,7 +7,7 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 state="$temp/lab"
 export HOST_TEST_STATE="$state"
-jar=ESA390-0.82.6.jar
+jar=ESA390-0.82.7.jar
 java -cp "$jar:test:CICS/test" clojure.main -e '
 (require (quote [esa390.lab :as lab]) (quote [esa390.cp :as cp]))
 (with-open [h (cp/open! (lab/create! (System/getenv "HOST_TEST_STATE")))]

@@ -1,0 +1,7 @@
+
+Testing esa390.admin.tests
+Verified metadata backup <temporary>/migration/backup/d1c16c37-233b-4c3f-a9c9-793843718080.zip
+Verified metadata backup <temporary>/migration/backup/c760210b-cfd4-4fed-abfe-cd0d9bc7db06.zip
+
+Ran 6 tests containing 120 assertions.
+0 failures, 0 errors.

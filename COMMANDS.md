@@ -1,4 +1,6 @@
-# ESA/390 0.82.6 command reference
+# ESA/390 0.82.7 command reference
+
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
@@ -886,7 +888,7 @@ Here `vm-admin` identifies the offline launcher. Use the launcher supplied for y
 
 These are job steps. Retain the JOB card, input definitions and termination records from the named sample deck.
 
-## CP administration extensions in 0.82.6
+## CP administration extensions in 0.82.7
 
 | Command | Purpose |
 | --- | --- |
@@ -899,3 +901,11 @@ These are job steps. Retain the JOB card, input definitions and termination reco
 | CP MSG OPERATOR CLI VOLUMES | List volumes with kind and unit count. |
 | CP MSG OPERATOR CLI DISKS userid | List device mappings. |
 | CP MSG OPERATOR CLI NEWDISK userid vdev serial [MiB] | Create and assign a fresh CMS disk. |
+
+## Named HOST directories in 0.82.7
+
+    CP DEFINE HOST {UPLOAD|DOWNLOAD} alias directory [PRIVATE|SHARED]
+    CP SET HOST {UPLOAD|DOWNLOAD} alias {PRIVATE|SHARED}
+
+MAIN may relay these through CP MSG OPERATOR. DEFINE preserves grants when
+correcting a mapping. Review recipients before sharing or changing a path.

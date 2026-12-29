@@ -1,8 +1,10 @@
-# ESA/390 0.82.6
+# ESA/390 0.82.7
+
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
-[Release history](RELEASES.md) · [0.82.6 upgrade](README-0.82.6.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA826.txt)
+[Release history](RELEASES.md) · [0.82.7 upgrade](README-0.82.7.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA827.txt)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

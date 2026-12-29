@@ -1,4 +1,4 @@
-# REXXC for ESA/390 0.82.6
+# REXXC for ESA/390 0.82.7
 
 REXXC generates a guest assembler program with its own copy of an EXEC.
 The machine instructions enter the existing REXX interpreter once. The
@@ -84,7 +84,7 @@ Run the additional long-source test from the project directory on macOS
 or Linux with JDK 21.
 
 ```sh
-java -cp 'ESA390-0.82.6.jar:test:CICS/test' clojure.main verification/rexxc-long.clj
+java -cp 'ESA390-0.82.7.jar:test:CICS/test' clojure.main verification/rexxc-long.clj
 ```
 
 This checks repeated runs with different arguments and ADDRESS CMS LISTFILE.

@@ -1,0 +1,38 @@
+ESA390 0.82.7 HOST directory modes regression, 2026-12-29
+Patch base ESA826-Full.zip SHA256 3e7b6d9e91838d12ea6b970e3ae1c20cbbdddb28c2f3bfd95cfc715fe9c385a4
+Java 21 release JAR SHA256 ecefb6ffa7cd9f848950e0afc167cd498d603d7ea1e946ad77a0b9cdc9caef3c
+Linux Xvfb 1920x1080. No native macOS or Windows run.
+No VM state, backups or host user files included in this package.
+
+Full release suite, HEADLESS=false sh tools/test-release.sh
+52 test namespaces, desktop probe passed, no skips reported
+Ran 248 tests containing 10886 assertions.
+0 failures, 0 errors.
+Includes REXXC CMS and MVS, keyboard translation, XEDIT, FILELIST and HOST.
+
+Additional runs overlap with the release suite. Do not sum assertions.
+Admin and disk backup: Ran 6 tests containing 120 assertions. Zero failures and errors.
+TLS: Ran 28 tests containing 260 assertions. Zero failures and errors.
+Desktop launch decisions: 6 launcher checks passed
+Five foreground windows: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Java Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Repeated key and editor checks: {:test 13, :pass 749, :fail 0, :error 0}
+Private transfers from a temporary HGLABPLH account passed with named
+aliases and original private roots. The wrong direction, linked disk,
+other users' files, replacement attempts, missing grants and revoked
+rights were checked. Separate offline commands supplied the rights
+for an independent CMS upload/download round trip.
+14 registered volumes restored from a disposable copy. The deliberate
+corruption test rejected one changed byte in main191.fba. IPL 249 passed.
+Batch file, stdin, invalid quoting, stop on error and Swing Run passed.
+Offline rebuild and HOST tests with the rebuilt JAR passed.
+Private and shared uploads, shared and private downloads, the 30-file
+reproduction, offline and CP redirection and GUI mode templates passed.
+One repeated keyboard run logged a socket exception on port 5001 with
+no failed assertions. A repeat passed without it. The shutdown probe passed.
+Private query filtering and live grant/revoke passed. CLI templates for
+GRANT and REVOKE were checked in Swing. Offline and live creation of
+CMS disks and reading a saved member after reopening the VM passed.
+MSG OPERATOR by itself could not create disks.
+Terminal shutdown on ports 5001 and 5002 passed.
+See verification/esa827/*.log. Earlier reports are historical.

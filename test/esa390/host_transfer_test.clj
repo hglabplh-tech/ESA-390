@@ -336,7 +336,7 @@
            (is (= "HOST ENABLED\nUPLOAD SRC DIR EXISTS" (c "CP QUERY HOST UPLOAD")))
            (m "CP REVOKE HGLABPLH QUERY HOST")
            (is (thrown? Exception (query)))
-           (is (= "0.82.6" (:result (live "RELEASE"))))
+           (is (= "0.82.7" (:result (live "RELEASE"))))
            (is (= 8 (:rc (live "RESTORE somewhere"))))
            (is (= 0 (:rc (live "NEWDISK HGLABPLH 194 HG0194 4"))))
            (is (= 8 (:rc (live "NEWDISK HGLABPLH 194 OTHER 4"))))
@@ -345,3 +345,47 @@
            (is (= :ok (c "ACCESS 194 E")))
            (c "WRITE TEST DATA E hello")
            (is (= "hello" (c "TYPE TEST DATA E")))))))))
+
+
+(deftest ^{:doc "Reproduce 30 common files, switch modes and redirect without changing grants."} sharing
+  (sandbox
+   (fn [root]
+     (let [home (lab/create! (str root "/state"))
+           uid "HGLABPLH" src (io/file home "Input") out (io/file home "Out")]
+       (doseq [d [src out]] (.mkdirs (io/file d uid)))
+       (dotimes [i 30] (spit (io/file src (str "F" i ".TXT")) "shared"))
+       (with-open [h (cp/open! home)]
+         (cp/admin! h "CREATE USER HGLABPLH 1M")
+         (cp/admin! h "INSTALL CMS HGLABPLH AB")
+         (let [main (accounts/login h "MAIN") t (accounts/login h uid)
+               m #(cp/command! h main (str "CP " %))
+               run #(execute h t (str "address HOST\n'USE UPLOAD SRC'\n'USE DOWNLOAD DST'\n" %))
+               count-files #(first (:output (run "'DIR * (STEM F.'\nsay f.0")))]
+           (m "DEFINE HOST UPLOAD SRC Input")
+           (m "DEFINE HOST DOWNLOAD DST Out PRIVATE")
+           (doseq [v ["UPLOAD SRC" "DIR SRC" "EXISTS UPLOAD SRC" "DOWNLOAD DST" "EXISTS DOWNLOAD DST"]]
+             (m (str "GRANT HGLABPLH HOST " v)))
+           (is (= "0" (count-files)))
+           (is (= 0 (:rc (m "MSG OPERATOR SET HOST UPLOAD SRC SHARED"))))
+           (is (= "30" (count-files)))
+           (is (= 0 (:rc (run "'EXISTS UPLOAD F0.TXT'"))))
+           (is (= 0 (:rc (run "'UPLOAD A TXT B TEXT F0.TXT'"))))
+           (is (= 0 (:rc (run "'DOWNLOAD A TXT B TEXT PRIVATE.TXT'"))))
+           (is (.isFile (io/file out uid "PRIVATE.TXT")))
+           (m "SET HOST DOWNLOAD DST SHARED")
+           (is (= 0 (:rc (run "'DOWNLOAD A TXT B TEXT PUBLIC.TXT'"))))
+           (is (= 0 (:rc (run "'EXISTS DOWNLOAD PUBLIC.TXT'"))))
+           (is (= 4 (:rc (run "'DOWNLOAD A TXT B TEXT PUBLIC.TXT'"))))
+           (is (.isFile (io/file out "PUBLIC.TXT")))
+           (is (thrown? Exception (m "DEFINE HOST UPLOAD SRC Missing SHARED")))
+           (is (= "30" (count-files)))
+           (m "DEFINE HOST UPLOAD SRC Out")
+           (is (= "1" (count-files)))
+           (m "DEFINE HOST DOWNLOAD DST Input PRIVATE")
+           (is (= 0 (:rc (run "'DOWNLOAD A TXT B TEXT REDIR.TXT'"))))
+           (is (.isFile (io/file src uid "REDIR.TXT")))
+           (m "SET HOST UPLOAD SRC PRIVATE")
+           (is (= 0 (:rc (run "'EXISTS PRIVATE.TXT'"))))
+           (is (thrown? Exception (cp/command! h t "CP SET HOST UPLOAD SRC SHARED")))
+           (m "REVOKE HGLABPLH HOST DIR SRC")
+           (is (= 12 (:rc (run "'DIR * (STEM F.'"))))))))))

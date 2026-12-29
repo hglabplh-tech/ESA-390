@@ -89,7 +89,7 @@ language checks from the extracted project root with the distributed JAR,
 run the following command on macOS or Linux.
 
 ~~~sh
-java -Djava.awt.headless=true -cp 'ESA390-0.82.6.jar:test:CICS/test' clojure.main -e "
+java -Djava.awt.headless=true -cp 'ESA390-0.82.7.jar:test:CICS/test' clojure.main -e "
 (require 'esa390.language-lab-test 'esa390.language-edges-test)
 (let [result (clojure.test/run-tests 'esa390.language-lab-test 'esa390.language-edges-test)]
   (shutdown-agents)

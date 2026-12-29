@@ -1,4 +1,6 @@
-# HOST directory administration for ESA/390 0.82.6
+# HOST directory administration for ESA/390 0.82.7
+
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
@@ -11,7 +13,7 @@ transfer commands are independent.
 ## Install
 
 Use the complete release or apply the patch to an extracted copy of
-ESA825-Full.zip. The extension includes a new JAR and new admin
+ESA826-Full.zip. The extension includes a new JAR and new admin
 sources. Stop the previous VM and launch the updated JAR once. No disk
 format conversion or installation-time configuration edit is needed.
 Keep the JAR, scripts and admin tree together. When upgrading an existing
@@ -83,8 +85,7 @@ administration command changes the enabled or replacement settings.
 
 Aliases are uppercase strings of one to 32 characters, starting with a
 letter and followed by letters, digits, hyphens or underscores. DEFAULT
-is reserved for the original root. A duplicate definition is refused.
-Create a new alias first to change a path without interrupting the old one.
+is reserved for the original root. DEFINE can correct a path or mode while retaining existing grants. An unchanged definition is refused.
 An active default cannot be deleted. To return to the original roots and
 retire the example mappings, run the following.
 
@@ -195,8 +196,8 @@ temporary source members, runs the TEXT program and compares content
 after repeat uploads and downloads. It never uses the operator's state.
 
 ```sh
-java -cp 'ESA390-0.82.6.jar:test:CICS/test' clojure.main verification/host-scenario.clj
-java -cp 'admin:ESA390-0.82.6.jar' clojure.main -m esa390.admin.tests
+java -cp 'ESA390-0.82.7.jar:test:CICS/test' clojure.main verification/host-scenario.clj
+java -cp 'admin:ESA390-0.82.7.jar' clojure.main -m esa390.admin.tests
 HEADLESS=false sh tools/test-release.sh
 ```
 

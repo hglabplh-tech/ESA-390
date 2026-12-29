@@ -87,7 +87,12 @@
                  (store/locked! sub
                    (fn [root db marker]
                      (check (= :stopped (:phase marker)) "Stop the VM first")
-                     (let [line (s/join " " (drop 2 args))
+                     (let [tokens (vec (drop 2 args))
+                           ;; Preserve a single quoted operand ending in a mode word.
+                           line (if (and (= "DEFINE" (s/upper-case a)) (#{5 6} (count tokens))
+                                         (re-find #"\s" (tokens 4)))
+                                  (s/join " " (assoc tokens 4 (str "\"" (tokens 4) "\"")))
+                                  (s/join " " tokens))
                            [next result] (hp/execute (.toPath root) db line)]
                        (when-not (= next db)
                          (state/write! (.toPath (io/file root "cp.edn")) next))

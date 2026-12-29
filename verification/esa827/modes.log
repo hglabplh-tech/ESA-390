@@ -1,0 +1,46 @@
+:ok
+Line 1  HOST
+DEFINED HOST UPLOAD SOURCES PRIVATE
+
+Line 2  HOST
+DEFINED HOST DOWNLOAD OUT PRIVATE
+
+Line 3  HOST
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST UPLOAD SOURCES"]}
+
+Line 4  HOST
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SOURCES" "HOST UPLOAD SOURCES"]}
+
+Line 5  HOST
+{:user "HGLABPLH",
+ :full false,
+ :direct nil,
+ :via-operator nil,
+ :grants ["HOST DIR SOURCES" "HOST DOWNLOAD OUT" "HOST UPLOAD SOURCES"]}
+
+Line 6  HOST
+REDEFINED HOST UPLOAD SOURCES SHARED
+
+Line 7  HOST
+HOST DOWNLOAD OUT SHARED
+
+Line 8  HOST
+HOST ENABLED USERS MAIN,OPERATOR
+UPLOAD DEFAULT * host-upload USERS MAIN,OPERATOR PRIVATE
+UPLOAD SOURCES My Sources USERS HGLABPLH,MAIN,OPERATOR SHARED
+DOWNLOAD DEFAULT * host-download USERS MAIN,OPERATOR PRIVATE
+DOWNLOAD OUT Output USERS MAIN,OPERATOR SHARED
+
+8 commands completed
+[0 30 0 0 0]
+UPLOAD SOURCES My Sources USERS HGLABPLH,MAIN,OPERATOR PRIVATE
+DOWNLOAD OUT Old USERS MAIN,OPERATOR PRIVATE
+30-file shared directory, redirected aliases and persisted modes passed

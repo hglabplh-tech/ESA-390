@@ -62,14 +62,34 @@
                  "New CMS disk" "Backup" "Verify archive" "Migration check" "Help"]
         menu (JComboBox. (into-array String choices))
         options (JTextField. 23)
+        host-row (JPanel.)
+        direction (JComboBox. (into-array String ["UPLOAD" "DOWNLOAD"]))
+        access (JComboBox. (into-array String ["PRIVATE" "SHARED"]))
+        alias (JTextField. 10) folder (JTextField. 18)
+        define (JButton. "Append DEFINE") change (JButton. "Append SET")
         quote-path (fn [value]
                      (when (or (s/blank? value) (re-find #"[\r\n\"]" value))
                        (throw (Exception. "Select a valid path.")))
-                     (str "\"" value "\""))]
+                     (str "\"" value "\""))
+        host-line (fn [define?]
+                    (let [id (s/upper-case (s/trim (.getText alias)))]
+                      (when-not (and (re-matches #"[A-Z][A-Z0-9_-]{0,31}" id) (not= id "DEFAULT"))
+                        (throw (Exception. "Enter a named HOST alias.")))
+                      (.append input (str (when-not (s/blank? (.getText input)) "\n")
+                                          "HOST " (quote-path (.getText path))
+                                          (if define? " DEFINE HOST " " SET HOST ")
+                                          (.getSelectedItem direction) " " id " "
+                                          (when define? (str (quote-path (.getText folder)) " "))
+                                          (.getSelectedItem access)))))]
     (doseq [component [browse path (JLabel. "User") uid load-file clear]] (.add row component))
     (doseq [component [menu (JLabel. "Disk operands or ZIP path") options add]] (.add commands component))
     (.add panel row)
     (.add panel commands)
+    (doseq [component [direction (JLabel. "Alias") alias (JLabel. "Directory") folder access define change]]
+      (.add host-row component))
+    (.add panel host-row)
+    (action! define #(host-line true))
+    (action! change #(host-line false))
     (.add panel (JLabel. "  Offline only   |   New disk example  194 HG0194 16   |   Review the entire batch before Run"))
     (action! browse
       #(let [picker (doto (JFileChooser.) (.setFileSelectionMode JFileChooser/DIRECTORIES_ONLY))]

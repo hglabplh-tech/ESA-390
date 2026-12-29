@@ -1,4 +1,6 @@
-# ADDRESS HOST in ESA/390 0.82.6
+# ADDRESS HOST in ESA/390 0.82.7
+
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
@@ -219,4 +221,4 @@ exit rc
 
 UPLOAD, DIR and EXISTS UPLOAD use the selected input. DOWNLOAD and EXISTS DOWNLOAD use the selected output. A failed USE leaves the previous selection active. Always check RC. RC 8 indicates a missing directory, 12 unknown or denied alias, 16 malformed syntax. Selections belong to one EXEC invocation, including its internal procedures. New administrative EXEC invocations use the configured alias defaults. USE DEFAULT explicitly selects the original root. See [HOSTUSE.EXEC](CMS/HOSTUSE.EXEC) for a batch example using simple CMS-compatible .PLI filenames. Copy it to A as text and run EXEC HOSTUSE.
 
-Membership in an alias's :users is required for administrative access and delegated UPLOAD. MAIN and OPERATOR must also be enabled in the top-level policy. GRANT DEV HOST UPLOAD SOURCES supplies both the scoped grant and membership in SOURCES. Put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). UPLOAD alone allows writing to an owned writable disk. DIR, DOWNLOAD and EXISTS require independent grants. Delegated REPLACE is prohibited. The legacy unscoped grant also permits the original inbox. A scoped grant alone requires USE for its alias. No free host path is accepted by USE.
+Membership in an alias's :users is required for administrative access and delegated UPLOAD. MAIN and OPERATOR must also be enabled in the top-level policy. GRANT DEV HOST UPLOAD SOURCES supplies both the scoped grant and membership in SOURCES. For PRIVATE put the files for DEV inside SOURCES/DEV (the DEV subdirectory of the configured path). UPLOAD alone allows writing to an owned writable disk. DIR, DOWNLOAD and EXISTS require independent grants. Delegated REPLACE is prohibited. The legacy unscoped grant also permits the original inbox. A scoped grant alone requires USE for its alias. No free host path is accepted by USE.

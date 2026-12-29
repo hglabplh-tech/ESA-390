@@ -48,7 +48,7 @@
                       [k v] (cons ["DEFAULT" {:path (policy root) :users (:users policy)}]
                                   (sort-by key (policy dirs)))]
                   (str d " " k (when (= k (get policy chosen "DEFAULT")) " *")
-                       " " (:path v) " USERS " (s/join "," (sort (:users v))))))))
+                       " " (:path v) " USERS " (s/join "," (sort (:users v))) " " (get v :mode "PRIVATE"))))))
 
 
 (defn ^{:static true :edit "2026-12-29"} clean-user
@@ -118,7 +118,7 @@
                   :let [ops (if (= d "UPLOAD") ["UPLOAD" "DIR" "EXISTS"] ["DOWNLOAD" "EXISTS"])
                         visible (filter #(allowed % root alias) ops)]
                   :when (seq visible)]
-              (s/join " " (concat [d alias] (map #(case % "UPLOAD" "READ" "DOWNLOAD" "WRITE" %) visible))))))))
+              (s/join " " (concat [d alias] (when (= "SHARED" (get-in policy [dirs alias :mode])) ["SHARED"]) (map #(case % "UPLOAD" "READ" "DOWNLOAD" "WRITE" %) visible))))))))
 
 
 (defn- ^{:static true :edit "2026-12-29"} permission
@@ -181,22 +181,33 @@
       (do (check (and dirs (valid? id)) "Expected UPLOAD or DOWNLOAD and an alias")
           (case verb
             "DEFINE"
-            (let [raw (nth (s/split line #"\s+" 5) 4 nil)
-                  path (or (second (re-matches #"\"([^\"]+)\"" (or raw ""))) raw)]
-              (check (and path (not (re-find #"[\r\n\"]" path)) (not= id "DEFAULT") (nil? entry))
-                     "Expected a new alias and directory")
+            (let [raw (nth (s/split line #"\s+" 5) 4 "")
+                  [_ quoted plain mode] (re-matches #"(?i)(?:\"([^\"]+)\"|([^\"\r\n]+?))(?:\s+(PRIVATE|SHARED))?" raw)
+                  path (or quoted plain)
+                  mode (if mode (s/upper-case mode) (get entry :mode "PRIVATE"))]
+              (check (and path (not= id "DEFAULT") (not (re-find #"[\r\n]" path)))
+                     "DEFINE HOST direction alias directory [PRIVATE|SHARED]")
+              (check (or (nil? entry) (not= path (:path entry)) (not= mode (get entry :mode "PRIVATE")))
+                     "Alias already has this directory and mode")
               (directory base path nil)
-              [(assoc-in db [:host-transfer dirs id] {:path path :users #{"MAIN" "OPERATOR"}})
-               (str "DEFINED HOST " side " " id)])
+              [(assoc-in db [:host-transfer dirs id]
+                         (assoc (or entry {:users #{"MAIN" "OPERATOR"}}) :path path :mode mode))
+               (str (if entry "REDEFINED" "DEFINED") " HOST " side " " id " " mode)])
             "SET"
-            (do (check (and (= "DEFAULT" id) (valid? tail) (empty? more)) "SET HOST direction DEFAULT alias")
-                (if (= tail "DEFAULT")
-                  (check (string? (policy root)) "Missing original root")
-                  (let [v (get-in policy [dirs tail])]
-                    (check v "Unknown alias")
-                    (directory base (:path v) nil)))
-                [(update db :host-transfer #(if (= tail "DEFAULT") (dissoc % chosen) (assoc % chosen tail)))
-                 (str "HOST " side " DEFAULT " tail)])
+            (if (= "DEFAULT" id)
+              (do (check (and (valid? tail) (empty? more)) "SET HOST direction DEFAULT alias")
+                  (if (= tail "DEFAULT")
+                    (check (string? (policy root)) "Missing original root")
+                    (let [v (get-in policy [dirs tail])]
+                      (check v "Unknown alias")
+                      (directory base (:path v) nil)))
+                  [(update db :host-transfer #(if (= tail "DEFAULT") (dissoc % chosen) (assoc % chosen tail)))
+                   (str "HOST " side " DEFAULT " tail)])
+              (do (check (and entry (#{"PRIVATE" "SHARED"} tail) (empty? more))
+                         "SET HOST direction alias PRIVATE|SHARED")
+                  (directory base (:path entry) nil)
+                  [(assoc-in db [:host-transfer dirs id :mode] tail)
+                   (str "HOST " side " " id " " tail)]))
             "DELETE"
             (do (check (and (= 4 (count words)) entry (not= id "DEFAULT")) "Unknown alias or extra operands")
                 (check (not= id (policy chosen)) "Select a different default first")

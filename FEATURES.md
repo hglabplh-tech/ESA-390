@@ -1,4 +1,6 @@
-# ESA/390 0.82.6 features
+# ESA/390 0.82.7 features
+
+[PRIVATE and SHARED directories](HOST-MODES.md) — DEFINE corrects existing paths and modes. SET changes the mode alone. Examples without a mode assume PRIVATE for new aliases.
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 

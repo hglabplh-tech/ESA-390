@@ -1,0 +1,10 @@
+S48CLI   CSECT
+         USING S48CLI,12
+         LA 1,PLIST
+         SVC 202
+         DC AL4(1)
+         SVC 246
+PLIST    DC CL8'EXEC'
+         DC CL8'SCHEME48'
+         DC X'FFFFFFFFFFFFFFFF'
+         END S48CLI

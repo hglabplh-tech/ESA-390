@@ -2,7 +2,7 @@
 set -eu
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-jar=ESA390-0.83.1.jar
+jar=ESA390-0.83.7.jar
 run() { java -cp "$jar:test:CICS/test" clojure.main "$@"; }
 run tools/guest/boot.clj "$d/MIXED.fba" guest/boot/START.ASSEMBLE guest/boot/SERVICE.C
 run tools/guest/boot.clj "$d/CARDS.fba" guest/boot/DEVICES.ASSEMBLE

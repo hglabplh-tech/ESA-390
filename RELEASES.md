@@ -1,5 +1,14 @@
 # ESA/390 release READMEs
 
+[0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
+
+[0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
+
+[0.83.2 installation](README-0.83.2.md) · [ALGOL runtime](ALGOL-832.md) · [HTTP and QUIC](HTTP.md)
+
+
 [0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
 
 Historical summaries use archived patches and the retained build and screen guides. Links lead to the current manuals. The checks are suggested exercises. No separate 0.80.9 package was found.

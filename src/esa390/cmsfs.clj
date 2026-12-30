@@ -127,7 +127,7 @@
 (defn ^{:static true :edit "2026-12-20"} operate
   "Runs the selected file system operation within the minidisk section."
   [{:keys [kind start length mode path]} op filename text]
-  (let [write? (#{:init :write :erase :rename :apply-dates} op) stride (quot length 2)
+  (let [write? (#{:init :write :erase :rename :apply-dates :tape-install} op) stride (quot length 2)
         cap (min 4194304 (* 512 (dec stride)))]
     (check (and (= kind :fba) (>= start 2) (>= length 4)) "CPFS requires FBA minidisk after label, at least four blocks")
     (check (or (not write?) (= mode "RW")) "Read-only")
@@ -154,6 +154,19 @@
                   (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated)
                   (check (<= (alength ^bytes (directory-bytes updated)) cap) "CMS minidisk full")))
               [(count fs) (count changes)])
+            (:tape-install :tape-check)
+            (let [now (System/currentTimeMillis)
+                  _ (check (= mode "RW") "Read-only")
+                  _ (doseq [id (keys text)]
+                      (check (and (re-matches #"[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8}" id)
+                                  (not (contains? fs id))) (str "Invalid or existing tape target " id)))
+                  updated (vary-meta (into fs text) update :dates merge
+                                     (zipmap (keys text) (repeat [now now])))
+                  used (alength ^bytes (directory-bytes updated))]
+              (check (<= used cap) "CMS minidisk full")
+              (when (= op :tape-install)
+                (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated))
+              {:rc 0 :members (count text) :free (- cap used) :committed (= op :tape-install)})
             :snapshot fs
             :list (vec (sort (keys fs)))
             :dates (:dates (meta fs) {})

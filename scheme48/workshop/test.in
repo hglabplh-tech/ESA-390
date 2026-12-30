@@ -1,0 +1,9 @@
+,batch
+,config ,load packages.scm
+,open vm-workshop
+(display (twice (add-two 19)))
+(newline)
+,in vm-workshop ,load math.scm
+(display (add-two 40))
+(newline)
+,exit

@@ -1,5 +1,5 @@
 ;; Offline copy-on-write installation. See CMS-BUILD.md.
-(require '[esa390.cp :as cp] '[esa390.cmsfs :as fs] '[esa390.classic :as disk]
+(require '[clojure.edn :as edn] '[esa390.cp :as cp] '[esa390.cmsfs :as fs] '[esa390.classic :as disk]
          '[clojure.java.io :as io] '[clojure.string :as s])
 (let [[root & dirs] *command-line-args*
       edn (io/file root "cp.edn")
@@ -17,12 +17,21 @@
           _ (when-not (and (= owner (:source old)) (= "RW" (:mode old)) (= :fba (:kind volume)))
               (throw (ex-info "Expected owned MAIN 193 FBA" {})))
           files (fs/operate (merge volume old) :snapshot nil nil)
-          conflicts (filter #(and (contains? files %) (not= (inputs %) (fs/member-text (files %)))) (keys inputs))
+          previous (if (= "yes" (System/getProperty "esa390.upgrade831"))
+                     (edn/read-string (slurp "guest/upgrade831.edn")) {})
+          replacements (set (for [[id expected] previous
+                                  :when (and (contains? inputs id) (contains? files id))
+                                  :let [text (fs/member-text (files id))
+                                        md (java.security.MessageDigest/getInstance "SHA-256")]
+                                  :when (= expected (.formatHex (java.util.HexFormat/of)
+                                                    (.digest md (.getBytes ^String text "UTF-8"))))]
+                              id))
+          conflicts (filter #(and (not (replacements %)) (contains? files %) (not= (inputs %) (fs/member-text (files %)))) (keys inputs))
           _ (when (seq conflicts) (throw (ex-info "Existing source differs. No overwrite." {:members (vec conflicts)})))
-          additions (apply dissoc inputs (keys files))
+          additions (apply dissoc inputs (remove replacements (keys files)))
           now (System/currentTimeMillis)
           merged (vary-meta (into files additions) update :dates merge
-                            (zipmap (keys additions) (repeat [now now])))
+                            (into {} (for [k (keys additions)] [k [(or (first (get-in (meta files) [:dates k])) now) now]])))
           id (first (remove (:volumes db) (map #(format "B%05d" %) (range 1 100000))))
           stamp (str (java.util.UUID/randomUUID))
           path (str (io/file root (str "MAIN-193-" stamp ".fba")))

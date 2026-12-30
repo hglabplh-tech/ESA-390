@@ -1,0 +1,108 @@
+TAN      TITLE 'IHISATAN, ATAN, SHORT PRECISION, ALGOL F LIB'           00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        1. REDUCE THE CASE TO THE 1ST OCTANT BY USING                  00008001
+*           ATAN(-X)=-ATAN(X), ATAN(1/X)=PI/2-ATAN(X)                   00009001
+*        2. REDUCE FURTHER TO THE CASE /X/ LESS THAN TAN(PI/2) BY       00010001
+*           ATAN(X)=PI/6+ATAN((X*SQRT3-1)/(X+SQRT3)                     00011001
+*        3. FOR THE BASIC RANGE (X LESS THAN TAN(PI/12)),               00012001
+*           USE A FRACTIONAL APPROXIMATION                              00013001
+*                                                                       00014001
+*        ENTRY POINT -                                                  00015001
+*        IHISAT - ATAN FUNCTION, SHORT                                  00016001
+*                 LA   R1,PARMLIST                                      00017001
+*                 BALR R14,R15                                          00018001
+*                 DATA PASSED BY NAME                                   00019001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00020001
+*                                                                       00021001
+*        INPUT - N/A                                                    00022001
+*                                                                       00023001
+*        OUTPUT - N/A                                                   00024001
+*                                                                       00025001
+*        EXTERNAL ROUTINES - N/A                                        00026001
+*                                                                       00027001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00028001
+*                                                                       00029001
+*        EXIT - ERROR - N/A                                             00030001
+*                                                                       00031001
+*        TABLES/WORKAREAS - N/A                                         00032001
+*                                                                       00033001
+IHISATAN CSECT                                                          00034001
+*                                                                       00035001
+         ENTRY IHISAT                                                   00036001
+*                                                                       00037001
+FPR0     EQU   0                                                        00038001
+FPR2     EQU   2                                                        00039001
+FPR4     EQU   4                                                        00040001
+FPR6     EQU   6                                                        00041001
+*                                                                       00042001
+*                                                                       00043001
+IHISAT   SAVE  (14,12),,'IHISATAN LEVEL 2.1 &SYSDATE &SYSTIME'          00044001
+*                                                                       00045001
+         USING IHISATAN,R15                                             00046001
+         L     R1,0(,R1)                                                00047001
+         LE    FPR0,0(R1)              OBTAIN ARGUMENT                  00048001
+         STE   FPR0,SIGN               SAVE ARG FOR SIGN CONTROL        00049001
+         LPER  FPR0,FPR0               SET SIGN POSITIVE                00050001
+         SR    R1,R1                   R1 DENOTES THE SECTION TO WHICH  00051001
+         CE    FPR0,ONE                ANSWER BELONGS. BREAK POINTS ARE 00052001
+         BNH   REDUC                 TAN(PI/12), TAN(PI/4), TAN(5PI/12) 00053001
+         LE    FPR2,ONE                ARG > 1, TAKE INVERSE            00054001
+         DER   FPR2,FPR0                                                00055001
+         LER   FPR0,FPR2                                                00056001
+         LA    R1,8                    SET R1 TO 8                      00057001
+REDUC    CE    FPR0,TAN15              ARG > TAN(PI/12) ?               00058001
+         BNH   OK                      NO, BRANCH                       00059001
+         LER   FPR2,FPR0               REDUCE THE ARG BY USING          00060001
+         ME    FPR0,RT3M1              ATAN(X) = PI/6+ATAN(Y)           00061001
+         SE    FPR0,ONE                WHERE Y = (X*SQRT3-1)/(X+SQRT3)  00062001
+         AER   FPR0,FPR2                                                00063001
+         AE    FPR2,RT3                CALC X*SQRT3-1 AS X(SQRT3-1)-1+X 00064001
+         DER   FPR0,FPR2               TO PROTECT SIGNIFICANT DIGITS    00065001
+         LA    R1,4(,R1)               INCR R1 BY 4                     00066001
+OK       LER   FPR4,FPR0               NOW MAGNITUDE OF REDUCED ARG IS  00067001
+         MER   FPR0,FPR0               LESS THAN TAN(PI/12)=0.26795     00068001
+         LER   FPR2,FPR0                                                00069001
+         ME    FPR0,C                  COMPUTE ANGLE BY                 00070001
+         LER   FPR6,FPR0                                                00071001
+         AE    FPR2,A                  ATAN(X)/X = D-C*XSQ+B/(XSQ+A)    00072001
+         LE    FPR0,B                                                   00073001
+         DER   FPR0,FPR2                                                00074001
+         SER   FPR0,FPR6                                                00075001
+         AE    FPR0,D                                                   00076001
+         MER   FPR0,FPR4                                                00077001
+         C     R1,KF8                  DEPENDING ON THE SECTION WHICH   00078001
+         BL    LABAA                   ANSWER BELONGS, ADD OR SUBTRACT  00079001
+         LCER  FPR0,FPR0               REDUCED ANSWER FROM A BASE ANGLE 00080001
+LABAA    AE    FPR0,ZERO(R1)                                            00081001
+         TM    SIGN,X'80'              SIGN OF ANS SHOULD AGREE WITH    00082001
+         BZ    LABBB                   SIGN OF ARG                      00083001
+         LCER  FPR0,FPR0                                                00084001
+*                                                                       00085001
+LABBB    RETURN (14,12)                RESTORE REGS AND RETURN          00086001
+*                                                                       00087001
+SIGN     DC    F'0'                                                     00088001
+ONE      DC    X'41100000'                                              00089001
+TAN15    DC    X'40449851'             TAN 15 DEGREES                   00090001
+RT3M1    DC    X'40BB67AF'             SQRT3-1                          00091001
+RT3      DC    X'411BB67B'             SQRT3                            00092001
+KF8      DC    F'8'                                                     00093001
+A        DC    X'41168A5E'             1.4087812                        00094001
+B        DC    X'408F239C'             0.55913709                       00095001
+C        DC    X'3FD35F49'             0.051604543                      00096001
+D        DC    X'409A6524'             0.60310579                       00097001
+*                                                                       00098001
+ZERO     DC    F'0'                *                                    00099001
+         DC    X'40860A92'         |   PI/6                             00100001
+         DC    X'411921FB'         |   PI/2                             00101001
+         DC    X'4110C152'         V   PI/3                             00102001
+*                                                                       00103001
+*        REGISTER EQUATES                                               00104001
+*                                                                       00105001
+         IEZREGS                                                        00106001
+*                                                                       00107001
+         END                                                            00108001

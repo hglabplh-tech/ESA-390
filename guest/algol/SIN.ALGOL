@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := SIN(0.5)
+'END'

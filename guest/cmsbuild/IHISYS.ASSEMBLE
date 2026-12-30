@@ -1,0 +1,830 @@
+SYS      TITLE 'IHISYSCT, SYSACT I/O SERVICE ROUTINES, ALGOL F LIB'     00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        CONSISTS OF 15 ROUTINES WITH DIFFERENT ACTIONS ON DATASET      00008001
+*        WHICH DEPENDING ON SECOND PARAMETER IN SYSACT                  00009001
+*                                                                       00010001
+*        ENTRY POINTS -                                                 00011001
+*        IHISYSCT - FROM GENERATED OBJECT MODULE                        00012001
+*                   LA   R1,PARMLIST                                    00013001
+*                   BALR R14,R15                                        00014001
+*                   DATA PASSED BY NAME                                 00015001
+*                                                                       00016001
+*        INPUT - SYSACT4 READS TWO RECORDS AFTER REPOSITIONING          00017001
+*                                                                       00018001
+*        OUTPUT - N/A                                                   00019001
+*                                                                       00020001
+*        EXTERNAL ROUTINES -                                            00021001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00022001
+*               - OPEN DATASET                                          00023001
+*               - CHANGE TO NEXT RECORD                                 00024001
+*               - CLOSE DATASET                                         00025001
+*               - CONVERT REAL TO INTEGER                               00026001
+*                                                                       00027001
+*        EXITS - NORMAL - RELOAD REGISTERS RETURN VIA R14               00028001
+*              - ERROR  -                                               00029001
+*                DATASET NUMBER OUT OF RANGE                      NO 0  00030001
+*                INCOMPATIBLE ACTIONS ON SAME DATASET             NO 2  00031001
+*                INPUT REQUEST BEYOND END OF DATASET              NO 5  00032001
+*                UNDEFINED FUNCTION NUMBER                        NO 9  00033001
+*                DATASET CLOSED                                   NO 10 00034001
+*                DATASET OPEN                                     NO 11 00035001
+*                QUANTITY IN SYSACT PROCEDURE MUST BE A VARIABLE  NO 12 00036001
+*                QUANTITY IN SYSACT PROCEDURE OUT OF RANGE        NO 13 00037001
+*                BACKWARD REPOSITIONING NOT DEFINED               NO 14 00038001
+*                BRANCH TO IHIFSA                                       00039001
+*                          L  R13,IHIFSA                                00040001
+*                          B  FSAERR+XX*4(R13)       XX  ERROR NO       00041001
+*                                                                       00042001
+*        TABLES/WORK AREAS - N/A                                        00043001
+*                                                                       00044001
+*        ATTRIBUTES - SERIALLY REUSABLE                                 00045001
+*                                                                       00046001
+*        NOTES -                                                        00047001
+*        THE OPERATION OF THIS MODULE DOES NOT DEPEND UPON A            00048001
+*        SPECIAL INTERNAL REPRESENTATION OF THE EXTERNAL                00049001
+*        CHARACTER SET                                                  00050001
+*                                                                       00051001
+*        REGISTERS                                                      00052001
+*        R1  -> PARAMETER LIST                                          00053001
+*        R5  -> DSTABLE ENTRY FOR DATASET                               00054001
+*        R6   = DATASET NUMBER                                          00055001
+*        R8  -> DCB AND DECB                                            00056001
+*        R12 -> FSA                                                     00057001
+*        R13 -> SAVE AREA IN FSA                                        00058001
+*        R14 -> RETURN                                                  00059001
+*        R15 -> ROUTINE SYSACT                                          00060001
+*                                                                       00061001
+IHISYSCT CSECT                                                          00062001
+SYDECB     DS    8F
+*                                                                       00063001
+*        FLOATING POINT REGISTER                                        00064001
+*                                                                       00065001
+FR0      EQU   0                                                        00066001
+*                                                                       00067001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00068001
+*                                                                       00069001
+*                                      DISPLACEMENT FOR -               00070001
+CI       EQU   0                       IHIIORCI                         00071001
+CL       EQU   4                       IHIIORCL                         00072001
+EV       EQU   8                       IHIIOREV                         00073001
+NX       EQU   12                      IHIIORNX                         00074001
+OP       EQU   16                      IHIIOROP                         00075001
+OQ       EQU   20                      IHIIOROQ                         00076001
+*                                                                       00077001
+         SAVE  (14,12),,'IHISYSCT LEVEL 2.1 &SYSDATE &SYSTIME'          00078001
+*                                                                       00079001
+         LR    R7,R15                  LOAD BASE REGISTER               00080001
+         USING IHISYSCT,R7                                              00081001
+         LR    R12,R13                 ADDR OF FIXED STORAGE AREA       00082001
+*                                      TO R12                           00083001
+         ST    R13,SAVEAR+4                                             00084001
+         LA    R13,SAVEAR                                               00085001
+         L     R15,IORLST(,R12)        R15 -> COMMON I/O ROUTINES       00086001
+         L     R15,EV(,R15)            EVALUATE DATASET NUMBER          00087001
+         BALR  R14,R15                                                  00088001
+*                                                                       00089001
+*        ON RETURN -                                                    00090001
+*        R6  = DATASET NUMBER                                           00091001
+*        R5 -> DSTABLE ENTRY                                            00092001
+*                                                                       00093001
+         USING DSTABLE,R5                                               00094001
+*                                                                       00095001
+*        EVALUATE SECOND PARAMETER FUNCTION                             00096001
+*                                                                       00097001
+         ICM   R2,B'1111',4(R1)                                         00098001
+         BNM   SYS1                                                     00099001
+         TM    OPTSW(R12),X'20'        CONVERSION TO INTEGER TEST PRE   00100001
+         BO    SYS11                   SHORT                            00101001
+         LD    FR0,0(,R2)              LONG                             00102001
+         B     SYS11A                                                   00103001
+*                                                                       00104001
+SYS11    LE    FR0,0(,R2)                                               00105001
+SYS11A   L     R15,IORLST(,R12)                                         00106001
+         L     R15,CI(,R15)                                             00107001
+         BALR  R14,R15                 CONVERT TO INTEGER               00108001
+         B     SYS1A                                                    00109001
+*                                                                       00110001
+SYS1     L     R0,0(,R2)                                                00111001
+SYS1A    LTR   R2,R0                                                    00112001
+         BNP   SYSERR9                 ZERO OR NEG, FUNCT OUT OF RANGE  00113001
+         C     R2,=F'15'               EXCEED FUNCTION RANGE            00114001
+         BH    SYSERR9                 YES, FUNCTION OUT OF RANGE       00115001
+         SLA   R2,2                    CONVERT TO OFFSET                00116001
+         L     R3,SYSVECT(R2)          R3 -> REQUESTED SYSACT ROUTINE   00117001
+*                                                                       00118001
+*        EVALUATE THIRD PARAMETER QUANTITY                              00119001
+*                                                                       00120001
+         SR    R9,R9                   ZERO REG USED AS FLAG            00121001
+         L     R2,8(,R1)                                                00122001
+         SLL   R2,1                                                     00123001
+         LTR   R2,R2                                                    00124001
+         BM    SYS11B                                                   00125001
+         LA    R9,1(,R9)               QUANTITY IS A VARIABLE           00126001
+SYS11B   SRL   R2,1                                                     00127001
+         N     R2,=X'00FFFFFF'                                          00128001
+         L     R4,0(,R2)                                                00129001
+*                                                                       00130001
+*        R3 -> REQUESTED SYSSACT                                        00131001
+*        R2 -> QUANTITY                                                 00132001
+*        R4  = QUANTITY                                                 00133001
+*        R9 EQUAL ONE IF QUANTITY IS A VARIABLE ELSE ZERO               00134001
+*                                                                       00135001
+         BR    R3                      BRANCH TO SYSACT ROUTINE         00136001
+*                                                                       00137001
+RETSYS   L     R13,SAVEAR+4                                             00138001
+*                                                                       00139001
+         RETURN (14,12)                RESTORE CALLERS REGS AND RETURN  00140001
+*                                                                       00141001
+SYSERR9  LR    R13,R12                 UNDEFINED FUNCTION NUMBER ERR9   00142001
+         B     FSAERR+9*4(R12)                                          00143001
+*                                                                       00144001
+*        BRANCH TO NEXTREC IN IHIIOR                                    00145001
+*                                                                       00146001
+NXREC    L     R15,IORLST(R12)                                          00147001
+         L     R15,NX(R15)                                              00148001
+         BR    R15                                                      00149001
+*                                                                       00150001
+*---------------------------------------------------------------------- 00151001
+*        ROUTINE SYSACT1                                                00152001
+*---------------------------------------------------------------------- 00153001
+*                                                                       00154001
+*        QUANTITY = R                                                   00155001
+*                                                                       00156001
+SYSACT1  TM    DSF,DS0                                                  00157001
+         BO    SYS1T1                                                   00158001
+SYSCLOSD LR    R13,R12                 DATASET IS CLOSED ERROR 10       00159001
+         B     FSAERR+10*4(R12)                                         00160001
+*                                                                       00161001
+SYS1T1   LTR   R9,R9                                                    00162001
+         BP    SYS1T2                                                   00163001
+SYSCONST LR    R13,R12                 QUANTITY SHOULD BE A VARIABLE    00164001
+         B     FSAERR+12*4(R12)        ERROR12                          00165001
+*                                                                       00166001
+SYS1T2   L     R4,R                                                     00167001
+         S     R4,RE                                                    00168001
+         AH    R4,P                                                     00169001
+         LA    R4,1(,R4)                                                00170001
+         ST    R4,0(,R2)                                                00171001
+         B     RETSYS                                                   00172001
+*                                                                       00173001
+*---------------------------------------------------------------------- 00174001
+*        ROUTINE SYSACT2                                                00175001
+*---------------------------------------------------------------------- 00176001
+*                                                                       00177001
+*        R = QUANTITY                                                   00178001
+*                                                                       00179001
+SYSACT2  LTR   R4,R4                                                    00180001
+         BP    SYSACT2A                                                 00181001
+         B     SYS2T1                                                   00182001
+*                                                                       00183001
+SYSACT2A CH    R4,P                                                     00184001
+         BNH   SYS2T1+6                                                 00185001
+SYS2T1   LR    R13,R12                                                  00186001
+         B     FSAERR+13*4(R12)        QUANTITY OUT OF RANGE ERROR 13   00187001
+*                                                                       00188001
+         TM    DSF,DS0                                                  00189001
+         BZ    SYSCLOSD                DATASET IS CLOSED                00190001
+         LR    R3,R4                                                    00191001
+         A     R3,RE                                                    00192001
+         SH    R3,P                                                     00193001
+         BCTR  R3,0                                                     00194001
+         S     R3,R                                                     00195001
+         BP    SYS2T2                                                   00196001
+*                                                                       00197001
+*        NEW CHARACTER POINTER LESS OR EQUAL R                          00198001
+*                                                                       00199001
+         TM    DSF,DS2                                                  00200001
+         BO    SYS2T3                                                   00201001
+         TM    DSF+1,DS10              DATASET OPENED BY SYSACT 12 ?    00202001
+         BO    SYS2T30                                                  00203001
+         TM    DSF,DS7                 EOD BEEN REACHED ?               00204001
+         BO    SYSEOD                                                   00205001
+         BAL   R14,NXREC               LAST I/O PROCEDURE WAS INPUT     00206001
+         TM    DSF,DS7                 END OF DATA REACHED ?            00207001
+         BZ    SYS2T1A                                                  00208001
+         LR    R3,R4                   QUANTITY = 1 ?                   00209001
+         BCT   R3,SYSEOD               NO, INPUT REQUEST BEYOND EOD     00210001
+SYS2T1A  A     R4,RE                                                    00211001
+         SH    R4,P                    ASSIGN A NEW VALUE TO CHARACTER  00212001
+         BCTR  R4,0                                                     00213001
+         ST    R4,R                                                     00214001
+         B     RETSYS                                                   00215001
+*                                                                       00216001
+SYS2T30  LTR   R6,R6                   DATASET NUMBER = 0 ?             00217001
+         BZ    SYSINCOM                YES, BRANCH                      00218001
+         OI    DSF,DS2                                                  00219001
+*                                                                       00220001
+*        LAST I/O PROCEDURE WAS OUTPUT                                  00221001
+*                                                                       00222001
+SYS2T3   L     R3,RE                                                    00223001
+         S     R3,R                                                     00224001
+         BZ    SYS2T31                                                  00225001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00226001
+         BALR  R14,R15                                                  00227001
+SYS2T31  BAL   R14,NXREC                                                00228001
+*                                                                       00229001
+         LR    R3,R4                                                    00230001
+         BCTR  R3,0                                                     00231001
+         LTR   R3,R3                                                    00232001
+         BZ    SYS2T32                                                  00233001
+         OI    DSF,DS3                                                  00234001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00235001
+         BALR  R14,R15                                                  00236001
+SYS2T32  L     R11,R                                                    00237001
+         AR    R4,R11                                                   00238001
+         BCTR  R4,0                    CHARACTER POINTER                00239001
+         ST    R4,R                    QUANTITY+R-1 ASSIGN TO R         00240001
+         B     RETSYS                                                   00241001
+*                                                                       00242001
+*        NEW CHARACTER POINTER GREATER THAN R                           00243001
+*                                                                       00244001
+SYS2T2   TM    DSF,DS2                                                  00245001
+         BO    SYS2T20                                                  00246001
+         TM    DSF+1,DS10              DS BEEN OPENED BY SYSACT 12 ?    00247001
+         BZ    SYS2T5                                                   00248001
+         LTR   R6,R6                   DATASET NUMBER = 0 ?             00249001
+         BZ    SYSINCOM                YES, BRANCH                      00250001
+         OI    DSF,DS2                                                  00251001
+SYS2T20  LR    R3,R4                   LAST I/O WAS OUTPUT              00252001
+         A     R3,RE                                                    00253001
+         S     R3,R                                                     00254001
+         OI    DSF,DS3                                                  00255001
+         SH    R3,P                                                     00256001
+         BCTR  R3,0                                                     00257001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00258001
+         BALR  R14,R15                                                  00259001
+*                                                                       00260001
+SYS2T5   TM    DSF,DS7                 EOD BEEN REACHED ?               00261001
+         BO    SYSEOD                                                   00262001
+SYS2T4   A     R4,RE                                                    00263001
+         SH    R4,P                    ASSIGN NEW VALUE TO CHAR POINTER 00264001
+         BCTR  R4,0                                                     00265001
+         ST    R4,R                                                     00266001
+         B     RETSYS                                                   00267001
+*                                                                       00268001
+*---------------------------------------------------------------------- 00269001
+*        ROUTINE SYSACT3                                                00270001
+*---------------------------------------------------------------------- 00271001
+*                                                                       00272001
+*        QUANTITY = S                                                   00273001
+*                                                                       00274001
+SYSACT3  TM    DSF,DS0                                                  00275001
+         BZ    SYSCLOSD                DATASET CLOSED ERROR10           00276001
+         LTR   R9,R9                                                    00277001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00278001
+         LH    R4,S                                                     00279001
+         ST    R4,0(,R2)                                                00280001
+         B     RETSYS                                                   00281001
+*                                                                       00282001
+*---------------------------------------------------------------------- 00283001
+*        ROUTINE SYSACT4                                                00284001
+*---------------------------------------------------------------------- 00285001
+*                                                                       00286001
+*        UNDEFINED IF DATASET SPLIT INTO SECTION BY SYSACT8 OR          00287001
+*        IF THE DATASET IS 0 OR 1                                       00288001
+*                                                                       00289001
+*        ACTION AFTER INPUT - S = QUANTITY                              00290001
+*                             R = 1                                     00291001
+*        ACTION AFTER OUTPUT - S = QUANTITY                             00292001
+*                              R = 1                                    00293001
+*        IF FORWARD SKIPPING FILL SKIPPED RECORDS WITH BLANKS           00294001
+*                                                                       00295001
+SYSACT4  L     R8,ADCB                                                  00296001
+         LTR   R4,R4                   TEST QUANTITY                    00297001
+         BP    SYS4T01                                                  00298001
+         LR    R13,R12                                                  00299001
+         B     FSAERR+13*4(R12)        QUANTITY OUT OF RANGE            00300001
+*                                                                       00301001
+SYS4T01  TM    DSF+1,DS9               DATASET SECTIONED ?              00302001
+         BO    SYSINCOM                                                 00303001
+         LTR   R2,R6                   DATASET NO = 1 OR 0 ?            00304001
+         BZ    SYSINCOM                                                 00305001
+         BCT   R2,SYS4T0                                                00306001
+         B     SYSINCOM                                                 00307001
+*                                                                       00308001
+SYS4T0   TM    DSF,DS0                 DATASET OPEN ?                   00309001
+         BZ    SYSCLOSD                                                 00310001
+         CH    R4,S                    QUANTITY > S ?                   00311001
+         BL    SYS4T2                  NO, LESS                         00312001
+         BE    SYS4T3                  NO, EQUAL                        00313001
+SYS4T1   TM    DSF,DS2                 LAST I/O OUTPUT ?                00314001
+         BO    SYS4T15                 YES, BRANCH TO SYS4T15           00315001
+*                                                                       00316001
+*        LAST I/O INPUT AND QUANTITY > S                                00317001
+*                                                                       00318001
+         TM    DSF+1,DS10              DS BEEN OPENED BY SYSACT 12 ?    00319001
+         BZ    SYS4T12                                                  00320001
+         OI    DSF,DS2                 DATASET OPEN FOR OUTPUT          00321001
+         B     SYS4T15                                                  00322001
+*                                                                       00323001
+SYS4T12  LA    R15,SYSNOT              QUANTITY IN NOTTAB ?             00324001
+         BALR  R14,R15                                                  00325001
+         TM    DSF,DS7                 EOD BEEN REACHED ?               00326001
+         BO    SYSEOD                                                   00327001
+         LTR   R3,R3                                                    00328001
+         BP    SYS4T21                 YES, BRANCH TO SYS4T21           00329001
+SYS4T13  TM    DSF,DS7                 END OF DATA BEEM REACHED ?       00330001
+         BO    SYSEOD                                                   00331001
+         BAL   R14,NXREC               GET NEXT RECORD                  00332001
+         CH    R4,S                    QUANTITY = S ?                   00333001
+         BNE   SYS4T13                                                  00334001
+         B     RETSYS                                                   00335001
+*                                                                       00336001
+*        LAST I/O OUTPUT AND QUANTITY > S                               00337001
+*                                                                       00338001
+SYS4T15  L     R3,RE                   FILL RECORD WITH BLANKS          00339001
+         S     R3,R                                                     00340001
+         BZ    SYS4T14                                                  00341001
+         LA    R15,SYBLANK                                              00342001
+         BALR  R14,R15                                                  00343001
+SYS4T14  BAL   R14,NXREC                                                00344001
+         CH    R4,S                    QUANTITY = S ?                   00345001
+         BNE   SYS4T15                                                  00346001
+         B     RETSYS                                                   00347001
+*                                                                       00348001
+SYS4T2   LA    R15,SYSNOT              QUANTITY IN NOTTAB ?             00349001
+         BALR  R14,R15                                                  00350001
+         LTR   R3,R3                                                    00351001
+         BZ    SYSERR14                NO BACKWARD REP. NOT DEFINED     00352001
+         TM    DSF,DS2                 LAST I/O OUTPUT ?                00353001
+         BO    SYS4T24                                                  00354001
+*                                                                       00355001
+*        LAST I/O INPUT AND QUANTITY < S                                00356001
+*                                                                       00357001
+         OI    DSF,DS5                 DS5=1                            00358001
+         NI    DSF,255-DS6-DS7         SET DS6 AND DS7 = 0              00359001
+SYS4T21  OI    DSF+1,DS8               DS8=1                            00360001
+         USING IHADCB,R8                                                00361001
+*                                                                       00362001
+         CHECK SYDECB                                                   00363001
+*                                                                       00364001
+         NI    DSF+1,255-DS8           SET DS8=0                        00365001
+SYS4T22  LR    R0,R10                                                   00366001
+         LR    R1,R8                                                    00367001
+*                                                                       00368001
+         POINT (1),(0)                                                  00369001
+*                                                                       00370001
+         L     R2,NBB                                                   00371001
+*                                                                       00372001
+         READ  SYDECB,SF,(R8),(R2)                                      00373001
+*                                                                       00374001
+         L     R2,BB                                                    00375001
+         AH    R2,BL                                                    00376001
+         ST    R2,RE                                                    00377001
+         LR    R2,R4                                                    00378001
+         BCTR  R2,0                                                     00379001
+         STH   R2,S                    S = QUANTITY - 1                 00380001
+         BAL   R14,NXREC                                                00381001
+         TM    DSF,DS1                 DATASET BLOCKED ?                00382001
+         BO    RETSYS                                                   00383001
+         SR    R2,R2                   YES, EVALUATE NUMBER OF FIRST    00384001
+         L     R3,BL                   RECORD IN THE BLOCK =            00385001
+         SRL   R3,16                   ENTIER((QUANTITY-1)/(BLKLTH/     00386001
+         L     R1,S                    RECLNTH))*(BLKLNTH/RECLNTH)+1    00387001
+         SLL   R1,16                                                    00388001
+         SRL   R1,16                                                    00389001
+         DR    R2,R1                                                    00390001
+         LR    R1,R3                                                    00391001
+         SR    R2,R2                                                    00392001
+         LR    R3,R4                                                    00393001
+         BCTR  R3,0                                                     00394001
+         DR    R2,R1                                                    00395001
+         MR    R2,R1                                                    00396001
+         LA    R3,1(R3)                                                 00397001
+         STH   R3,S                                                     00398001
+SYS4T23  CH    R4,S                    QUANTITY = S ?                   00399001
+         BE    RETSYS                                                   00400001
+         BAL   R14,NXREC                                                00401001
+         B     SYS4T23                                                  00402001
+*                                                                       00403001
+*        LAST I/O WAS OUTPUT AND QUANTITY < S                           00404001
+*                                                                       00405001
+SYS4T24  TM    DSF,DS1                 DATASET BLOCKED ?                00406001
+         BO    SYS4T25                                                  00407001
+         L     R3,BB                                                    00408001
+         AH    R3,BL                                                    00409001
+         ST    R3,RE                                                    00410001
+SYS4T25  L     R3,RE                   FILL BLOCK WITH BLANKS           00411001
+         S     R3,R                                                     00412001
+         BZ    SYS4T26                                                  00413001
+         LA    R15,SYBLANK                                              00414001
+         BALR  R14,R15                                                  00415001
+SYS4T26  BAL   R14,NXREC                                                00416001
+*                                                                       00417001
+SYS4T27  CHECK SYDECB                                                   00418001
+*                                                                       00419001
+         CLOSE ((R8),LEAVE),TYPE=T     SET END OF DATA MARK             00420001
+*                                                                       00421001
+         OI    DSF,DS5                                                  00422001
+         NI    DSF,255-DS2-DS6         SET DS2 AND DS6 = 0              00423001
+         B     SYS4T22                 WAS LAST I/O OUTPUT              00424001
+*                                                                       00425001
+SYS4T3   TM    DSF,DS2                                                  00426001
+         BZ    SYS4T31                                                  00427001
+*                                                                       00428001
+*        LAST I/O OUTPUT AND QUANTITY = S                               00429001
+*                                                                       00430001
+         OI    DSF,DS4                                                  00431001
+         L     R3,BB                                                    00432001
+         AH    R3,BL                                                    00433001
+         ST    R3,RE                                                    00434001
+         S     R3,R                    FILL BLOCK WITH BLANKS           00435001
+         BZ    SYS4T33                                                  00436001
+         LA    R15,SYBLANK                                              00437001
+         BALR  R14,R15                                                  00438001
+SYS4T33  BAL   R14,NXREC               WRITE BLOCK                      00439001
+         LA    R15,SYSNOT              MAKE NOTTAB ENTRY                00440001
+         BALR  R14,R15                                                  00441001
+         B     SYS4T27                                                  00442001
+*                                                                       00443001
+*        LAST I/O INPUT AND QUANTITY = S                                00444001
+*                                                                       00445001
+SYS4T31  L     R2,RE                                                    00446001
+         SH    R2,P                                                     00447001
+         ST    R2,R                    RESET CHARACTER POINTER          00448001
+         B     RETSYS                                                   00449001
+*                                                                       00450001
+SYSEOD   LR    R13,R12                                                  00451001
+         B     FSAERR+5*4(R12)                                          00452001
+*                                                                       00453001
+*        SCAN NOTTAB IN ORDER TO FIND OUT IF AN ENTRY HAS BEEN          00454001
+*        MADE FOR QUANTITY                                              00455001
+*        IF YES R3 IS SET TO ONE, ADDR OF NOTEADR IN R10                00456001
+*                                                                       00457001
+SYSNOT   L     R3,ANOTTAB(R12)                                          00458001
+         LR    R10,R3                                                   00459001
+SYSNOT1  C     R10,0(,R3)                                               00460001
+         BE    SYSNOT2                                                  00461001
+         LA    R10,8(,R10)                                              00462001
+         LR    R2,R6                                                    00463001
+         CH    R2,0(,R10)                                               00464001
+         BNE   SYSNOT1                                                  00465001
+         CH    R4,2(,R10)                                               00466001
+         BNE   SYSNOT1                                                  00467001
+         SR    R3,R3                                                    00468001
+         LA    R3,1(,R3)                                                00469001
+         LA    R10,4(,R10)                                              00470001
+         BR    R14                                                      00471001
+*                                                                       00472001
+SYSNOT2  SR    R3,R3                                                    00473001
+         BR    R14                                                      00474001
+*                                                                       00475001
+SYSERR14 LR    R13,R12                 BACKWARD REPOSITIONING NOT       00476001
+         B     FSAERR+14*4(R12)        DEFINED                          00477001
+*                                                                       00478001
+*---------------------------------------------------------------------- 00479001
+*        ROUTINE SYSACT5                                                00480001
+*---------------------------------------------------------------------- 00481001
+*                                                                       00482001
+*        QUANTITY = P                                                   00483001
+*                                                                       00484001
+SYSACT5  TM    DSF,DS0                                                  00485001
+         BZ    SYSCLOSD                DATASET CLOSED ERROR10           00486001
+         LTR   R9,R9                                                    00487001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00488001
+         LH    R4,P                                                     00489001
+         ST    R4,0(,R2)                                                00490001
+         B     RETSYS                                                   00491001
+*                                                                       00492001
+*---------------------------------------------------------------------- 00493001
+*        ROUTINE SYSACT6                                                00494001
+*---------------------------------------------------------------------- 00495001
+*                                                                       00496001
+*        P = QUANTITY                                                   00497001
+*        DATASET HAS TO BE CLOSED                                       00498001
+*                                                                       00499001
+SYSACT6  TM    DSF,DS0                                                  00500001
+         BO    SYSOPEN                                                  00501001
+         LTR   R4,R4                   TEST QUANTITY                    00502001
+         BNP   SYSQOUTR                MINUS OR ZERO                    00503001
+         C     R4,=F'32760'                                             00504001
+         BH    SYSQOUTR                TOO GREAT                        00505001
+         STH   R4,P                                                     00506001
+         B     RETSYS                                                   00507001
+*                                                                       00508001
+SYSOPEN  LR    R13,R12                 DATASET IS OPEN ERROR 11         00509001
+         B     FSAERR+11*4(R12)                                         00510001
+*                                                                       00511001
+*---------------------------------------------------------------------- 00512001
+*        ROUTINE SYSACT7                                                00513001
+*---------------------------------------------------------------------- 00514001
+*                                                                       00515001
+*        QUANTITY = Q                                                   00516001
+*                                                                       00517001
+SYSACT7  LTR   R9,R9                                                    00518001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00519001
+         SR    R4,R4                                                    00520001
+         IC    R4,Q                                                     00521001
+         ST    R4,0(,R2)                                                00522001
+         B     RETSYS                                                   00523001
+*                                                                       00524001
+*---------------------------------------------------------------------- 00525001
+*        ROUTINE SYSACT8                                                00526001
+*---------------------------------------------------------------------- 00527001
+*                                                                       00528001
+*        Q = QUANTITY                                                   00529001
+*        DATASET HAS TO BE CLOSED                                       00530001
+*        ASSIGNING A VALUE TO Q                                         00531001
+*                                                                       00532001
+SYSACT8  TM    DSF,DS0                                                  00533001
+         BO    SYSOPEN                 DATASET IS OPEN ERROR11          00534001
+         LTR   R6,R6                   DATASET 0 ?                      00535001
+         BZ    SYSINCOM                YES, INCOMPATIBLE ACTION         00536001
+         LTR   R3,R4                   TEST QUANTITY                    00537001
+         BNP   SYSQOUTR                MINUS OR ZERO                    00538001
+         S     R3,KF256                                                 00539001
+         BP    SYSQOUTR                                                 00540001
+         BZ    SYSQOUTR                                                 00541001
+         STC   R4,Q                                                     00542001
+         OI    DSF+1,DS9               RECORD CONTAIN CNTL CHARACTER    00543001
+         B     RETSYS                                                   00544001
+*                                                                       00545001
+SYSDSN0  LR    R13,R12                 DATASET NUMBER OUT OF RANGE      00546001
+         B     FSAERR(R12)                                              00547001
+*                                                                       00548001
+SYSQOUTR LR    R13,R12                 QUANTITY OUT OF RANGE ERROR 13   00549001
+         B     FSAERR+13*4(R12)                                         00550001
+*                                                                       00551001
+KF256    DC    F'256'                                                   00552001
+*                                                                       00553001
+*---------------------------------------------------------------------- 00554001
+*        ROUTINE SYSACT9                                                00555001
+*---------------------------------------------------------------------- 00556001
+*                                                                       00557001
+*        QUANTITY = K                                                   00558001
+*                                                                       00559001
+SYSACT9  LTR   R9,R9                                                    00560001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00561001
+         SR    R4,R4                                                    00562001
+         IC    R4,K                                                     00563001
+         ST    R4,0(,R2)                                                00564001
+         B     RETSYS                                                   00565001
+*                                                                       00566001
+*---------------------------------------------------------------------- 00567001
+*        ROUTINE SYSACT10                                               00568001
+*---------------------------------------------------------------------- 00569001
+*                                                                       00570001
+*        K = QUANTITY                                                   00571001
+*        ASSIGN NUMBER OF BLANK DELIMTERS                               00572001
+*                                                                       00573001
+SYSACT10 LTR   R4,R4                   TEST QUANTITY                    00574001
+         BNP   SYSQOUTR                MINUS OR ZERO                    00575001
+         C     R4,KF256                                                 00576001
+         BNL   SYSQOUTR                TOO GREAT                        00577001
+         STC   R4,K                                                     00578001
+         B     RETSYS                                                   00579001
+*                                                                       00580001
+*---------------------------------------------------------------------- 00581001
+*        ROUTINE SYSACT11                                               00582001
+*---------------------------------------------------------------------- 00583001
+*                                                                       00584001
+*        ASSIGN VALUE TO QUANTITY FOR DEFINING IF DATASET OPEN          00585001
+*        OR CLOSED                                                      00586001
+*                                                                       00587001
+SYSACT11 LTR   R9,R9                                                    00588001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00589001
+         SR    R4,R4                                                    00590001
+         TM    DSF,DS0                                                  00591001
+         BZ    SYS11T1                 DATASET IS CLOSED                00592001
+         LA    R4,1(,R4)                                                00593001
+         TM    DSF,DS7                                                  00594001
+         BO    SYS11T2                 DS7 EQUAL 1                      00595001
+         TM    DSF,DS2                                                  00596001
+         BO    SYS11T1                 OUTPUT                           00597001
+         TM    DSF,DS1                                                  00598001
+         BO    SYS11T1                 UNBLOCKED                        00599001
+         L     R11,R                                                    00600001
+         L     R1,RE                                                    00601001
+         SH    R1,P                                                     00602001
+         CR    R1,R11                                                   00603001
+         BNE   SYS11T1                 R NOT EQUAL RE MINUS P           00604001
+         L     R1,BB                                                    00605001
+         AH    R1,BL                                                    00606001
+         SR    R1,R11                                                   00607001
+SYS11T3  CLI   0(R11),C' '                                              00608001
+         BNE   SYS11T1                 CHARACTER NOT BLANK              00609001
+         LA    R11,1(R11)                                               00610001
+         BCT   R1,SYS11T3                                               00611001
+         L     R8,ADCB                                                  00612001
+*                                                                       00613001
+         CHECK SYDECB                                                   00614001
+*                                                                       00615001
+         TM    DSF,DS7                                                  00616001
+         BZ    SYS11T1                 NO END OF DATA                   00617001
+SYS11T2  LNR   R4,R4                                                    00618001
+SYS11T1  ST    R4,0(,R2)                                                00619001
+         B     RETSYS                                                   00620001
+*                                                                       00621001
+*---------------------------------------------------------------------- 00622001
+*        ROUTINE SYSACT12                                               00623001
+*---------------------------------------------------------------------- 00624001
+*                                                                       00625001
+*        OPEN OR CLOSE DATASET                                          00626001
+*                                                                       00627001
+SYSACT12 LTR   R4,R4                                                    00628001
+         BZ    SYS12T1                                                  00629001
+         BCT   R4,SYSQOUTR             QUANTITY OUT OF RANGE            00630001
+         TM    DSF,DS0                 ROUTINE SHOULD PERFORM OPEN      00631001
+         BO    SYS12T2                 DATASET WAS OPEN ALREADY         00632001
+         OI    DSF+1,DS10              DS10=1 DS OPENED BY SYSACT 12    00633001
+         L     R15,IORLST(R12)                                          00634001
+         L     R15,OQ(R15)             OPEN DATASET                     00635001
+         BALR  R14,R15                                                  00636001
+         B     RETSYS                                                   00637001
+*                                                                       00638001
+SYS12T1  TM    DSF,DS0                 ROUTINE SHOULD PERFORM CLOSE     00639001
+         BZ    SYS12T2                 DATASET WAS CLOSED ALREADY       00640001
+         L     R15,IORLST(R12)                                          00641001
+         L     R15,CL(,R15)                                             00642001
+         BALR  R14,R15                                                  00643001
+SYS12T2  B     RETSYS                                                   00644001
+*                                                                       00645001
+*---------------------------------------------------------------------- 00646001
+*        ROUTINE SYSACT13                                               00647001
+*---------------------------------------------------------------------- 00648001
+*                                                                       00649001
+*        QUANTITY = S                                                   00650001
+*        SETTING DS4 FLAG USED BY A LATER SYSACT4 FOR AN ENTRY          00651001
+*        TO NOTTAB                                                      00652001
+*                                                                       00653001
+SYSACT13 TM    DSF,DS0                                                  00654001
+         BZ    SYSCLOSD                DATASET IS CLOSED ERROR10        00655001
+         TM    DSF+1,DS9               DATASET SECTIONED ?              00656001
+         BO    SYSINCOM                YES, INCOMPATIBLE ACTION         00657001
+         LTR   R3,R6                   DATASET NO = 1 OR 0 ?            00658001
+         BZ    SYSINCOM                                                 00659001
+         BCT   R3,SYS13T1                                               00660001
+*                                                                       00661001
+SYSINCOM LR    R13,R12                 INCOMPATIBLE ACTION ON THE SAME  00662001
+         B     FSAERR+2*4(R12)         DATASET                          00663001
+*                                                                       00664001
+SYS13T1  LTR   R9,R9                                                    00665001
+         BZ    SYSCONST                QUANTITY NOT A VARIABLE ERR 12   00666001
+         LH    R4,S                                                     00667001
+         ST    R4,0(,R2)                                                00668001
+         OI    DSF,DS4                 SET FLAG DS4                     00669001
+         B     RETSYS                                                   00670001
+*                                                                       00671001
+*---------------------------------------------------------------------- 00672001
+*        ROUTINE SYSACT14                                               00673001
+*---------------------------------------------------------------------- 00674001
+*                                                                       00675001
+*        SKIPS RECORDS OR FILLS THEM BY BLANKS, DEPENDING ON THE        00676001
+*        LAST I/O PROCEDURE                                             00677001
+*                                                                       00678001
+SYSACT14 LTR   R4,R4                                                    00679001
+         BNP   SYSQOUTR                QUANTITY OUT OF RANGE ERROR13    00680001
+         TM    DSF,DS0                                                  00681001
+         BZ    SYSCLOSD                                                 00682001
+SYS14T1  AH    R4,S                                                     00683001
+         TM    Q,X'FF'                                                  00684001
+         BZ    SYS14T2                                                  00685001
+*                                                                       00686001
+*        SECTIONED FORMAT ONLY OUTPUT POSSIBLE                          00687001
+*                                                                       00688001
+         SR    R2,R2                                                    00689001
+         IC    R2,Q                                                     00690001
+         CR    R4,R2                                                    00691001
+         BNH   SYS14T2                                                  00692001
+         L     R3,RE                                                    00693001
+         S     R3,R                    NUMBER OF BLANKS IN R3           00694001
+         BZ    SYS14T11                                                 00695001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00696001
+         BALR  R14,R15                                                  00697001
+SYS14T11 MVC   S+1(1),Q                                                 00698001
+         OI    DSF,DS2                 OUTPUT                           00699001
+         BAL   R14,NXREC               SKIP TO BEGIN OF NEXT SECTION    00700001
+         B     RETSYS                                                   00701001
+*                                                                       00702001
+*        NOT SECTIONED FORMAT OR QUANTITY LESS OR EQUAL Q               00703001
+*                                                                       00704001
+SYS14T2  TM    DSF,DS2                                                  00705001
+         BZ    SYS14T4                 LAST I/O WAS INPUT               00706001
+SYS14T3  L     R3,RE                                                    00707001
+         S     R3,R                                                     00708001
+         BZ    SYS14T5                                                  00709001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00710001
+         BALR  R14,R15                                                  00711001
+SYS14T5  BAL   R14,NXREC                                                00712001
+         CH    R4,S                                                     00713001
+         BNE   SYS14T3                                                  00714001
+         B     RETSYS                                                   00715001
+*                                                                       00716001
+*        INPUT                                                          00717001
+*                                                                       00718001
+SYS14T4  TM    DSF+1,DS10              DS BEEN OPENED BY SYSACT 12 ?    00719001
+         BO    SYS14T7                                                  00720001
+*                                                                       00721001
+*        ONLY INPUT READ THE FOLLWING UNTIL RECORD POINTER S            00722001
+*        EQUALS QUANTITY                                                00723001
+*                                                                       00724001
+SYS14T6  TM    DSF,DS7                 EOD BEEN REACHED ?               00725001
+         BO    SYSEOD                                                   00726001
+         BAL   R14,NXREC                                                00727001
+         CH    R4,S                                                     00728001
+         BE    RETSYS                                                   00729001
+         B     SYS14T6                                                  00730001
+*                                                                       00731001
+SYS14T7  LTR   R6,R6                   DATASET NUMBER = 0 ?             00732001
+         BZ    SYSINCOM                YES, BRANCH                      00733001
+         OI    DSF,DS2                 OUTPUT                           00734001
+         B     SYS14T3                                                  00735001
+*                                                                       00736001
+*---------------------------------------------------------------------- 00737001
+*        ROUTINE SYSACT15                                               00738001
+*---------------------------------------------------------------------- 00739001
+*                                                                       00740001
+*        SKIP TO RECORD EQUAL QUANTITY IN NEXT SECTION IF DATA          00741001
+*        IS NOT SECTIONED. SYSACT14 IS INVOKED                          00742001
+*                                                                       00743001
+SYSACT15 LTR   R4,R4                                                    00744001
+         BNP   SYSQOUTR                QUANTITY OUT OF RANGE ERROR13    00745001
+         TM    DSF,DS0                                                  00746001
+         BZ    SYSCLOSD                                                 00747001
+         TM    Q,X'FF'                                                  00748001
+         BZ    SYS14T1                 DATA IS NOT SECTIONED SYSACT14   00749001
+*                                      IS INVOKED                       00750001
+         SR    R3,R3                                                    00751001
+         IC    R3,Q                                                     00752001
+         CR    R4,R3                                                    00753001
+         BH    SYSQOUTR                                                 00754001
+         L     R3,RE                                                    00755001
+         S     R3,R                    FILL RECORD WITH BLANKS          00756001
+         BZ    SYS15T0                                                  00757001
+         LA    R15,SYBLANK             FILL RECORD WITH BLANKS          00758001
+         BALR  R14,R15                                                  00759001
+SYS15T0  MVC   S+1(1),Q                                                 00760001
+         OI    DSF,DS2                 OUTPUT                           00761001
+         BAL   R14,NXREC                                                00762001
+         LR    R3,R4                                                    00763001
+         BCT   R3,SYS14T3                                               00764001
+*                                                                       00765001
+SYS15T1  B     RETSYS                  QUANTITY EQUALS ONE              00766001
+*                                      FIRST RECORD IN NEXT SECTION     00767001
+*                                                                       00768001
+*        SYBLANK FILL RECORD WITH BLANKS                                00769001
+*                                                                       00770001
+SYBLANK  L     R11,R                                                    00771001
+SYBLANK1 MVI   0(R11),C' '                                              00772001
+         LA    R11,1(,R11)                                              00773001
+         BCT   R3,SYBLANK1                                              00774001
+         BR    R14                                                      00775001
+*                                                                       00776001
+*        CONSTANTS                                                      00777001
+*                                                                       00778001
+SAVEAR   DC    18F'0'                  SAVEAREA                         00779001
+*                                                                       00780001
+         LTORG                                                          00781001
+*                                                                       00782001
+*        SYSACT VECTOR TABLE                                            00783001
+*                                                                       00784001
+SYSVECT  DS    A(0)                                                     00785001
+         DC    A(SYSACT1)                                               00786001
+         DC    A(SYSACT2)                                               00787001
+         DC    A(SYSACT3)                                               00788001
+         DC    A(SYSACT4)                                               00789001
+         DC    A(SYSACT5)                                               00790001
+         DC    A(SYSACT6)                                               00791001
+         DC    A(SYSACT7)                                               00792001
+         DC    A(SYSACT8)                                               00793001
+         DC    A(SYSACT9)                                               00794001
+         DC    A(SYSACT10)                                              00795001
+         DC    A(SYSACT11)                                              00796001
+         DC    A(SYSACT12)                                              00797001
+         DC    A(SYSACT13)                                              00798001
+         DC    A(SYSACT14)                                              00799001
+         DC    A(SYSACT15)                                              00800001
+*                                                                       00801001
+*        DSTABLE                                                        00802001
+*                                                                       00803001
+         DSTABLE  DSECT=YES                                             00804001
+*                                                                       00805001
+*        DSECT FOR ADDRESSING DECB                                      00806001
+*                                                                       00807001
+         PRINT NOGEN                                                    00808001
+*                                                                       00809001
+         DCBD  DSORG=BS,DEVD=DA                                         00810001
+DCBSYNAD EQU   IHADCB+48
+DCBRECFM EQU   IHADCB+36
+DCBRECF  EQU   128
+DCBRECCA EQU   4
+DCBRECBR EQU   16
+DCBIOBA  EQU   IHADCB+28
+DCBMACRF EQU   IHADCB+50
+*                                                                       00811001
+         PRINT GEN                                                      00812001
+*                                                                       00813001
+         DS    8F
+*                                                                       00815001
+FAS      DSECT                                                          00816001
+*                                                                       00817001
+         COPY  FSAREA                                                   00818001
+*                                                                       00819001
+         IEZREGS                                                        00820001
+*                                                                       00821001
+         END                                                            00822001

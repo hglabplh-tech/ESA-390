@@ -26,8 +26,21 @@ do i = 1 to words(units)
   'ASSEMBLE' unit src '(LEGACY' unit work policy libs
   if rc <> 0 then exit rc
 end
-say 'ASSEMBLE IHIFSA'
-'ASSEMBLE IHIFSA' src '(LEGACY IHIFSAIN' dest policy
+scratch = work
+if src = 'P' & work = 'B' then scratch = 'A'
+rt = 'IHIFSA IHIERM IHIERR IHIFDD IHIFDI IHIFII IHIFRI'
+rt = rt 'IHIFRR IHIGPR IHIIAR IHIIBA IHIIBO IHIIDE IHIIOR'
+rt = rt 'IHIISY IHILAT IHILEX IHILLO IHILOR IHILSC IHILSQ'
+rt = rt 'IHIOAR IHIOBA IHIOBO IHIOIN IHIOST IHIOSY IHIOTA'
+rt = rt 'IHIPTT IHISAT IHISEX IHISLO IHISOR IHISSC IHISSQ'
+rt = rt 'IHISYS'
+do k = 1 to words(rt)
+  unit = word(rt,k)
+  say 'ASSEMBLE' unit
+  'ASSEMBLE' unit src '(LEGACY' unit scratch policy 'DSTABLE IHIENTRY'
+  if rc <> 0 then exit rc
+end
+'GENMOD IHIFSAIN' dest '(LIBRARY' src scratch policy
 if rc <> 0 then exit rc
 do j = 1 to 2
   driver = word('ALGMVS ALGOL',j)

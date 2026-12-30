@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := SQRT(9.0)
+'END'

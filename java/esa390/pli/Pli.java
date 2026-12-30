@@ -422,7 +422,7 @@ public final class Pli {
     boolean valid =
         switch (name) {
           case "RXREGISTER" -> n == 4 || n == 5;
-          case "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
+          case "WEBREQ", "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
                   "PANELVALUE",
                   "PANELNAME",
                   "PANELGET",
@@ -2555,6 +2555,7 @@ public final class Pli {
     if (name.equals("LSTPUT"))
       return Integer.parseInt(f.vm.device.invoke("lstput", "LIST", str(a[0]) + (char)0 + str(a[1]))[0]);
     if (name.equals("LSTOPEN")) return Integer.parseInt(f.vm.device.invoke("lstopen", "LIST", str(a[0]))[0]);
+    if (name.equals("WEBREQ")) return esa390.c.WebRequest.call(str(a[0]));
     if (name.equals("LSTGET")) return f.vm.device.invoke("lstget", "LIST", str(a[0]))[0];
     if (name.startsWith("PANEL")) return f.vm.panel(name, a);
     switch (name) {

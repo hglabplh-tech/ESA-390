@@ -1,0 +1,172 @@
+/* REXX - Run on a disposable CMS A disk only. */
+parse upper arg target
+if target = "" then target = "CHECK"
+address CMS
+if target = "MODULE" then do
+  "ASSEMBLE S48CLI A (LEGACY S48CLI A NEW"
+  if rc <> 0 then exit rc
+  "LOAD S48CLI"
+  if rc <> 0 then exit rc
+  "GENMOD S48CLI A (NEW"
+  exit rc
+end
+if target = "CORE" then do
+  say 'CC S48V000 A (OBJECT MAP'
+  'CC S48V000 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V001 A (OBJECT MAP'
+  'CC S48V001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V006 A (OBJECT MAP'
+  'CC S48V006 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V007 A (OBJECT MAP'
+  'CC S48V007 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48E001 A (OBJECT MAP'
+  'CC S48E001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48E002 A (OBJECT MAP'
+  'CC S48E002 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  exit 0
+end
+if target = "VM" then do
+  say 'CC S48V000 A (OBJECT MAP'
+  'CC S48V000 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V001 A (OBJECT MAP'
+  'CC S48V001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V002 A (OBJECT MAP'
+  'CC S48V002 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V003 A (OBJECT MAP'
+  'CC S48V003 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V004 A (OBJECT MAP'
+  'CC S48V004 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V005 A (OBJECT MAP'
+  'CC S48V005 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V006 A (OBJECT MAP'
+  'CC S48V006 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V007 A (OBJECT MAP'
+  'CC S48V007 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V008 A (OBJECT MAP'
+  'CC S48V008 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V009 A (OBJECT MAP'
+  'CC S48V009 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V010 A (OBJECT MAP'
+  'CC S48V010 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V011 A (OBJECT MAP'
+  'CC S48V011 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48V012 A (OBJECT MAP'
+  'CC S48V012 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  exit 0
+end
+if target = "EXT" then do
+  say 'CC S48E000 A (OBJECT MAP'
+  'CC S48E000 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48E001 A (OBJECT MAP'
+  'CC S48E001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48E002 A (OBJECT MAP'
+  'CC S48E002 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48E003 A (OBJECT MAP'
+  'CC S48E003 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  exit 0
+end
+if target = "POSIX" then do
+  say 'CC S48P000 A (OBJECT MAP'
+  'CC S48P000 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P001 A (OBJECT MAP'
+  'CC S48P001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P002 A (OBJECT MAP'
+  'CC S48P002 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P003 A (OBJECT MAP'
+  'CC S48P003 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P004 A (OBJECT MAP'
+  'CC S48P004 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P005 A (OBJECT MAP'
+  'CC S48P005 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P006 A (OBJECT MAP'
+  'CC S48P006 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P007 A (OBJECT MAP'
+  'CC S48P007 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P008 A (OBJECT MAP'
+  'CC S48P008 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48P009 A (OBJECT MAP'
+  'CC S48P009 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  exit 0
+end
+if target = "OS" then do
+  say 'CC S48O000 A (OBJECT MAP'
+  'CC S48O000 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O001 A (OBJECT MAP'
+  'CC S48O001 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O002 A (OBJECT MAP'
+  'CC S48O002 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O003 A (OBJECT MAP'
+  'CC S48O003 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O004 A (OBJECT MAP'
+  'CC S48O004 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O005 A (OBJECT MAP'
+  'CC S48O005 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O006 A (OBJECT MAP'
+  'CC S48O006 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O007 A (OBJECT MAP'
+  'CC S48O007 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O008 A (OBJECT MAP'
+  'CC S48O008 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O009 A (OBJECT MAP'
+  'CC S48O009 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  say 'CC S48O010 A (OBJECT MAP'
+  'CC S48O010 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  exit 0
+end
+if target = "CHECK" then do
+  'CC S48V012 A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  'CC S48TEST A (OBJECT MAP'
+  if rc <> 0 then exit rc
+  'CLINK S48CHECK A S48TEST S48V012'
+  if rc <> 0 then exit rc
+  'CRUN S48CHECK A'
+  if rc <> 0 then exit rc
+  exit 0
+end
+say 'S48MAKE CHECK CORE MODULE VM EXT POSIX OS - choose one target'
+exit 24

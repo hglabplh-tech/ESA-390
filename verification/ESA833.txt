@@ -1,0 +1,176 @@
+ESA/390 0.83.3 regression. Linux x86-64, JDK 21, Xvfb 1920x1080.
+Disposable states only. No native Mac or Windows test.
+98fec546d2adc1fe8b7a9e931375292544ea76b65f77098d1d78e7eadc8ff50c  ESA832-Full.zip
+08d0e5bd8988be840f29f245439532401d2d606d8038418205728e070793dc5f  rel833/ESA390-0.83.3.jar
+Full suite on the supplied JAR, HEADLESS=false
+Desktop probe passed for /workspace/scratch/7bf286409fd2/gui/usr/lib/jvm/java-21-openjdk-amd64
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.macro828-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.os829-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+Supplementary Robot and GUI runs
+Running robot-filelist on a graphical desktop with java.awt.Robot
+{:test 1, :pass 5, :fail 0, :error 0}
+Running five-foreground-windows on a graphical desktop with java.awt.Robot
+{:test 1, :pass 21, :fail 0, :error 0}
+GUI RELEASE and HELP passed
+Additional prefix checks, repeated with identical output on the offline patch rebuild. Last four lines are expected validation errors.
+PFXFILES [type] [Hello TYPE DEMO1 DATA A RC 0]
+PFXFILES [[SHOW ONE TYPE]] [SHOW DEMO1 DATA A ONE World TYPE DEMO2 DATA A RC 0]
+PFXFILES [TYPE EXTRA] [TYPE takes no options]
+PFXFILES [DELETE] [Rejected DELETE]
+PFXFILES [:pf3] []
+PFXFILES [:enter] [Selected DEMO1 DATA A]
+PFXDYN [:pf8 SHOW EXTRA] [SHOW DEMO16 DATA A EXTRA]
+PFXDYN [:pf8 :pf7 SHOW] [SHOW DEMO1 DATA A]
+CLIPPED [go AbCd] [GO ABC LONGVALUE AbCd]
+PFXDYN [:pf3] []
+0 List value outside 1..75
+76 List value outside 1..75
+8 Prefix overlaps list columns
+8 Unknown prefix column
+C90 LSTGET and cancellation
+:enter 0 [ENTER SHOW DEMO1 DATA A Demo]
+:pf3 0 [PF3]
+Scheme 48 feasibility probes (unsupported constructs expected)
+control 25 accepted
+goto 59 Expected ; near done (token 7)
+switch 79 Expected ; near { (token 15)
+header 48 Unsupported C directive #include "prescheme.h"
+vm32 723015 Invalid C program or target

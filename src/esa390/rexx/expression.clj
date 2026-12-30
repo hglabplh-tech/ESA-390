@@ -71,7 +71,7 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (bi/validate! f args)
   (case f
-      ("LISTITEM" "LISTCONTROL" "LISTHEADING" "LISTINIT" "LISTSTYLE" "LISTCOLUMN" "LISTDISPLAY" "LISTUP" "LISTDOWN" "LISTSELECT" "LISTCURSOR") (lists/invoke ctx f args)
+      ("LISTPREFIX" "LISTITEM" "LISTCONTROL" "LISTHEADING" "LISTINIT" "LISTSTYLE" "LISTCOLUMN" "LISTDISPLAY" "LISTUP" "LISTDOWN" "LISTSELECT" "LISTCURSOR") (lists/invoke ctx f args)
       ("RXREGISTER" "RXENV")
       (str (if-let [control (:environment-control ctx)]
              (control (if (= f "RXREGISTER") (str "REGISTER ENVIRONMENT " (s/join " " args)) x))

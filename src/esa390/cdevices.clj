@@ -336,11 +336,11 @@
     (fn [cpu _]
       (let [p (cc/reg cpu 1) length (unchecked-int (cc/number-of (cc/read-b cpu p 4)))
           callable? (neg? length) n (Math/abs (long length))
-          _ (check (and (not (neg? p)) (<= 1 n 65536)) "C payload length")
+          _ (check (and (not (neg? p)) (<= 1 n 2097152)) "C payload length")
           bytes (byte-array (map unchecked-byte (cc/read-b cpu (+ p 4) n)))
           start (max (+ p 4 n) (or (last (:program-locations cpu)) 0))
           _ (check (empty? (some-> cpu :allocated deref)) "Release supervisor storage before C entry")
-          source (String. bytes "UTF-8")
+          source (esa390.c.CImage/decode bytes)
           pli? (.startsWith source "PLI1\u0000")
           program (when-not pli? (GuestC. source))
           heap (Heap. start (count (:memory cpu)))

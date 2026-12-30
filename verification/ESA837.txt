@@ -1,0 +1,501 @@
+ESA/390 0.83.7 | Cumulative installation | Linux x86-64, JDK 21, Xvfb
+Baseline ESA835-Full.zip. See BASELINE837.txt for the per-file comparison.
+No production state was used. macOS, Windows and physical IBM machines were not tested.
+
+The first two runs exposed an overlapping disk lock in simultaneous logons.
+Startup now reads LASTING GLOBALV under the same CP lock as ACCESS.
+The CLI test locates the actual administration window on the Swing event thread.
+The following test logs use the rebuilt release JAR unless explicitly noted.
+The graphical checks and the three repeated login trials were run separately.
+Expected compiler rejection cases test diagnostics. The earlier Scheme source
+coverage and link diagnostics are separate from the passing emulator regression.
+
+a7afd567b2d2c60ee5de296d3bbcfdb0ec5395e3797ad321f4193357232abaa8  ESA390-0.83.7.jar
+6ef5a9f3fca14110b0f831b45801d11f9bdfb6799d976aa12e4f8809daf3904c  scheme48/scheme48-1.9.3.tgz
+5e309b22eecf2038f6fa7fba13819628d631ec14b55651d06c0b99c956b5234f  scheme48/ESA837-Scheme48.het
+
+--- lockbuild.log ---
+[1/3] Compiling Java
+[2/3] Compiling Clojure and packaging target/ESA390-0.83.7.jar
+Compiling cics.languages
+Compiling esa390.batch-languages
+Compiling esa390.mvs.station
+Compiling esa390.es9000
+:verified
+Built target/ESA390-0.83.7.jar
+
+
+--- finalboot837.log ---
+[3/3] ESA390-0.83.7.jar
+NET3270 START 3270 / STATUS / STOP   |   START SCREEN 1-30   |   LOGON   |   TSO guest
+POWER ON   |   SYSTEM RESET   |   IPL 249   |   STATUS   |   QUERY STATE   |   POWER OFF / SHUTDOWN
+TSO guest  |  MVSINIT userid (MVS guest console)
+PASSWORD MAIN   |   PASSWORD OPERATOR   |   LOGIN MAIN   |   CP DISCONNECT   |   LOGOFF
+FORTVS name A  |  LOAD name  |  START  |  RUN name
+CC name A / CRUN name A  |  TSO CC src dst / CRUN dst  |  VSE CSOURCE name text / CC name / RUN name
+XEDIT name type A  |  SCREEN   |   SCREEN GUEST   |   PANEL   |   CICS RUN member [TO VSE] | CICSDEMO SAVE / SHOW / DEMO / AREA / STATUS
+MSG userid text   |   MSG OPERATOR command   |   SET SMSG ON|OFF   |   SMSG EPROP ONLINE   |   MSG ALL text   |   RECEIVE MSG
+QUERY IO   |   SMSG SYSLOG LOG 50   |   READ RDR L   |   QUERY RIGHTS   |   LOGON
+EXEC HETUNZIP A  |  NOTE [user]  |  EXECLOAD name EXEC A  |  EXECLIST  |  EXECDROP name
+TAPE MOUNT path  |  TAPE READ [name type mode]  |  TAPE FSF / FSR / REWIND / STATUS / UNLOAD
+UPLOAD / DOWNLOAD name type mode [AUTO|UTF8|UTF-8|TEXT|TEXT273|ASCII|BINARY|DECK|RAW] path
+ASSEMBLE name (TEXT|TXT|IR|BOTH  |  LOAD name (IR START  |  GENMOD name
+VSEDEMO  |  SUBMIT COPYJOB JCL A TO VSE  |  RECEIVE VSE  |  QUERY VTOC VSE
+EXEC CLIENT  |  PANEL CLIENT  |  PANELDEMO  |  EXEC RXPANEL   |   REXX COUNT 5   |   CP MSG OPERATOR QUERY NAMES
+==> CHECKS COMPLETE  /  DEVICE 249 READY
+==> IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400
+CP READY  /  CMS AVAILABLE
+==> CPU 00    RUNNING
+DASD 0249  ONLINE    IPL COMPLETE    ENTRY 00000400
+CONTROL PROGRAM ACTIVE    3278-2 AVAILABLE
+==> POWER OFF
+==> 
+
+--- locksuite.log ---
+Desktop probe passed for <work>/gui/usr/lib/jvm/java-21-openjdk-amd64
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.macro828-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.os829-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+
+
+--- finalgui837b.log ---
+GUI RELEASE and HELP passed
+Running robot-filelist on a graphical desktop with java.awt.Robot
+{:test 1, :pass 5, :fail 0, :error 0}
+Running five-foreground-windows on a graphical desktop with java.awt.Robot
+{:test 1, :pass 21, :fail 0, :error 0}
+
+--- finalparallel.log ---
+Concurrent logon trial 1
+New password
+Confirm password
+New password
+Confirm password
+Concurrent logon trial 2
+New password
+Confirm password
+New password
+Confirm password
+Concurrent logon trial 3
+New password
+Confirm password
+New password
+Confirm password
+{:test 3, :pass 30, :fail 0, :error 0}
+
+
+--- finalcc837.log ---
+CC CTAB835 A :ok
+CC CNUM835 A :ok
+CC CMAIN835 A (CPP :ok
+CC CMAIN835 A (OBJECT :ok
+CC CLIB835 A (OBJECT :ok
+CLINK DEMO835 A CMAIN835 CLIB835 :ok
+CRUN CTAB835 A {:rc 0, :response [10]}
+CRUN CNUM835 A {:rc 0, :response [4 4 4 8 4 0.125 1.2500]}
+CRUN DEMO835 A {:rc 0, :response [12 1]}
+CLINK DEMO835 A CMAIN835 Unresolved object total near <end> (token 149)
+CLINK DEMO835 A CMAIN835 CLIB835 CLIB835 Duplicate object __unit_434c4942383335_bias near = (token 237)
+CRUN CBIG835 A {:rc 0, :response [11000]}
+Rejected: Unknown label absent near <end> (token 10)
+Rejected: Duplicate case near break (token 19)
+Rejected: Conflicting function f near { (token 12)
+Rejected: Unknown functions [unknown] near <end> (token 13)
+C90 integration passed
+float 83 guest encodings matched :EH R4
+double 83 guest encodings matched :DH R4
+CC CVAR837 A :ok
+CC CABI837 A (OBJECT :ok
+CC CDAT837 A (OBJECT :ok
+CLINK CHECK837 A CABI837 CDAT837 ASM=ADD837:2 :ok
+ENTRY  INDEX  SYMBOL
+ENTRY  1  ADD837
+ENTRY  2  main
+DATA   4  p
+DATA   4  value
+
+CRUN CVAR837 A {:rc 0, :response [42]}
+CRUN CHECK837 A {:rc 0, :response [42]}
+MVS {:rc 0, :lines [42]}
+DOS/VSE {:rc 0, :lines [JOB CVAR837 VOLUME D001 STEP1 CC RC=0 C OBJECT CVAR837 STEP2 LNKEDT RC=0 INSTALLED CVAR837 STEP3 CVAR837 RC=0 42 EOJ CVAR837 RC=0]}
+{:rc 0, :result 0, :output [40 42], :variables {RC 0, CMDRESULT.1 40 42, CMDRESULT.0 1}, :steps 248, :language :rexx}
+CRUN DEMOCTR A {:rc 0, :response [40 42]}
+
+
+--- finaltape837.log ---
+Byte comparison passed for 38 C sources, 44 headers and initial.image-32
+Preflight {:rc 0, :members 92, :free 486719, :committed false}
+Restore {:rc 0, :members 92, :free 486719, :committed true}
+Member names, VM source, image bytes and conflict refusal passed
+Build 0 [S48CLI TEXT A S48CLI MODULE A]
+LOADMOD {:rc 0, :entry 0}
+Guest console [Scheme 48 local session key? Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>] {:rc 0, :response [Scheme 48 local session key? Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>]}
+
+
+--- workshop837.log ---
+Welcome to Scheme 48 1.9.3 (made by *GOK* on 2026-12-30)
+See http://s48.org/ for more information.
+Please report bugs to scheme-48-bugs@s48.org.
+Get more information at http://www.s48.org/.
+Type ,? (comma question-mark) for help.
+> will not prompt and will exit on errors
+42#{Unspecific}
+
+#{Unspecific}
+42#{Unspecific}
+
+#{Unspecific}
+Welcome to Scheme 48 1.9.3 (made by *GOK* on 2026-12-30)
+See http://s48.org/ for more information.
+Please report bugs to scheme-48-bugs@s48.org.
+Get more information at http://www.s48.org/.
+Type ,? (comma question-mark) for help.
+> > > Writing work.image
+> Welcome to Scheme 48 1.9.3 (suspended image)
+See http://s48.org/ for more information.
+Please report bugs to scheme-48-bugs@s48.org.
+Get more information at http://www.s48.org/.
+Type ,? (comma question-mark) for help.
+> 42
+> 
+
+Supplementary development image and compilation probes on the preceding build, before the startup lock change.
+
+--- custom837.log ---
+Preflight {:rc 0, :members 92, :free 486719, :committed false}
+Restore {:rc 0, :members 92, :free 486719, :committed true}
+Member names, VM source, image bytes and conflict refusal passed
+Build 0 [S48CLI TEXT A S48CLI MODULE A]
+LOADMOD {:rc 0, :entry 0}
+Guest console [Scheme 48 local session key? Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>] {:rc 0, :response [Scheme 48 local session key? Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>]}
+
+
+--- restart-bundled ---
+b2fd36e3d7e167f4c343e784a7ffd8fffeef8f31ac40c584b953c5c571c5fe87  originals/initial.image-32
+8e00f33e17f8d4c0d5c9ae1779e399f4c26ea1133d522f7ce6a3de08748c7125  originals/scheme48-twospace-heap-32.c
+686144d2f1e7cc61b865c65a97f835e647ef98947ba84a20318afe851910656c  originals/scheme48vm-32.c
+686144d2f1e7cc61b865c65a97f835e647ef98947ba84a20318afe851910656c  c/scheme48vm-32.c
+8e00f33e17f8d4c0d5c9ae1779e399f4c26ea1133d522f7ce6a3de08748c7125  c/scheme48-twospace-heap-32.c
+b2fd36e3d7e167f4c343e784a7ffd8fffeef8f31ac40c584b953c5c571c5fe87  build/initial.image-32
+
+--- restart-probe ---
+reject extern int f(...);
+reject extern int f(int,...);extern int f(int);
+reject static int a=1;static int a=2;
+reject int f(int x,...){return x;} int f(int);
+reject extern int f(int);extern long f(int);
+Grouped declarations, union layout, block prototype and five rejection cases passed
+S48V000 C scheme48vm-32.c OK
+S48V001 C scheme48-twospace-heap-32.c OK
+S48V002 C main.c OK
+S48V003 C extension.c OK
+S48V004 C free.c FAIL Expected ; near Bigit (token 101)
+S48V005 C double_to_string.c OK
+S48V006 C bignum.c OK
+S48V007 C ffi.c OK
+S48V008 C external.c OK
+S48V009 C external-lib.c OK
+S48V010 C external-init.c OK
+S48V011 C init.c OK
+S48V012 C fake/glue.c OK
+S48E000 C srfi-27.c FAIL C preprocessing: Error at 41:0: File not found: sys/time.h in cms
+S48E001 C ffi-test/ffi-test.c OK
+S48E002 C r6rs/ieee_bytevect.c OK
+S48E003 C r6rs/r6rs_externals.c OK
+S48P000 C posix/user.c FAIL C preprocessing: Error at 19:0: File not found: sys/types.h in cms
+S48P001 C posix/regexp.c FAIL C preprocessing: Error at 12:0: File not found: sys/types.h in cms
+S48P002 C posix/proc-env.c FAIL missing UNISTD.H
+S48P003 C posix/proc.c FAIL missing UNISTD.H
+S48P004 C posix/io.c FAIL C preprocessing: Error at 13:0: File not found: sys/types.h in cms
+S48P005 C posix/dir.c FAIL missing UNISTD.H
+S48P006 C posix/posix.c OK
+S48P007 C posix/time.c OK
+S48P008 C posix/errno.c FAIL missing UNISTD.H
+S48P009 C posix/syslog.c FAIL missing SYSLOG.H
+S48O000 C unix/misc.c FAIL missing PWD.H
+S48O001 C unix/io.c OK
+S48O002 C unix/fd-io.c FAIL missing UNISTD.H
+S48O003 C unix/event.c FAIL missing UNISTD.H
+S48O004 C unix/time.c FAIL C preprocessing: Error at 6:0: File not found: sys/time.h in cms
+S48O005 C net/socket.c FAIL C preprocessing: Error at 30:0: File not found: sys/types.h in cms
+S48O006 C net/address.c FAIL C preprocessing: Error at 34:0: File not found: sys/types.h in cms
+S48O007 C net/net.c OK
+S48O008 C unix/socket.c FAIL C preprocessing: Error at 12:0: File not found: sys/types.h in cms
+S48O009 C unix/dynlink.c FAIL missing UNISTD.H
+S48O010 C unix/sysexits.c OK
+
+
+--- restart-all ---
+Mapped headers staged on disposable A
+S48V000 scheme48vm-32.c :ok
+S48V001 scheme48-twospace-heap-32.c :ok
+S48V002 main.c :ok
+S48V003 extension.c :ok
+S48V004 free.c Expected ; near Bigit (token 101)
+S48V005 double_to_string.c :ok
+S48V006 bignum.c :ok
+S48V007 ffi.c :ok
+S48V008 external.c :ok
+S48V009 external-lib.c :ok
+S48V010 external-init.c :ok
+S48V011 init.c :ok
+S48V012 fake/glue.c :ok
+S48E000 srfi-27.c C preprocessing: Error at 41:0: File not found: sys/time.h in cms
+S48E001 ffi-test/ffi-test.c :ok
+S48E002 r6rs/ieee_bytevect.c :ok
+S48E003 r6rs/r6rs_externals.c :ok
+S48P000 posix/user.c C preprocessing: Error at 19:0: File not found: sys/types.h in cms
+S48P001 posix/regexp.c C preprocessing: Error at 12:0: File not found: sys/types.h in cms
+S48P002 posix/proc-env.c File not found
+S48P003 posix/proc.c File not found
+S48P004 posix/io.c C preprocessing: Error at 13:0: File not found: sys/types.h in cms
+S48P005 posix/dir.c File not found
+S48P006 posix/posix.c :ok
+S48P007 posix/time.c :ok
+S48P008 posix/errno.c File not found
+S48P009 posix/syslog.c File not found
+S48O000 unix/misc.c File not found
+S48O001 unix/io.c :ok
+S48O002 unix/fd-io.c File not found
+S48O003 unix/event.c File not found
+S48O004 unix/time.c C preprocessing: Error at 6:0: File not found: sys/time.h in cms
+S48O005 net/socket.c C preprocessing: Error at 30:0: File not found: sys/types.h in cms
+S48O006 net/address.c C preprocessing: Error at 34:0: File not found: sys/types.h in cms
+S48O007 net/net.c :ok
+S48O008 unix/socket.c C preprocessing: Error at 12:0: File not found: sys/types.h in cms
+S48O009 unix/dynlink.c File not found
+S48O010 unix/sysexits.c :ok
+CMS object count 20 of 38
+Partial CLINK with all successful units Duplicate function near extern (token 292120)
+
+
+--- restart-cms ---
+S48H0000.H: OK
+S48H0001.H: OK
+S48H0002.H: OK
+S48H0003.H: OK
+S48H0004.H: OK
+S48H0005.H: OK
+S48H0006.H: OK
+S48H0007.H: OK
+S48H0008.H: OK
+S48H0009.H: OK
+S48H0010.H: OK
+S48H0011.H: OK
+S48H0012.H: OK
+S48H0013.H: OK
+S48H0014.H: OK
+S48H0015.H: OK
+S48H0016.H: OK
+S48H0017.H: OK
+S48H0018.H: OK
+S48H0019.H: OK
+S48H0020.H: OK
+S48H0021.H: OK
+S48H0022.H: OK
+S48H0023.H: OK
+S48H0024.H: OK
+S48H0025.H: OK
+S48H0026.H: OK
+S48H0027.H: OK
+S48H0028.H: OK
+S48H0029.H: OK
+S48H0030.H: OK
+S48H0031.H: OK
+S48H0032.H: OK
+S48H0033.H: OK
+S48H0034.H: OK
+S48H0035.H: OK
+S48H0036.H: OK
+S48H0038.H: OK
+S48H0039.H: OK
+S48H0040.H: OK
+S48H0041.H: OK
+S48H0042.H: OK
+S48H0044.H: OK
+S48H0045.H: OK
+S48V000.C: OK
+S48V001.C: OK
+S48V002.C: OK
+S48V003.C: OK
+S48V004.C: OK
+S48V005.C: OK
+S48V006.C: OK
+S48V007.C: OK
+S48V008.C: OK
+S48V009.C: OK
+S48V010.C: OK
+S48V011.C: OK
+S48V012.C: OK
+S48E000.C: OK
+S48E001.C: OK
+S48E002.C: OK
+S48E003.C: OK
+S48P000.C: OK
+S48P001.C: OK
+S48P002.C: OK
+S48P003.C: OK
+S48P004.C: OK
+S48P005.C: OK
+S48P006.C: OK
+S48P007.C: OK
+S48P008.C: OK
+S48P009.C: OK
+S48O000.C: OK
+S48O001.C: OK
+S48O002.C: OK
+S48O003.C: OK
+S48O004.C: OK
+S48O005.C: OK
+S48O006.C: OK
+S48O007.C: OK
+S48O008.C: OK
+S48O009.C: OK
+S48O010.C: OK
+REXX {:rc 0, :result 0, :output [CMS cell 4], :variables {RC 0, TARGET CHECK, CMDRESULT.1 CMS cell 4, CMDRESULT.0 1}, :steps 545, :language :rexx}
+REXX CORE {:rc 0, :result 0, :output [CC S48V000 A (OBJECT MAP CC S48V001 A (OBJECT MAP CC S48V006 A (OBJECT MAP CC S48V007 A (OBJECT MAP CC S48E001 A (OBJECT MAP CC S48E002 A (OBJECT MAP], :variables {RC 0, TARGET CORE, CMDRESULT.0 0}, :steps 680, :language :rexx}
+S48V000 713377
+S48V001 216862
+S48V006 102377
+S48V007 34711
+S48E001 39409
+S48E002 16864
+Partial link diagnostic Unresolved object s48_current_time near <end> (token 254021)
+

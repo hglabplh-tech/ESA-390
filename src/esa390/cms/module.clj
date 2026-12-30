@@ -213,4 +213,8 @@
                 _ (check (re-matches #"[A-Z@#$][A-Z0-9@#$]{0,7}" entry) "Bad symbolic END")
                 lib (lookup entry)
                 deck (text-file (patch b 29 (subvec b (+ n 29) (+ n 32))))]
-            [lib deck]))))))
+            (if (s/starts-with? lib "ESALIB1\n")
+              (let [members (vec (rest (s/split-lines lib)))]
+                (check (<= 1 (count members) 128) "Invalid library size")
+                (conj members deck))
+              [lib deck])))))))

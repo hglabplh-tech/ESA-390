@@ -49,7 +49,7 @@ class Build {
             if(!Files.isRegularFile(Path.of(input))) throw new IOException("Missing "+input+" - extract the complete source ZIP");
         Path classes=Files.createDirectory(work.resolve("classes"));
         System.out.println("[1/3] Compiling Java");
-        var opts=new ArrayList<>(List.of("-encoding","UTF-8","-d",classes.toString()));
+        var opts=new ArrayList<>(List.of("-encoding","UTF-8","-classpath",String.join(File.pathSeparator,"runtime/http/kwik-0.13.jar","runtime/cpp/jcpp-1.4.14.jar"),"-d",classes.toString()));
         try(var files=Files.walk(Path.of("java"))){
             files.filter(p->p.toString().endsWith(".java")&&!p.getFileName().toString().startsWith("._")).sorted().map(Path::toString).forEach(opts::add);
         }
@@ -59,7 +59,7 @@ class Build {
         Path compiler=work.resolve("runtime.jar");
         try(var out=new JarOutputStream(Files.newOutputStream(compiler))){copyRuntime(out);}
         System.out.println("[2/3] Compiling Clojure and packaging "+jar);
-        String cp=String.join(File.pathSeparator,compiler.toString(),classes.toString(),String.join(File.pathSeparator,ROOTS));
+        String cp=String.join(File.pathSeparator,compiler.toString(),classes.toString(),"runtime/cpp/jcpp-1.4.14.jar","runtime/cpp/slf4j-api-1.7.36.jar","runtime/cpp/slf4j-nop-1.7.36.jar",String.join(File.pathSeparator,ROOTS));
         String compile="""
             (try
               (doseq [unit '[cics.languages esa390.batch-languages esa390.mvs.station esa390.es9000]]
@@ -86,10 +86,15 @@ class Build {
         Manifest manifest=new Manifest();
         var attrs=manifest.getMainAttributes();
         attrs.putValue("Manifest-Version","1.0");
+        attrs.putValue("Class-Path","runtime/cpp/jcpp-1.4.14.jar runtime/cpp/slf4j-api-1.7.36.jar runtime/cpp/slf4j-nop-1.7.36.jar runtime/http/agent15-4.0.jar runtime/http/flupke-0.9.6.jar runtime/http/hkdf-2.0.0.jar runtime/http/io.whitfin.siphash-2.0.1.jar runtime/http/kwik-0.13.jar runtime/http/qpack-2.1.jar");
         attrs.putValue("Main-Class","esa390.es9000");
         attrs.putValue("Implementation-Version",setting("defproject esa390"));
         attrs.putValue("Implementation-Title","ESA 390");
         attrs.putValue("Implementation-Vendor","Harald Glab-Plhak");
+        Files.createDirectories(jar.getParent().resolve("runtime/http"));
+        Files.createDirectories(jar.getParent().resolve("runtime/cpp"));
+        for(String dep:attrs.getValue("Class-Path").split(" "))
+            Files.copy(Path.of(dep),jar.getParent().resolve(dep),StandardCopyOption.REPLACE_EXISTING);
         Path tmp=work.resolve("app.jar");
         try(var out=new JarOutputStream(Files.newOutputStream(tmp),manifest);var files=Files.walk(classes)){
             copyRuntime(out);

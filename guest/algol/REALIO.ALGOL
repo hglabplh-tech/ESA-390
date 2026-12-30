@@ -1,0 +1,5 @@
+'BEGIN'
+'REAL' X;
+INREAL(0,X);
+OUTREAL(1,X)
+'END'

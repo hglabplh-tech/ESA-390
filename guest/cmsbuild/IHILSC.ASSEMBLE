@@ -1,0 +1,159 @@
+LSC      TITLE 'IHILSCSN, SINE/COSINE, LONG PRECISION, ALGOL F LIB'     00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        1. DIVIDE MAGNITUDE OF ARG BY PI/4 TO FIND OCTANT AND          00008001
+*           FRACTION                                                    00009001
+*        2. IF COSINE ADD 2 TO OCTANT NUMBER                            00010001
+*           IF SINE FOR NEGATIVE ARG, ADD 4 TO OCTANT NUMBER            00011001
+*        3. COMPUTE SINE OR COSINE OF FRACTION*PI/4 DEPENDING ON        00012001
+*           THE OCTANT                                                  00013001
+*        4. IF OCTANT NUMBER IS FOR LOWER PLANE MAKE SIGN MINUS         00014001
+*                                                                       00015001
+*        ENTRY POINTS -                                                 00016001
+*        IHILSCC - COSINE FUNCTION, LONG                                00017001
+*        IHILSCS - SINE FUNCTION, LONG                                  00018001
+*                  LA   R1,PARMLIST                                     00019001
+*                  BALR R14,R15                                         00020001
+*                  DATA PASSED BY NAME                                  00021001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00022001
+*                                                                       00023001
+*        INPUT - N/A                                                    00024001
+*                                                                       00025001
+*        OUTPUT - N/A                                                   00026001
+*                                                                       00027001
+*        EXTERNAL ROUTINES - N/A                                        00028001
+*                                                                       00029001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00030001
+*                                                                       00031001
+*        EXIT - ERROR -                                                 00032001
+*        IF ABS(ARG) ¬< PI*2**50 GOTO ERROR ROUTINE VIA                 00033001
+*                                B    FSAERR+27*4(R13)                  00034001
+*                                                                       00035001
+*        TABLES/WORKAREAS - N/A                                         00036001
+*                                                                       00037001
+IHILSCSN CSECT                                                          00038001
+*                                                                       00039001
+         ENTRY IHILSCC                                                  00040001
+         ENTRY IHILSCS                                                  00041001
+*                                                                       00042001
+FPR0     EQU   0                       RESULT REGISTER                  00043001
+FPR2     EQU   2                       SCRATCH REGISTERS                00044001
+FPR4     EQU   4                                                        00045001
+*                                                                       00046001
+IHILSCC  SAVE  (14,12),,'IHILSCC  LEVEL 2.1 &SYSDATE &SYSTIME'          00047001
+*                                                                       00048001
+         USING IHILSCC,R15                                              00049001
+         LA    R10,COMMON                                               00050001
+         DROP  R15                                                      00051001
+         USING COMMON,R10                                               00052001
+         LA    R0,2                    OCTANT CRANK OF 2 TO R0          00053001
+         L     R1,0(,R1)               R1 -> ARGUMENT ADDR              00054001
+         B     COMMON                                                   00055001
+*                                                                       00056001
+         DROP  R10                                                      00057001
+*                                                                       00058001
+IHILSCS  SAVE  (14,12),,'IHILSCS  LEVEL 2.1 &SYSDATE &SYSTIME'          00059001
+*                                                                       00060001
+         USING IHILSCS,R15                                              00061001
+         LA    R10,COMMON                                               00062001
+         DROP  R15                                                      00063001
+         USING COMMON,R10                                               00064001
+         SR    R0,R0                                                    00065001
+         L     R1,0(,R1)               R1 -> ARGUMENT                   00066001
+         TM    0(R1),X'80'             IF ARG IS +, CRANK OF 0 TO R0    00067001
+         BZ    COMMON                  IF ARG IS -, CRANK OF 4 TO R0    00068001
+         LA    R0,4                                                     00069001
+COMMON   LD    FPR0,0(,R1)             PICK UP THE ARGUMENT             00070001
+         LPER  FPR0,FPR0               FORCE SIGN OF ARG TO +           00071001
+         CE    FPR0,MAX                /X/ >= PI*2**50 ?                00072001
+         BNL   ERROR                   YES, ERROR                       00073001
+         DD    FPR0,PIOV4              DIV BY PI/4, SEPARATE INTEGER    00074001
+* Avoid relying on an unnormalized floating point representation.
+* Subtract powers of two to retain the fraction and low octant bits.
+         LD    FPR2,BIGQ
+         LA    R2,52
+         SR    R1,R1
+REDQ     SLL   R1,1
+         CDR   FPR0,FPR2
+         BL    NEXTQ
+         SDR   FPR0,FPR2
+         LA    R1,1(,R1)
+NEXTQ    MD    FPR2,HALFQ
+         BCT   R2,REDQ
+         AR    R1,R0
+         ST    R1,OCTNT
+         TM    OCTNT+3,X'01'           IF ODD OCTANT, TAKE COMPLEMENT   00083001
+         BZ    EVEN                    OF FRACT TO OBTAIN MODIFIED ARG  00084001
+         SD    FPR0,HALF                                                00085001
+         SD    FPR0,HALF               SUBTRACT 1 IN 2 STEPS            00086001
+EVEN     LPDR  FPR4,FPR0                                                00087001
+         SR    R1,R1                   R1 = 0 FOR COSINE POLYNOMIAL     00088001
+         TM    OCTNT+3,X'03'           THIS IS FOR OCTANT 2,3,6, OR 7   00089001
+         BM    LABAA                   IF OCTANT 1,4,5, OR 8, USE SINE  00090001
+         LA    R1,8                    POLYNOMIAL.   R1 = 8             00091001
+LABAA    MDR   FPR0,FPR0               CALC SIN OR COS OF MODIFIED ARG  00092001
+         LDR   FPR2,FPR0               USING PROPER CHEBYSHEV           00093001
+         MD    FPR0,C7(R1)             INTERPOLATION POLYNOMIAL         00094001
+         AD    FPR0,C6(R1)                                              00095001
+         MDR   FPR0,FPR2              SIN(X)/X POLYN OF DEGREE 6 IN XSQ 00096001
+         AD    FPR0,C5(R1)            COS(X) POLYN OF DEGREE 7 IN XSQ   00097001
+         MDR   FPR0,FPR2                                                00098001
+         AD    FPR0,C4(R1)                                              00099001
+         MDR   FPR0,FPR2                                                00100001
+         AD    FPR0,C3(R1)                                              00101001
+         MDR   FPR0,FPR2                                                00102001
+         AD    FPR0,C2(R1)                                              00103001
+         MDR   FPR0,FPR2                                                00104001
+         AD    FPR0,C1(R1)                                              00105001
+         LTR   R1,R1                                                    00106001
+         BZ    COSF                                                     00107001
+         MDR   FPR0,FPR4               COMPLETE SIN POLYNOMIAL BY       00108001
+         B     SIGN                    MULTIPLYING BY X                 00109001
+*                                                                       00110001
+COSF     MDR   FPR0,FPR2               COMPLETE COS POLYNOMIAL          00111001
+         AD    FPR0,HALF               (ONE MORE DEGREE)                00112001
+         AD    FPR0,HALF               ADD 1 IN 2 STEPS                 00113001
+SIGN     TM    OCTNT+3,X'04'           IF MODIFIED OCTANT IS IN         00114001
+         BZ    SIGNAA                  LOWER PLANE, SIGN IS NEGATIVE    00115001
+         LNER  FPR0,FPR0                                                00116001
+*                                                                       00117001
+SIGNAA   RETURN (14,12)                RESTORE CALLERS REGS AND RETURN  00118001
+*                                                                       00119001
+ERROR    B     FSAERR+27*4(R13)        PARAMETER ¬< PI*2**50            00120001
+*                                                                       00121001
+FSAERR   EQU   X'1CC'                                                   00122001
+*                                                                       00123001
+ARG      DC    D'0'                                                     00124001
+*                                                                       00125001
+SCALER   DC    X'4E00000000000000'                                      00126001
+*                                                                       00127001
+C7       DC    X'B66C992E84B6AA37'                                      00128001
+         DC    X'3778FCE0E5AD1685'     S6                               00129001
+C6       DC    X'387E731045017594'                                      00130001
+         DC    X'B978C01C6BEF8CB3'     S5                               00131001
+C5       DC    X'BA69B47B1E41AEF6'                                      00132001
+         DC    X'3B541E0BF684B527'     S4                               00133001
+C4       DC    X'3C3C3EA0D06ABC29'                                      00134001
+         DC    X'BD265A599C5CB632'     S3                               00135001
+C3       DC    X'BE155D3C7E3C90F8'                                      00136001
+         DC    X'3EA335E33BAC3FBD'     S2                               00137001
+C2       DC    X'3F40F07C206D6AB1'                                      00138001
+         DC    X'C014ABBCE625BE41'     S1                               00139001
+C1       DC    X'C04EF4F326F91777'     LAST DGT REDUCED BY 2            00140001
+PIOV4    DC    X'40C90FDAA22168C2'     S0                               00141001
+HALF     DC    X'4080000000000000'     1/2 = C0/2                       00142001
+*                                                                       00143001
+MAX      DC    X'4DC90FDA'                                              00144001
+BIGQ     DC    X'4D80000000000000'
+HALFQ    DC    X'4080000000000000'
+OCTNT    DC    F'0'                                                     00145001
+*                                                                       00146001
+*        REGSITER EQUATES                                               00147001
+*                                                                       00148001
+         IEZREGS                                                        00149001
+*                                                                       00150001
+         END                                                            00151001

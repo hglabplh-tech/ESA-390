@@ -40,6 +40,13 @@ public final class TcpConnection implements AutoCloseable {
    * @throws IOException if the device operation fails
    */
   public static TcpConnection open(String endpoint) throws IOException {
+    byte[] ip = authorize(endpoint);
+    int port = Integer.parseInt(endpoint.split(":")[1]);
+    return connect(ip, port);
+  }
+
+  /** Validate one canonical address against the operator policy. */
+  static byte[] authorize(String endpoint) throws IOException {
     if (endpoint == null || !endpoint.matches("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}:[0-9]{1,5}"))
       throw new IOException("TCPIP requires numeric IPv4:port");
     String[] pair = endpoint.split(":");
@@ -55,6 +62,11 @@ public final class TcpConnection implements AutoCloseable {
     String allow = System.getProperty("esa390.tcpip.allow", System.getenv().getOrDefault("ESA390_TCPIP_ALLOWED", ""));
     if (Arrays.stream(allow.split(",")).map(String::trim).noneMatch(endpoint::equals))
       throw new IOException("TCPIP endpoint not enabled by operator");
+    return ip;
+  }
+
+  /** Allocate the socket only after admission. */
+  private static TcpConnection connect(byte[] ip, int port) throws IOException {
     if (!SLOTS.tryAcquire()) throw new IOException("TCPIP connection limit");
     SocketChannel ch = null; Selector sel = null;
     try {

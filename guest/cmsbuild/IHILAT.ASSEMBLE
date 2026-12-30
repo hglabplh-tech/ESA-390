@@ -1,0 +1,124 @@
+TAN      TITLE 'IHILATAN, ATAN LONG PRECISION, ALGOL F LIB'             00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION-                                            00007001
+*        1. REDUCE THE CASE TO THE 1ST OCTANT BY USING                  00008001
+*           ATAN(-X) = -ATAN(X), ATAN(1/X) = PI/2-ATAN(X)               00009001
+*        2. REDUCE FURTHER TO THE CASE /X/ LESS THAN TAN(PI/2) BY       00010001
+*           ATAN(X)=PI/6+ATAN((X*SQRT3-1)/(X+SQRT3)                     00011001
+*        3. FOR THE BASIC RANGE (X LESS THAN TAN(PI/12)),               00012001
+*           USE A FRACTIONAL APPROXIMATION                              00013001
+*                                                                       00014001
+*        ENTRY POINT -                                                  00015001
+*        IHILAT - ATAN FUNCTION, LONG                                   00016001
+*                 LA   R1,PARMLIST                                      00017001
+*                 BALR R14,R15                                          00018001
+*                 DATA PASSED BY NAME                                   00019001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00020001
+*                                                                       00021001
+*        INPUT - N/A                                                    00022001
+*                                                                       00023001
+*        OUTPUT - N/A                                                   00024001
+*                                                                       00025001
+*        EXTERNAL ROUTINES - N/A                                        00026001
+*                                                                       00027001
+*        EXIT - NORMAL -                                                00028001
+*        RETURN VIA R14, RESULT IN FPR0                                 00029001
+*                                                                       00030001
+*        EXIT - ERROR - N/A                                             00031001
+*                                                                       00032001
+*        TABLES/WORKAREAS - N/A                                         00033001
+*                                                                       00034001
+IHILATAN CSECT                                                          00035001
+*                                                                       00036001
+         ENTRY IHILAT                                                   00037001
+*                                                                       00038001
+FPR0     EQU   0                       RESULT REGISTER                  00039001
+FPR2     EQU   2                       SCRATCH REGISTERS                00040001
+FPR4     EQU   4                                                        00041001
+FPR6     EQU   6                                                        00042001
+*                                                                       00043001
+IHILAT   SAVE  (14,12),,'IHILATAN LEVEL 2.1 &SYSDATE &SYSTIME'          00044001
+*                                                                       00045001
+         USING IHILATAN,R15                                             00046001
+         L     R1,0(,R1)                                                00047001
+         LD    FPR0,0(,R1)             OBTAIN ARGUMENT                  00048001
+         STE   FPR0,SIGN               SAVE ARG FOR SIGN CONTROL        00049001
+         LPER  FPR0,FPR0               SET SIGN POSITIVE                00050001
+         SR    R1,R1                   R1 FOR DISTINGUISHING CASES      00051001
+         CE    FPR0,ONE                                                 00052001
+         BL    SKIP1                                                    00053001
+         LD    FPR2,ONE                IF X > 1, TAKE INVERSE           00054001
+         DDR   FPR2,FPR0                                                00055001
+         LDR   FPR0,FPR2                                                00056001
+         LA    R1,16                   INCR R1 BY 16                    00057001
+SKIP1    CE    FPR0,TAN15                                               00058001
+         BNH   SKIP2                                                    00059001
+         LDR   FPR2,FPR0               IF X >TAN(PI/12),                00060001
+         MD    FPR0,RT3M1             REDUCE X TO (X*SQRT3-1)/(X+SQRT3) 00061001
+         SD    FPR0,HALF                                                00062001
+         SD    FPR0,HALF               COMPUTE X*SQRT3-1 AS             00063001
+         ADR   FPR0,FPR2               X*(SQRT3-1)-0.5-0.5+X            00064001
+         AD    FPR2,RT3                TO GAIN ACCURACY                 00065001
+         DDR   FPR0,FPR2                                                00066001
+         LA    R1,8(,R1)               INCR R1 BY 8                     00067001
+SKIP2    LDR   FPR6,FPR0               COMPUTE ATAN OF REDUCED          00068001
+         MDR   FPR0,FPR0               ARGUMENT BY                      00069001
+         LDR   FPR2,FPR0               ATAN(X) = X(1+F*XSQ)             00070001
+         AD    FPR2,BETA4                                               00071001
+         LD    FPR4,ALPHA4             F = A1/(B1+XSQ+A2/(B2+XSQ+A3     00072001
+         DDR   FPR4,FPR2                    /(B3+XSQ+A4/(B4+XSQ))..)    00073001
+         ADR   FPR4,FPR0                                                00074001
+         AD    FPR4,BETA3                                               00075001
+         LD    FPR2,ALPHA3                                              00076001
+         DDR   FPR2,FPR4                                                00077001
+         ADR   FPR2,FPR0                                                00078001
+         AD    FPR2,BETA2                                               00079001
+         LD    FPR4,ALPHA2                                              00080001
+         DDR   FPR4,FPR2                                                00081001
+         ADR   FPR4,FPR0                                                00082001
+         AD    FPR4,BETA1                                               00083001
+         LD    FPR2,ALPHA1                                              00084001
+         DDR   FPR2,FPR4                                                00085001
+         MDR   FPR0,FPR2                                                00086001
+         MDR   FPR0,FPR6                                                00087001
+         ADR   FPR0,FPR6                                                00088001
+         C     R1,KF16                 DEPENDING ON THE CASE EITHER ADD 00089001
+         BL    SKIP3                   0 OR PI/6 OR SUBTRACT FROM PI/3  00090001
+         LCER  FPR0,FPR0               OR PI/2.  DO LATTER IN 2 STEPS   00091001
+         AD    FPR0,PO2M1-16(R1)                                        00092001
+SKIP3    AD    FPR0,ZERO(R1)                                            00093001
+         TM    SIGN,X'80'              SIGN NEGATIVE ?                  00094001
+         BZ    SKIP4                   YES, ANSWER IS NEGATIVE          00095001
+         LCER  FPR0,FPR0                                                00096001
+SKIP4    BR    R14                     RETURN                           00097001
+*                                                                       00098001
+SIGN     DC    F'0'                                                     00099001
+         DC    0D'0'                                                    00100001
+RT3M1    DC    X'40BB67AE8584CAA8'      SQRT(3)-1                       00101001
+RT3      DC    X'411BB67AE8584CAB'      SQRT(3)                         00102001
+ALPHA1   DC    X'C0D5F788DF6CB457'       -0.8358083291502266            00103001
+BETA1    DC    X'414D42F041242098'        4.828842405755528             00104001
+ALPHA2   DC    X'C1DD6E91F2AD24DF'      -13.839494655565710             00105001
+BETA2    DC    X'4168C2DCB9C0437F'        6.547573781576119             00106001
+ALPHA3   DC    X'C1138256FCDD5CB6'       -1.219321239235610             00107001
+BETA3    DC    X'41224D09A3EFF7AC'        2.143808021908152             00108001
+ALPHA4   DC    X'C0145A9C5C07FB43'       -0.07950761076788829           00109001
+BETA4    DC    X'4114451896975D03'        1.266869152304765             00110001
+PO2M1    DC    X'40921FB54442D184'       90 DEGREES MINUS ONE           00111001
+         DC    X'408C152382D73658'       60 DEGREES MINUS HALF          00112001
+ZERO     DC    D'0'                     0                               00113001
+         DC    X'40860A91C16B9B2D'      30 DEGREES                      00114001
+ONE      DC    X'4110000000000000'                                      00115001
+HALF     DC    X'4080000000000000'                                      00116001
+TAN15    DC    X'40449851'                                              00117001
+KF16     DC    F'16'                                                    00118001
+*                                                                       00119001
+*        REGISTER EQUATES                                               00120001
+*                                                                       00121001
+         IEZREGS                                                        00122001
+*                                                                       00123001
+         END                                                            00124001

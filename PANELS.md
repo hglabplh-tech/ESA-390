@@ -1,4 +1,6 @@
-# ESA/390 0.65.3 · 3270 panel definitions
+# ESA/390 0.83.3 · 3270 panel definitions
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
 
 [CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
 
@@ -89,6 +91,7 @@ After the static body, a trusted CMS PANEL may end with one list control. Invoke
 
 ```text
 )CONTROL LIST stem first-row last-row
+[PREFIX width [column ...]]
 {ROWHEADER tail column width [caption] | COLUMN tail column width [caption]}
 {STYLE target = attributes}
 [CURSOR record-index]

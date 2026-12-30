@@ -1,0 +1,88 @@
+ARR      TITLE 'IHIOTARR, OUTTARRAY, ALGOL F LIB'                       00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        TRANSFER NUMBERS FROM ARRAY INDICATED BY SECOND                00008001
+*        PARAMETER TO OUTPUT BUFFER BY CALLING OUTINTEGER               00009001
+*        REPEATEDLY                                                     00010001
+*                                                                       00011001
+*        ENTRY POINT -                                                  00012001
+*        IHIOTARR - FROM GENERATED OBJECT MODULE                        00013001
+*                   LA   R1,PARMLIST                                    00014001
+*                   BALR R14,R15                                        00015001
+*                   DATA PASSED BY NAME                                 00016001
+*                                                                       00017001
+*        INPUT - N/A                                                    00018001
+*                                                                       00019001
+*        OUTPUT - N/A                                                   00020001
+*                                                                       00021001
+*        EXTERNAL ROUTINES -                                            00022001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00023001
+*        IHIOIN - OUTINTEGER                                            00024001
+*                                                                       00025001
+*        EXIT - NORMAL - RELOAD REGISTERS RETURN VIA R14                00026001
+*                                                                       00027001
+*        EXIT - ERROR - N/A                                             00028001
+*                                                                       00029001
+*        TABLES/WORK AREAS - N/A                                        00030001
+*                                                                       00031001
+IHIOTARR CSECT                                                          00032001
+*                                                                       00033001
+         SAVE  (14,12),,'IHIOTARR LEVEL 2.1 &SYSDATE &SYSTIME'          00034001
+*                                                                       00035001
+         LR    R8,R15                                                   00036001
+         USING IHIOTARR,R8                                              00037001
+         LR    R12,R13                 R12 -> FSA                       00038001
+         LA    R13,ASAVE(,R13)         R13 -> SECOND FSA SAVEAREA       00039001
+         SR    R3,R3                                                    00040001
+*                                                                       00041001
+*        EVALUATE DATASET NUMBER                                        00042001
+*                                                                       00043001
+         L     R15,VIOREV                                               00044001
+         BALR  R14,R15                                                  00045001
+*                                                                       00046001
+*        EVALUATE SOURCE ADDR                                           00047001
+*                                                                       00048001
+         ICM   R1,B'1111',4(R1)         GET SECOND PARAMETER            00049001
+         BNM   OUTT1                    >= 0, BRANCH                    00050001
+         O     R3,=X'80000000'          MINUS, INSERT FLAG BYTE         00051001
+         N     R1,=X'00FFFFFF'                                          00052001
+OUTT1    L     R2,12(,R1)               R2 -> DESTEND+1                 00053001
+         L     R7,8(,R1)                R7 -> STARTDEST                 00054001
+         AR    R7,R3                                                    00055001
+         AR    R2,R3                                                    00056001
+*                                                                       00057001
+*        CALL ROUTINE OUTINTEGER                                        00058001
+*                                                                       00059001
+OUTT2    L     R15,VOINAR                                               00060001
+         BALR  R14,R15                                                  00061001
+         AH    R7,=H'4'                                                 00062001
+         BP    OUTT2A                                                   00063001
+         TM    OPTSW(R12),X'20'                                         00064001
+         BO    OUTT2A                                                   00065001
+         LA    R7,4(,R7)                INCR DEST ADDR                  00066001
+OUTT2A   CR    R7,R2                                                    00067001
+         BL    OUTT2                    DESTEND NOT REACHED             00068001
+         LR    R13,R12                                                  00069001
+*                                                                       00070001
+         RETURN (14,12)                 RESTORE REGS AND RETURN         00071001
+*                                                                       00072001
+*        EXTERNAL ADDRS                                                 00073001
+*                                                                       00074001
+VIOREV   DC    V(IHIIOREV)                                              00075001
+VOINAR   DC    V(IHIOINAR)                                              00076001
+*                                                                       00077001
+         LTORG                                                          00078001
+*                                                                       00079001
+FAS      DSECT                                                          00080001
+*                                                                       00081001
+         COPY  FSAREA                                                   00082001
+*                                                                       00083001
+*        REGSITER EQUATES                                               00084001
+*                                                                       00085001
+         IEZREGS                                                        00086001
+*                                                                       00087001
+         END                                                            00088001

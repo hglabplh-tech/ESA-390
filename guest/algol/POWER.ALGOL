@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := 2.0 ** 3
+'END'

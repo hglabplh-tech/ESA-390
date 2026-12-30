@@ -1,0 +1,209 @@
+ESA/390 0.83.2 verification, 2026-12-30
+Base ESA831-Full.zip. Disposable test states only. JDK 21, Linux.
+JAR SHA-256 f1c36f17876c31078c315cae0778e127db0d69a70b89fa489f0b2b31903e04c5
+
+CMS and MVS
+Recovered 33 assembler members and four macros. Three split assemblies.
+74 guest inputs checked against the example disk. 36 runtime assemblies.
+CMS BUILD EXEC builds the two compiler drivers and IHIFSAIN TEXT.
+SYSIN 123; produced +123 on ALGLDD01. OUTPUT produced +42.
+PROC DOUBLE(7) returned 14. TWO +144, REC +120, REALIO +1.230000'+02.
+MINIMAL, ASSIGN, REAL and LOOP exercised. INVALID expected RC 8.
+SQRT, SIN, COS, ATAN, EXP, LOG and POWER checked at selected values.
+Six long precision checks also passed on the offline rebuild.
+MVS ALGLOOP BUILD/GO 0/0. MVS INPUT BUILD/GO 0/0 with +123 on spool.
+Limits in ALGOL-832.md apply. These tests do not certify every historical path.
+
+Web and QUIC
+verification/web832.sh against independent Python h2 and aioquic peers.
+C90, PL/I, COBOL, Fortran, assembler and REXX plus CMS PIPE passed
+HTTP/1.1, HTTP/2 TLS, HTTP/3 QUIC and direct QUIC echo. PIPE QUICHEX
+round-tripped 0001ff. Disabled endpoint and malformed URL tests passed.
+A temporary CA trust entry was used. No public Internet tests.
+Only GET and small echo payloads were exercised across all languages.
+
+Additional regression
+Graphical desktop probe passed. FILELIST Robot 5/5, five-window Robot 21/21.
+Shutdown on terminal ports 5001 and 5002 passed. A prior Robot run logged
+a socket exception on 5004. No recurrence in the final five-window log.
+Host keys 749 assertions, admin 120 assertions. CLI round trip, live/offline
+grants, directory modes, private roots, batch, macro and OS checks passed.
+CLI GUI RELEASE and HELP passed after correcting stale 0.83.1 expectation.
+Backup/restore on 14 disposable volumes passed. Offline 831 upgrade refused
+unapproved replacement, then preserved all old FBA hashes on opt-in upgrade.
+A previous run hit a class loading failure while the JAR was replaced.
+The repeat run used an isolated copy with a fixed JAR.
+Shared C and private P rebuilds passed. Both deliberate duplicate NEW builds
+stopped at OPTIONS TEXT B. Offline JDK build from extracted sources passed.
+Graphical checks used Xvfb 1920x1080. No native macOS or Windows run.
+Counts from supplementary checks overlap the main suite.
+c462f39c393eb070545c143b413a74bc002697732fbff1f7b488ab280f94f582  ESA831-Full.zip
+32357fcfc086b65bcb3e8d5ece30b5896b692e5da3d1deb01a8d13840bf9de09  ESA832C.fba
+
+Offline rebuild repeated all four web passes. Provider checksums verified.
+Selected guest and transport results
+CRUN WEBC A {:rc 0, :response [HTTP/1.1 200 hello1]}
+RUN WEBASM {:rc 0}
+HTTP regression passed
+CRUN WEBC A {:rc 0, :response [QUIC OK hello1]}
+RUN WEBASM {:rc 0}
+HTTP regression passed
+CRUN WEBC A {:rc 0, :response [HTTP/2 200 hello2]}
+RUN WEBASM {:rc 0}
+HTTP regression passed
+CRUN WEBC A {:rc 0, :response [HTTP/3 200 hello3]}
+RUN WEBASM {:rc 0}
+HTTP regression passed
+Verified all 74 source members. Exported CMS-built modules and runtime.
+TWO 0 +144
+REC 0 +120
+REALIO 0 +1.230000'+02
+{:rc 0, :steps [{:step BUILD, :pgm ALGMVS, :rc 0, :instructions 6193} {:step GO, :pgm LOADER, :rc 0, :instructions 893}]}
+IHILSQ 3.0 error 0.0
+IHILLO 0.6931471805599453 error 0.0
+IHILEX 2.718281828459045 error 0.0
+IHILSCC 0.8775825618903728 error 0.0
+IHILSCS 0.479425538604203 error 0.0
+IHILAT 0.7853981633974483 error 0.0
+Full suite with graphical desktop enabled
+Desktop probe passed for /workspace/scratch/7bf286409fd2/gui/usr/lib/jvm/java-21-openjdk-amd64
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.macro828-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.os829-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.

@@ -1,7 +1,7 @@
 @echo off
 setlocal
 if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
-set "APP=%~dp0ESA390-0.83.1.jar"
-if exist "%~dp0target\ESA390-0.83.1.jar" set "APP=%~dp0target\ESA390-0.83.1.jar"
+set "APP=%~dp0ESA390-0.83.7.jar"
+if exist "%~dp0target\ESA390-0.83.7.jar" set "APP=%~dp0target\ESA390-0.83.7.jar"
 java -jar "%APP%" %*
 exit /b %ERRORLEVEL%

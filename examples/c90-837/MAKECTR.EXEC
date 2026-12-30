@@ -1,0 +1,10 @@
+/* REXX */
+address CMS
+'CC COUNTER A (OBJECT'
+if rc <> 0 then exit rc
+'CC CLIENT A (OBJECT'
+if rc <> 0 then exit rc
+'CLINK DEMOCTR A CLIENT COUNTER'
+if rc <> 0 then exit rc
+'CRUN DEMOCTR A'
+exit rc

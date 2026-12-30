@@ -1,4 +1,24 @@
-# ESA/390 0.83.1 features
+# ESA/390 0.83.7 features
+
+[0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
+
+- CMS header aliases and translation-unit definitions
+- Variadic calls, structured initialization and nonlocal returns
+- Private tag namespaces, link maps, forward data addresses and explicit assembler bindings
+- Upstream Scheme 48 deck, checksums and CMS build procedure
+
+[0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
+
+- Editable prefixes of 1–75 characters. Column operands, typed arguments and guarded CMS examples.
+
+[0.83.2 installation](README-0.83.2.md) · [ALGOL runtime](ALGOL-832.md) · [HTTP and QUIC](HTTP.md)
+
+- Build the historical ALGOL F runtime from 36 guest assembler units.
+- Run scalar math, recursive procedures and integer or real card I/O.
+- Exchange QUIC text or hex data on an application-selected ALPN protocol.
+- Share an outbound HTTP/1.1, HTTP/2 and HTTP/3 text client across six languages and PIPE.
 
 [0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
 

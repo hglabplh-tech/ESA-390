@@ -35,3 +35,23 @@ Format reference: Hercules hetlib.h, https://fossies.org/linux/hyperion/hetlib.h
 After TAPE MOUNT run EXEC HETUNZIP A. The EXEC rewinds and calls TAPE EXTRACT T1 BIN A, then T2, T3 and so on. EXTRACT concatenates the raw blocks up to the next mark. A second consecutive mark or physical end without data returns RC 4 to the EXEC, which exits successfully. Labels remain separate tape files. The EXEC does not parse CMS DUMP metadata or restore record boundaries. Existing files are protected. On error earlier files remain, and the drive stays at the start of the failed file. Use TAPE EXTRACT NEW BIN B to retry. The per-file upper bound is 3145719 bytes before Base64 and available disk capacity may be smaller.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## Named CMS members in 0.83.7
+
+The [CMSHET1 installer](SCHEME48-837.md) adds TAPE UNPACK for an archive prepared by [compress.py](scheme48/compress.py). It does not interpret IBM TAPE DUMP or unrelated tapes. All other tape commands keep their previous meaning.
+
+    TAPE MOUNT /absolute/path/ESA837-Scheme48.het
+    TAPE UNPACK A (CHECK
+    TAPE UNPACK A
+    TAPE UNLOAD
+
+Use a new empty disk for the test. CHECK validates the directory, every SHA-256, UTF-8 text, binary lengths, the final tape mark, free capacity, write access and name conflicts. It reports remaining serialized bytes. It does not change the tape position or write to disk. The install rereads the tape from its beginning, repeats validation, and commits all selected files in one alternate CPFS generation. A conflict with even one existing target rejects the selection. Text records become directly usable CMS members. Binary data stays in an ESABIN1 envelope. CMS creates timestamps on installation. Tape archives do not preserve old timestamps or record attributes.
+
+The optional TEXT and BINARY selectors can distribute the archive across disks. CHECK goes last. The tape is read from the beginning for every call.
+
+    TAPE UNPACK A (TEXT CHECK
+    TAPE UNPACK B (BINARY CHECK
+    TAPE UNPACK A (TEXT
+    TAPE UNPACK B (BINARY
+
+CMSHET1 uses a UTF-8-compatible ASCII first tape file with a magic line and one FN FT TEXT-or-BINARY length sha256 record per member. Each member is one tape file in directory order, terminated by a mark. A final mark ends the archive. Expansion is limited to 512 members, 16 MiB total, and 3145719 bytes per member. CPFS still has its own capacity. Checksums detect corruption. Only mount trusted releases.

@@ -1,5 +1,9 @@
 # ESA/390 0.65.0 · C stream and memory reference
 
+[0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
+
+[0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)
+
 [Programmable REXX ADDRESS environments](RXENV.md)
 
 [Named IPC between MVS jobs](MVS-NAMED-IPC.md) · [Parallel MVS C threads and guest processes](MVS-PARALLEL.md) · [REXX command result stems](REXX-RETURN.md)
@@ -89,7 +93,7 @@ File modes start with r, w or a and can include b or + where the device permits.
 - `#pragma rmode(any)` prefers upper storage for globals and literals. The bootstrap and object deck still reside below the line.
 - `#pragma heap(above)` directs default allocations above the line. Use heap(below) for the default low region.
 
-The [Clojure backend](src/esa390/c90.clj) retains the original direct integer instruction path. Library programs use [GuestC.java](java/esa390/c/GuestC.java). CC parses them and emits a guest assembler bootstrap with a length-prefixed UTF-8 payload. SVC 254 reparses the payload and executes it through the checked Java interpreter. Guest C bytes never run as native host instructions. The runtime supports named functions, scalar arguments, simple named structures, pointers, arrays, integer expressions and control flow. It is a C90 subset. Same-type aggregate assignment copies the complete object. No arbitrary preprocessor, floating point, native ABI or mixing of the old svc intrinsic with this library path. The checked asm_call bridge and restricted worker entry references are documented separately. Use side-effect-free sizeof operands. The interpreter limits nesting, calls, execution steps and elapsed time.
+The [Clojure backend](src/esa390/c90.clj) retains the original direct integer instruction path. Library programs use [GuestC.java](java/esa390/c/GuestC.java). CC parses them and emits a guest assembler bootstrap with a length-prefixed UTF-8 payload. SVC 254 reparses the payload and executes it through the checked Java interpreter. Guest C bytes never run as native host instructions. The runtime supports named functions, scalar arguments, simple named structures, pointers, arrays, integer expressions and control flow. It is a C90 subset. Same-type aggregate assignment copies the complete object. See the current C90 guide for preprocessing and HFP. The native ABI and old svc intrinsic remain unavailable on this path. The checked asm_call bridge and restricted worker entry references are documented separately. Use side-effect-free sizeof operands. The interpreter limits nesting, calls, execution steps and elapsed time.
 
 [Guest supervisor services](src/esa390/cdevices.clj) provide the local assembler convention. SVC 4 requests low storage with R0 equal to the byte count. SVC 5 releases the base address in R1. SVC 120 requests upper storage with positive R0, or releases an upper block with R0 zero and R1 equal to its base address. Allocation returns the address in R1. R15 is 0 for success, 4 for exhaustion or 8 for an invalid release. These are emulator conventions. C uses a separate invocation-local arena bounded by the same guest size. C pointers cannot be retained by assembler routines. Release supervisor allocations before entering SVC 254.
 

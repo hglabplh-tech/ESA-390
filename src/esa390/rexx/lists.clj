@@ -53,8 +53,13 @@
 
 (defn- ^{:static true :edit "2026-12-27"} draw
   "Split styled columns where attribute bytes fit. Keep densely packed layouts intact."
-  [{:keys [title start size columns top focus total styles headings]} data stem]
-  (let [cols (if (seq columns) (sort-by second columns) [["Record" 5 75]])
+  [{:keys [title start size columns top focus total styles headings prefix-width operands]} data stem]
+  (let [width (or prefix-width 1)
+        origin (+ width 4)
+        span (- 80 origin)
+        cols (if (seq columns) (sort-by second columns) [["Record" origin span]])
+        _ (p/check (<= origin (second (first cols))) "Prefix overlaps list columns")
+        _ (p/check (every? (set (map first columns)) operands) "Unknown prefix column")
         spaced? (every? (fn [[[_ c w] [_ next-col]]] (<= (+ c w 2) next-col))
                         (partition 2 1 cols))
         _ (p/check (or spaced? (not-any? #(s/includes? % " ") (keys styles)))
@@ -69,15 +74,15 @@
                                                :else (get data (str prefix "." label) "")) width)})]
                  (if (and spaced? (some :xa cells))
                    cells
-                   (let [buf (StringBuilder. (apply str (repeat 75 " ")))]
+                   (let [buf (StringBuilder. (apply str (repeat span " ")))]
                      (doseq [{:keys [col text]} cells]
-                       (.replace buf (- col 5) (+ (- col 5) (count text)) text))
-                     [{:row row :col 5 :width 75 :xa (get styles kind) :text (str buf)}]))))
+                       (.replace buf (- col origin) (+ (- col origin) (count text)) text))
+                     [{:row row :col origin :width span :xa (get styles kind) :text (str buf)}]))))
         end (min total (+ top size -1))]
     (concat (line (dec start) nil)
             (mapcat (fn [i]
                       (let [row (+ start (- i top))]
-                        (cons {:row row :col 2 :width 1 :input true :bright true :text ""
+                        (cons {:row row :col 2 :width width :input true :bright true :text ""
                                :xa (get styles "SELECT") :id (str "SEL" row) :cursor (= i focus)}
                               (line row (str stem i)))))
                     (range top (inc end))))))
@@ -109,7 +114,7 @@
         total (number-in (get data (str stem "0")) 0 Integer/MAX_VALUE)
         auto (= "AUTO" (s/upper-case (or mode "MANUAL")))]
     (p/check (or auto (= "MANUAL" (s/upper-case (or mode "MANUAL")))) "Expected AUTO or MANUAL")
-    (p/check (not (#{"PANEL." "FIELD." "MODIFIED." "LISTSEL." "LISTACT."} stem)) "Reserved list stem")
+    (p/check (not (#{"PANEL." "FIELD." "MODIFIED." "LISTSEL." "LISTACT." "LISTCMD." "LISTARGS." "LISTPARM." "LISTVERB."} stem)) "Reserved list stem")
     (swap! rexx-list #(positioned (assoc % :total total) (:focus %)))
     (loop [frame (cond
                    (map? template) template
@@ -118,7 +123,7 @@
                    (let [id (ps/file-spec template "PANEL")]
                      (p/check (:read-file ctx) "CMS file access required")
                      (ps/parse-source (p/check ((:read-file ctx) id) (str "Missing " id)))))]
-      (let [{:keys [start top size] :as state} @rexx-list
+      (let [{:keys [start top size operands prefix-width] :as state} @rexx-list
             fields (into (frame-fields frame (assoc state :status (get data "LISTSTATUS"))) (draw state data stem))]
         (panel/issue (assoc ctx :panel-fields (atom fields) :panel-return nil
                             :panel-keys (atom (merge (:bindings frame) {"PF7" "UP" "PF8" "DOWN" "PF3" "EXIT" "ENTER" "SELECT"}))) "DISPLAY")
@@ -126,11 +131,22 @@
               last-row (+ start (min size (inc (- total top))))
               cursor (when (<= start row (dec last-row)) (+ top (- row start)))
               marks (for [r (range start last-row)
-                          :let [a (s/upper-case (s/trim (get v (str "FIELD.SEL" r) "")))]
-                          :when (seq a)] [(+ top (- r start)) a])
+                          :let [a (s/trim (get v (str "FIELD.SEL" r) ""))]
+                          :when (seq a)] [(+ top (- r start)) (if prefix-width a (s/upper-case a))])
               chosen (when (= aid "ENTER") (or (seq marks) (when cursor [[cursor "S"]])))]
           (p/collect! vars "LISTSEL." (mapv (comp str first) chosen) false)
           (p/collect! vars "LISTACT." (mapv second chosen) false)
+          ;; Compose data only. The caller decides which verbs and operands to allow.
+          (let [rows (mapv (fn [[idx raw]]
+                             (let [[word tail] (s/split raw #"\s+" 2)
+                                   verb (s/upper-case word)
+                                   values (mapv #(get data (str stem idx "." %) "") operands)
+                                   params (s/join " " values)]
+                               {"LISTVERB." verb "LISTARGS." (or tail "") "LISTPARM." params
+                                "LISTCMD." (s/join " " (remove s/blank? [verb params tail]))}))
+                           chosen)]
+            (doseq [id ["LISTVERB." "LISTARGS." "LISTPARM." "LISTCMD."]]
+              (p/collect! vars id (mapv #(get % id) rows) false)))
           (p/assign vars "LISTTOP" top)
           (p/assign vars "LISTPOS" (or cursor 0))
           (swap! rexx-list assoc :selected (or (ffirst chosen) 0) :focus (or (ffirst chosen) cursor top))
@@ -188,6 +204,9 @@
           "STYLE" (let [[_ target flags] (re-matches #"(?i)STYLE\s+(.+?)\s*=\s*(.+)" line)]
                     (p/check flags "Expected STYLE target = attributes")
                     (invoke ctx "LISTSTYLE" [(s/trim target) flags]))
+          "PREFIX" (do
+                     (p/check (and a (nil? (:prefix-width @(:rexx-list ctx)))) "Expected one PREFIX width [columns]")
+                     (invoke ctx "LISTPREFIX" [a (s/join " " (drop 2 (s/split line #"\s+")))]))
           "CURSOR" (do (p/check (and a (nil? b)) "Expected CURSOR index")
                        (invoke ctx "LISTCURSOR" [a]))
           (throw (ex-info "Unknown LIST directive" {:line line})))))
@@ -219,7 +238,7 @@
                       (cond
                         (re-matches #"COLUMN\.[1-9]\d{0,3}" key)
                         (or (first (get columns (dec (parse-long (subs key 7))))) "")
-                        (re-matches #"LIST(SEL|ACT)\.\d+" key) (get v key "")
+                        (re-matches #"LIST(SEL|ACT|VERB|ARGS|CMD|PARM)\.\d+" key) (get v key "")
                         (and idx (names col) (= idx "0")) (get headings col col)
                         (and idx (names col) (<= 1 (parse-long idx) total)) (get v (str prefix key) "")
                         :else "")))))))
@@ -243,8 +262,10 @@
     "LISTINIT" (let [start (number-in y 3 22) end (number-in z start 22)]
                  (reset! rexx-list {:title x :start start :size (inc (- end start))
                                     :columns [] :focus 1 :top 1 :selected 0})
-                 (doseq [id ["LISTSEL." "LISTACT."]] (p/collect! vars id [] false))
+                 (doseq [id ["LISTSEL." "LISTACT." "LISTCMD." "LISTARGS." "LISTPARM." "LISTVERB."]] (p/collect! vars id [] false))
                  (p/assign vars "LISTPOS" 0) (p/assign vars "LISTTOP" 1))
+    "LISTPREFIX" (let [names (remove s/blank? (s/split (s/upper-case (or y "")) #"[ ,]+"))]
+                   (swap! rexx-list assoc :prefix-width (number-in x 1 75) :operands (vec names)))
     "LISTSTYLE" (set-style! rexx-list x y)
     "LISTCOLUMN" (let [label (s/upper-case x) col (number-in y 5 79) width (number-in z 1 (- 80 col))]
                    (p/check (and (re-matches #"[A-Z][A-Z0-9_]*" label)

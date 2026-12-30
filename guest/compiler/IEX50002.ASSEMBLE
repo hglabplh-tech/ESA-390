@@ -185,7 +185,7 @@ CP43F    CLI    0(R8),X'1C'                                             00177001
          OI     6(R9),X'01'                                             00183001
          MVC    CP43I+2(2),7(R9)                                        00184001
          BAL    R2,GENTXT4                                              00185001
-CP43I    L      R15,0(R12)             *** GENERATED CODE ***           00186001
+CP43I    L      R15,0(R12,0)           *** GENERATED CODE ***           00186001
          TM     6(R9),X'F0'                                             00187001
          BZ     CP43J                                                   00188001
          BAL    R14,CP43K                                               00189001
@@ -205,7 +205,7 @@ CP43K    TM     6(R9),X'0A'                                             00201001
          MVC    CP43Q+2(2),13(R9)                                       00203001
          BAL    R2,GENTXT6                                              00204001
          SR     R14,R14                *** GENERATED CODE ***           00205001
-CP43Q    ST     R14,0(R10)             *** GENERATED CODE ***           00206001
+CP43Q    ST     R14,0(R10,0)           *** GENERATED CODE ***           00206001
          BR     R14                                                     00207001
 *                                                                       00208001
 CP43J    LA     R14,CP43R                                               00209001
@@ -231,7 +231,7 @@ CP43H    TM     6(R9),X'F0'                                             00220001
 *                                                                       00229001
 CP43U    BALR   R14,R0                 *** GENERATED CODE ***           00230001
          LA     R14,8(R14)             *** GENERATED CODE ***           00231001
-CP43T    ST     R14,0(R10)             *** GENERATED CODE ***           00232001
+CP43T    ST     R14,0(R10,0)           *** GENERATED CODE ***           00232001
 *                                                                       00233001
 CP43P    BAL    R4,CP40H                                                00234001
          A      R1,LATAB                                                00235001
@@ -276,7 +276,7 @@ CP43D    TM     11(R9),X'08'                                            00269001
 *                                                                       00274001
 CP43L    BALR   R14,R0                 *** GENERATED CODE ***           00275001
          LA     R14,10(R14)            *** GENERATED CODE ***           00276001
-CP43L1   ST     R14,0(R10)             *** GENERATED CODE ***           00277001
+CP43L1   ST     R14,0(R10,0)           *** GENERATED CODE ***           00277001
          BR     R15                                                     00278001
 *                                                                       00279001
 CP43E    DC     A(BIC2)                INTERNAL ENTRY TO CP20           00280001

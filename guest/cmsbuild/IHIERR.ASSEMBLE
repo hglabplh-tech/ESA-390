@@ -1,0 +1,511 @@
+ERR      TITLE 'IHIERROR, RUNTIME ERROR ROUTINE, ALGOL F LIB'           00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        IF AN ERROR OCCURS DURING EXECUTION OF AN ALGOL PROGRAM        00008001
+*        THIS ROUTINE IS CALLED BY IHIFSARA                             00009001
+*        A MESSAGE IS GIVEN SPECIFYING THE ERROR. IF DUMP IS            00010001
+*        SPECIFIED THE ROUTINE EDITS AND PRINTS THE DATA STORAGE        00011001
+*        AREAS CONTAINING THE VALUES OF THE IDENTIFIERS                 00012001
+*                                                                       00013001
+*        ENTRY POINT - IHIERROR                                         00014001
+*                                                                       00015001
+*        OUTPUT-                                                        00016001
+*        ERROR MESSAGES AND ALGOL DUMPS ARE PRINTED ON THE              00017001
+*        PRINTER AS 90 CHARACTER RECORDS WITH CONTROL CHARACTER         00018001
+*        IN SOME CASES A MESSAGE IS ISSUED TO THE CONSOLE               00019001
+*                                                                       00020001
+*        EXTERNAL ROUTINES -                                            00021001
+*        IHIIORCL - FOR CLOSING DATASET NUMBER 1 (PRINTER)              00022001
+*        IHIIOROP - FOR OPENING DATASET NUMBER 1                        00023001
+*        FRDSA    - ROUTINE IN IHIFSARA WHICH ISSUES FREEMAIN FOR       00024001
+*                   THE CURRENT DATA STORAGE AREAS                      00025001
+*                                                                       00026001
+*        EXIT - NORMAL - TO TERMINATION ROUTINE IN IHIFSARA             00027001
+*                                                                       00028001
+*        EXIT - ERROR - N/A                                             00029001
+*                                                                       00030001
+*        TABLES/WORK AREAS -                                            00031001
+*        THE CONTROL SECTION NAMED IHIGERMSG CONTAINS ALL               00032001
+*        MESSAGES TO BE PRINTED                                         00033001
+*                                                                       00034001
+IHIERROR CSECT                                                          00035001
+*                                                                       00036001
+         USING DSTABLE,R5                                               00037001
+*                                                                       00038001
+*********************************************************************** 00039001
+*                                                                       00040001
+*        REGISTER USAGE                                                 00041001
+*                                                                       00042001
+*********************************************************************** 00043001
+*                                                                       00044001
+CDSA     EQU   10                      ADDRESS OF CURRENT DSA           00045001
+PBT      EQU   11                                                       00046001
+*                                                                       00047001
+*        MESSAGE FORMAT FLAGS                                           00048001
+*                                                                       00049001
+FLAGIDS  EQU   X'03'                   INSERT DSNAME INTO MSG           00050001
+FLAGIPS  EQU   X'01'                   INSERT PSW INTO MSG              00051001
+FLAGMC   EQU   X'04'                   MSG CONTINUATION                 00052001
+*                                                                       00053001
+         SAVE  (14,12),,'IHIERROR LEVEL 2.1 &SYSDATE &SYSTIME'          00054001
+*                                                                       00055001
+         LR    R7,R15                                                   00056001
+         USING IHIERROR,R7                                              00057001
+         MVC   VFRDSA(20),0(R1)        STORE EXTERNAL ADDR PARAMETERS   00058001
+         LR    R12,R13                 R12 -> FSA                       00059001
+         LA    R13,SAVEAREA            R13 -> SAVEAREA                  00060001
+*                                                                       00061001
+*********************************************************************** 00062001
+*                                                                       00063001
+*        TEST IF ERROR MESSAGE NUMBER IS 32 OR 41 FOR DATASET 1         00064001
+*                                                                       00065001
+*********************************************************************** 00066001
+*                                                                       00067001
+         BCT   R6,B1                                                    00068001
+         TM    DSF+1,DS11              DS11 = 0 ?                       00069001
+         BZ    B1                      YES                              00070001
+         CLI   FSAERCOD(R12),X'80'     I/O ERROR (32) ?                 00071001
+         BE    IOERR                   YES, EXECUTE WTO INSTRUCTION     00072001
+         CLI   FSAERCOD(R12),X'A4'     DD CARD ? (41)                   00073001
+         BNE   B1                      YES, EXECUTE WTO INSTRUCTION     00074001
+*                                                                       00075001
+         WTO   'IHI041I SYSPRINT DD STMT INCORRECT OR MISSING',        X00076001
+               ROUTCDE=11,DESC=7                                        00077001
+*                                                                       00078001
+         B     SETOPTSW                                                 00079001
+*                                                                       00080001
+IOERR    WTO   'IHI032I SYSPRINT UNRECOVERABLE I/O ERROR',             X00081001
+               ROUTCDE=11,DESC=7                                        00082001
+*                                                                       00083001
+SETOPTSW OI    OPTSW(R12),X'02'        SET SWITCH IN FSA                00084001
+         NI    DTSW(R12),X'7F'         REMOVE DUMP SWITCH               00085001
+         B     SPDAFREE                                                 00086001
+*                                                                       00087001
+*********************************************************************** 00088001
+*                                                                       00089001
+*        EDIT AND PRINT ERROR MESSAGE                                   00090001
+*                                                                       00091001
+*********************************************************************** 00092001
+*                                                                       00093001
+B1       LA    R8,1(,R6)               SAVE DSNR FOR EDITING IF NEEDED  00094001
+         L     R5,ADSTAB(R12)          R5 -> ADSTAB IN FSA              00095001
+         LA    R5,DSTABLEL+4(,R5)      R5 -> DSTABLE ENTRY FOR DS NO 1  00096001
+         LA    R6,1                    SET DSNR TO 1                    00097001
+         OI    DSF+1,DS15              FLAG CLOSE FROM IHIERR           00098001
+         L     R15,VIORCP              CLOSE ALL DATASETS               00099001
+         BALR  R14,R15                                                  00100001
+SETDS11  OI    DSF+1,DS11              DS11=1 TO INDICATE IHIERR-ROUT   00101001
+         OI    DSF,DS2+DS3+DS6         DS2, DS3, DS6 = 1                00102001
+         NI    DSF,255-DS0-DS1         DS0, DS1 = 0                     00103001
+         L     R15,VIOROP              R15 -> IHIIOROP                  00104001
+         BALR  R14,R15                 OPEN SYSPRINT                    00105001
+         MVI   BUFFER,C' '             PRINT ONE BLANK LINE TO PREVENT  00106001
+         MVC   BUFFER+1(L'BUFFER-1),BUFFER  OVERPRINTING                00107001
+         BAL   R3,OUTPUT                                                00108001
+         SR    R2,R2                                                    00109001
+         IC    R2,FSAERCOD(R12)        GET ADDR OF ERROR MESSAGE        00110001
+         L     R6,VERMSG               R6 -> IHIERMSG MODULE            00111001
+         L     R6,0(R2,R6)             R6 -> MSG TEXT BLOCK             00112001
+         SRL   R2,2                    CONVERT MESSAGE NUMBER TO        00113001
+         CVD   R2,WORKD                DECIMAL FOR PRINTING             00114001
+         L     R3,VERM01               R3 -> 'IHI0XXI SC=   ' STRING    00115001
+         UNPK  4(2,R3),WORKD           MOVE IN MSG NUMBER               00116001
+         OI    5(R3),X'F0'             MAKE PRINTABLE                   00117001
+         LH    R2,SCRCS(,R12)          CONVERT SEMICOLON COUNTER TO     00118001
+         CVD   R2,WORKD                DECIMAL FOR PRINTING             00119001
+         MVC   12(L'SCPATTN,R3),SCPATTN  MOVE IN EDIT PATTERN           00120001
+         ED    12(L'SCPATTN,R3),WORKD+5  FORMAT SEMICOLON COUNT         00121001
+         TM    1(R6),FLAGIDS           DSNAME TO BE INSERTED ?          00122001
+         BNO   NOT1617A                NO, BRANCH                       00123001
+         STC   R8,DSNUMBER             YES, STORE DATASET NUMBER        00124001
+         CLI   DSNUMBER,16             DSN = 16 ?                       00125001
+         BNE   DSN17                   NO, BRANCH                       00126001
+         MVC   2(6,R6),=C'SYSUT2'      SYSUT2                           00127001
+         B     PSWDSN                                                   00128001
+*                                                                       00129001
+DSN17    BL    NOT1617                                                  00130001
+         MVC   2(6,R6),=C'SYSUT1'      SYSUT1                           00131001
+         B     PSWDSN                                                   00132001
+*                                                                       00133001
+TAKEDSN  CVD   R8,WORKD                CONVERT DATASET NUMBER TO        00134001
+         UNPK  6(2,R6),WORKD           DECIMAL FOR PRINTING             00135001
+         OI    7(R6),X'F0'             MAKE PRINTABLE                   00136001
+         B     PSWDSN                                                   00137001
+*                                                                       00138001
+TAKEPSW  UNPK  7(9,R6),PGOPSW(5,R12)   UNPACK OLD PSW FOR PRINTING      00139001
+         TR    7(8,R6),TRTABLE-240                                      00140001
+         MVI   15(R6),C' '                                              00141001
+         UNPK  16(9,R6),PGOPSW+4(5,R12)                                 00142001
+         MVI   24(R6),C' '                                              00143001
+         TR    16(8,R6),TRTABLE-240                                     00144001
+         B     PSWDSN                                                   00145001
+*                                                                       00146001
+NOT1617  TM    1(R6),FLAGIDS           INSERT DATASET NUMBER ?          00147001
+         BO    TAKEDSN                 YES, BRANCH                      00148001
+NOT1617A BM    TAKEPSW                                                  00149001
+*                                                                       00150001
+PSWDSN   MVC   BUFFER(19),0(R3)        MOVE MESSAGE INTO BUFFER         00151001
+         SR    R2,R2                                                    00152001
+LINE2    IC    R2,0(R6)                GET L'MSG TEXT                   00153001
+         BCTR  R2,0                    DECR FOR EXE                     00154001
+         EX    R2,EXMVC                MOVE MSG TEXT                    00155001
+         TM    1(R6),FLAGMC            MSG HAS CONTINUATION ?           00156001
+         BZ    ENDLINE                 NO, BRANCH                       00157001
+         BAL   R3,OUTPUT                                                00158001
+         LA    R6,3(R2,R6)             R6 -> NEXT LINE OF MESSAGE       00159001
+         B     LINE2                   LOOP FOR CONTINUATION LINE       00160001
+*                                                                       00161001
+EXMVC    MVC   BUFFER+19(0),2(R6)      EXE MVC                          00162001
+*                                                                       00163001
+ENDLINE  OI    FLAG,X'04'                                               00164001
+         BAL   R3,OUTPUT                                                00165001
+         MVI   SPACX,C'0'              SET ASA SKIP CHARACTER           00166001
+         MVI   SCOUNT+3,X'01'          INSERT NEW STEP LENGTH FOR S     00167001
+*                                                                       00168001
+*********************************************************************** 00169001
+*                                                                       00170001
+*        GO THROUGH THE RETURN ADDR STACK                               00171001
+*        IF A BLOCK OR PROCEDURE ENTRY IS FOUND THE DATA STORAGE        00172001
+*        AREAS ARE EDITED AND FSA IS CALLED FOR ISSUEING                00173001
+*        FREEMAIN                                                       00174001
+*                                                                       00175001
+*********************************************************************** 00176001
+*                                                                       00177001
+SPDAFREE L     R1,VSPDAP               FREEMAIN FOR SPDA AREAS          00178001
+         L     R2,0(,R1)                                                00179001
+MORESPDA LTR   R1,R2                                                    00180001
+         BZ    MORERAS                                                  00181001
+         L     R2,0(,R1)                                                00182001
+*                                                                       00183001
+         FREEMAIN R,LV=64,A=(R1)                                        00184001
+*                                                                       00185001
+         B     MORESPDA                LOOP AROUND                      00186001
+*                                                                       00187001
+MORERAS  L     R14,RASPT(R12)          TEST IF MORE ENTRIES IN RAS      00188001
+MORERASA C     R14,RASSTART(R12)                                        00189001
+         BNH   ENDOFR                                                   00190001
+         CLI   0(R14),X'00'            PROCEDURE OR BLOCK ENTRY ?       00191001
+         BE    PRENTRY                                                  00192001
+         TM    DTSW(R12),X'80'         DUMP SPECIFIED ?                 00193001
+         BZ    RELDSA                                                   00194001
+         B     EDIT                                                     00195001
+*                                                                       00196001
+PRENTRY  LA    R2,8                    GET PRECEDING ENTRY IN RAS       00197001
+         SR    R14,R2                                                   00198001
+         ST    R14,RASPT(R12)          NEW ADDR TO RASTP IN FSA         00199001
+         B     MORERASA                                                 00200001
+*                                                                       00201001
+RELDSA   LR    R13,R12                 RELEASE CURRENT DATA STORAGE     00202001
+         L     CDSA,0(,R14)            AREA                             00203001
+         L     PBT,16(,CDSA)                                            00204001
+         L     R1,VFRDSA                                                00205001
+         BALR  R15,R1                                                   00206001
+         LR    R12,R13                                                  00207001
+         LA    R13,SAVEAREA                                             00208001
+         B     MORERAS                                                  00209001
+*                                                                       00210001
+ENDOFR   LR    R13,R12                                                  00211001
+*                                                                       00212001
+         RETURN (14,12)                TO TERMINATION ROUTINE IN FSA    00213001
+*                                                                       00214001
+*********************************************************************** 00215001
+*                                                                       00216001
+*        PRINT CURRENT DATA STORAGE AREAS IF DUMP IS SPECIFIED          00217001
+*                                                                       00218001
+*********************************************************************** 00219001
+*                                                                       00220001
+*        BLOCK NUMBER AND TYPE OF BLOCK MOVED INTO TEXT                 00221001
+*                                                                       00222001
+*********************************************************************** 00223001
+*                                                                       00224001
+EDIT     L     CDSA,0(,R14)            POINTER TO CURRENT DSA           00225001
+         L     PBT,16(,CDSA)           ADDR OF PBTAB                    00226001
+         MVC   ERM02M(4),4(PBT)        NAME OF LOAD MODULE              00227001
+         AH    PBT,8(,CDSA)            TYPE OF BLOCK                    00228001
+         SR    R2,R2                                                    00229001
+         IC    R2,6(,PBT)                                               00230001
+         SLL   R2,2                                                     00231001
+         LA    R6,ERM02BK(R2)                                           00232001
+         MVC   ERM02TP,0(R6)           MOVE IN BLOCK TYPE TEXT          00233001
+         LH    R2,8(CDSA)              CONVERT BLOCK NUMBER TO DECIMAL  00234001
+         SRL   R2,3                    FOR PRINTING                     00235001
+         CVD   R2,WORKD                                                 00236001
+         MVC   ERM02BN,BNPATTN                                          00237001
+         ED    ERM02BN,WORKD+6                                          00238001
+         OI    FLAG,X'04'              SET SKIP FLAG                    00239001
+         MVC   BUFFER(ERM02L),IHIERM02  MOVE MSG INTO BUFFER            00240001
+         BAL   R3,OUTPUT                                                00241001
+*                                                                       00242001
+*********************************************************************** 00243001
+*                                                                       00244001
+*        EDIT THE FORMAL PARAMETERS IF PROCEDURE BLOCK                  00245001
+*                                                                       00246001
+*********************************************************************** 00247001
+*                                                                       00248001
+         SR    R1,R1                                                    00249001
+         LA    R9,24(,CDSA)            FIRST BYTE TO BE EDITED          00250001
+         TM    6(PBT),X'FF'            TEST FOR FORMAL PARAMETERS       00251001
+         BZ    NOFPARAM                                                 00252001
+         MVC   BUFFER+9(L'KFORMAL),KFORMAL  HANDLING FORMAL PARAMETERS  00253001
+         SR    R5,R5                                                    00254001
+         IC    R5,7(,PBT)              PARAMETERS BY EIGHT              00255001
+         SLL   R5,3                    MULTIPLY NUMBER OF FORMAL        00256001
+         TM    6(PBT),X'08'                                             00257001
+         BZ    NOTYPE                                                   00258001
+         LA    R5,8(,R5)               ADD EIGHT IF TYPE PROCEDURE      00259001
+NOTYPE   AR    R5,R9                   END OF FORMAL PARAMETERS IN R5   00260001
+         BAL   R4,TRANSDAT             PRINT FORMAL PARAMETERS          00261001
+NFPARM   OI    FLAG,X'04'              SET SKIP FLAG                    00262001
+         BAL   R3,OUTPUT               LAST PARAMETERS                  00263001
+NOFPARAM LH    R2,4(,PBT)              GET END OF OBJECT TIME STACK     00264001
+         LA    R5,0(R2,CDSA)                                            00265001
+         CR    R9,R5                                                    00266001
+         BNL   ARRAYS                                                   00267001
+*                                                                       00268001
+*********************************************************************** 00269001
+*                                                                       00270001
+*        EDIT OBJECT TIME STACK                                         00271001
+*                                                                       00272001
+*********************************************************************** 00273001
+*                                                                       00274001
+         MVC   BUFFER+9(L'IHIERM05),IHIERM05                            00275001
+         NI    FLAG,X'7D'              BUFFER AND ARRAY FLAG            00276001
+         LTR   R1,R1                   ANY FORMAL PARAMETER PRINTED     00277001
+         BNZ   NOTZERO                                                  00278001
+         B     MULT32A                                                  00279001
+*                                                                       00280001
+MULT32   SRDL  R0,27                                                    00281001
+MULT32A  OI    FLAG,X'80'              BUFFER FLAG                      00282001
+         LA    R4,NFPARM                                                00283001
+         B     TRANSDAT                                                 00284001
+*                                                                       00285001
+NOTZERO  SLDL  R0,27                   TEST IF END OF LINE              00286001
+         LTR   R1,R1                                                    00287001
+         BZ    MULT32                  YES, BRANCH TO MULT32            00288001
+         SRDL  R0,27                                                    00289001
+         CR    R9,R5                   TEST IF ANY DATA TO BE PRINTED   00290001
+         BNL   NFPARM                                                   00291001
+         BAL   R3,OUTPUT               YES, PRINT HEADING               00292001
+         STC   R1,IF16                 TEST IF TIME FOR ONE STEP        00293001
+         NI    IF16,X'0F'                                               00294001
+         BNZ   LABAA                                                    00295001
+         LA    R8,1(,R8)                                                00296001
+LABAA    BAL   R4,INSETDA                                               00297001
+         B     NFPARM                                                   00298001
+*                                                                       00299001
+*********************************************************************** 00300001
+*                                                                       00301001
+*        CONVERSION OF DATA FOR PRINTING AND EDITING OF THE OUTPUT      00302001
+*                                                                       00303001
+*********************************************************************** 00304001
+*                                                                       00305001
+TRANSDAT CR    R9,R5                   TEST IF MORE DATA IS TO BE       00306001
+         BNLR  R4                      EDITED                           00307001
+         SLDL  R0,27                                                    00308001
+         LTR   R1,R1                   PRINT BUFFER IF END OF LINE      00309001
+         BZ    SETDISP                                                  00310001
+         SLDL  R0,1                                                     00311001
+         LTR   R1,R1                   IF INDEX MULTIPLE OF 16 THEN     00312001
+         BNZ   SHIFTB                  MAKE ONE EXTRA SPACX             00313001
+         LA    R8,1(,R8)                                                00314001
+SHIFTB   SRDL  R0,28                                                    00315001
+TRANS    UNPK  0(9,R8),0(5,R9)         UNPACK HEXADECIMAL DATA FOR      00316001
+         MVI   8(R8),C' '              PRINTING                         00317001
+         TR    0(8,R8),TRTABLE-240                                      00318001
+         LA    R1,4(R1)                                                 00319001
+         LA    R8,10(R8)                                                00320001
+         LA    R9,4(R9)                                                 00321001
+         B     TRANSDAT                                                 00322001
+*                                                                       00323001
+*********************************************************************** 00324001
+*                                                                       00325001
+*        DISPLACEMENT FOR DATA EDITED                                   00326001
+*                                                                       00327001
+*********************************************************************** 00328001
+*                                                                       00329001
+SETDISP  SRDL  R0,27                                                    00330001
+         BAL   R3,OUTPUT                                                00331001
+         TM    FLAG,X'02'              CHECK IF EDITING ARRAYS TO GET   00332001
+         BO    ADDR                    RIGHT DISPLACEMENT               00333001
+INSETDA  LA    R3,24(,R1)                                               00334001
+INSETD   ST    R3,WORKD                UNPACK HEXADECIMAL ADDR FOR      00335001
+         UNPK  BUFFER(7),WORKD+1(4)    PRINTING                         00336001
+         OI    BUFFER+6,C' '                                            00337001
+         TR    BUFFER(6),TRTABLE-240                                    00338001
+         TM    FLAG,X'80'              PRINTING IS TO BE CONTINUED ?    00339001
+         BZ    INSETDB                 AND NOT START AT THE             00340001
+         LA    R8,BUFFER+9             BEGINNING OF A NEW LINE          00341001
+INSETDB  OI    FLAG,X'80'                                               00342001
+         B     TRANS                                                    00343001
+*                                                                       00344001
+ADDR     LR    R3,R1                   DISPLACEMENT FOR ARRAY           00345001
+         B     INSETD                                                   00346001
+*                                                                       00347001
+*********************************************************************** 00348001
+*                                                                       00349001
+*        EDITING OF DECLARED ARRAYS                                     00350001
+*                                                                       00351001
+*********************************************************************** 00352001
+*                                                                       00353001
+ARRAYS   ICM   R2,B'1111',12(CDSA)     ANY DECLARED ARRAYS ?            00354001
+         BZ    VALUE                                                    00355001
+MOREARRY OI    FLAG,X'02'                                               00356001
+VARRSMF  L     R9,8(R2,CDSA)           STARTING ADDR OF ARRAY           00357001
+         ST    R2,WORKD                UNPACK HEXADECIMAL DISPLACEMENT  00358001
+         UNPK  ERM06SMF,WORKD+1(4)     OF SMF FOR PRINTING              00359001
+         MVI   ERM06SMF+6,C' '                                          00360001
+         TR    ERM06SMF(6),TRTABLE-240                                  00361001
+         MVC   BUFFER+9(ERM06L),IHIERM06                                00362001
+         L     R5,12(R2,CDSA)          END ADDR OF ARRAY                00363001
+         SR    R1,R1                                                    00364001
+         BAL   R4,TRANSDAT                                              00365001
+         L     R2,0(R2,CDSA)           GET CHAINING ADDR                00366001
+         LA    R2,0(,R2)                                                00367001
+         OI    FLAG,X'04'              SET SKIP FLAG                    00368001
+         BAL   R3,OUTPUT               PRINT LAST LINE                  00369001
+         LTR   R2,R2                                                    00370001
+         BNZ   MOREARRY                                                 00371001
+*                                                                       00372001
+*********************************************************************** 00373001
+*                                                                       00374001
+*        EDITING OF VALUE ARRAYS                                        00375001
+*                                                                       00376001
+*********************************************************************** 00377001
+*                                                                       00378001
+VALUE    LH    R2,10(CDSA)             TEST FOR VALUE ARRAYS            00379001
+         LTR   R2,R2                                                    00380001
+         BZ    ENDVALAR                                                 00381001
+VALARRAY OI    FLAG,X'02'                                               00382001
+         ST    R2,WORKD                UNPACK HEX DISPLACEMENT OF       00383001
+         UNPK  ERM07SMF,WORKD+1(4)     SMF FOR PRINTING                 00384001
+         MVI   ERM07SMF+6,C' '                                          00385001
+         TR    ERM07SMF(6),TRTABLE-240                                  00386001
+         MVC   BUFFER+9(ERM07L),IHIERM07   TO BUFFER                    00387001
+         L     R9,0(R2,CDSA)           ADDR OF SMF                      00388001
+         L     R5,12(,R9)              END OF ARRAY                     00389001
+         L     R9,8(,R9)               BEGINNING OF ARRAY               00390001
+         SR    R1,R1                                                    00391001
+         BAL   R4,TRANSDAT             PRINT DATA                       00392001
+         OI    FLAG,X'04'                                               00393001
+         BAL   R3,OUTPUT               PRINT LAST LINE                  00394001
+         L     R9,0(R2,CDSA)           GET CHAINING DISPLACEMENT        00395001
+         LH    R2,2(,R9)                                                00396001
+         LTR   R2,R2                                                    00397001
+         BZ    ENDVALAR                                                 00398001
+         B     VALARRAY                                                 00399001
+*                                                                       00400001
+ENDVALAR BAL   R3,OUTPUT               PRINT ONE EXTRA BLANK LINE       00401001
+         OI    FLAG,X'04'                                               00402001
+         NI    FLAG,X'FD'              RESET ARRAY FLAG                 00403001
+         B     RELDSA                                                   00404001
+*                                                                       00405001
+*********************************************************************** 00406001
+*                                                                       00407001
+*        PRINT THE MSG BUFFER BY USING THE IHIIORNX ROUTINE             00408001
+*                                                                       00409001
+*********************************************************************** 00410001
+*                                                                       00411001
+OUTPUT   STM   R5,R8,40(R12)           SAVE REGS USED                   00412001
+         LA    R6,1                    SET THE DATASET NUMBER TO 1      00413001
+         L     R5,ADSTAB(R12)          ENTRY OF DSN=1 IN DSTAB          00414001
+         LA    R5,DSTABLEL+4(,R5)      R5 -> DSTABLE ENTRY FOR DSN 1    00415001
+         L     R8,R                                                     00416001
+         OI    DSF,DS3                 SET DS3 = 1                      00417001
+         MVC   0(L'BUFFER,R8),BUFFER   MOVE BUFFER TO OUTPUT            00418001
+         LR    R0,R14                  SAVE ADDR OF RETURN STACK PTR    00419001
+         L     R15,VIORNX                                               00420001
+         BALR  R14,R15                 CALL NEXT RECORD ROUTINE         00421001
+         TM    FLAG,X'04'                                               00422001
+         BZ    NOFLAG                                                   00423001
+         LH    R6,S                    INCREASE S-COUNTER IN DSTAB      00424001
+SCOUNT   LA    R6,2(,R6)                                                00425001
+         STH   R6,S                                                     00426001
+         L     R5,R                    SKIP LINES IF SKIP FLAG IS SET   00427001
+         BCTR  R5,0                    AND NOT TIME FOR NEW PAGE        00428001
+         CLI   0(R5),C'1'              SKIP TO NEW PAGE ?               00429001
+         BE    RESFLAG                 YES, BRANCH                      00430001
+         MVC   0(1,R5),SPACX                                            00431001
+RESFLAG  NI    FLAG,X'FB'              RESET SKIP FLAG                  00432001
+NOFLAG   LR    R14,R0                  RESTORE RETURN STACK PTR         00433001
+         SR    R0,R0                                                    00434001
+         MVI   BUFFER,C' '             BLANK BUFFER AFTER PRINTING      00435001
+         MVC   BUFFER+1(L'BUFFER-1),BUFFER                              00436001
+         LM    R5,R8,40(R12)                                            00437001
+         BR    R3                      RETURN TO CALLER                 00438001
+*                                                                       00439001
+SAVEAREA DC    18F'0'                                                   00440001
+*                                                                       00441001
+WORKD    DC    D'0'                                                     00442001
+TRTABLE  DC    C'0123456789ABCDEF'     TRANSLATION TABLE                00443001
+FLAG     DC    X'84'                                                    00444001
+SPACX    DC    C'-'                    ASA CNTL CHAR                    00445001
+IF16     DS    0C                                                       00446001
+DSNUMBER DC    X'00'                                                    00447001
+BUFFER   DC    CL90' '                 MESSAGE BUFFER                   00448001
+SCPATTN  DC    X'402020202020'         PATTERN FOR SEMICOLON COUNT      00449001
+BNPATTN  DC    X'40202020'             PATTERN FOR BLOCK NUMBER         00450001
+*                                                                       00451001
+*        HEADINGS                                                       00452001
+*                                                                       00453001
+IHIERM02 DC    C'MODULE = '                                             00454001
+ERM02M   DC    CL8' '                                                   00455001
+         DC    C'  PROGRAM BLOCK NUMBER = '                             00456001
+ERM02BN  DC    C'    '                                                  00457001
+         DC    C' ('                                                    00458001
+ERM02TP  DC    CL16' '                                                  00459001
+ERM02L   EQU   *-IHIERM02              L'IHIERM02                       00460001
+*                                                                       00461001
+ERM02BK  DC    CL16'BLOCK)          '  *                                00462001
+         DC    CL16'PROCEDURE)      '  |                                00463001
+         DC    CL16'TYPE PROCEDURE) '  V                                00464001
+*                                                                       00465001
+KFORMAL  DC    C'FORMAL PARAMETERS'                                     00466001
+*                                                                       00467001
+IHIERM05 DC    C'DECLARED IDENTIFIERS AND OBJECT TIME STACK'            00468001
+*                                                                       00469001
+IHIERM06 DC    C'SMF DISPLACEMENT IN DSA = '                            00470001
+ERM06SMF DC    CL7' '                                                   00471001
+         DC    C'DECLARED ARRAY'                                        00472001
+ERM06L   EQU   *-IHIERM06              L'IHIERM06                       00473001
+*                                                                       00474001
+IHIERM07 DC    C'SMF DISPLACEMENT IN DSA = '                            00475001
+ERM07SMF DC    CL7' '                                                   00476001
+         DC    C'ARRAY CALLED BY VALUE'                                 00477001
+ERM07L   EQU   *-IHIERM07              L'IHIERM07                       00478001
+*                                                                       00479001
+*********************************************************************** 00480001
+*                                                                       00481001
+*        EXTERNAL ADDRS                                                 00482001
+                                                                        00483001
+*********************************************************************** 00484001
+*                                                                       00485001
+*        PASSED IN PARAMETER LIST FROM CALLER IHIFSA                    00486001
+*                                                                       00487001
+VFRDSA   DC    A(0)      V(FRDSA)                                       00488001
+VSPDAP   DC    A(0)      V(SPDAP)                                       00489001
+VIOROP   DC    A(0)      V(IHIIOROP)                                    00490001
+VIORCP   DC    A(0)      V(IHIIORCP)                                    00491001
+VIORNX   DC    A(0)      V(IHIIORNX)                                    00492001
+*                                                                       00493001
+*        ADDRS IN IHIERMSG MODULE                                       00494001
+*                                                                       00495001
+VERMSG   DC    V(IHIERMSG)                                              00496001
+VERM01   DC    V(IHIERM01)                                              00497001
+*                                                                       00498001
+FSARE    DSECT                                                          00499001
+*                                                                       00500001
+         COPY  FSAREA                                                   00501001
+*                                                                       00502001
+*        DATASET TABLE MAPPING DSECT                                    00503001
+*                                                                       00504001
+         DSTABLE DSECT=YES                                              00505001
+*                                                                       00506001
+*        REGISTER EQUATES                                               00507001
+*                                                                       00508001
+         IEZREGS                                                        00509001
+*                                                                       00510001
+         END                                                            00511001

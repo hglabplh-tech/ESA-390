@@ -264,6 +264,8 @@ PPTRSW   EQU   X'01'                   TRACE PRECOMP PROCEDURES         00258001
          EXTRN IHIDSTAB                                                 00264001
          EXTRN IHIENTIF                                                 00265001
 *                                                                       00268001
+         EXTRN IHIIOROP,IHIIORCL,IHIIORNX,IHIIORCI,IHIIOREV             00266001
+         EXTRN IHIIOROQ,IHIIOREN,IHIIORGP,IHIIORCP,IHIIORER             00267001
          USING IHIFSARA,R13
 *                                                                       00001001
 *        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
@@ -1796,15 +1798,15 @@ PIETAB   DC    A(ERROR33)              MOD/91 ONLY                      01668001
 *                                                                       01688001
 *********************************************************************** 01689001
 *                                                                       01690001
-ADRLST   DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
-         DC    A(TERMA)
+ADRLST   DC    A(IHIIORCI)                                              01691001
+         DC    A(IHIIORCL)                                              01692001
+         DC    A(IHIIOREV)                                              01693001
+         DC    A(IHIIORNX)                                              01694001
+         DC    A(IHIIOROP)                                              01695001
+         DC    A(IHIIOROQ)                                              01696001
+         DC    A(IHIIOREN)                                              01697001
+         DC    A(IHIIORGP)                                              01698001
+         DC    A(IHIIORER)                                              01699001
 *                                                                       01700001
 *********************************************************************** 01701001
 *                                                                       01702001
@@ -1926,7 +1928,13 @@ ALGTRMA  MVI   COMPCODE+3,16           ENTRY IN CASE OF ERROR           01994001
 *                                                                       01998001
 ALGTRMN  MVI   COMPCODE+3,0                                             01999001
 ALGTRM0  LR    FSAA,R13                PREPARE FOR                      02000001
-*                                                                       02149001
+         L     R5,ADSTAB(,R13)
+         LA    R5,40(,R5)
+         LA    R6,1
+         OI    27(R5),X'01'
+         L     R15,=A(IHIIORCP)
+         BALR  R14,R15
+         L     R7,=A(IHIFSARB)
 ALGTRM10 L     R1,RASSTART(R13)        FREE RETURN ADDR STACK           02150001
          LA    R1,8(,R1)                                                02151001
 *                                                                       02152001

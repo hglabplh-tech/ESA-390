@@ -1,0 +1,44 @@
+OUTPUT HEAD 1 2 76 COLOR(YELLOW),BGCOLOR(EXT-NAVY) CMS file viewer
+OUTPUT HELP 2 3 74 COLOR(WHITE) SHOW [label] previews a command. TYPE displays the file.
+OUTPUT LISTPAGE 3 47 30 COLOR(TURQ)
+OUTPUT MARK 4 2 28 COLOR(TURQ),USCORE Command
+OUTPUT LISTSTATUS 20 3 74 COLOR(PALEGREEN)
+OUTPUT KEYS 22 3 74 COLOR(PINK) Enter Submit   PF3 Exit   PF7 Up   PF8 Down
+KEY PF3 EXIT
+KEY PF7 UP
+KEY PF8 DOWN
+KEY ENTER SELECT
+)CONTROL LIST ITEM. 5 19
+PREFIX 28 FN FT FM
+ROWHEADER FN 32 8 Filename
+COLUMN FT 43 8 Filetype
+COLUMN FM 54 3 Fm
+STYLE SELECT = COLOR(WHITE),USCORE
+STYLE HEADER = COLOR(TURQ),USCORE
+CURSOR 1
+)REXX INIT
+address CMS 'LISTFILE DEMO* DATA A' with output stem ids.
+if rc <> 0 then exit rc
+item.0 = ids.0
+do i = 1 to ids.0
+  item.i.fn = word(ids.i,1)
+  item.i.ft = word(ids.i,2)
+  item.i.fm = word(ids.i,3)
+end
+liststatus = item.0 'matching files on A'
+)REXX SUBMIT
+do j = 1 to listsel.0
+  op = listverb.j
+  if op = 'S' then say 'Selected' listparm.j
+  if op = 'SHOW' then say listcmd.j
+  if op = 'TYPE' then do
+    if listargs.j = '' then do
+      address CMS 'TYPE' listparm.j
+      savedrc = rc
+      say 'TYPE' listparm.j 'RC' savedrc
+    end
+    if listargs.j <> '' then say 'TYPE takes no options'
+  end
+  if op <> 'S' & op <> 'SHOW' & op <> 'TYPE' then say 'Rejected' op
+end
+)ENDCONTROL

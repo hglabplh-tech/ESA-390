@@ -1,0 +1,201 @@
+ESA/390 0.83.4 + 0.83.5 cumulative verification | Linux x86-64, OpenJDK 21, Xvfb 1920x1080. Disposable states. No native macOS or Windows run.
+9ae49fe9ea196d683b6cd4a2fae1354c8bb4ac7f6d67756db56f87e2fbc953c3  ESA833-Full.zip
+ab5dc525028b6caa74e2d1c025294b564cc49b995053390c9a2ea445ce6b977c  cand835/ESA390-0.83.5.jar
+6ef5a9f3fca14110b0f831b45801d11f9bdfb6799d976aa12e4f8809daf3904c  scheme833.tgz
+Full regression, supplied JAR, HEADLESS=false
+Desktop probe passed for /workspace/scratch/7bf286409fd2/gui/usr/lib/jvm/java-21-openjdk-amd64
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.macro828-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.os829-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+Additional graphical checks
+Running robot-filelist on a graphical desktop with java.awt.Robot
+{:test 1, :pass 5, :fail 0, :error 0}
+Running five-foreground-windows on a graphical desktop with java.awt.Robot
+{:test 1, :pass 21, :fail 0, :error 0}
+GUI RELEASE and HELP passed
+Offline build after applying patch to 0.83.3. Compiler and Scheme 48 harness logs matched byte for byte.
+[1/3] Compiling Java
+[2/3] Compiling Clojure and packaging target/ESA390-0.83.5.jar
+Compiling cics.languages
+Compiling esa390.batch-languages
+Compiling esa390.mvs.station
+Compiling esa390.es9000
+:verified
+Built target/ESA390-0.83.5.jar
+Compiler and upstream Scheme 48 1.9.3 verification. Missing and duplicate symbols and invalid programs exercise rejection paths. The original prescheme.h failure and 85 unresolved calls in the adapted VM remain actual port blockers. See SCHEME48-835.md.
+CC CTAB835 A :ok
+CC CNUM835 A :ok
+CC CMAIN835 A (CPP :ok
+CC CMAIN835 A (OBJECT :ok
+CC CLIB835 A (OBJECT :ok
+CLINK DEMO835 A CMAIN835 CLIB835 :ok
+CRUN CTAB835 A {:rc 0, :response [10]}
+CRUN CNUM835 A {:rc 0, :response [4 4 4 8 4 0.125 1.2500]}
+CRUN DEMO835 A {:rc 0, :response [12 1]}
+CLINK DEMO835 A CMAIN835 Unresolved object total near <end> (token 149)
+CLINK DEMO835 A CMAIN835 CLIB835 CLIB835 Duplicate object __unit_434c4942383335_bias near = (token 237)
+CRUN CBIG835 A {:rc 0, :response [11000]}
+Rejected: Unknown label absent near <end> (token 10)
+Rejected: Duplicate case near break (token 19)
+Rejected: Conflicting function f near { (token 12)
+Rejected: Unknown functions [unknown] near <end> (token 13)
+C90 integration passed
+float 83 guest encodings matched :EH R4
+double 83 guest encodings matched :DH R4
+VM input 723015 characters. Unmodified macro/header build:
+C preprocessing: Error at 4:0: File not found: prescheme.h in .(null) cms cms
+Two complete fallback units and VM lines 226-546
+linked listing characters 33410
+Guest runtime RC 0
+GLUE :ok
+ENVIRON :ok
+VMTEST :ok
+CLINK :ok
+CMS test of generated functions RC 0
+CC S48VM A (CPP :ok
+CC S48VM A (OBJECT :ok
+I 681667
+COBJ 683612
+CC GLUE A (OBJECT :ok
+CC ENVIRON A (OBJECT :ok
+CC PROBE A (OBJECT :ok
+CLINK CHECK A GLUE ENVIRON PROBE :ok
+CRUN CHECK A 0
+Whole VM incomplete, linker diagnostic: Unknown functions [s48_bignum_bitwise_xor, ps_close, s48_bignum_multiply, STDERR_FD, ps_io_buffer_size, ps_error, ps_check_fd, ps_read_fd, s48_bignum_to_long, s48_get_next_event, s48_bignum_make_cached_constants, s48_allocate_small, s48_bignum_negate, ps_abort_fd_op, STDIN_FD, s48_bignum_equal_p, s48_bignum_fits_in_word_p, s48_initial_exported_bindings, s48_resumer_records, s48_trace_external_calls, s48_argument_type_violation, s48_real_time, s48_bignum_divide, ps_console_encoding, s48_wait_for_event, s48_dequeue_external_event, s48_gc_run_time, s48_run_time, S48_WRITE_BARRIER, s48_find_all, s48_gather_objects, s48_allocate_untraced_unmovableAgc, s48_schedule_alarm_interrupt, s48_startup_procedure, s48_allocate_untracedAgc, s48_max_heap_size, s48_long_to_bignum, s48_bignum_test, s48_extended_vm, s48_trace_locationsB, s48_find_all_records, s48_initial_imported_bindings, ps_write_char, s48_bignum_subtract, s48_bignum_bitwise_not, s48_gc_can_allocate_unmovableP, s48_trace_continuation_contentsB, s48_ulong_to_bignum, s48_bignum_bitwise_and, s48_range_violation, ps_io_crlf_p, s48_bignum_compare, s48_trace_stob_contentsB, ps_open_output_file, ps_write_integer, s48_external_call, ps_open_fd, ps_close_fd, s48_bignum_quotient, s48_extantP, ps_write_fd, s48_available, s48_initialization_completeB, s48_stob_in_heapP, s48_allocate_tracedAgc, s48_bignum_arithmetic_shift, s48_make_availableAgc, ps_write_string, s48_heap_size, s48_trace_value, s48_write_image, s48_external_call_2, s48_bignum_bitwise_ior, CHEAP_TIME, s48_collect, s48_get_os_string_encoding, s48_gc_count, STDOUT_FD, s48_initializing_gc_root, s48_bignum_add, s48_bignum_bit_count, s48_initial_symbols, s48_allocate_weakAgc, ps_error_string, s48_bignum_remainder] near <end> (token 169729)

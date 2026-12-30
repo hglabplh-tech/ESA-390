@@ -1,4 +1,23 @@
-# ESA/390 0.83.1 command reference
+# ESA/390 0.83.7 command reference
+
+[0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
+
+[0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
+
+Use `PREFIX width [column ...]` inside )CONTROL LIST or `call ListPrefix width, columns` in REXX. The application dispatches LISTVERB.j with LISTPARM.j and LISTARGS.j.
+
+[0.83.2 installation](README-0.83.2.md) · [ALGOL runtime](ALGOL-832.md) · [HTTP and QUIC](HTTP.md)
+
+## CMS runtime libraries and HTTP
+
+- `GENMOD name dest (LIBRARY source work NEW|REPLACE` collects TEXT decks named in name BIND on source and publishes name TEXT on dest.
+- `FILEDEF SYSIN DISK name type mode` supplies FB80 text input to a binary guest.
+- `FILEDEF dd DISK name type mode` maps an output DD to a new text member. Use FINIS dd afterwards.
+- `ADDRESS TCPIP 'HTTP version method url'` runs one request under the operator allowlist.
+- `PIPE QUIC alpn IPv4:port text | CONSOLE` sends one bidirectional stream. QUICHEX transfers hexadecimal bytes. Both operations also work with ADDRESS TCPIP.
+- `PIPE HTTP version method url | CONSOLE` prints the actual status and body.
 
 [0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
 
@@ -315,6 +334,7 @@ See [code pages](CODEPAGE.md#convert-an-existing-cms-text-file) for aliases and 
 | `PURGE id` | Delete an owned spool file. |
 | `DRAIN queue \| START queue` | Suspend or resume spool processing. |
 | `TAPE {STATUS\|REWIND\|FSF\|FSR\|UNLOAD}` | Inspect, reposition or unload the mounted tape. |
+| `TAPE UNPACK mode [( [TEXT or BINARY] [CHECK]]` | Restore named CMS members from CMSHET1. Use (CHECK for a dry run. See [examples](HET.md). |
 | `TAPE READ [fid]` | Read the next tape file. |
 | `EXEC HETUNZIP fm` | Run the supplied extraction EXEC. |
 
@@ -326,6 +346,9 @@ See [code pages](CODEPAGE.md#convert-an-existing-cms-text-file) for aliases and 
 | --- | --- |
 | `ASSEMBLE fn [ASSEMBLE] [fm] [(kind [layout] [OUTPUT out [fm]]]` | Assemble one source. Kind is TEXT, TXT, IR, INTERPRETER or BOTH. Layout is FIXED, FREE or AUTO. |
 | `CC fn [fm] [(GNU]` | Compile guest C90 into assembler source. Use the project C runtime. |
+| `CC fn fm (CPP [MAP]` | Preprocess to an I member on the selected disk. |
+| `CC fn fm (OBJECT [MAP]` | Write one COBJ unit for linking. |
+| `CLINK output fm unit [unit ...] [ASM=name:arity] [(MAP]` | Link COBJ and optional fullword assembler helpers. MAP reports the layout without writing an executable. |
 | `CRUN fn [fm [arguments]]` | Execute generated assembly with parsed command words in argc and argv. |
 | `PLI fn [fm] [(option] \| PL1 fn [fm] [(option]` | Compile PL/I with ASM, ASSEMBLE, TEXT, BOTH, OBJECT or CALLABLE. |
 | `PLILINK output unit [unit ...]` | Bind PLIOBJ members on A. Write ASSEMBLE and TEXT on A. |

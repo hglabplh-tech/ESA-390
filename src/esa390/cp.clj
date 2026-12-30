@@ -595,6 +595,13 @@
                          (ensure! (= original current) "Mapping changed, ACCESS again")
                          (if (contains? (:read-modes me) m) (assoc current :mode "R") current)))]
     (case op
+      "TAPE" (let [[_ dest subset verify] (re-matches #"TAPE UNPACK ([A-Z])(?: +[(]?(TEXT|BINARY))?(?: +[(]?(CHECK))?[)]?" (s/upper-case (s/trim line)))
+                   _ (ensure! dest "TAPE UNPACK mode [(TEXT|BINARY] [CHECK]")
+                   disk (resolve-mode dest)
+                   [pos members] (het/archive (:tape me) subset)
+                   result (fs/operate disk (if verify :tape-check :tape-install) nil members)]
+               (when-not verify (swap! (:live cp) assoc-in [tok :tape] pos))
+               result)
       "CMSFORMAT" (fs/operate (mapping cp tok a) :init nil nil)
       "ACCESS" (let [m (mapping cp tok a)
                      read-only (and (seq c) (re-matches #"\(?(?:RR|RO|READONLY)\)?" c))]
@@ -1093,7 +1100,8 @@
           (locking cp (cms-command cp tok (str "ACCESS " addr " D"))))))
     (when (= :cms (:system (session cp tok)))
      (when (get-in (session cp tok) [:modes "A"])
-       (try (let [lasting (pool-data cp tok "LASTING")]
+       ;; FILELIST and TYPE open a shared volume. Serialize them with ACCESS on other consoles.
+       (try (let [lasting (locking cp (pool-data cp tok "LASTING"))]
               (swap! (:live cp) assoc-in [tok :cms-options :values] lasting))
             (catch Exception _ (log/record! cp uid "ERROR" "GLOBALV READ"))))
      (let [status (try (select-keys (run-script cp tok "EXEC" "PROFILE" nil) [:rc :language :output])
@@ -1557,6 +1565,14 @@
       (and (= op "LOAD") (= "(PHASES" (first opts)))
       (do (ensure! (= 3 (count opts)) "LOAD name (PHASES source-mode work-mode")
           (bind-groups! cp tok a (second opts) (last opts) capacity))
+      (and (= op "GENMOD") (= "(LIBRARY" (second opts)))
+      (let [[dest _ source work policy] opts
+            names (s/split (s/trim (cms-command cp tok (str "TYPE " (name! a) " BIND " source))) #"\s+")
+            files (disk-snapshot cp tok work)
+            decks (mapv #(fs/member-text (ensure! (get files (str (name! %) " TEXT")) (str "Missing TEXT " %))) names)]
+        (ensure! (and (= 5 (count opts)) (= (count names) (count (distinct names)))) "Invalid library")
+        (doseq [deck decks] (module/cards deck))
+        (build-output! cp tok a "TEXT" dest policy (str "ESALIB1\n" (s/join "\n" decks))))
       (and (= op "GENMOD") (= 2 (count opts)) (#{"(NEW" "(REPLACE"} (last opts)))
       (let [image (ensure! (:loaded me) "LOAD first")]
         (ensure! (and (:binary? image) (= a (:name image))) "Expected matching binary LOAD")
@@ -1969,13 +1985,41 @@
           (write-member! cp tok (str n (case option "OBJECT" " PLIOBJ " "CALLABLE" " PLICALL " " ASSEMBLE ") disk) listing))
         (when deck (write-member! cp tok (str n " TEXT " disk) deck))
         (with-meta {:rc 0} {:console-text "RC 0"}))
+      (and (= op "CLINK") (= :cms (:system (session cp tok))))
+      (let [out (name! (s/upper-case (or arg "")))
+            [disk & members] (s/split (s/upper-case (or args "")) #"\s+")
+            disk (list-mode disk)
+            _ (ensure! (<= 1 (count members) 64) "CLINK output mode unit [unit ...]")
+            report? (= "(MAP" (last members))
+            inputs (if report? (butlast members) members)
+            units (mapv (fn [item]
+                          (if-let [[_ member arity] (re-matches #"ASM=([A-Z][A-Z0-9]{0,7}):([0-9]{1,2})" item)]
+                            (c90/assembler-unit member (Integer/parseInt arity)
+                              (command! cp tok (str "TYPE " member " ASSEMBLE " disk)))
+                            (command! cp tok (str "TYPE " (name! item) " COBJ " disk)))) inputs)
+            listing (c90/link-objects units)]
+        (if report?
+          (.linkageMap (esa390.c.GuestC. (s/join "\n" units)))
+          (write-member! cp tok (str out " ASSEMBLE " disk) listing)))
       (= op "CC")
       (let [n (name! (s/upper-case (or arg ""))) mode (s/upper-case (or args "A"))
-            [_ disk native] (re-matches #"([A-Z])1?(?: +\((GNU)\)?)?" mode)
-            _ (ensure! disk "CC name A or CC name A (GNU")
+            [_ disk option mapped] (re-matches #"([A-Z])1?(?: +\((GNU|OBJECT|CPP)( +MAP)?\)?)?" mode)
+            _ (ensure! disk "CC name A [(GNU|OBJECT|CPP]")
             src (command! cp tok (str "TYPE " n " C " disk))
-            out (c90/compile-source src (boolean native))]
-        (write-member! cp tok (str n (if native " GNUASM " " ASSEMBLE ") disk) out))
+            _ (ensure! (not (and mapped (= option "GNU"))) "MAP requires CPP or OBJECT")
+            expanded (when (or (#{"OBJECT" "CPP"} option) (and (nil? option) (c90/needs-cpp? src)))
+                       (let [reader #(command! cp tok (str "TYPE " (name! %) " H " disk))]
+                         (if mapped
+                           (esa390.c.CPreprocessor/mapped src
+                             (reify java.util.function.Function (apply [_ member] (reader member)))
+                             n (command! cp tok (str "TYPE CHEADERS MAP " disk)))
+                           (c90/preprocess src reader))))
+            [ft out] (case option
+                       "GNU" ["GNUASM" (c90/compile-source src true)]
+                       "OBJECT" ["COBJ" (esa390.c.GuestC/object n expanded)]
+                       "CPP" ["I" expanded]
+                       ["ASSEMBLE" (if expanded (c90/runtime-source expanded :cms) (c90/compile-source src false))])]
+        (write-member! cp tok (str n " " ft " " disk) out))
       (= op "LOGINPANEL")
       (let [[n disk] (s/split (s/upper-case (or args "VMLOGIN A")) #"\s+")
             m (list-mode (or disk "A")) id (str (name! n) " PANEL " m)]
@@ -1995,6 +2039,8 @@
       (files! cp tok line)
       (#{"EXECLOAD" "EXECDROP" "EXECLIST"} op) (resident! cp tok line)
       (and (= "NOTE" op) (nil? args)) (run-script cp tok "EXEC" "NOTE" arg)
+      (and (= "TAPE" op) (= "UNPACK" (some-> arg s/upper-case)))
+      (locking cp (cms-command cp tok line))
       (= "TAPE" op)
       (locking cp
         (let [[pos reply] (het/command (:tape (session cp tok)) line
@@ -2488,8 +2534,8 @@
       (case (when (seq tokens) op)
         "LSTPUT" (done state (parse-long (lists "lstput" (s/replace-first args #" " (str (char 0))))))
         "LSTOPEN" (done state (parse-long (lists "lstopen" args)))
-        "LSTGET" (let [a (cms/reg state 2) n (cms/reg state 3)
-                       bs (.getBytes ^String (lists "lstget" args) (esa390.CodePage/name))]
+        ("LSTGET" "WEBREQ") (let [a (cms/reg state 2) n (cms/reg state 3)
+                       bs (.getBytes ^String (if (= op "WEBREQ") (esa390.c.WebRequest/call args) (lists "lstget" args)) (esa390.CodePage/name))]
                    (if (or (zero? n) (> n 65536) (> (count bs) n) (> (+ a n) (count (:memory state))))
                      (done state 28)
                      (done (guest-cc/write-b state a (concat (map #(bit-and 255 %) bs)
@@ -2637,6 +2683,29 @@
     c))
 
 
+(defn- ^{:static true :edit "2026-12-30"} filedef-cards
+  "Read mapped SYSIN as fixed EBCDIC cards for a binary guest."
+  [cp tok defs]
+  (if-let [id (defs "SYSIN")]
+    (let [rows (s/split-lines (cms-command cp tok (str "TYPE " id)))]
+      {"SYSIN" (mapv (fn [line]
+                       (let [raw (.getBytes ^String (format "%-80s" line) (esa390.CodePage/name))]
+                         (ensure! (= 80 (count raw)) "SYSIN requires FB80")
+                         (mapv #(bit-and 255 %) raw))) rows)})
+    {}))
+
+
+(defn- ^{:static true :edit "2026-12-30"} publish-dd!
+  "Publish explicitly mapped text DDs on success. Never replace a CMS member."
+  [cp tok defs records]
+  (locking cp
+    (doseq [[dd id] (dissoc defs "SYSIN") :let [rows (get records dd)] :when (seq rows)]
+      (assert-writable! cp tok id)
+      (ensure! (empty? (cms-command cp tok (str "FILELIST " id))) (str "Target exists " id))
+      (cms-command cp tok (str "WRITE " id)
+                   (s/join "\n" (map #(s/trimr (String. (byte-array (map unchecked-byte %)) (esa390.CodePage/name))) rows))))))
+
+
 (defn ^{:static true :edit "2026-12-20"} run!
   "Runs the IR with the devices of the registered VM."
   [cp tok ir & [image]]
@@ -2672,6 +2741,9 @@
       (let [
           output (atom [])
           lists (list-service cp tok)
+          defs (if (and (:binary? image) (not (:boot? image)))
+                 (or (get-in (session cp tok) [:cms-options :dd]) {}) {})
+          dd-map (atom (filedef-cards cp tok defs))
           bridge (fn [state args] (svc-command cp tok lists output state args))
           allowed? (fn [] (when-let [uid (get-in @(:live cp) [tok :uid])]
                             (let [db @(:state cp)]
@@ -2691,12 +2763,14 @@
                     (svc/install 120 cd/storage-service)
                     (svc/install 246 (fn [s _] (assoc s :halted? true)))
                     (install-terminal cp tok)
-                    (os/install #(swap! output conj %) nil (update-keys (:symbols image) name))
+                    (os/install #(swap! output conj %) dd-map (update-keys (:symbols image) name))
                     (svc/install 250 (fn [s i] (virtual-io cp tok s i)))
                     (svc/install 251 (fn [s i] (virtual-io cp tok s i)))
                     (boot-services image))
           end (binding [env/*scope* (env/enter tok)]
                 (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
+      (when (and (seq defs) (zero? (guest-cc/reg end 15)))
+        (publish-dd! cp tok defs @dd-map))
       (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc (if (:boot? image) (assoc end :svc-table {}) end) :unit-records :machine-services :guest-frames :guest-limit :guest-vectors :operator-check :cms-execute :wto :os-dd :os-entries :os-pool :os-pending :os-open :os-pos :os-trap :os-pica :os-interrupt :os-loaded) :svc-table dissoc 4 5 120 233 237 238 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e

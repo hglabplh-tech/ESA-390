@@ -1,0 +1,3 @@
+'BEGIN'
+OUTINTEGER(1,42)
+'END'

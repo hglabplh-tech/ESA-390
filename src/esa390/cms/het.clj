@@ -117,3 +117,36 @@
   [state]
   (check state "No tape mounted on 181")
   (advance state "EXTRACT"))
+
+
+(defn ^{:static true :edit "2026-12-30"} archive
+  "Validate a CMSHET1 directory and every payload from BOT without changing the session."
+  [state selection]
+  (check state "No tape mounted on 181")
+  (let [bot (assoc state :file 1 :block 0 :offset 0 :previous 0)
+        [start kind ^bytes directory] (read-file bot)
+        _ (check (and (= kind :data) (< (alength directory) 131072)) "Invalid CMSHET1 directory")
+        [magic & records] (s/split-lines (String. directory "US-ASCII"))
+        _ (check (and (= magic "CMSHET1") (<= 1 (count records) 512)) "Expected CMSHET1 archive")
+        digest (java.security.MessageDigest/getInstance "SHA-256")]
+    (loop [p start rows records seen #{} files {} size 0]
+      (if-let [row (first rows)]
+        (let [[_ id kind len sha] (re-matches #"([A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8}) (TEXT|BINARY) ([0-9]{1,7}) ([0-9a-f]{64})" row)
+              _ (check (and id (not (seen id))) "Invalid or duplicate CMSHET1 member")
+              total (+ size (parse-long len))
+              _ (check (<= total 16777216) "CMSHET1 expanded size limit")
+              [np status ^bytes data] (read-file p)
+              _ (check (and (= status :data) (= (parse-long len) (alength data))
+                            (= sha (.formatHex (java.util.HexFormat/of) (.digest digest data))))
+                       (str "Tape length or digest mismatch for " id))
+              payload (if (= kind "TEXT")
+                        (let [v (str (.decode (.newDecoder java.nio.charset.StandardCharsets/UTF_8)
+                                              (java.nio.ByteBuffer/wrap data)))]
+                          (check (not (re-find #"^ESA(?:BIN|TEXT|MOD|IR)1 " v)) "Reserved text envelope")
+                          v)
+                        (str "ESABIN1 " (.encodeToString (Base64/getEncoder) data)))]
+          (recur np (next rows) (conj seen id)
+                 (if (or (nil? selection) (= kind selection)) (assoc files id payload) files) total))
+        (let [[end mark] (advance p "READ")]
+          (check (and (= mark :mark) (= (:offset end) (:size end)) (seq files)) "Missing final tape mark, trailing data or empty selection")
+          [end files])))))

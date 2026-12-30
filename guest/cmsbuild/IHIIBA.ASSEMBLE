@@ -1,0 +1,78 @@
+IBA       TITLE 'IHIIBARR, INBARRAY, ALGOL F LIB'                       00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        ASSIGN BOOLEAN VALUE TO ARRAY INDICATED BY SECOND ACTUAL       00008001
+*        PARAMETER BY CALLING INBOOLEAN REPEATEDLY                      00009001
+*                                                                       00010001
+*        ENTRY POINT -                                                  00011001
+*        IHIIBARR - FROM GENERATED OBJECT MODULE                        00012001
+*                   LA   R1,PARMLIST                                    00013001
+*                   BALR R14,R15                                        00014001
+*                   DATA PASSED BY NAME                                 00015001
+*                                                                       00016001
+*        INPUT - N/A                                                    00017001
+*                                                                       00018001
+*        OUTPUT - N/A                                                   00019001
+*                                                                       00020001
+*        EXTERNAL ROUTINES -                                            00021001
+*        IHIIOR - EVALUATE DATA SET NUMBER                              00022001
+*        IHIIBO - INBOOLEAN                                             00023001
+*                                                                       00024001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00025001
+*                                                                       00026001
+*        EXIT - ERROR - N/A                                             00027001
+*                                                                       00028001
+*        TABLES/WORK AREAS - N/A                                        00029001
+*                                                                       00030001
+IHIIBARR CSECT                                                          00031001
+*                                                                       00032001
+*        R1                            -> PARAMETER LIST                00033001
+*        R12   12                      -> FSA                           00034001
+*                                                                       00035001
+         SAVE  (14,12),,'IHIIBARR LEVEL 2.1 &SYSDATE &SYSTIME'          00036001
+*                                                                       00037001
+         LR    R7,R15                                                   00038001
+         USING IHIIBARR,R7                                              00039001
+         LR    R12,R13                 R12 -> FSA                       00040001
+         LA    R13,ASAVE(,R13)         R13 -> SECOND SAVEAREA IN FSA    00041001
+*                                                                       00042001
+*        EVALUTE DATASET NUMBER                                         00043001
+*                                                                       00044001
+         L     R15,VIOREV                                               00045001
+         BALR  R14,R15                                                  00046001
+*                                                                       00047001
+*        EVALUTE DESTINATION ADDR                                       00048001
+*                                                                       00049001
+         L     R1,4(,R1)                                                00050001
+         L     R3,12(,R1)              R3 -> DESTEND+1                  00051001
+         L     R2,8(,R1)               R2 -> START DEST                 00052001
+*                                                                       00053001
+*        CALL FOR ROUTINE INBOOLEAN                                     00054001
+*                                                                       00055001
+INBARRY1 L     R15,VIBOAR                                               00056001
+         BALR  R14,R15                                                  00057001
+         LA    R2,1(,R2)               INCR ADEST                       00058001
+         CR    R2,R3                                                    00059001
+         BL    INBARRY1                MORE VALUE TO BE READ            00060001
+         LR    R13,R12                                                  00061001
+*                                                                       00062001
+         RETURN (14,12)                                                 00063001
+*                                                                       00064001
+*        EXTERNAL ADDRS                                                 00065001
+*                                                                       00066001
+VIOREV   DC    V(IHIIOREV)             EVALUATE DATASET NUMBER          00067001
+VIBOAR   DC    V(IHIIBOAR)             INBOOLEAN                        00068001
+*                                                                       00069001
+FAS      DSECT                                                          00070001
+*                                                                       00071001
+         COPY  FSAREA                                                   00072001
+*                                                                       00073001
+*        REGISTER EQUATES                                               00074001
+*                                                                       00075001
+         IEZREGS                                                        00076001
+*                                                                       00077001
+         END                                                            00078001

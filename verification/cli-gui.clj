@@ -1,12 +1,27 @@
 ;; Exercise the offline editor with a real display. See CLI.md.
 (require '[esa390.admin.cli :as cli])
 (import '(javax.swing SwingUtilities JTextArea JButton))
-(let [session (future (cli/command ["GUI"]))
-      frame (some (fn [_] (Thread/sleep 100)
-                    (first (filter #(.isShowing %) (java.awt.Frame/getFrames)))) (range 100))]
+(let [release (second (re-find #"(?:defproject)\s+esa390\s+\x22([^\x22]+)" (slurp "project.clj")))
+      session (future (cli/command ["GUI"]))
+      ;; Take the component snapshot on the EDT after the application frame
+      ;; is visible. A Swing splash or shared owner frame has no CLI buttons.
+      [frame controls]
+      (some (fn [_]
+              (Thread/sleep 100)
+              (let [ready (promise)]
+                (SwingUtilities/invokeAndWait
+                 (fn []
+                   (deliver ready
+                     (some (fn [f]
+                             (when (and (.isShowing f) (= "ESA390 offline administration" (.getTitle f)))
+                               (let [items (vec (tree-seq #(instance? java.awt.Container %) #(.getComponents %) f))]
+                                 (when (some #(and (instance? JButton %) (= "Clear" (.getText %))) items)
+                                   [f items]))))
+                           (java.awt.Frame/getFrames)))))
+                @ready)) (range 100))]
   (assert frame)
   (try
-    (let [controls (tree-seq #(instance? java.awt.Container %) #(.getComponents %) frame)
+    (let [
           run (first (filter #(and (instance? JButton %) (= "Run" (.getText %))) controls))
           out (first (filter #(and (instance? JTextArea %) (not (.isEditable %))) controls))]
       (SwingUtilities/invokeAndWait
@@ -37,7 +52,7 @@
       (assert (some (fn [_] (Thread/sleep 100)
                       (let [v (promise)]
                         (SwingUtilities/invokeAndWait #(deliver v (.getText out)))
-                        (re-find #"(?s)0\.83\.1.*HOST STATE_DIR.*2 commands completed" @v))) (range 100))))
+                        (and release (.contains ^String @v release) (re-find #"(?s)HOST STATE_DIR.*2 commands completed" @v)))) (range 100))))
     (finally (SwingUtilities/invokeAndWait #(.dispose frame))))
   (assert (= "Editor closed" (deref session 5000 nil)))
   (println "GUI RELEASE and HELP passed"))

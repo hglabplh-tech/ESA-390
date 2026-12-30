@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := LN(2.0)
+'END'

@@ -1,0 +1,26 @@
+WEBASM   CSECT
+         USING WEBASM,12
+         LA 0,EPL
+         LA 1,PLIST
+         O 1,FLAG
+         LA 2,REPLY
+         LHI 3,128
+         SVC 202
+         DC AL4(DONE)
+         CLC REPLY(12),STATUS
+         BE DONE
+         LHI 15,8
+DONE     SVC 246
+FLAG     DC X'01000000'
+EPL      DC A(CMD)
+         DC A(ARGS)
+         DC A(LIMIT)
+         DC F'0'
+CMD      DC C'WEBREQ '
+ARGS     DC C'1.1 GET http://127.0.0.1:17441/'
+LIMIT    DC X'00'
+PLIST    DC CL8'WEBREQ'
+         DC X'FFFFFFFFFFFFFFFF'
+STATUS   DC C'HTTP/1.1 200'
+REPLY    DS CL128
+         END WEBASM

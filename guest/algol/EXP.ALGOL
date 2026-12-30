@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := EXP(1.0)
+'END'

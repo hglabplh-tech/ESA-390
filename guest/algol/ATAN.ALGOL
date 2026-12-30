@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := ARCTAN(1.0)
+'END'

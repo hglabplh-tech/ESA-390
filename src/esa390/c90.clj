@@ -97,8 +97,8 @@
   "Validate C and emit an executable SVC stub followed by an inline length-prefixed UTF-8 payload."
   [source target]
   (esa390.c.GuestC. source)
-  (let [data (.getBytes ^String source "UTF-8")
-        _ (when (> (alength data) 65536) (throw (ex-info "C payload limit" {})))
+  (let [data (esa390.c.CImage/encode source)
+        _ (when (> (alength data) 2097152) (throw (ex-info "C payload limit" {})))
         hex (.formatHex (java.util.HexFormat/of) data)
         listing (s/join "\n"
                   (concat ["CMAIN CSECT" "         USING CMAIN,12" "         AMODE 31"
@@ -112,15 +112,58 @@
     listing))
 
 
-(defn ^{:static true :edit "2026-12-21"} compile-source
+(defn ^{:static true :edit "2026-12-30"} preprocess
+  "Expand macro directives with an explicit, read-only guest header resolver."
+  [source reader]
+  (esa390.c.CPreprocessor/expand source
+    (reify java.util.function.Function
+      (apply [_ member] (reader member)))))
+
+
+(defn ^{:static true :edit "2026-12-30"} needs-cpp?
+  "Keep legacy pragmas and simple headers on the original path."
+  [source]
+  (boolean (re-find #"(?m)^\s*#\s*(?:define|undef|if|else|endif|error|include\s*(?:[^<\s]|<(?:limits|float|math|errno|stdarg|setjmp|signal|time|stdint|inttypes|ctype|assert)\.h>))" source)))
+
+
+(defn ^{:static true :edit "2026-12-30"} assembler-unit
+  "Bind an explicitly requested CMS assembler member to a fullword C function."
+  [member arity source]
+  (when-not (and (re-matches #"[A-Z][A-Z0-9]{0,7}" member) (<= 0 arity 16)
+                 (< (count source) 32768) (not (s/includes? source "\u0000")))
+    (throw (ex-info "Use ASM=NAME:0 through ASM=NAME:16" {})))
+  (asm/assemble source)
+  (let [args (mapv #(str "p" %) (range arity))
+        body (str "int " member "("
+                  (if (seq args) (s/join "," (map #(str "int " %) args)) "void")
+                  "){int result;int words[" (max 1 arity) "]={"
+                  (if (seq args) (s/join "," args) "0") "};"
+                  "if(asm_call(" (pr-str source) ",words," arity ",&result))abort();return result;}")]
+    (esa390.c.GuestC/object member body)))
+
+
+(defn ^{:static true :edit "2026-12-30"} link-objects
+  "Resolve checked relocatable units before a CMS destination is written."
+  [units]
+  (when-not (and (seq units) (every? #(s/starts-with? % "/*ESA-C1 ") units))
+    (throw (ex-info "CLINK expects COBJ members" {})))
+  (when (> (reduce + (map count units)) 2097152)
+    (throw (ex-info "CLINK payload exceeds 2 MiB" {})))
+  (runtime-source (s/join "\n" units) :cms))
+
+
+(defn ^{:static true :edit "2026-12-30"} compile-source
   "Use the same checked backend on all guests. Select a native supervisor exit for the target."
   ([source native?] (compile-source source native? :cms))
   ([source native? target]
-   (when-not (and (#{:cms :mvs :vse} target) (string? source) (<= 1 (count source) 65536))
+   (when-not (and (#{:cms :mvs :vse} target) (string? source) (<= 1 (count source) 2097152))
      (throw (ex-info "Invalid C program or target" {})))
    (cond
      native? (gcc-source source true target)
-     (re-find #"#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t|system|guest_command|lstopen|lstput|lstget|rxregister|rxenv|rxset|rxword|return_count|asm_call|pli_call|pthread_[A-Za-z0-9_]+|sem_[A-Za-z0-9_]+|mvs_[A-Za-z0-9_]+)\b" source)
+     (needs-cpp? source) (runtime-source (preprocess source (constantly nil)) target)
+     (or (> (count source) 65536) (re-find #"\b(?:float|double|unsigned|long|short|goto|switch|do|typedef|extern|static)\b" source))
+     (runtime-source source target)
+     (re-find #"#\s*(?:include|pragma|define)|\b(?:FILE|char|struct|malloc|memalloc|calloc|free|realloc|fprintf|printf|fopen|memset|malloc31|malloc24|size_t|system|guest_command|lstopen|lstput|lstget|webreq|rxregister|rxenv|rxset|rxword|return_count|asm_call|pli_call|pthread_[A-Za-z0-9_]+|sem_[A-Za-z0-9_]+|mvs_[A-Za-z0-9_]+)\b" source)
      (runtime-source source target)
      (System/getProperty "esa390.cc") (gcc-source source false target)
      :else (try (lower (front/parse source) target)

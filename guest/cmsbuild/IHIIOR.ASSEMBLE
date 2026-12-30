@@ -1,0 +1,1211 @@
+IOR      TITLE 'IHIIORTN, LIBRARY I/O SERVICE ROUTINES, ALGOL F LIB'    00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        THE CODE HAS BEEN UPDATED -                                    00005001
+*                                                                       00006001
+*        1. ALL HARDCODED LENGTH CALCULATIONS FOR GETMAINED             00007001
+*           AREAS USED FOR DCB, DECB ETC ARE NOW CALCULATED             00008001
+*        2. ALL REFERENCES TO VARIOUS DCB FIELDS UTILIZE THE            00009001
+*           MAPPING SYMBOLS PROVIDED BY DCBD                            00010001
+*        3. ALL REFERENCES TO VARIOUS JFCB FIELDS UTILIZE THE           00011001
+*           MAPPING SYMBOLS PROVIDED BY IEFJFCBN                        00012001
+*        4. THE DCBS FOR SYSIN, SYSPRINT AND ALGLIB01 ARE OPENED        00013001
+*           WITH OPEN OPTIONS SUITABLE FOR JES2/3 DATASETS              00014001
+*           THIS WILL PREVENT 013-BC ABENDS THAT OCCURRED WITH THE      00015001
+*           PREVIOUS RELEASE                                            00016001
+*        5. ALL NUMERIC BRANCH CONDITIONS ARE RATIONALIZED TO USE       00017001
+*           STANDARD ASSEMBLER MNEMONICS                                00018001
+*        6. MINOR CODE AND COMMENT CHANGES FOR IMPROVED READABILITY     00019001
+*                                                                       00020001
+*        FUNCTION/OPERATION -                                           00021001
+*        THIS MODULE CONTAINS A SET OF SERVICE ROUTINES USED BY         00022001
+*        OTHER I/O MODULES AS SUBROUTINES                               00023001
+*        THEY PERFORM THE FOLLOWING -                                   00024001
+*        OPEN DATASET                                                   00025001
+*        CHANGE TO NEXT RECORD                                          00026001
+*        CLOSE DATASET                                                  00027001
+*        CLOSE ALL DATASETS                                             00028001
+*        CLEAR NOTTAB                                                   00029001
+*        ENTRY NOTTAB                                                   00030001
+*        EVALUATE DATASET NUMBER                                        00031001
+*        END OF DATA HANDLING                                           00032001
+*        SYNCHRONOUS ERROR HANDLING                                     00033001
+*        CONVERT REAL TO INTEGER.                                       00034001
+*        MORE DETAIL BEFORE EACH ROUTINE                                00035001
+*                                                                       00036001
+*        ENTRY POINTS -                                                 00037001
+*        IHIIOROP                                                       00038001
+*        IHIIOROQ                                                       00039001
+*        IHIIORNX                                                       00040001
+*        IHIIORCL                                                       00041001
+*        IHIIORCP                                                       00042001
+*        IHIIORCN                                                       00043001
+*        IHIIOREN                                                       00044001
+*        IHIIOREV                                                       00045001
+*        IHIIORCI                                                       00046001
+*        IHIIORED                                                       00047001
+*        IHIIORER                                                       00048001
+*        ALL INVOKED BY BALR R14,R15                                    00049001
+*        DIFFERENCE EXPLAINED BEFORE EACH ROUTINE                       00050001
+*                                                                       00051001
+*        INPUT - SEE EACH ROUTINE                                       00052001
+*                                                                       00053001
+*        OUTPUT - SEE EACH ROUTINE                                      00054001
+*                                                                       00055001
+*        EXTERNAL ROUTINES - IHIGPR - CLOSE DATASET FOR PUT/GET         00056001
+*                                                                       00057001
+*        EXITS - NORMAL - ALL ROUTINES EXCEPT END OF DATA AND           00058001
+*                         SYNAD RELOAD REGISTERS AND BR 14              00059001
+*              - ERROR  - NO  EXPLANATION                               00060001
+*                         0   DATASET NUMBER OUT OF RANGE               00061001
+*                         1   REAL NUMBER TO BE CONVERTED OUT OF        00062001
+*                             INTEGER RANGE                             00063001
+*                         2   INCOMPATIBLE ACTIONS ON SAME DATASET      00064001
+*                         3   INPUT BEYOND LAST OUTPUT                  00065001
+*                         4   OVERFLOW OF NOTTAB                        00066001
+*                         5   INPUT REQUEST BEYOND END OF DATASET       00067001
+*                         7   DATA SECTIONED AND NO CTRL CHARACTER      00068001
+*                             SPECIFIED                                 00069001
+*                         32  UNRECOVERABLE I/O ERROR                   00070001
+*                         37  BLOCKSIZE NOT A MULTIPLE OF RECORD        00071001
+*                             LENGTH                                    00072001
+*                         41  DDCARD INCORRECT OR MISSING               00073001
+*              - ACTION - BRANCH TO IHGFSA                              00074001
+*                         LA 13,IHGFSA                                  00075001
+*                         B  FSAERR+XX*4(13)  XX ERROR NUMBER           00076001
+*                                                                       00077001
+*        TABLES/WORK AREAS -                                            00078001
+*        NOTTAB, FOR STORING OF RECORD IDENTIFICATION USING WHEN        00079001
+*        REPOSITIONING, IS CREATED DYNAMICALLY WHEN OPEN A DATASET      00080001
+*        WITH UNBLOCKED RECORD FORMAT SIZE OF 1024 BYTES                00081001
+*                                                                       00082001
+*        ATTRIBUTES - SERIALLY REUSABLE                                 00083001
+*                                                                       00084001
+*        NOTES -                                                        00085001
+*        THE OPERATION OF THIS MODULE DOES NOT DEPEND UPON A            00086001
+*        SPECIAL INTERNAL REPRESENTATION OF THE EXTERNAL                00087001
+*        CHARACTER SET                                                  00088001
+*                                                                       00089001
+*        REGISTER USAGE                                                 00090001
+*                                                                       00091001
+*        R5  -> RELEVANT ENTRY IN DSTAB                                 00092001
+*        R6     DATASET NUMBER                                          00093001
+*        R7     PROGRAM BASE REGISTER                                   00094001
+*        R8  -> DCB AND DECB'S                                          00095001
+*        R12 -> FSA                                                     00096001
+*        R13 -> SAVE AREA                                               00097001
+*        R14 -> RETURN                                                  00098001
+*        R15 -> ROUTINE                                                 00099001
+*                                                                       00100001
+IHIIORTN CSECT                                                          00101001
+*                                                                       00102001
+         ENTRY IHIIOROP                                                 00103001
+         ENTRY IHIIOROQ                                                 00104001
+         ENTRY IHIIORNX                                                 00105001
+         ENTRY IHIIORCL                                                 00106001
+         ENTRY IHIIORCP                                                 00107001
+         ENTRY IHIIORGP                                                 00108001
+         ENTRY IHIIORCN                                                 00109001
+         ENTRY IHIIOREN                                                 00110001
+         ENTRY IHIIOREV                                                 00111001
+         ENTRY IHIIORED                                                 00112001
+         ENTRY IHIIORCI                                                 00113001
+         ENTRY IHIIORER                                                 00114001
+*                                                                       00115001
+*        DISPLACEMENT IN FSA                                            00116001
+*                                                                       00117001
+ADSTAB   EQU   X'AC'                                                    00118001
+ANOTTAB  EQU   X'B0'                                                    00119001
+OPTSW    EQU   X'C2'                                                    00120001
+FSAERR   EQU   X'1CC'                                                   00121001
+*                                                                       00122001
+*                                                                       00123001
+*                                                                       00124001
+*---------------------------------------------------------------------- 00125001
+*        OPEN A DATASET                                                 00126001
+*---------------------------------------------------------------------- 00127001
+*                                                                       00128001
+*        FUNCTION/OPERATION -                                           00129001
+*        RESERVE STORAGE FOR AND COMPLETE A DCB AND TWO I/O BUFFERS     00130001
+*                                                                       00131001
+*        COMPLETE DSTAB FIELDS IN GENERATED OBJECT MODULE               00132001
+*                                                                       00133001
+*        STAB HAS AN ENTRY AND INDICATOR STATUS FOR EVERY DATASET       00134001
+*        USED IN THE PROGRAM                                            00135001
+*                                                                       00136001
+*        INPUT -                                                        00137001
+*        IF DATASET SHOULD PERFORM ONLY INPUT OR OUTPUT BLOCKED         00138001
+*        RECORD FORMAT IS USED ELSE UNBLOCKED FORMAT - ACCESS           00139001
+*        METHOD BSAM.                                                   00140001
+*        IN CASE OF INPUT TWO RECORDS OR BLOCKS READ TO I/O             00141001
+*        BUFFERS. BLOCKED RECORD FORMAT IS USED ONLY WHEN               00142001
+*        BLOCKING FACTOR > 1                                            00143001
+*                                                                       00144001
+*        OUTPUT - N/A                                                   00145001
+*                                                                       00146001
+*        NOTES -                                                        00147001
+*        ADDR OF THE DCB IS LOADED IN R8 AND KEPT THROUGH ALL           00148001
+*        I/O MODULES                                                    00149001
+*                                                                       00150001
+*        ROUTINE IHIIOROQ IS ENTERED FROM SYSACT 12                     00151001
+*                                                                       00152001
+IHIIOROQ SAVE  (14,12),,'IHIIOROQ LEVEL 2.1 &SYSDATE &SYSTIME'          00153001
+*                                                                       00154001
+         LR    R4,R15                                                   00155001
+         USING IHIIOROQ,R4                                              00156001
+         LA    R7,IHIIOROP                                              00157001
+         USING IHIIOROP,R7                                              00158001
+         ST    R13,SAVAR+4                                              00159001
+         LA    R13,SAVAR                                                00160001
+         USING DSTABLE,R5              DSN RELEVANT ENTRY IN DSTABLE    00161001
+         CH    R6,=H'1'                DATASET NUMBER 0 OR 1 ?          00162001
+         BNH   OPEN00                  YES, BRANCH TO IHIIOROP          00163001
+         NI    DSF,255-DS6                                              00164001
+         TM    DSF+1,DS14              DATASET BEEN OPEN BEFORE ?       00165001
+         BO    OPEN00                  YES                              00166001
+*                                                                       00167001
+*        OPEN DATASET FOR THE FIRST TIME                                00168001
+*                                                                       00169001
+*        GETMAIN AREA FOR DCB, DECB AND JFCB                            00170001
+*        EXAMINE THE DISP PARAMETER IN JFCB IF NEW OPEN THE             00171001
+*        DATASET FOR OUTIN ELSE FOR INOUT                               00172001
+*                                                                       00173001
+         LA    R0,DCBAREAL
+         GETMAIN R,LV=(0)
+*                                                                       00175001
+         ST    R1,ADCB                 SAVE DCB ADDR IN DSTABLE         00176001
+         LR    R8,R1                                                    00177001
+         USING IHADCB,R8                                                00178001
+         MVC   0(DCBMODLN,R8),DCBMODEL  MOVE DCBMODEL INTO GETMAIN AREA 00179001
+*                                                                       00180001
+*        CONVERT BINARY DATASET NUMBER INTO CHARACTER TO                00181001
+*        MOVE INTO THE DDNAME                                           00182001
+*                                                                       00183001
+         CVD   R6,DWORD                                                 00184001
+         UNPK  DWORD(2),DWORD+6(2)     EXTRACT LAST TWO DIGITS          00185001
+         OI    DWORD+1,X'F0'                                            00186001
+         MVC   DCBDDNAM+6(2),DWORD     MOVE IN DCB DDNAME NUMBER        00187001
+         LA    R3,JFCB                                                  00188001
+         STCM  R3,B'0111',ADCBEXIT+5   STORE JFCB AREA ADDR             00189001
+*                                                                       00190001
+         XC    JFCB(176),JFCB                                           00191001
+*                                                                       00192001
+         TM    JFCBTSDM,JFCSDS         SYSIN/SYSOUT DATASET ?           00193001
+         BZ    ROQA                    NO, BRANCH                       00194001
+*                                                                       00195001
+*        SUBSYSTEM DATASET                                              00196001
+*                                                                       00197001
+         TM    JFCBIND2,JFCMOD         NEW OR MOD DATASET ?             00198001
+         BO    ROQB                    YES, MUST BE SYSOUT              00199001
+         MVC   DCBMACRF,=AL1(DCBMRRD,0)  NO POINT OPTION FOR SUBSYS DS  00200001
+         B     ROQD                                                     00201001
+*                                                                       00202001
+ROQB     MVC   DCBMACRF,=AL1(0,DCBMRWRT) NO POINT OPTION FOR SUBSYS DS  00203001
+         OI    DSF,DS6                                                  00204001
+         B     ROQD                                                     00205001
+*                                                                       00206001
+ROQA     TM    JFCBIND2,JFCMOD         NEW OR MOD DATASET ?             00207001
+         BZ    ROQD                    NO, BRANCH                       00208001
+         OI    DSF,DS6                                                  00209001
+ROQD     LA    R1,JFCB                                                  00210001
+*                                                                       00211001
+*        FREE UP THE JFCB AREA ON THE END OF DCBAREA AS ITS NO          00212001
+*        LONGER NEEDED                                                  00213001
+*                                                                       00214001
+         FREEMAIN R,LV=JFCB_LEN,A=(1)                                   00215001
+*                                                                       00216001
+         B     OPEN20                                                   00217001
+*                                                                       00218001
+IHIIOROP SAVE  (14,12),,'IHIIOROP LEVEL 2.1 &SYSDATE &SYSTIME'          00219001
+*                                                                       00220001
+         LR    R7,R15                                                   00221001
+         ST    R13,SAVAR+4                                              00222001
+         LA    R13,SAVAR                                                00223001
+OPEN00   CH    R6,=H'1'                                                 00224001
+         BNE   OPEN01                                                   00225001
+*                                                                       00226001
+*        DATASET NUMBER = 1                                             00227001
+*        IF DATASET HAS BEEN OPENED BEFORE (DS14=1)                     00228001
+*        SET DS0 = 1 AND GO BACK. IF NOT OPEN THE DATASET               00229001
+*                                                                       00230001
+         TM    DSF+1,DS14              PREVIOUSLY OPENED ?              00231001
+         BZ    OPEN01                  NO, BRANCH                       00232001
+         OI    DSF,DS0                                                  00233001
+         B     OPEN51                                                   00234001
+*                                                                       00235001
+*        GETMAIN FOR DCB AND DECB, NO JFCB                              00236001
+*                                                                       00237001
+OPEN01   LA    R0,DCBAREAL-JFCB_LEN
+         GETMAIN R,LV=(0)
+*                                                                       00239001
+         ST    R1,ADCB                                                  00240001
+         LR    R8,R1                                                    00241001
+         MVC   0(DCBMODLN,R8),DCBMODEL  MOVE IN MODEL DCB               00242001
+         CH    R6,=H'1'                                                 00243001
+         BL    DSIN                                                     00244001
+         BE    DSPRINT                                                  00245001
+*                                                                       00246001
+*        CONVERT BINARY DSNUMBER TO CHAR                                00247001
+*                                                                       00248001
+         CVD   R6,DWORD                DATASET NUMBER TO DDNAME         00249001
+         UNPK  DWORD(2),DWORD+6(2)     EXTRACT LAST TWO DIGITS          00250001
+         OI    DWORD+1,X'F0'                                            00251001
+         MVC   DCBDDNAM+6(2),DWORD     MOVE IN DCB DDNAME NUMBER        00252001
+         B     OPEN2                                                    00253001
+*                                                                       00254001
+DSIN     XC    0(4,R8),0(R8)
+         MVC   DCBDDNAM,=CL8'SYSIN   '                                  00255001
+         MVC   DCBMACR,=AL1(DCBMRRD,0)  NO POINT OPTION FOR SYSIN       00256001
+*                                                                       00257001
+         OPEN  ((R8),INPUT  )          INPUT ONLY FOR SYSIN             00258001
+*                                                                       00259001
+         B     OPEN300                                                  00260001
+*                                                                       00261001
+*        IF DS11 = 0 OPEN DATASET SYSPRINT                              00262001
+*        IF DS11 = 1 OPEN DATASET ALGLDD01                              00263001
+*                                                                       00264001
+DSPRINT  TM    DSF+1,DS11                                               00265001
+         BO    DSPR2                                                    00266001
+         MVC   DCBDDNAM+6(2),=CL2'01'  LAST 2 CHARS OF DDNAME           00267001
+         OI    DSF+1,DS14                                               00268001
+         B     DSPR2A                                                   00269001
+*                                                                       00270001
+DSPR2    MVC   DCBDDNAM,=CL8'SYSPRINT'                                  00271001
+DSPR2A   MVC   DCBMACR(2),=AL1(0,DCBMRWRT)  NO POINT OPT FOR SYSPRINT   00272001
+*                                                                       00273001
+         OPEN  ((R8),OUTPUT  )        OUTPUT ONLY FOR SUBSYS SYSOUT     00274001
+*                                                                       00275001
+         B     OPEN300                                                  00276001
+*                                     SET MACRF=(RP,WP)                 00277001
+OPEN2    MVC   DCBMACR,=AL1(DCBMRRD+DCBMRPT1,DCBMRWRT+DCBMRPT2)         00278001
+OPEN20   ICM   R2,B'1111',ANOTTAB(R12)                                  00279001
+         BNZ   OPEN3                                                    00280001
+*                                                                       00281001
+         GETMAIN R,LV=1024             GET AREA FOR NOTE TABLE          00282001
+*                                                                       00283001
+         ST    R1,ANOTTAB(R12)                                          00284001
+         LR    R2,R1                   ANOTTAB TO R2                    00285001
+         LR    R3,R2                   ANOTTAB TO R3                    00286001
+         LA    R3,8(,R3)                                                00287001
+         ST    R3,0(,R2)               STORE POINTER NXE IN NOTTAB      00288001
+         LA    R3,1016(,R3)                                             00289001
+         ST    R3,4(,R2)               STORE POINTER NEXEF IN NOTTAB    00290001
+OPEN3    TM    DSF,DS6                 OUTPUT POSSIBLE ?                00291001
+         BO    OPEN30                  YES                              00292001
+*                                                                       00293001
+         OPEN  ((R8),INOUT  )                                           00294001
+*                                                                       00295001
+OPEN300  TM    DCBOFLGS,DCBOFOPN       OPEN SUCCESSFUL ?                00296001
+         BO    OPEN355                 YES, BRANCH                      00297001
+         NI    DSF+1,255-DS14          NO, SET DS14 = 0                 00298001
+         LR    R13,R12                 DDCARD INCORRECT OR MISSING      00299001
+         B     FSAERR+41*4(R12)                                         00300001
+*                                                                       00301001
+OPEN30   OPEN  ((R8),OUTIN  )                                           00302001
+*                                                                       00303001
+         B     OPEN300                 CONTINUE                         00304001
+*                                                                       00305001
+OPEN355  TM    EXERFLAG,X'11'          ERROR IN DCBEXIT ?               00306001
+         BZ    OPEN301                                                  00307001
+*                                                                       00308001
+*        CLOSE DATASET AND FREEMAIN FOR DCB AND DECB ONLY               00309001
+*                                                                       00310001
+         CLOSE ((R8),REREAD)                                            00311001
+*                                                                       00312001
+         FREEMAIN R,LV=DCBAREAL-JFCB_LEN,A=ADCB                         00313001
+*                                                                       00314001
+         LR    R13,R12                                                  00315001
+         TM    EXERFLAG,X'01'          ERROR 7 IN DCBEXIT ?             00316001
+         MVI   EXERFLAG,X'00'          CLEAR FLAG                       00317001
+         BZ    OPEN350                                                  00318001
+         B     FSAERR+7*4(R12)         ERROR 7                          00319001
+*                                                                       00320001
+OPEN350  B     FSAERR+37*4(R12)        ERROR 37                         00321001
+*                                                                       00322001
+OPEN301  OI    DSF,DS0                                                  00323001
+         MVC   BL(2),DCBBLKSI
+         CH    R6,=H'1'                DATASET NUMBER = 0 OR 1          00324001
+         BNH   OPEN301A                                                 00325001
+         OI    BL+3,DS14                                                00326001
+OPEN301A LH    R0,BL                                                    00327001
+         AR    R0,R0                   DOUBLE BUFFER LENGTH             00328001
+*                                                                       00329001
+         GETMAIN R,LV=(0)              GET AREA FOR TWO BUFFERS         00330001
+*                                                                       00331001
+         ST    R1,BB                   BUFFER BEGIN                     00332001
+         LR    R2,R1                                                    00333001
+         AH    R1,BL                                                    00334001
+         ST    R1,NBB                  ALTERNATE BUFFER BEGIN           00335001
+         TM    DSF,DS6                                                  00336001
+         BO    OPEN4                                                    00337001
+OPEN31   OI    DSF+1,DSEOD             SET MARK FOR END OF DATA         00338001
+         LA    R4,DECB                                                  00339001
+         L     R3,8(,R4)                                                00340001
+         CR    R3,R8                                                    00341001
+         BNE   OPEN311                                                  00342001
+*                                                                       00343001
+         CHECK DECB                                                     00344001
+*                                                                       00345001
+OPEN311  READ  DECB,SF,(R8),(R2)
+         LTR   R6,R6
+         BNZ   CKINPUT
+         LTR   R15,R15
+         BNZ   BADIN
+         NI    DSF+1,255-DSEOD
+         B     OPEN5
+BADIN    LR    R13,R12
+         B     FSAERR+5*4(R12)
+CKINPUT  DS    0H       READ FIRST BLOCK                 00346001
+*                                                                       00347001
+         CHECK DECB                                                     00348001
+*                                                                       00349001
+         NI    DSF+1,255-DSEOD         RESET                            00350001
+         LH    1,DCBBLKSI                                               00351001
+         L     R4,DCBIOBA                                               00352001
+         SH    1,22(R4)                                                 00353001
+         STH   1,BL                                                     00354001
+*                                                                       00355001
+         NOTE  (R8)                                                     00356001
+*                                                                       00357001
+         ST    R1,NOTEADR                                               00358001
+OPEN41   L     R3,NBB                                                   00359001
+*                                                                       00360001
+         READ  DECB,SF,(R8),(R3)       READ SECOND BLOCK                00361001
+*                                                                       00362001
+         B     OPEN5                                                    00363001
+*                                                                       00364001
+OPEN4    TM    DSF+1,DS9                                                00365001
+         BZ    OPEN5                                                    00366001
+         MVC   0(1,R2),=C'1'           INSERT FIRST CONTROL CHAR        00367001
+         LA    R2,1(,R2)               PROVIDE SPACE FOR CONTROL CHAR   00368001
+OPEN5    ST    R2,R                                                     00369001
+         AH    R2,P                                                     00370001
+         ST    R2,RE                                                    00371001
+OPEN51   L     R13,SAVAR+4                                              00372001
+*                                                                       00373001
+         RETURN (14,12)                                                 00374001
+*                                                                       00375001
+*---------------------------------------------------------------------- 00376001
+*        DCB OPEN EXIT ROUTINE                                          00377001
+*---------------------------------------------------------------------- 00378001
+*                                                                       00379001
+IHIIORDX TM    DSF+1,DS11                                               00380001
+         BZ    EXIT3                                                    00381001
+*                                                                       00382001
+*        EXIT ROUTINE FOR PRINTING ERROR MESSAGE                        00383001
+*                                                                       00384001
+         MVC   Q(1),=X'32'             RECORD IS SECTIONED Q=50         00385001
+         MVC   P(2),=X'005A'           RECORD LENGTH P=90               00386001
+*                                      INSERT RECORD FORMAT=FBA         00387001
+         MVI   DCBRECFM,DCBRECF+DCBRECBR+DCBRECCA                       00388001
+         OI    DSF+1,DS9               INSERT FLAG REC CONT CONTR CHAR  00389001
+         LH    R4,P                                                     00390001
+         LA    R4,1(,R4)               P+1 TO LRECL                     00391001
+         STH   R4,DCBLRECL                                              00392001
+*                                                                       00393001
+*        EXAMINE DCB BLKSIZE                                            00394001
+*                                                                       00395001
+         LH    R3,DCBBLKSI             LOAD DCBBLKSI INTO R3            00396001
+         SR    R2,R2                                                    00397001
+         DR    R2,R4                                                    00398001
+         LTR   R3,R3                                                    00399001
+         BZ    EXITA                   BLKSI < LRECL OR BLKSI = 0       00400001
+         BCT   R3,EXITB                                                 00401001
+EXITA    STH   R4,DCBBLKSI                                              00402001
+         OI    DSF,DS1                                                  00403001
+EXITC    MVC   BL(2),DCBBLKSI                                           00404001
+         B     RETEX                                                    00405001
+*                                                                       00406001
+EXITB    LA    R3,1(R3)                                                 00407001
+         MH    R3,DCBLRECL                                              00408001
+         STH   R3,DCBBLKSI                                              00409001
+         NI    DSF,255-DS1                                              00410001
+         B     EXITC                                                    00411001
+*                                                                       00412001
+*        ALGOL USER'S EXIT ROUTINE                                      00413001
+*                                                                       00414001
+EXIT0    TM    DCBRECFM,X'FF'          RECFM PROVIDED ?                 00415001
+         BZ    EXIT1                   RECFM = 0                        00416001
+         TM    DCBRECFM,DCBRECF+DCBRECCA  RECFM = FBA OR FBA ?          00417001
+         BO    EXIT4                                                    00418001
+         TM    Q,X'FF'                 RECORDS PER SECTION PROVIDED ?   00419001
+         BZ    RETEX                   NO, BRANCH                       00420001
+         OI    EXERFLAG,X'01'          DATASET SPLIT INTO SECTIONS      00421001
+         B     RETEX                   AND NO CTL CHARACTER ERROR NO 7  00422001
+*                                                                       00423001
+EXIT1    OI    DCBRECFM,DCBRECF        SET RECFM = F                    00424001
+         TM    DSF,DS1                                                  00425001
+         BO    EXIT12                                                   00426001
+         OI    DCBRECFM,DCBRECBR       SET RECFM = BLOCKED              00427001
+EXIT12   TM    DSF+1,DS9                                                00428001
+         BZ    RETEX                                                    00429001
+         OI    DCBRECFM,DCBRECCA       SET RECFM = ASA CNTL             00430001
+         B     RETEX                                                    00431001
+*                                                                       00432001
+EXIT4    OI    DSF+1,DS9                                                00433001
+         B     RETEX                                                    00434001
+*                                                                       00435001
+*        EXAMINE LRECL                                                  00436001
+*                                                                       00437001
+EXIT3    OI    DSF,DS1                                                  00438001
+         TM    Q,X'FF'                                                  00439001
+         BZ    EXIT3A                                                   00440001
+         OI    DSF+1,DS9                                                00441001
+EXIT3A   LH    R4,DCBLRECL                                              00442001
+         LTR   R4,R4                                                    00443001
+         BZ    EXIT2                                                    00444001
+         TM    DSF+1,DS9                                                00445001
+         BO    EXIT5                   DS9=1 RECORDS CONTAIN CNTL CHAR  00446001
+         STH   R4,P                    LRECL  TO  P                     00447001
+         B     EXIT6                                                    00448001
+*                                                                       00449001
+EXIT5    BCTR  R4,0                                                     00450001
+         STH   R4,P                    LRECL-1 TO P                     00451001
+         LA    R4,1(,R4)                                                00452001
+         B     EXIT6                                                    00453001
+*                                                                       00454001
+EXIT2    TM    DSF+1,DS9                                                00455001
+         BO    EXIT7                   DS9 = 1                          00456001
+         LH    R4,P                                                     00457001
+         STH   R4,DCBLRECL             P TO LRECL                       00458001
+         B     EXIT6                                                    00459001
+*                                                                       00460001
+EXIT7    LH    R4,P                                                     00461001
+         LA    R4,1(,R4)               P+1 TO LRECL                     00462001
+         STH   R4,DCBLRECL                                              00463001
+*                                                                       00464001
+*        EXAMINE BLKSIZE                                                00465001
+*                                                                       00466001
+EXIT6    LH    R2,DCBBLKSI                                              00467001
+         LTR   R2,R2                   BLKSIZE = 0 ?                    00468001
+         BZ    EXIT8                   YES, BRANCH                      00469001
+         CH    R4,DCBBLKSI             DCBBLKSI = DCBLRECL ?            00470001
+         BE    EXIT61A                 YES, BRANCH                      00471001
+         LH    R3,DCBBLKSI                                              00472001
+         SR    R2,R2                                                    00473001
+         DR    R2,R4                                                    00474001
+         LTR   R2,R2                                                    00475001
+         BZ    EXIT61                                                   00476001
+         OI    EXERFLAG,X'10'          BLOCKSIZE NOT A MULTIPLE OF      00477001
+         B     RETEX                   LOGICAL RECORD LENGTH ERR NO.37  00478001
+*                                                                       00479001
+EXIT61   NI    DSF,255-DS1             0 TO DS1 UNBLOCKED FORMAT NESC   00480001
+EXIT61A  MVC   BL(2),DCBBLKSI          BLKSI TO BL                      00481001
+         B     EXIT0                                                    00482001
+*                                                                       00483001
+EXIT8    STH   R4,DCBBLKSI                                              00484001
+         STH   R4,BL                                                    00485001
+         B     EXIT0                                                    00486001
+*                                                                       00487001
+RETEX    RETURN                                                         00488001
+*                                                                       00489001
+*---------------------------------------------------------------------- 00490001
+*        NEXTREC - CHANGE TO NEXT RECORD                                00491001
+*---------------------------------------------------------------------- 00492001
+*                                                                       00493001
+*        INPUT -                                                        00494001
+*        IN CASE OF AN IN-MODULE CALLING NEXTREC, LAST I/O              00495001
+*        OPERATION IS CHECKED FOR COMPLETION AND ONE BLOCK OR           00496001
+*        RECORD IS READ TO THE OTHER I/O BUFFER                         00497001
+*                                                                       00498001
+*        OUTPUT -                                                       00499001
+*        IN CASE OF AN OUT-MODULE CALLING NEXTREC, LAST I/O             00500001
+*        OPERATION IS CHECKED FOR COMPLETION AND ONE BLOCK OR           00501001
+*        RECORD IS WRITTEN TO THE DATASET                               00502001
+*                                                                       00503001
+*                                                                       00504001
+IHIIORNX SAVE  (14,12),,'IHIIORNX LEVEL 2.1 &SYSDATE &SYSTIME'          00505001
+*                                                                       00506001
+         LR    R7,R15                                                   00507001
+         USING IHIIORNX,R7                                              00508001
+         ST    R13,SAVAR+4                                              00509001
+         LA    R13,SAVAR                                                00510001
+         L     R8,ADCB                                                  00511001
+*                                                                       00512001
+*        FLOW CHAR PROGRAM BEGIN                                        00513001
+*                                                                       00514001
+         TM    DSF,DS2+DS6                                              00515001
+         BZ    NXIN1                                                    00516001
+         BO    NXUT1                                                    00517001
+*                                                                       00518001
+*        DS6=0 DS2=1 CURRENT BLOCK WAS READ AND SHOULD BE WRITTEN       00519001
+*        BACK                                                           00520001
+*                                                                       00521001
+         CHECK DECB                                                     00522001
+*                                                                       00523001
+         MVC   BL(2),DCBBLKSI                                           00524001
+         LR    R1,R8                                                    00525001
+*                                                                       00526001
+         POINT (1),NOTEADR                                              00527001
+*                                                                       00528001
+         OI    DSF,DS6                                                  00529001
+*                                                                       00530001
+*        DS6=1 DS2=1 WRITE BLOCK IF LAST RECORD                         00531001
+*                                                                       00532001
+NXUT1    TM    DSF,DS1                                                  00533001
+         BZ    NXUT2                                                    00534001
+*                                                                       00535001
+*        CHANGE BUFFERS                                                 00536001
+*                                                                       00537001
+NXUT3    L     R2,BB                                                    00538001
+         L     R4,NBB                                                   00539001
+         ST    R4,BB                                                    00540001
+         ST    R2,NBB                                                   00541001
+         ST    R4,R                                                     00542001
+         AH    R4,P                                                     00543001
+         ST    R4,RE                                                    00544001
+         NI    DSF,255-DS3                                              00545001
+NXUT4    L     R4,DECB+8                                                00546001
+         CR    R4,R8                                                    00547001
+         BNE   NXUT41                                                   00548001
+*                                                                       00549001
+         CHECK DECB                                                     00550001
+*                                                                       00551001
+NXUT41   WRITE DECB,SF,(R8),(R2)                                        00552001
+*                                                                       00553001
+*        CLEAR NOTTAB IF BACKWARD REPOSITIONING HAS OCCURED             00554001
+*                                                                       00555001
+NXUT5    TM    DSF,DS5                                                  00556001
+         BZ    NXUT6                                                    00557001
+         L     R15,VIORCN              R15 -> IHIIORCN                  00558001
+         BALR  R14,R15                 CALL IHIIORCN                    00559001
+         NI    DSF,255-DS5                                              00560001
+*                                                                       00561001
+*        INSERT NOTTAB ENTRY IF REQUESTED                               00562001
+*                                                                       00563001
+NXUT6    TM    DSF,DS4                                                  00564001
+         BZ    NXUT7                                                    00565001
+*                                                                       00566001
+         CHECK DECB                                                     00567001
+*                                                                       00568001
+         NOTE  (R8)                                                     00569001
+*                                                                       00570001
+         ST    R1,NOTEADR                                               00571001
+         L     R15,VIOREN              R15 -> IHIIOREN                  00572001
+         BALR  R14,R15                 CALL IHIIOREN                    00573001
+         NI    DSF,255-DS4                                              00574001
+*                                                                       00575001
+*        INSERT CONTROL CHARACTER IF SECTIONED                          00576001
+*                                                                       00577001
+NXUT7    TM    DSF+1,DS9                                                00578001
+         BZ    NXRET                                                    00579001
+         L     R4,R                                                     00580001
+         CLC   S+1(1),Q                                                 00581001
+         BL    NXUT8                                                    00582001
+         SR    R2,R2                                                    00583001
+         STH   R2,S                                                     00584001
+         MVI   0(R4),C'1'                                               00585001
+         B     NXUT9                                                    00586001
+*                                                                       00587001
+NXUT8    MVI   0(R4),C' '                                               00588001
+NXUT9    LA    R4,1(R4)                                                 00589001
+         ST    R4,R                                                     00590001
+         AH    R4,P                                                     00591001
+         ST    R4,RE                                                    00592001
+*                                                                       00593001
+*        INCREASE RECORD POINTER AND RETURN                             00594001
+*                                                                       00595001
+NXRET    L     R2,S                                                     00596001
+         SRL   R2,16                                                    00597001
+         LA    R2,1(R2)                                                 00598001
+         STH   R2,S                                                     00599001
+         L     R13,SAVAR+4                                              00600001
+*                                                                       00601001
+         RETURN (14,12)                                                 00602001
+*                                                                       00603001
+*        BLOCKED FORMAT                                                 00604001
+*        CHECK IF LAST RECORD IND IF NOTTAB ENTRY REQUIRED              00605001
+*                                                                       00606001
+NXUT2    L     R2,BB                                                    00607001
+         AH    R2,BL                                                    00608001
+         C     R2,RE                                                    00609001
+         BE    NXUT3                                                    00610001
+         L     R4,RE                                                    00611001
+         ST    R4,R                                                     00612001
+         AH    R4,P                                                     00613001
+         ST    R4,RE                                                    00614001
+         TM    DSF,DS4                                                  00615001
+         BZ    NXUT7                                                    00616001
+         NI    DSF,255-DS6                                              00617001
+         L     R2,BB                                                    00618001
+         B     NXUT4                                                    00619001
+*                                                                       00620001
+*        DS6=0 DS2=0 CHECK IF NOTTAB ENTRY REQUIRED                     00621001
+*        STORE ADDR OF LAST BLOCK IN NOTEADR AND READ NEXT              00622001
+*        BLOCK                                                          00623001
+*                                                                       00624001
+NXIN1    LTR   R6,R6
+         BNZ   NXOLD
+         L     R2,BB
+         READ  DECB,SF,(R8),(R2)
+         LTR   R15,R15
+         BNZ   NXEOF
+         ST    R2,R
+         AH    R2,P
+         ST    R2,RE
+         B     NXRET
+NXEOF    LR    R13,R12
+         B     FSAERR+5*4(R12)
+NXOLD    TM    DSF,DS4                                                  00625001
+         BZ    NXIN2                                                    00626001
+         L     R1,NOTEADR                                               00627001
+         L     R15,VIOREN                                               00628001
+         BALR  R14,R15                                                  00629001
+         NI    DSF,255-DS4                                              00630001
+NXIN2    TM    DSF,DS1                                                  00631001
+         BZ    NXIN5                                                    00632001
+*                                                                       00633001
+NXIN3    CHECK DECB                                                     00634001
+*                                                                       00635001
+         TM    DSF,DS7                                                  00636001
+         BZ    NXIN7                                                    00637001
+         OI    DSF,DS6                                                  00638001
+         MVC   BL(2),DCBBLKSI                                           00639001
+         B     NXIN6                                                    00640001
+*                                                                       00641001
+NXIN7    LH    1,DCBBLKSI                                               00642001
+         L     R4,DCBIOBA                                               00643001
+         SH    1,22(R4)                                                 00644001
+         STH   1,BL                                                     00645001
+*                                                                       00646001
+         NOTE  (R8)                                                     00647001
+*                                                                       00648001
+         ST    R1,NOTEADR                                               00649001
+         L     R2,BB                                                    00650001
+*                                                                       00651001
+         READ  DECB,SF,(R8),(R2)                                        00652001
+*                                                                       00653001
+*        CHANGE BUFFERS                                                 00654001
+*                                                                       00655001
+NXIN6    L     R2,BB                                                    00656001
+         L     R4,NBB                                                   00657001
+         ST    R4,BB                                                    00658001
+         ST    R4,R                                                     00659001
+         AH    R4,P                                                     00660001
+         ST    R4,RE                                                    00661001
+         ST    R2,NBB                                                   00662001
+         B     NXRET                                                    00663001
+*                                                                       00664001
+*        BLOCKED FORMAT                                                 00665001
+*                                                                       00666001
+NXIN5    L     R2,BB                                                    00667001
+         AH    R2,BL                                                    00668001
+         C     R2,RE                                                    00669001
+         BE    NXIN3                                                    00670001
+         L     R4,RE                                                    00671001
+         ST    R4,R                                                     00672001
+         AH    R4,P                                                     00673001
+         ST    R4,RE                                                    00674001
+         B     NXRET                                                    00675001
+*                                                                       00676001
+*---------------------------------------------------------------------- 00677001
+*        CLOSE DATASET                                                  00678001
+*---------------------------------------------------------------------- 00679001
+*                                                                       00680001
+*        FUNCTION/OPERATION -                                           00681001
+*        CLOSE A DATASET, RELEASE STORAGE FOR I/O BUFFERS AND DCB       00682001
+*        CALL FOR ROUTINE CLEAR NOTTAB                                  00683001
+*                                                                       00684001
+*        OUTPUT -                                                       00685001
+*        IN CASE OF OUTPUT WRITE LAST BLOCK TO DATASET                  00686001
+*                                                                       00687001
+IHIIORCL SAVE  (14,12),,'IHIIORCL LEVEL 2.1 &SYSDATE &SYSTIME'          00688001
+*                                                                       00689001
+         LR    R7,R15                                                   00690001
+         USING IHIIORCL,R7                                              00691001
+         ST    R13,SAVAR+4             SAVE REGISTER                    00692001
+         LA    R13,SAVAR                                                00693001
+         L     R8,ADCB                                                  00694001
+*                                                                       00695001
+*        DATASET 1 IS TO BE CLOSED ONLY IF DS15=1                       00696001
+*                                                                       00697001
+*        IF DS15 = 0 FILL CURRENT BLOCK WITH BLANKS AND BRANCH          00698001
+*        TO ROUTINE IHIIORNX TO WRITE THE BLOCK AND RETURN              00699001
+*                                                                       00700001
+         CH    R6,=H'1'                                                 00701001
+         BNE   CLOSE01                                                  00702001
+         TM    DSF+1,DS15                                               00703001
+         BO    CLOSE01                                                  00704001
+         OI    DSF,DS2+DS6                                              00705001
+         NI    DSF,255-DS0             SET DS0=0                        00706001
+         LH    R2,BL                                                    00707001
+         A     R2,BB                                                    00708001
+         L     R3,R                                                     00709001
+         ST    R2,R                                                     00710001
+         SR    R2,R3                                                    00711001
+         BZ    CLOSE02                                                  00712001
+CLOSE03  MVI   0(R3),C' '                                               00713001
+         LA    R3,1(R3)                                                 00714001
+         BCT   R2,CLOSE03                                               00715001
+CLOSE02  NI    S,X'00'                                                  00716001
+         MVC   S+1(1),Q                                                 00717001
+         L     R7,VIORNX               R15 -> IHIIORNX                  00718001
+         B     14(,R7)                 CALL IHIIORNX                    00719001
+*                                                                       00720001
+CLOSE01  TM    DSF,DS7                                                  00721001
+         BO    CLOSE1                  END OF DATA REACHED              00722001
+         TM    DSF+1,DSIOERR           I/O ERROR ?                      00723001
+         BO    CLOSE1                  YES, GO CLOSE DCB                00724001
+         LA    R4,DECB                 TEST IF READ OR WRITE BEFORE     00725001
+         L     R2,8(,R4)               PICK UP DCB ADDR                 00726001
+         CR    R2,R8                                                    00727001
+         BNE   CLOSE2                                                   00728001
+         OI    DSF+1,DS8               SET DS8=1 FOR END OF DATA        00729001
+*                                                                       00730001
+CLOSE0   CHECK DECB                    LAST I/O FINISHED                00731001
+*                                                                       00732001
+CLOSE2   TM    DSF,DS2                 LAST I/O OUTPUT ?                00733001
+         BZ    CLOSE1                                                   00734001
+         TM    DSF,DS6                 BLOCK BEEN READ ?                00735001
+         BO    WRITE2                                                   00736001
+         LR    R1,R8                   OUTPUT OCCUR WRITE BACK RECORD   00737001
+*                                                                       00738001
+         POINT (1),NOTEADR             NO BLANKS                        00739001
+*                                                                       00740001
+         B     WRITE1                                                   00741001
+*                                                                       00742001
+WRITE2   TM    DSF,DS3                 OUTPUT IN BLOCK                  00743001
+         BZ    CLOSE1                  NO CLOSE                         00744001
+*                                                                       00745001
+*        OUTPUT HAS OCCURED, FILL BUFFER WITH BLANKS AND WRITE          00746001
+*                                                                       00747001
+WRITE1   LH    R2,BL                                                    00748001
+         L     R3,R                                                     00749001
+         S     R2,R                                                     00750001
+         A     R2,BB                                                    00751001
+         BZ    CLOSE21                                                  00752001
+CLOSE22  MVI   0(R3),C' '                                               00753001
+         LA    R3,1(,R3)                                                00754001
+         BCT   R2,CLOSE22                                               00755001
+*                                                                       00756001
+*        WRITE BUFFER                                                   00757001
+*                                                                       00758001
+CLOSE21  L     R2,BB                                                    00759001
+*                                                                       00760001
+CLOSE211 WRITE DECB,SF,(R8),(R2)                                        00761001
+*                                                                       00762001
+         CHECK DECB                                                     00763001
+*                                                                       00764001
+*        CLOSE DATASET                                                  00765001
+*                                                                       00766001
+CLOSE1   CLOSE ((R8),REREAD)                                            00767001
+*                                                                       00768001
+         L     R1,BB                                                    00769001
+         C     R1,NBB                                                   00770001
+         BL    *+8                     THE LOWEST ADDR TO R1            00771001
+         L     R1,NBB                                                   00772001
+         LH    R0,BL                   BUFFER LEN TO R0                 00773001
+         SLA   R0,1                                                     00774001
+*                                                                       00775001
+*        FREEMAIN FOR RECORD BUFFERS                                    00776001
+*                                                                       00777001
+         FREEMAIN  R,LV=(0),A=(1)                                       00778001
+*                                                                       00779001
+*        FREEMAIN FOR DCB AND DECB                                      00780001
+*                                                                       00781001
+         FREEMAIN R,LV=DCBAREAL-JFCB_LEN,A=ADCB                         00782001
+*                                                                       00783001
+         SR    R2,R2                                                    00784001
+         LA    R2,1(,R2)                                                00785001
+         STH   R2,S                                                     00786001
+         LA    R2,1(,R2)                                                00787001
+         MVC   P(2),=H'80'              P=80                            00788001
+         LTR   R2,R6                                                    00789001
+         BZ    CLOSE3                                                   00790001
+         BCT   R2,CLOSE4                                                00791001
+         B     CLOSE3                                                   00792001
+*                                                                       00793001
+CLOSE4   L     R15,VIORCN                                               00794001
+         BALR  R14,R15                  CLEAR NOTTAB FOR DATASET        00795001
+CLOSE3   MVC   DSF,BL+2                 RESTORE DATASET FLAGS           00796001
+         L     R13,SAVAR+4                                              00797001
+*                                                                       00798001
+         RETURN (14,12)                                                 00799001
+*                                                                       00800001
+*---------------------------------------------------------------------- 00801001
+*        CLOSE ALL DATASETS                                             00802001
+*---------------------------------------------------------------------- 00803001
+*                                                                       00804001
+*        FUNCTION/OPERATION -                                           00805001
+*        CALL ROUTINE CLOSE FOR ALL OPEN DATASETS AND ROUTINE           00806001
+*        CLOSEGP IN IHIGPR MODULE                                       00807001
+*                                                                       00808001
+*        THIS ROUTINE IS CALLED FROM IHIFSA AND IHIERR. IN BOTH         00809001
+*        CASES R5 CONTAINS THE ADDR OF THE ENTRY IN DSTABLE             00810001
+*        FOR DATASET ONE IE DSTABLE+40                                  00811001
+*                                                                       00812001
+IHIIORCP SAVE  (14,12),,'IHIIORCP LEVEL 2.1 &SYSDATE &SYSTIME'          00813001
+*                                                                       00814001
+         LR    R7,R15                                                   00815001
+         USING IHIIORCP,R7             SAVE REGISTER                    00816001
+         ST    R13,SAVCLO+4                                             00817001
+         LA    R13,SAVCLO                                               00818001
+         SR    R6,R6                                                    00819001
+         SH    R5,=H'40'               DSN TO DSTABLE START             00820001
+         ICM   R2,B'1111',0(R5)        TEST APGCF                       00821001
+         BP    CLOSEPE4                PUT/GET ENTRY IN DSTABLE         00822001
+         LA    R2,0(,R2)                                                00823001
+         LA    R5,4(,R5)               R5 -> FIRST DSTABLE ENTRY        00824001
+CLOSEPE2 CR    R2,R5                                                    00825001
+         BE    CLOSEPE3                ALL DATASETS ARE CLOSED          00826001
+         NI    BL+3,255-DS6                                             00827001
+         CH    R6,=H'1'                                                 00828001
+         BE    CLOSEPE5                                                 00829001
+CLOSEPE7 TM    DSF,DS0                                                  00830001
+         BZ    CLOSEPE1                                                 00831001
+*                                                                       00832001
+*        CALL FOR ROUTINE CLOSE                                         00833001
+*                                                                       00834001
+CLOSEPE6 L     R8,ADCB                                                  00835001
+         L     R15,ACLOSE                                               00836001
+         BALR  R14,R15                                                  00837001
+CLOSEPE1 LA    R5,DSTABLEL(,R5)        NEXT ENTRY IN DSTAB              00838001
+         LA    R6,1(,R6)               INCREASE DATASET NUMBER          00839001
+         B     CLOSEPE2                                                 00840001
+*                                                                       00841001
+CLOSEPE5 TM    DSF+1,DS14              DATASET OPENED ?                 00842001
+         BZ    CLOSEPE7                                                 00843001
+         B     CLOSEPE6                                                 00844001
+*                                                                       00845001
+CLOSEPE4 TM    27(R2),X'80'            PUT/GET DATASET OPEN ?           00846001
+         BZ    CLOSEPE2-4              DATASET CLOSED                   00847001
+         L     R15,IHIIORGP                                             00848001
+         BALR  R14,R15                 CLOSE PUT/GET DATASET            00849001
+         B     CLOSEPE2-4                                               00850001
+*                                                                       00851001
+*        ALL DATASETS ARE CLOSED                                        00852001
+*                                                                       00853001
+CLOSEPE3 L     R1,ANOTTAB(R12)                                          00854001
+         LTR   R1,R1                                                    00855001
+         BZ    RETCLOSP                                                 00856001
+*                                                                       00857001
+         FREEMAIN R,LV=1024,A=(1)      FREE NOTTAB                      00858001
+*                                                                       00859001
+RETCLOSP L     R13,SAVCLO+4                                             00860001
+*                                                                       00861001
+         RETURN (14,12)                                                 00862001
+*                                                                       00863001
+SAVCLO   DC    18F'0'                                                   00864001
+*                                                                       00865001
+*        EXTERNAL ADDR                                                  00866001
+*                                                                       00867001
+ACLOSE   DC    A(IHIIORCL)                                              00868001
+*                                                                       00869001
+IHIIORGP DC    A(0)                                                     00870001
+*                                                                       00871001
+*---------------------------------------------------------------------- 00872001
+*        CLEAR NOTTAB                                                   00873001
+*---------------------------------------------------------------------- 00874001
+*                                                                       00875001
+*        FUNCTION/OPERATION -                                           00876001
+*        ALL ENTRIES IN NOTTAB FOR RECORDS EQUAL OR GREATER THAN        00877001
+*        ACTUAL RECORD COUNTERS ARE CLEARED BY INSERTING INVALID        00878001
+*        FLAG                                                           00879001
+*                                                                       00880001
+IHIIORCN SAVE  (14,12),,'IHIIORCN LEVEL 2.1 &SYSDATE &SYSTIME'          00881001
+*                                                                       00882001
+         LR    R7,R15                  DEFINE BASE REGISTER             00883001
+         USING IHIIORCN,R7                                              00884001
+         L     R9,ANOTTAB(R12)                                          00885001
+         LR    R4,R9                                                    00886001
+CLNOTB1  LA    R4,8(,R4)               START ENTRY ADDR TO R4           00887001
+         C     R4,0(,R9)                                                00888001
+         BE    RETCLEAR                NOTTAB CLEARED                   00889001
+         LR    R2,R6                   DATASET NUMBER TO R2             00890001
+         CH    R2,0(,R4)                                                00891001
+         BNE   CLNOTB1                 CURRENT DSN NOT EQUAL            00892001
+         CLC   S(2),2(R4)                                               00893001
+         BH    CLNOTB1                                                  00894001
+         MVI   0(R4),X'80'             INSERT INVALID FLAG IN NOTTAB    00895001
+         B     CLNOTB1                                                  00896001
+*                                                                       00897001
+RETCLEAR RETURN (14,12)                                                 00898001
+*                                                                       00899001
+*---------------------------------------------------------------------- 00900001
+*        CLEAR NOTTAB                                                   00901001
+*---------------------------------------------------------------------- 00902001
+*                                                                       00903001
+*        FUNCTION/OPERATION -                                           00904001
+*        AN ENTRY FOR RECORD JUST HANDLED IS MADE IN NOTTAB             00905001
+*                                                                       00906001
+*        NOTES - ON ENTRY R1 = NOTEADR FROM DSTABLE                     00907001
+*                                                                       00908001
+*                                                                       00909001
+IHIIOREN SAVE  (14,12),,'IHIIOREN LEVEL 2.1 &SYSDATE &SYSTIME'          00910001
+*                                                                       00911001
+         LR    R7,R15                                                   00912001
+         USING IHIIOREN,R7                                              00913001
+         L     R9,ANOTTAB(R12)                                          00914001
+         LR    R4,R9                                                    00915001
+ENNOTB1  LA    R4,8(,R4)               START ENTRY ADDR                 00916001
+         C     R4,0(,R9)                                                00917001
+         BNE   ENNOTB3                                                  00918001
+         L     R2,0(,R9)               NXE TO R2                        00919001
+         LA    R2,8(,R2)               INCREASE NXE BY EIGHT            00920001
+         ST    R2,0(,R9)                                                00921001
+         C     R2,4(,R9)                                                00922001
+         BE    ENNERR4                 OVERFLOW NOTTAB                  00923001
+ENNOTB2  LR    R2,R6                                                    00924001
+         SLA   R2,16                                                    00925001
+         ST    R2,0(,R4)               NEW ENTRY DSN AND S TO NOTTAB    00926001
+         MVC   2(2,R4),S                                                00927001
+         ST    R1,4(,R4)               NOTEADR                          00928001
+*                                                                       00929001
+         RETURN (14,12)                                                 00930001
+*                                                                       00931001
+ENNOTB3  TM    0(R4),X'80'             NOTTAB ENTRY INVALID ?           00932001
+         BO    ENNOTB2                                                  00933001
+         B     ENNOTB1                                                  00934001
+*                                                                       00935001
+ENNERR4  LR    13,R12                  OVERFLOW OF RECORD IDENT AREA    00936001
+         B     FSAERR+4*4(R12)                                          00937001
+*                                                                       00938001
+*---------------------------------------------------------------------- 00939001
+*        EVALUATE DATASET NUMBER                                        00940001
+*---------------------------------------------------------------------- 00941001
+*                                                                       00942001
+*        FUNCTION/OPERATION -                                           00943001
+*        ADDR OF DSTABLE IN GENERATED OBJECT MODULE IS PICKED UP        00944001
+*        FROM FSA                                                       00945001
+*        L R4,ADSTAB(R12)                                               00946001
+*        ACTUAL DATASET NUMBER LOADED IN BINARY FORM TO R6,             00947001
+*        ADDR OF ACTUAL ENTRY IN DSTABLE TO R5, THESE REGISTERS         00948001
+*        ARE KEPT THROUGH ALL I/O MODULES IN ORDER TO ADDR              00949001
+*        POINTERS AND FLAGS IN DSTAB                                    00950001
+*                                                                       00951001
+*        ENTRY POINT -                                                  00952001
+*        DATA IS PASSED VIA NAME                                        00953001
+*        LA   R1,PARMLIST                                               00954001
+*        BALR R14,R15                                                   00955001
+*                                                                       00956001
+*                                                                       00957001
+*                                                                       00958001
+IHIIOREV SAVE  (14,12),,'IHIIOREV LEVEL 2.1 &SYSDATE &SYSTIME'          00959001
+*                                                                       00960001
+         LR    R7,R15                                                   00961001
+         USING IHIIOREV,R7                                              00962001
+         ST    R13,SAVAR+4                                              00963001
+         LA    R13,SAVAR                                                00964001
+*                                                                       00965001
+*        PARAMETER LIST ADDR IN R1                                      00966001
+*                                                                       00967001
+         ICM   R5,B'1111',0(R1)                                         00968001
+         BP    DSNINT                                                   00969001
+         TM    OPTSW(R12),X'20'        LONG OR SHORT PRECISION ?        00970001
+         BO    EVD1                    SHORT                            00971001
+         LD    FPR0,0(,R5)             LONG                             00972001
+         B     EVD1+4                                                   00973001
+*                                                                       00974001
+EVD1     LE    FPR0,0(,R5)             SHORT                            00975001
+         L     R15,VIORCI              R15 -> IHIIORCI                  00976001
+         BALR  R14,R15                 CALL IHIIORCI                    00977001
+         B     DSNINTA                                                  00978001
+*                                                                       00979001
+DSNINT   L     R0,0(,R5)               DATASET NUMBER IN R0             00980001
+DSNINTA  LR    R5,R0                                                    00981001
+         N     R0,RANGEDSN             DATASET NUMBER OUT OF RANGE      00982001
+         BM    EVDERR0                                                  00983001
+         LR    R6,R5                                                    00984001
+         LA    R0,DSTABLEL             L'DSTABLE ENTRY                  00985001
+         MR    R4,R0                                                    00986001
+         L     R4,ADSTAB(R12)                                           00987001
+         LA    R5,4(R5,R4)             ENTRY TO DSTABLE IN R5           00988001
+         L     R13,SAVAR+4                                              00989001
+         LM    R14,R4,12(R13)                                           00990001
+         LM    R7,R12,48(R13)          KEEP R5 AND R6                   00991001
+         BR    R14                                                      00992001
+*                                                                       00993001
+EVDERR0  LR    R13,R12                 DATASET NUMBER OUT OF RANGE      00994001
+         B     FSAERR(R12)                                              00995001
+*                                                                       00996001
+RANGEDSN DC    F'-16'                  SCOPE OUTSIDE RANGE OF DSN       00997001
+*                                                                       00998001
+VIORCI   DC    A(IHIIORCI)             ADDR OF CONVERSION ROUTINE       00999001
+*                                                                       01000001
+*---------------------------------------------------------------------- 01001001
+*        DCB END OF DATA EXIT                                           01002001
+*---------------------------------------------------------------------- 01003001
+*                                                                       01004001
+*        FUNCTION/OPERATION - INVOKED VIA CHECK MACRO                   01005001
+*                                                                       01006001
+*        EXITS - NORMAL - CHECK FROM SYSACT4 OR CLOSE RELOAD            01007001
+*                         REGISTERS AND RETURN TO CALLING PROGRAM       01008001
+*                         VIA BR14                                      01009001
+*              - CHECK FROM NEXTREC - BLOCKED FORMAT SET FLAG DS7 IN    01010001
+*                         DSTABLE AND BRANCH TO END OF NEXTREC          01011001
+*              - UNBLOCKED FORMAT OUTPUT - RETURN TO NEXTREC TO WRITE   01012001
+*                         BACK CURRENT RECORD                           01013001
+*              - UNBLOCKED FORMAT INPUT - SET FLAG DS7 IN DSTABLE AND   01014001
+*                         RETURN TO NEXTREC TO UPDATE PTR IN DSTABLE    01015001
+*              - ERROR -  CHECK FROM OPEN                               01016001
+*                         INPUT REQUEST BEYOND END OF DATASET           01017001
+*                                                                       01018001
+*                                                                       01019001
+IHIIORED SAVE  (14,12),,'IHIIORED LEVEL 2.1 &SYSDATE &SYSTIME'          01020001
+*                                                                       01021001
+         BALR  R7,0                                                     01022001
+         USING *,R7                                                     01023001
+         ST    R13,SAVEOD+4                                             01024001
+         LA    R13,SAVEOD                                               01025001
+         L     R8,ADCB                                                  01026001
+         TM    DSF+1,DSEOD             CHECK FROM OPEN ?                01027001
+         BZ    END00                                                    01028001
+         NI    DSF,255-(DS2+DS3+DS6)   SET FLAGS FOR A CORRECT CLOSE    01029001
+         LR    R13,R12                                                  01030001
+         B     FSAERR+5*4(R12)         INPUT REQUEST BEYOND END         01031001
+*                                                                       01032001
+END00    CLOSE ((R8),LEAVE),TYPE=T                                      01033001
+*                                                                       01034001
+         TM    DSF+1,DS8               CHECK FROM CLOSE OR SYSACT4 ?    01035001
+         BZ    END02                                                    01036001
+END11    L     R13,SAVEOD+4                                             01037001
+         LM    R14,R12,12(R13)                                          01038001
+         BR    R14                     RETURN TO CALLING SYSACT4 OR     01039001
+*                                      CLOSE ROUTINE                    01040001
+END02    TM    DSF,DS2                                                  01041001
+         BZ    END03                                                    01042001
+         B     END11                                                    01043001
+*                                                                       01044001
+END03    OI    DSF,DS7                                                  01045001
+         MVI   DECB+8,X'FF'            FLAG DCB ADDR IN DECB            01046001
+         L     R13,SAVEOD+4            RETURN TO CALLING NEXTREC        01047001
+         LM    R14,R12,12(R13)                                          01048001
+         BR    R14                     RETURN TO CALLING NEXTREC        01049001
+*                                                                       01050001
+*        INTERNAL ADDRESSES                                             01051001
+*                                                                       01052001
+SAVEOD   DC    18F'0'                                                   01053001
+*                                                                       01054001
+*---------------------------------------------------------------------- 01055001
+*        CONVERSION TO INTEGER                                          01056001
+*---------------------------------------------------------------------- 01057001
+*                                                                       01058001
+*        FUNCTION/OPERATION - CONVERT REAL LONG OR SHORT TO INTEGER     01059001
+*                                                                       01060001
+*        NOTES - CALLED BY BALR 14,15                                   01061001
+*        DATA PASSED BY VALUE IN FPR0                                   01062001
+*        RESULT IN R0                                                   01063001
+*                                                                       01064001
+IHIIORCI TM    OPTSW(R12),X'20'        LONG OR SHORT PRECISION ?        01065001
+         USING IHIIORCI,R15                                             01066001
+         BZ    LONG                                                     01067001
+         STE   FPR0,BUFF3                                               01068001
+         LD    FPR0,BUFF3                                               01069001
+*                                                                       01070001
+LONG     AD    FPR0,CONST2                                              01071001
+         STD   FPR0,BUFF4                                               01072001
+         CE    FPR0,CONST3                                              01073001
+         BNL   ERROR1                                                   01074001
+         AW    FPR0,CONST1                                              01075001
+         BP    LABEL                                                    01076001
+         CLC   BUFF4(8),CONST4                                          01077001
+         BH    ERROR1                                                   01078001
+LABEL    STD   FPR0,BUFF2                                               01079001
+         L     R0,BUFF2+4                                               01080001
+         X     R0,CONST1+4                                              01081001
+         SD    FPR0,CONST1                                              01082001
+         CD    FPR0,BUFF4                                               01083001
+         BNHR  R14                                                      01084001
+         BCTR  R0,R14                                                   01085001
+ERROR1   LR    R13,R12                                                  01086001
+         B     FSAERR+1*4(R12)                                          01087001
+*                                                                       01088001
+*        INTERNAL CONSTANTS AND STORAGE                                 01089001
+*                                                                       01090001
+         DC    0D'0'                                                    01091001
+CONST1   DC    X'4E00000080000000'                                      01092001
+CONST2   DC    X'4080000000000000'                                      01093001
+BUFF2    DC    D'0'                                                     01094001
+BUFF3    DC    D'0'                                                     01095001
+CONST4   DC    X'C880000000000000'                                      01096001
+BUFF4    DC    D'0'                                                     01097001
+CONST3   DC    X'48800000'                                              01098001
+*                                                                       01099001
+*        DCB SYNAD EXIT                                                 01100001
+*                                                                       01101001
+*        EXIT - NORMAL - BRANCH ERROR UNRECOVERABLE I/O ERROR           01102001
+*                                                                       01103001
+IHIIORER LR    R7,R15                                                   01104001
+         USING IHIIORER,R7                                              01105001
+         OI    DSF+1,DSIOERR           SET MARK FOR CORRECT CLOSE       01106001
+         LR    R13,R12                                                  01107001
+         B     FSAERR+32*4(R12)        I/O ERROR                        01108001
+*                                                                       01109001
+*                                                                       01110001
+DCBMODEL DCB   DSORG=PS,MACRF=(RP,WP),DDNAME=ALGLDD,NCP=1,             X01111001
+               EODAD=IHIIORED,                                         X01112001
+               EXLST=ADCBEXIT,                                         X01113001
+               SYNAD=IHIIORER                                           01114001
+*                                                                       01115001
+DCBMODLN EQU   *-DCBMODEL              LENGTH OF DCBMODEL FOR MVC       01116001
+*                                                                       01117001
+         DC    0F'0'                                                    01118001
+ADCBEXIT DC    X'05'                   DCB OPEN EXIT REQUESTED          01119001
+         DC    AL3(IHIIORDX)           OPEN EXIT ROUTINE ADDR           01120001
+         DC    X'87',AL3(0)            JFCB ADDR UPDATED WHEN GETMAINED 01121001
+*                                                                       01122001
+DWORD    DC    D'0'                    WORK AREA FOR DSN                01123001
+SAVAR    DC    18F'0'                                                   01124001
+EXERFLAG DC    X'00'                                                    01125001
+*                                                                       01126001
+*        INTERNAL ADDRS                                                 01127001
+*                                                                       01128001
+VIORCN   DC    A(IHIIORCN)                                              01129001
+VIOREN   DC    A(IHIIOREN)                                              01130001
+VIORNX   DC    A(IHIIORNX)                                              01131001
+*                                                                       01132001
+DECB     DS    8F
+         LTORG                                                          01133001
+*                                                                       01134001
+*        SEE GC28-6615 ALGOL LANGUAGE P82 FOR A DETAILED DESCRIPTION    01135001
+*        OF THE DSTABLE FIELDS MAINTAINED FOR EACH DATASET              01136001
+*                                                                       01137001
+         DSTABLE  DSECT=YES                                             01138001
+*                                                                       01139001
+*        SYMBOLIC NAMES FOR DCB                                         01140001
+*                                                                       01141001
+         PRINT NOGEN                                                    01142001
+*                                                                       01143001
+         DCBD  DSORG=BS,DEVD=DA                                         01144001
+DCBSYNAD EQU   IHADCB+48
+DCBRECFM EQU   IHADCB+36
+DCBRECF  EQU   128
+DCBRECCA EQU   4
+DCBRECBR EQU   16
+DCBIOBA  EQU   IHADCB+28
+DCBMACR  EQU   IHADCB+50
+DCBMACRF EQU   IHADCB+50
+*                                                                       01145001
+         PRINT GEN                                                      01146001
+*                                                                       01147001
+*        DECB                                                           01148001
+*                                                                       01149001
+         DS    8F                                                       01150001
+*                                                                       01151001
+JFCB     DS    22D                                                      01152001
+         ORG   JFCB                                                     01153001
+*                                                                       01154001
+JFCBTSDM DS    X
+JFCBIND2 DS    X
+         DS    174X
+JFCSDS   EQU   128
+JFCMOD   EQU   128
+DCBMRPT1 EQU   1
+DCBMRPT2 EQU   1
+DCBMRRD  EQU   32
+DCBMRWRT EQU   32
+*                                                                       01156001
+JFCB_LEN EQU   *-JFCB                                                   01157001
+*                                                                       01158001
+*        CALCULATE TOTAL GETMAINED AREA FOR DCBAREA WITH DECB AND JFCB  01159001
+*                                                                       01160001
+DCBAREAL EQU   *-IHADCB                                                 01161001
+*                                                                       01162001
+*        REGISTER EQUATES                                               01163001
+*                                                                       01164001
+         IEZREGS                                                        01165001
+*                                                                       01166001
+FPR0     EQU   0                                                        01167001
+*                                                                       01168001
+         END                                                            01169001

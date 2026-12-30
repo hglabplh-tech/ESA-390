@@ -1114,11 +1114,11 @@ public final class Fortran77 {
         args.get(2).data[0].value = Integer.valueOf(io.fortranListCall("lstput", pair));
         return 0;
       }
-      if (!entries.containsKey(id) && (id.equals("LSTOPEN") || id.equals("LSTGET"))) {
+      if (!entries.containsKey(id) && (id.equals("LSTOPEN") || id.equals("WEBREQ") || id.equals("LSTGET"))) {
         boolean open = id.equals("LSTOPEN");
         check(args.size() == 2 && args.get(0).type.equals("CHARACTER")
             && args.get(1).type.equals(open ? "INTEGER" : "CHARACTER"), "Invalid list arguments");
-        String answer = io.fortranListCall(open ? "lstopen" : "lstget", show(args.get(0).data[0].value));
+        String answer = id.equals("WEBREQ") ? esa390.c.WebRequest.call(show(args.get(0).data[0].value)) : io.fortranListCall(open ? "lstopen" : "lstget", show(args.get(0).data[0].value));
         Var dst = args.get(1);
         dst.data[0].value = dst.cast(open ? Integer.valueOf(answer) : answer);
         return 0;

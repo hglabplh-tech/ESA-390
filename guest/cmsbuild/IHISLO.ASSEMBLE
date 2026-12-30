@@ -1,0 +1,109 @@
+OGM     TITLE 'IHISLOGM, LOGARITHMIC FUNCTION, SHORT PREC, ALGOL F LIB' 00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        WRITE X = M*16**P, M MANTISSA                                  00008001
+*        PICK A BASE VALUE A DEPENDING ON SIZE OF M                     00009001
+*        WRITE Z = (M-A)/(M+A)                                          00010001
+*        THEN LOG(X) = P*LOG(16) + LOG(A) + LOG((1+Z)/(1-Z))            00011001
+*                                                                       00012001
+*        ENTRY POINT -                                                  00013001
+*        IHISLO - LOG FUNCTION, SHORT                                   00014001
+*                 LA   R1,PARMLIST                                      00015001
+*                 BALR R14,R15                                          00016001
+*                 DATA PASSED BY NAME                                   00017001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00018001
+*                                                                       00019001
+*        INPUT - N/A                                                    00020001
+*                                                                       00021001
+*        OUTPUT - N/A                                                   00022001
+*                                                                       00023001
+*        EXTERNAL ROUTINES - N/A                                        00024001
+*                                                                       00025001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00026001
+*                                                                       00027001
+*        EXIT - ERROR - IF ARGUMENT NOT POSITIVE GOTO ERROR             00028001
+*                       OUTINE VIA                                      00029001
+*                       B    FSAERR+25*4(R13)                           00030001
+*                                                                       00031001
+*        TABLES/WORKAREAS - N/A                                         00032001
+*                                                                       00033001
+IHISLOGM CSECT                                                          00034001
+*                                                                       00035001
+         ENTRY IHISLO                                                   00036001
+*                                                                       00037001
+FPR0     EQU   0                       RESULT REGISTER                  00038001
+FPR2     EQU   2                       SCRATCH REGISTER                 00039001
+*                                                                       00040001
+IHISLO   SAVE  (14,12),,'IHISLOGM LEVEL 2.1 &SYSDATE &SYSTIME'          00041001
+*                                                                       00042001
+         USING IHISLOGM,R15                                             00043001
+         L     R1,0(,R1)                                                00044001
+         ICM   R0,B'1111',0(R1)        OBTAIN ARGUMENT                  00045001
+         BNP   ERROR                   ARG 0 OR NEGATIVE, ERROR         00046001
+         SRDL  R0,24                                                    00047001
+         SRL   R1,8                                                     00048001
+         ST    R1,ARG                  STORE MANTISSA M ALONE           00049001
+         OI    ARG,X'40'               FLOAT IT                         00050001
+         SLL   R0,2                    4*CHAR IN R0                     00051001
+         STH   R0,IPART+2              SAVE THIS IN FLOAT FORM          00052001
+         SR    R14,R14                 SET R14 TO O,4 OR 8              00053001
+         SRL   R1,21                   DEFINE A TO BE 1, 1/4, OR 1/16   00054001
+*                                      IF M IS IN                       00055001
+         IC    R14,TABLE(R1)         (1/2,1),(2/8,1/2),OR IN (J/16,1/8) 00056001
+         LE    FPR0,ARG                OBTAIN  Z = (M-A)/(M+A)          00057001
+         LER   FPR2,FPR0                                                00058001
+         SE    FPR0,ONE(R14)                                            00059001
+         AE    FPR2,ONE(R14)           POSSIBLY ONLY 21 SIGNIF BPTS     00060001
+         DER   FPR0,FPR2                                                00061001
+         STE   FPR0,ARG                Z READY, STORE IT AT ARG         00062001
+         MER   FPR0,FPR0               Z**2                             00063001
+         LE    FPR2,C4                 COMPUTE LOG((1+Z)/(1-Z)) USING   00064001
+         MER   FPR2,FPR0             CHEBYSHEV INTERPOLATION POLYNOMIAL 00065001
+         AE    FPR2,C3                                                  00066001
+         MER   FPR2,FPR0                                                00067001
+         AE    FPR2,C2                                                  00068001
+         MER   FPR2,FPR0                                                00069001
+         AE    FPR2,C1                                                  00070001
+         MER   FPR2,FPR0                                                00071001
+         LE    FPR0,ARG                                                 00072001
+         MER   FPR2,FPR0                                                00073001
+         AER   FPR2,FPR0                                                00074001
+         AER   FPR2,FPR0                                                00075001
+         LE    FPR0,IPART              4*(P+64)                         00076001
+         SRL   R14,1                   0,2 OR 4 = - LOG(A) BASE 2       00077001
+         LA    R14,256(,R14)           4*64-LOG2(A)                     00078001
+         STH   R14,IPART+2             STORE THIS AND FLOAT IT          00079001
+         SE    FPR0,IPART              4*P+LOG2(A)                      00080001
+         ME    FPR0,LOGE2                                               00081001
+         ADR   FPR0,FPR2               NATURAL LOG READY                00082001
+*                                                                       00083001
+         RETURN (14,12)                RESTORE REGISTERS AND RETURN     00084001
+*                                                                       00085001
+ERROR    B     FSAERR+25*4(R13)        PARAMETER ZERO OR NEGATIVE       00086001
+*                                                                       00087001
+FSAERR   EQU   X'1CC'                                                   00088001
+*                                                                       00089001
+ARG      DC    F'0'                                                     00090001
+IPART    DC    X'46000000'                                              00091001
+*                                                                       00092001
+TABLE    DC    X'0804040400000000'                                      00093001
+*                                                                       00094001
+ONE      DC    X'41100000'         *   1   FOLLOWING 3 CONSTANTS MUST   00095001
+         DC    X'40400000'         |   1/4       BE CONSECUTIVE         00096001
+         DC    X'40100000'         V   1/16                             00097001
+*                                                                       00098001
+LOGE2    DC    X'40B17219'             LOG(2) BASE E + FUDGE 1          00099001
+C4       DC    X'4048157B'             0.28157778                       00100001
+C3       DC    X'4047973F'             0.27965158                       00101001
+C2       DC    X'40667685'             0.40024595                       00102001
+C1       DC    X'40AAAA71'             0.66666322                       00103001
+*                                                                       00104001
+*        REGISTER EQUATES                                               00105001
+*                                                                       00106001
+         IEZREGS                                                        00107001
+*                                                                       00108001
+         END                                                            00109001

@@ -176,7 +176,7 @@
                   (or (nil? transport) (= "TCP" (s/upper-case transport))) (empty? extra))
              "TCPCLIENT IPv4 port [TCPIP [TCP]]")
       (driver (str host ":" port) rows))
-    (driver arg rows)))
+    (driver (if (= op "TCPIP") arg (str op " " arg)) rows)))
 
 
 (defn ^{:static true :edit "2026-12-22"} execute!
@@ -196,12 +196,12 @@
                                [0 (mapv #(p/value vars (str stem %)) (range 1 (inc (number (p/value vars (str stem "0"))))))])
                       "VAR" (do (check vars "REXX required") [0 [(p/value vars (s/upper-case arg))]])
                       ("CP" "CMS") (command-result pipe-command op arg)
-                      ("TCPIP" "TCPCLIENT") [0 (network-stage tcp-stage op arg [])]
+                      ("TCPIP" "TCPCLIENT" "HTTP" "QUIC" "QUICHEX") [0 (network-stage tcp-stage op arg [])]
                       (cmd/unknown "PIPE input" op #{}))
           result (loop [rows (bounded rows) parts tail]
                    (if-let [stage (first parts)]
                      (let [[op arg] (cmd/split-line stage) more (next parts)]
-                       (if-let [changed (if (#{"TCPIP" "TCPCLIENT"} op)
+                       (if-let [changed (if (#{"TCPIP" "TCPCLIENT" "HTTP" "QUIC" "QUICHEX"} op)
                                           (network-stage tcp-stage op arg rows)
                                           (transform op arg rows))]
                          (recur (bounded changed) more)

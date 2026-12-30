@@ -1,0 +1,3 @@
+/* REXX */
+call ListControl 'PFXFILES A'
+exit 0

@@ -2,6 +2,7 @@
 package esa390.c;
 
 import java.util.*;
+import java.math.BigDecimal;
 import java.util.regex.*;
 import java.util.concurrent.*;
 import java.util.function.BooleanSupplier;
@@ -19,7 +20,7 @@ public final class GuestC {
     /** Scalar and pointer layouts are complete immediately. */
     Type(int size, Type base, Map<String, Field> fields) {
       this.size = size;
-      this.alignment = size > 1 ? 4 : 1;
+      this.alignment = Math.min(size,8);
       this.base = base;
       this.fields = fields;
     }
@@ -44,11 +45,32 @@ public final class GuestC {
    */
   private record Field(Type type, int offset, int count) {}
 
+  // ILP32 shares the storage width, but int and long are distinct C types.
+  private static final Type LONG=new Type(4,null,null), ULONG=new Type(4,null,null);
+
+  /** Test both unsigned fullword types before arithmetic or widening. */
+  private static boolean unsignedWord(Type t){return t==UINT||t==ULONG;}
+
+  private static final Type SCHAR=new Type(1,null,null), BRANCH=new Type(4,null,null), UINT=new Type(4,null,null),
+      FLOAT=new Type(4,null,null), DOUBLE=new Type(8,null,null), SHORT=new Type(2,null,null),
+      USHORT=new Type(2,null,null), CALLBACK=new Type(4,null,null);
+  private boolean constantMode;
+  private final Map<List<Type>,Type> callbackTypes=new HashMap<>();
+  private final Map<Type,List<Type>> callbackSignatures=new HashMap<>();
+  private final Set<String> references=new HashSet<>();
+  private final Set<String> callbacks=new HashSet<>();
+  /** Distinguish ellipsis declarations from fixed signatures at link time. */
+  private final Set<String> variadicPrototypes=new HashSet<>();
+  private final Map<String,List<Type>> prototypes=new HashMap<>();
+  private final Map<String,Type> objects=new HashMap<>();
+  private final Set<String> defined=new HashSet<>();
+  private final Set<String> internalNames=new HashSet<>();
   /** Integer and character types. */
   private static final Type VOID = new Type(1, null, null);
   private static final Type INT = new Type(4, null, null), CHAR = new Type(1, null, null);
 
   /**
+   * @param number floating value when immediate
    * Evaluated scalar or addressable storage.
    *
    * @param t expression type
@@ -56,7 +78,8 @@ public final class GuestC {
    * @param p address for an lvalue
    * @param length original object size for sizeof
    */
-  private record Value(Type t, int v, int p, int length) {
+  private record Value(Type t, int v, int p, int length, BigDecimal number) {
+    Value(Type t,int v,int p,int length){this(t,v,p,length,null);}
     /**
      * Create an immediate word.
      *
@@ -115,13 +138,13 @@ public final class GuestC {
   /** C tokens, including strings and block comments. */
   private static final Pattern TOKEN =
       Pattern.compile(
-          "(?s)\\s+|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])'|0[xX][a-fA-F0-9]+[uUlL]*|[0-9]+[uUlL]*|[A-Za-z_]\\w*|\\+\\+|--|->|==|!=|<=|>=|&&|\\|\\||<<|>>|[-+*/%]=|[{}()\\[\\];,.?:~!+*/%<>=&|^-]");
+          "(?s)\\s+|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])'|0[xX][a-fA-F0-9]+[uUlL]*|(?:[0-9]+\\.[0-9]*|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?[fFlL]?|[0-9]+[eE][+-]?[0-9]+[fFlL]?|[0-9]+[uUlL]*|[A-Za-z_]\\w*|\\+\\+|--|->|==|!=|<=|>=|&&|\\|\\||<<=|>>=|<<|>>|[-+*/%&|^]=|[{}()\\[\\];,.?:~!+*/%<>=&|^-]");
 
   /** Operators ordered from lowest to highest binding power. */
   private static final List<String> OPS =
       List.of(
           "",
-          " = += -= *= /= %= ",
+          " = += -= *= /= %= &= |= ^= <<= >>= ",
           " ? ",
           " || ",
           " && ",
@@ -137,11 +160,11 @@ public final class GuestC {
   /** Available integer library entry points. */
   private static final Set<String> LIB =
       Set.of(
-          ("malloc memalloc malloc24 malloc31 calloc realloc free getmain freemain memset memcpy"
+          ("__vastart __savejmp __throwjmp abort isalpha isalnum isdigit isupper islower isspace iscntrl isgraph isprint ispunct isxdigit tolower toupper malloc memalloc malloc24 malloc31 calloc realloc free getmain freemain memset memcpy"
                + " memmove memcmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
-               + " sscanf perror cics_call panel lstopen lstput lstget rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
+               + " sscanf perror cics_call panel lstopen lstput lstget webreq rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid pli_call asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
@@ -193,11 +216,13 @@ public final class GuestC {
   private final Map<String, Type> structs = new HashMap<>();
   /** Tags share one namespace, so a struct cannot reuse a union tag. */
   private final Set<String> defining = new HashSet<>();
+  private final Set<Type> unionTypes=new HashSet<>();
   private final Set<String> unionTags = new HashSet<>();
   /** Simple typedef names recognized in declarations and casts. */
   private final Map<String, Type> aliases = new HashMap<>();
 
   /** Global initialization statements. */
+  private boolean parsingGlobal;
   private final List<Stmt> globals = new ArrayList<>();
 
   /** Global variables and literal storage. */
@@ -313,8 +338,15 @@ public final class GuestC {
    *
    * @param source C source with optional virtual headers
    */
-  public GuestC(String source) {
+  public GuestC(String source) {this(source,false);}
+
+  /** Parse an individual object or a linked program. */
+  private GuestC(String source, boolean relocatable) {
     this.source = source;
+    constants.put("INT_MAX",Integer.MAX_VALUE);
+    constants.put("INT_MIN",Integer.MIN_VALUE);
+    constants.put("LONG_MAX",Integer.MAX_VALUE);
+    constants.put("LONG_MIN",Integer.MIN_VALUE);
     constants.put("ABOVE", 31);
     constants.put("BELOW", 24);
     constants.put("PTHREAD_MUTEX_INITIALIZER", 0);
@@ -326,7 +358,7 @@ public final class GuestC {
     constants.put("MVS_PIPE_READ", GuestIpc.READ);
     constants.put("MVS_PIPE_WRITE", GuestIpc.WRITE);
     constants.put("MVS_PIPE_BOTH", GuestIpc.READ | GuestIpc.WRITE);
-    if (source.length() > 65536) throw new IllegalArgumentException("C source limit");
+    if (source.length() > 2097152) throw new IllegalArgumentException("C source limit");
     Matcher m = TOKEN.matcher(source);
     for (int p = 0; p < source.length(); ) {
       if (source.charAt(p) == '#') {
@@ -344,50 +376,94 @@ public final class GuestC {
     }
     try {
       while (at < code.size()) {
-        if (eat("typedef")) {
-          Type base = type();
-          do {
-            Type alias = stars(base);
-            if (aliases.putIfAbsent(name(), alias) != null) throw bad("Duplicate typedef");
-          } while (eat(","));
-          need(";");
-          continue;
-        }
-        Type t = type();
-        if (eat(";")) continue;
-        Type result = stars(t);
-        String id = name();
-        if (!eat("(")) {
-          globals.add(declaration(t, result, id));
-          continue;
-        }
-        Map<String, Type> params = new LinkedHashMap<>();
-        if (peek().equals("void") && code.get(at + 1).equals(")")) at++;
-        if (!eat(")")) {
-          do {
-            Type arg = stars(type());
-            String n = name();
-            if (eat("[")) {
-              need("]");
-              arg = arg.pointer();
-            }
-            params.put(n, arg);
-          } while (eat(","));
-          need(")");
-        }
-        if (eat(";")) continue;
-        if (!peek().equals("{")) throw bad("Expected function body");
-        if (functions.put(id, new Function(result, params, statement())) != null)
-          throw bad("Duplicate function");
+        if(eat("typedef")){readAliases();continue;}
+        boolean local=eat("static"), external=eat("extern");
+        Type t=type();
+        if(eat(";"))continue;
+        readDeclarators(t,local,external,false);
       }
     } catch (StackOverflowError e) {
       throw bad("C nesting limit");
     }
+    globals.addAll(0,allocations);
+    if(relocatable)return;
+    for(String id:objects.keySet())if(!defined.contains(id)&&references.contains(id))throw bad("Unresolved object "+id);
+    for(String id:prototypes.keySet())if(references.contains(id)&&!functions.containsKey(id)&&!LIB.contains(id))
+      throw bad("Unresolved function "+id);
+    calls.removeAll(callbacks);
     if (!functions.containsKey("main")) throw bad("Missing main");
     entries.addAll(new TreeSet<>(functions.keySet()));
     calls.removeAll(LIB);
     calls.removeAll(functions.keySet());
     if (!calls.isEmpty()) throw bad("Unknown functions " + calls);
+  }
+
+  /** Keep typedef names within the enclosing lexical scope. */
+  private void readAliases(){
+    Type base=type();
+    do{
+      Decl d=declarator(base,false);
+      Type old=aliases.putIfAbsent(d.id,d.type);
+      if(old!=null&&old!=d.type)throw bad("Inconsistent typedef "+d.id);
+    }while(eat(","));
+    need(";");
+  }
+
+  /** Parse declarators sharing a base type and record prototypes for the linker. */
+  private void readDeclarators(Type t,boolean local,boolean external,boolean prototypeOnly) {
+    for (;;) {
+      Decl decl=declarator(t,false);
+      Type result=decl.type;
+      String id=decl.id;
+      boolean alreadyStatic=local&&!internalNames.add(id);
+      if (!eat("(")) {
+        Type old=objects.putIfAbsent(id,result);
+        if(prototypes.containsKey(id)||(old!=null&&old!=result))throw bad("Conflicting symbol "+id);
+        if(external&&!peek().equals("=")){if(eat("[")){if(!eat("]")){constantExpression();need("]");}}if(eat(","))continue;need(";");break;}
+        // A repeated file-static scalar declaration can be tentative.
+        if(alreadyStatic && defined.contains(id) && decl.dimension<0 && eat(";"))break;
+        if(prototypeOnly)throw bad("Expected extern prototype");
+        if(!defined.add(id))throw bad("Duplicate object "+id);
+        parsingGlobal=true;globals.add(declaration(t,decl));parsingGlobal=false;
+        break;
+      }
+      boolean variadic=false;
+      Map<String, Type> params = new LinkedHashMap<>();
+      if (peek().equals("void") && code.get(at + 1).equals(")")) at++;
+      if (!eat(")")) {
+        do {
+          if (eat(".")) {
+            if(params.isEmpty())throw bad("Ellipsis requires a fixed parameter");
+            need(".");need(".");
+            variadic=true;
+            break;
+          }
+          Decl d=declarator(type(),true);
+          Type arg=d.dimension>=0?d.type.pointer():d.type;
+          String n=d.id.isEmpty()?":arg"+params.size():d.id;
+          if (eat("[")) {
+            need("]");
+            arg = arg.pointer();
+          }
+          if(params.put(n,arg)!=null)throw bad("Duplicate parameter "+n);
+        } while (eat(","));
+        need(")");
+      }
+      var signature=new ArrayList<Type>();
+      signature.add(result);signature.addAll(params.values());
+      var previous=prototypes.putIfAbsent(id,signature);
+      if(objects.containsKey(id)||(previous!=null&&!previous.equals(signature)))throw bad("Conflicting function "+id);
+      if(previous!=null && variadic!=variadicPrototypes.contains(id))throw bad("Conflicting ellipsis "+id);
+      if(variadic)variadicPrototypes.add(id);
+      if(eat(","))continue;
+      if(eat(";"))break;
+      if(prototypeOnly)throw bad("Nested definition");
+
+      if (!peek().equals("{")) throw bad("Expected function body");
+      if (functions.put(id, new Function(result,params,functionBody())) != null)
+        throw bad("Duplicate function");
+      break;
+    }
   }
 
   /**
@@ -397,7 +473,7 @@ public final class GuestC {
    * @return diagnostic
    */
   private IllegalArgumentException bad(String reason) {
-    return new IllegalArgumentException(reason + " near " + peek() + " (token " + at + ")");
+    return new IllegalArgumentException(reason + " near " + peek() + " (token " + at + ")"+ (Boolean.getBoolean("esa.c.trace")?code.subList(Math.max(0,at-8),Math.min(code.size(),at+6)):""));
   }
 
   /**
@@ -458,6 +534,7 @@ public final class GuestC {
   private boolean typed() {
     if (aliases.containsKey(peek())) return true;
     return Set.of(
+            "float","double","short","enum","volatile","register","auto",
             "unsigned",
             "signed",
             "int",
@@ -482,16 +559,34 @@ public final class GuestC {
    * @return base type
    */
   private Type type() {
-    eat("const");
+    while(eat("const")||eat("volatile")||eat("auto")||eat("register")){}
     if (aliases.containsKey(peek())) return aliases.get(pop());
-    boolean sign = eat("unsigned") || eat("signed");
-    if (eat("char")) return CHAR;
-    if (eat("void")) return VOID;
-    if (eat("long")) {
-      eat("int");
+    if(eat("enum")){
+      if(!peek().equals("{"))name();
+      if(eat("{")){
+        int n=0;
+        while(!eat("}")){
+          String k=name();
+          if(eat("="))n=constantExpression();
+          constants.put(k,n++);
+          if(!eat(",")){need("}");break;}
+        }
+      }
       return INT;
     }
-    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("pthread_cond_t") || eat("sem_t") || eat("size_t") || sign) return INT;
+    if(eat("float"))return FLOAT;
+    if(eat("double"))return DOUBLE;
+    boolean unsigned=eat("unsigned"),sign=unsigned||eat("signed");
+    if(eat("short")){if(!sign){unsigned=eat("unsigned");if(!unsigned)eat("signed");}eat("int");return unsigned?USHORT:SHORT;}
+    if (eat("char")) return sign&&!unsigned?SCHAR:CHAR;
+    if (eat("void")) return VOID;
+    if (eat("long")) {
+      if(!sign){unsigned=eat("unsigned");if(!unsigned)eat("signed");}
+      if(eat("double"))throw bad("Extended precision long double unavailable");
+      eat("int");
+      return unsigned?ULONG:LONG;
+    }
+    if (eat("int") || eat("FILE") || eat("pthread_t") || eat("pthread_mutex_t") || eat("pthread_cond_t") || eat("sem_t") || eat("size_t") || sign) return unsigned?UINT:INT;
     boolean union = eat("union");
     if (!union) need("struct");
     String tag = peek().equals("{") ? ":anonymous" + at : name();
@@ -499,6 +594,7 @@ public final class GuestC {
       throw bad("Wrong aggregate kind " + tag);
     if (union) unionTags.add(tag);
     Type result = structs.computeIfAbsent(tag, k -> new Type(0, null, new LinkedHashMap<>()));
+    if(union)unionTypes.add(result);
     if (!eat("{")) return result;
     if (result.size != 0 || !defining.add(tag)) throw bad("Duplicate aggregate " + tag);
     Map<String, Field> fields = result.fields;
@@ -506,12 +602,11 @@ public final class GuestC {
     while (!eat("}")) {
       Type base = type();
       do {
-        Type t = stars(base);
-        String id = name();
-        int count = 0;
+        Decl member=declarator(base,false);
+        Type t=member.type;String id=member.id;
+        int count = Math.max(0,member.dimension);
         if (eat("[")) {
-          String k = pop();
-          count = constants.containsKey(k) ? constants.get(k) : Integer.decode(k);
+          count=constantExpression();
           if (count < 1) throw bad("Invalid member array length");
           need("]");
         }
@@ -534,6 +629,165 @@ public final class GuestC {
     return result;
   }
 
+  /** A bound name and type, including parenthesized callback declarators. */
+  private record Decl(String id,Type type,int dimension) {
+    Decl(String id,Type type){this(id,type,-1);}
+  }
+
+  /** Read an ordinary pointer, array element or function pointer name. */
+  private Decl declarator(Type base,boolean optional){
+    Type t=stars(base);
+    if(peek().equals("(")&&at+1<code.size()&&code.get(at+1).equals("*")){
+      need("(");need("*");eat("const");
+      String id=optional&&peek().equals(")")?"":name();
+      int dimension=-1;
+      if(eat("[")){
+        if(eat("]"))dimension=0;
+        else{dimension=constantExpression();need("]");if(dimension<1)throw bad("Callback array size");}
+      }
+      need(")");need("(");
+      List<Type> signature=new ArrayList<>();signature.add(t);
+      if(peek().equals("void")&&code.get(at+1).equals(")"))at++;
+      if(!eat(")")){
+        do{
+          Decl arg=declarator(type(),true);
+          Type param=arg.type;
+          if(eat("[")){if(!eat("]")){constantExpression();need("]");}param=param.pointer();}
+          signature.add(param);
+        }while(eat(","));
+        need(")");
+      }
+      t=callbackTypes.computeIfAbsent(signature,k->new Type(4,null,null));
+      callbackSignatures.put(t,signature);
+      callbacks.add(id);
+      return new Decl(id,t,dimension);
+    }
+    String id=optional&&(peek().equals(",")||peek().equals(")")||peek().equals("["))?"":name();
+    if(callbackSignatures.containsKey(t))callbacks.add(id);
+    return new Decl(id,t);
+  }
+
+  /** Resolve entry numbers only against functions loaded in this guest program. */
+  private String target(Value pointer){
+    int index=val(pointer)-1;
+    if(index<0||index>=entries.size())throw bad("Null or invalid function pointer");
+    String id=entries.get(index);
+    if(pointer.t!=CALLBACK&&!Objects.equals(callbackSignatures.get(pointer.t),prototypes.get(id)))
+      throw bad("Function pointer signature mismatch: "+id);
+    return id;
+  }
+
+  /** One dynamic execution of a compound block or control-flow tape. */
+  private static final class Cursor {
+    int pc, resume, result;
+    final Set<Integer> tickets=new HashSet<>();
+  }
+  /** Non-local transfer never crosses a guest or JVM boundary. */
+  private static final class Transfer extends RuntimeException {
+    final int ticket, result;
+    Transfer(int t,int n){super(null,null,false,false);ticket=t;result=n==0?1:n;}
+  }
+  private record Point(Cursor owner,int pc,Scope scope,Set<String> names,int allocated){}
+  private final Map<Integer,Point> saved=new HashMap<>();
+  private Cursor cursor;
+  private int serial;
+  private record Arguments(Value[] values, int first){}
+  private Arguments variableArgs;
+  private record Position(Arguments args,int index){}
+  private final Map<Integer,Position> positions=new HashMap<>();
+
+  /** Invalidate checkpoints when their enclosing compound statement ends. */
+  private void leave(Cursor outer){
+    cursor.tickets.forEach(saved::remove);
+    cursor=outer;
+  }
+
+  /** Resume only the matching active invocation. Discard locals declared after the checkpoint. */
+  private int resume(Transfer t){
+    Point point=saved.get(t.ticket);
+    if(point==null||point.owner!=cursor)throw t;
+    if(!frames.contains(point.scope))throw bad("Expired jump scope");
+    Scope frame=point.scope;
+    frame.vars.keySet().retainAll(point.names);
+    while(frame.storage.size()>point.allocated)heap.discard(frame.storage.remove(frame.storage.size()-1));
+    cursor.resume=t.ticket;cursor.result=t.result;
+    return point.pc;
+  }
+
+  /** Retrieve a promoted argument using a checked guest cursor. */
+  private Value nextArgument(Value list,Type type){
+    Position p=positions.get(val(list));
+    if(p==null||p.index>=p.args.values.length)throw bad("Invalid or exhausted va_list");
+    Value item=p.args.values[p.index];
+    if(real(type)!=real(item.t)||type==FLOAT||type.size<4)throw bad("Incorrect promoted va_arg type");
+    positions.put(val(list),new Position(p.args,p.index+1));
+    return convert(type,item);
+  }
+
+  /** Evaluate arguments once and retain their real precision through calls. */
+  private Expr invocation(String direct,Expr indirect){
+    List<Expr> args=new ArrayList<>();
+    if(!eat(")")){
+      do{args.add(expr(1));}while(eat(","));
+      need(")");
+    }
+    return ()->{
+      if(constantMode)throw bad("Call in constant expression");
+      String id=direct;
+      if(indirect!=null)id=target(indirect.eval());
+      else if(callbacks.contains(id)){
+        Value local=null;
+        for(Scope frame:frames)if(frame.vars.containsKey(id)){local=frame.vars.get(id);break;}
+        if(local==null)local=global.vars.get(id);
+        if(local!=null)id=target(local);
+      }
+      Value[] values=new Value[args.size()];
+      int[] words=new int[args.size()];
+      for(int i=0;i<args.size();i++){values[i]=snapshot(args.get(i).eval());words[i]=val(values[i]);}
+      return invoke(id,words,values);
+    };
+  }
+
+  /** Follow recursive layouts only once while finding exported ABI types. */
+  private void expose(Type t,Set<Type> seen){
+    if(!seen.add(t))return;
+    if(t.base!=null)expose(t.base,seen);
+    if(t.fields!=null)t.fields.values().forEach(f->expose(f.type,seen));
+    if(callbackSignatures.containsKey(t))callbackSignatures.get(t).forEach(a->expose(a,seen));
+  }
+
+  /** Report relocated function indices and data widths for a validated linked program. */
+  public String linkageMap(){
+    StringBuilder out=new StringBuilder("ENTRY  INDEX  SYMBOL\n");
+    for(int i=0;i<entries.size();i++)out.append("ENTRY  ").append(i+1).append("  ").append(entries.get(i)).append('\n');
+    for(String id:new TreeSet<>(defined))out.append("DATA   ").append(objects.get(id).size).append("  ").append(id).append('\n');
+    return out.toString();
+  }
+
+  /** Compile a checked, relocatable token unit. Private symbols receive a unit prefix. */
+  public static String object(String name,String source){
+    if(!name.matches("[A-Z0-9_@$#]{1,8}"))throw new IllegalArgumentException("Invalid object name");
+    GuestC unit=new GuestC(source,true);
+    StringBuilder tokens=new StringBuilder("/*ESA-C1 "+name+"*/\n");
+    String prefix="__unit_"+java.util.HexFormat.of().formatHex(name.getBytes(java.nio.charset.StandardCharsets.US_ASCII))+"_";
+    if(unit.any)tokens.append("#pragma rmode(any)\n");
+    if(unit.high)tokens.append("#pragma heap(above)\n");
+    // A private tag is scoped to its translation unit, independently of ordinary names.
+    Set<Type> exported=new HashSet<>();
+    unit.prototypes.forEach((id,types)->{if(!unit.internalNames.contains(id))types.forEach(t->unit.expose(t,exported));});
+    unit.objects.forEach((id,t)->{if(!unit.internalNames.contains(id))unit.expose(t,exported);});
+    String prev="";
+    for(String token:unit.code){
+      boolean tag=prev.equals("struct")||prev.equals("union");
+      if(tag?unit.structs.containsKey(token)&&!exported.contains(unit.structs.get(token)):
+         !prev.equals(".")&&!prev.equals("->")&&unit.internalNames.contains(token))tokens.append(prefix);
+      prev=token;
+      tokens.append(token).append(token.equals(";")||token.equals("}")?'\n':' ');
+      if(tokens.length()>2097152)throw new IllegalArgumentException("Object limit");
+    }
+    return tokens.toString();
+  }
+
   /**
    * Parse pointer declarators.
    *
@@ -541,7 +795,7 @@ public final class GuestC {
    * @return resulting type
    */
   private Type stars(Type t) {
-    while (eat("*")) t = t.pointer();
+    while (eat("*")) {t=t.pointer();while(eat("const")||eat("volatile")){}}
     return t;
   }
 
@@ -557,6 +811,7 @@ public final class GuestC {
 
   /** Stop runaway guest loops. */
   private void tick() {
+    if (constantMode)return;
     if (--budget < 0 || (control != null ? safePoint() != 0 :
         Thread.currentThread().isInterrupted() || (budget % 256 == 0 && safePoint() != 0))) throw bad("Execution limit");
   }
@@ -568,7 +823,9 @@ public final class GuestC {
    * @return scalar representation
    */
   private int val(Value a) {
-    return a.p == 0 ? a.v : heap.get(a.p, a.t.size);
+    if(real(a.t))return decimal(a).intValue();
+    int n=a.p == 0 ? a.v : heap.get(a.p,a.t.size);
+    return a.t==SHORT?(short)n:a.t==SCHAR?(byte)n:n;
   }
 
   /**
@@ -583,6 +840,11 @@ public final class GuestC {
 
   /** Copy complete objects of the same declared type, including padding. */
   private Value assign(Value dst, Value src) {
+    if(real(dst.t)){
+      if(dst.p==0)throw bad("Expected floating lvalue");
+      heap.write(dst.p,CReal.encode(decimal(src),dst.t.size));
+      return snapshot(dst);
+    }
     if (dst.t.fields == null) return store(dst, val(src));
     if (dst.t != src.t || dst.p == 0 || src.p == 0) throw bad("Incompatible aggregate assignment");
     heap.write(dst.p, heap.read(src.p, dst.t.size));
@@ -598,6 +860,7 @@ public final class GuestC {
    */
   private Value store(Value a, int v) {
     if (a.p == 0 || a.t.fields != null) throw bad("Expected scalar lvalue");
+    if(real(a.t))return assign(a,word(v));
     heap.put(a.p, a.t.size, v);
     return new Value(a.t, val(a));
   }
@@ -627,6 +890,11 @@ public final class GuestC {
    */
   private Value bind(String name, Type t, int count) {
     Scope scope = frames.isEmpty() ? global : frames.peek();
+    return bindIn(scope,name,t,count);
+  }
+
+  /** Static locals use permanent storage while their names remain lexical. */
+  private Value bindIn(Scope scope,String name,Type t,int count){
     int n = Math.multiplyExact(t.size, Math.max(1, count)), p = reserve(scope, n);
     Value a = count == 0 ? new Value(t, 0, p, n) : new Value(t.pointer(), p, 0, n);
     if (scope.vars.put(name, a) != null) throw bad("Duplicate " + name);
@@ -641,7 +909,7 @@ public final class GuestC {
    */
   private Value lookup(String id) {
     for (Scope s : frames) if (s.vars.containsKey(id)) return s.vars.get(id);
-    if (functions.containsKey(id)) return word(1 + entries.indexOf(id));
+    if (functions.containsKey(id)) return new Value(CALLBACK,1+entries.indexOf(id));
     if (!global.vars.containsKey(id)) throw bad("Unknown variable " + id);
     return global.vars.get(id);
   }
@@ -680,38 +948,106 @@ public final class GuestC {
     return s.toString();
   }
 
+  private record Init(Type t,int offset,Expr value){}
+
+  /** Recursively lay out explicitly braced C90 lists in declaration order. */
+  private int initializer(Type t,int count,int offset,List<Init> out){
+    if(!eat("{")){
+      if(count>0&&t==CHAR&&peek().startsWith("\"")){
+        String text=unquote(pop());
+        if(text.length()>count)throw bad("String exceeds field");
+        for(int i=0;i<text.length();i++){
+          int c=text.charAt(i);
+          out.add(new Init(t,offset+i,()->word(c)));
+        }
+        return count;
+      }
+      if(count>=0||t.fields!=null)throw bad("Expected nested braces");
+      out.add(new Init(t,offset,expr(1)));return 1;
+    }
+    int i=0;
+    List<Field> fields=t.fields==null?List.of():new ArrayList<>(t.fields.values());
+    do{
+      if(count>=0){
+        if(count>0&&i>=count)throw bad("Excess array initializer");
+        initializer(t,-1,Math.addExact(offset,Math.multiplyExact(i,t.size)),out);
+      }else if(t.fields!=null){
+        if(i>=fields.size()||(i>0&&unionTypes.contains(t)))throw bad("Excess member initializer");
+        Field f=fields.get(i);
+        initializer(f.type,f.count==0?-1:f.count,offset+f.offset,out);
+      }else{
+        if(i>0)throw bad("Excess scalar initializer");
+        out.add(new Init(t,offset,expr(1)));
+      }
+      i++;
+    }while(eat(",")&&!peek().equals("}"));
+    need("}");
+    return i;
+  }
+
   /**
    * Compile comma-separated variable declarations.
    *
    * @param base common type
-   * @param t declared type
-   * @param id first identifier
+   * @param decl first declarator
    * @return initializer
    */
-  private Stmt declaration(Type base, Type t, String id) {
+  private Stmt declaration(Type base,Decl decl){return declaration(base,decl,false);}
+
+  /** Address allocation precedes evaluation of file-scope initializers. */
+  private final List<Stmt> allocations=new ArrayList<>();
+
+  /** Parse one declaration and its optional remaining declarators. */
+  private Stmt declaration(Type base, Decl decl,boolean persistent) {
+    String slot=":static"+at;
+    Type t=decl.type;
+    String id=decl.id;
     if (t.size == 0) throw bad("Incomplete object " + id);
-    boolean arr = eat("[");
-    int n = 0;
-    if (arr && !eat("]")) {
-      String k = pop();
-      n = constants.containsKey(k) ? constants.get(k) : Integer.decode(k);
+    boolean arr=decl.dimension>=0||eat("[");
+    int n=Math.max(0,decl.dimension);
+    if(arr&&decl.dimension<0&&!eat("]")) {
+      n=constantExpression();
       if (n <= 0) throw bad("Invalid array size");
       need("]");
     }
     boolean init = eat("=");
     String literal = arr && init && peek().startsWith("\"") ? unquote(pop()) : null;
-    if (arr && init && literal == null) throw bad("Expected array string initializer");
-    if (arr && n == 0 && literal == null) throw bad("Missing array length");
-    int count = arr && n == 0 ? literal.length() + 1 : n;
-    Expr e = init && literal == null ? expr(1) : null;
-    Stmt rest = eat(",") ? declaration(base, stars(base), name()) : null;
+    List<Init> elements=new ArrayList<>();
+    boolean braced=init&&literal==null&&peek().equals("{");
+    if(braced){
+      int used=initializer(t,arr?n:-1,0,elements);
+      if(arr&&n==0)n=used;
+    }else if(arr&&init&&literal==null)throw bad("Array requires a list");
+    if(arr&&n==0&&literal==null)throw bad("Missing array length");
+    if(literal!=null&&n>0&&literal.length()>n)throw bad("String exceeds array");
+    int count=arr&&n==0?literal.length()+1:n;
+    Expr e=init&&!arr&&!braced?expr(1):null;
+    boolean file=parsingGlobal;
+    if(file){
+      if(objects.putIfAbsent(id,t)!=null && objects.get(id)!=t)throw bad("Conflicting object "+id);
+      defined.add(id);
+    }
+    if(file)allocations.add(()->{bindIn(global,id,t,count);return null;});
+    Stmt rest=eat(",")?declaration(base,declarator(base,false),persistent):null;
     if (rest == null) need(";");
     return () -> {
       if (serviceFrame != null && frames.peek() == serviceFrame && serviceFrame.vars.containsKey(id))
         return rest == null ? null : rest.run();
-      Value a = bind(id, t, count);
-      if (literal != null) heap.string(a.v, literal);
-      if (e != null) assign(a, e.eval());
+      Value a;
+      if(persistent){
+        boolean exists=global.vars.containsKey(slot);
+        a=exists?global.vars.get(slot):bindIn(global,slot,t,count);
+        if(frames.peek().vars.putIfAbsent(id,a)!=null)throw bad("Duplicate "+id);
+        if(exists)return rest==null?null:rest.run();
+      }else a=file?global.vars.get(id):bind(id,t,count);
+      int address=arr?a.v:a.p;
+      if(braced||literal!=null)heap.write(address,new byte[a.length]);
+      if(literal!=null){
+        if(count==literal.length())for(int i=0;i<count;i++)heap.put(address+i,1,literal.charAt(i));
+        else heap.string(address,literal);
+      }
+      for(Init item:elements)assign(new Value(item.t,0,address+item.offset,item.t.size),item.value.eval());
+      if(e!=null)assign(a,e.eval());
       return rest == null ? null : rest.run();
     };
   }
@@ -722,7 +1058,10 @@ public final class GuestC {
    * @return executable statement
    */
   private Stmt statement() {
+    if(eat("typedef")){readAliases();return ()->null;}
+    if(eat("extern")){readDeclarators(type(),false,true,true);return () -> null;}
     if (eat("{")) {
+      var before=new HashMap<>(aliases);
       List<Stmt> list = new ArrayList<>();
       int marker = -1;
       while (!eat("}")) {
@@ -731,18 +1070,24 @@ public final class GuestC {
           marker = list.size();
         } else list.add(statement());
       }
+      aliases.clear();aliases.putAll(before);
       final int restart = Math.max(0, marker);
       return () -> {
         boolean root = serviceFrame != null && depth == 1 && frames.size() == 1;
         frames.push(root ? serviceFrame : new Scope());
         try {
+          Cursor outer=cursor;cursor=new Cursor();
+          try {
           for (int i = root && resumed ? restart : 0; i < list.size(); i++) {
             Stmt st = list.get(i);
             tick();
-            Value r = st.run();
+            cursor.pc=i;
+            Value r;
+            try{r=st.run();}catch(Transfer t){i=resume(t)-1;continue;}
             if (r != null) return r;
           }
           return null;
+          }finally{leave(outer);}
         } finally {
           Scope expired = frames.pop();
           if (!root) expired.storage.forEach(heap::discard);
@@ -752,9 +1097,9 @@ public final class GuestC {
     if (eat(";")) return () -> null;
     if (eat("return")) {
       if (eat(";")) return () -> word(0);
-      Expr e = expr(1);
+      Expr e = sequence();
       need(";");
-      return () -> word(val(e.eval()));
+      return () -> snapshot(e.eval());
     }
     if (eat("break")) {
       need(";");
@@ -766,24 +1111,24 @@ public final class GuestC {
     }
     if (eat("if")) {
       need("(");
-      Expr cond = expr(1);
+      Expr cond = sequence();
       need(")");
       Stmt yes = statement(), no = eat("else") ? statement() : () -> null;
-      return () -> (val(cond.eval()) != 0 ? yes : no).run();
+      return () -> (truth(cond.eval()) ? yes : no).run();
     }
     if (peek().equals("while") || peek().equals("for")) {
       boolean loop = pop().equals("for");
       need("(");
-      Expr init = loop && !peek().equals(";") ? expr(1) : null;
+      Expr init = loop && !peek().equals(";") ? sequence() : null;
       if (loop) need(";");
-      Expr test = loop && peek().equals(";") ? () -> word(1) : expr(1);
+      Expr test = loop && peek().equals(";") ? () -> word(1) : sequence();
       if (loop) need(";");
-      Expr step = loop && !peek().equals(")") ? expr(1) : null;
+      Expr step = loop && !peek().equals(")") ? sequence() : null;
       need(")");
       Stmt body = statement();
       return () -> {
         if (init != null) init.eval();
-        while (val(test.eval()) != 0) {
+        while (truth(test.eval())) {
           tick();
           Value r = body.run();
           if (r == BREAK) break;
@@ -793,17 +1138,216 @@ public final class GuestC {
         return null;
       };
     }
-    if (typed()) {
+    boolean persistent=eat("static");
+    if (persistent||typed()) {
       Type t = type();
       if (eat(";")) return () -> null;
-      return declaration(t, stars(t), name());
+      Decl d=declarator(t,false);return declaration(t,d,persistent);
     }
-    Expr e = expr(1);
+    Expr e = sequence();
     need(";");
     return () -> {
       e.eval();
       return null;
     };
+  }
+
+    /** Parse a comma expression in a loop header or expression statement. */
+  private Expr sequence(){
+      Expr result=expr(1);
+      while(eat(",")){Expr a=result,b=expr(1);result=()->{a.eval();return b.eval();};}
+      return result;
+    }
+
+  /** Evaluate integer constant expressions used for widths, enums and cases. */
+  private int constantExpression(){
+    boolean old=constantMode;
+    try{constantMode=true;return val(expr(2).eval());}
+    finally{constantMode=old;}
+  }
+
+  /** Convert to the requested machine type at assignment and call boundaries. */
+  private Value convert(Type t,Value a){
+    if(real(t))return floating(t,decimal(a));
+    int n=val(a);
+    if(t==SCHAR)n=(byte)n;
+    if(t==CHAR)n&=255;
+    if(t==SHORT)n=(short)n;
+    if(t==USHORT)n&=65535;
+    return new Value(t,n);
+  }
+
+  /** Capture the current value before local storage goes out of scope. */
+  private Value snapshot(Value a){return convert(a.t,a);}
+
+  /** Identify machine floating formats. */
+  private static boolean real(Type t){return t==FLOAT||t==DOUBLE;}
+
+  /** Read an immediate or stored number at full guest precision. */
+  private BigDecimal decimal(Value a){
+    if(!real(a.t))return BigDecimal.valueOf(unsignedWord(a.t)?Integer.toUnsignedLong(val(a)):val(a));
+    return a.p==0?a.number:CReal.decode(heap.read(a.p,a.t.size));
+  }
+
+  /** Round an intermediate to the requested floating-point width. */
+  private Value floating(Type t,BigDecimal number){
+    return new Value(t,0,0,t.size,CReal.decode(CReal.encode(number,t.size)));
+  }
+
+  /** C conditions compare the original scalar with zero. */
+  private boolean truth(Value a){return real(a.t)?decimal(a).signum()!=0:val(a)!=0;}
+
+  /** Perform arithmetic using the common floating format of the two operands. */
+  private Value arithmetic(Value a,String op,Value b){
+    BigDecimal x=decimal(a),y=decimal(b);
+    Type t=a.t==DOUBLE||b.t==DOUBLE?DOUBLE:FLOAT;
+    int c=x.compareTo(y);
+    return switch(op){
+      case "+" -> floating(t,x.add(y));
+      case "-" -> floating(t,x.subtract(y));
+      case "*" -> floating(t,x.multiply(y));
+      case "/" -> floating(t,x.divide(y,java.math.MathContext.DECIMAL128));
+      case "==" -> word(c==0?1:0);
+      case "!=" -> word(c!=0?1:0);
+      case "<" -> word(c<0?1:0);
+      case "<=" -> word(c<=0?1:0);
+      case ">" -> word(c>0?1:0);
+      case ">=" -> word(c>=0?1:0);
+      default -> throw bad("Invalid real operator "+op);
+    };
+  }
+
+  /** Each destination retains its lexical block path for scope unwinding on goto. */
+  private record Step(List<Integer> path, Stmt statement) {}
+
+  /** Control transfers are resolved once per function, then shared by recursive calls. */
+  private final class Flow {
+    final List<Step> tape=new ArrayList<>();
+    final Map<String,int[]> labels=new HashMap<>();
+    final List<Integer> path=new ArrayList<>();
+    int nextScope;
+    int[] stop,again;
+    Map<Integer,Integer> cases;
+    int[] otherwise;
+
+    /** Emit one instruction, capturing its enclosing scopes. */
+    void emit(Stmt statement){tape.add(new Step(List.copyOf(path),statement));}
+
+    /** Encode a next-instruction address separately from C return values. */
+    Value jump(int address){return new Value(BRANCH,address);}
+
+    /** Parse a control statement and patch its forward destinations. */
+    void read(){
+      if(eat("{")){
+        var before=new HashMap<>(aliases);
+        path.add(++nextScope);
+        while(!eat("}"))read();
+        path.remove(path.size()-1);
+        aliases.clear();aliases.putAll(before);
+      }else if(eat("typedef")){readAliases();
+      }else if(eat("case")){
+        if(cases==null)throw bad("case outside switch");
+        int value=constantExpression();
+        need(":");
+        if(cases.put(value,tape.size())!=null)throw bad("Duplicate case");
+        read();
+      }else if(eat("default")){
+        if(otherwise==null||otherwise[0]>=0)throw bad("Unexpected default");
+        need(":");otherwise[0]=tape.size();read();
+      }else if(at+1<code.size()&&code.get(at+1).equals(":")){
+        int[] label=labels.computeIfAbsent(name(),k->new int[]{-1});
+        if(label[0]>=0)throw bad("Duplicate label");
+        need(":");label[0]=tape.size();read();
+      }else if(eat("goto")){
+        int[] target=labels.computeIfAbsent(name(),k->new int[]{-1});
+        need(";");emit(()->jump(target[0]));
+      }else if(eat("break")||eat("continue")){
+        int[] target=code.get(at-1).equals("break")?stop:again;
+        if(target==null)throw bad("Missing enclosing loop or switch");
+        need(";");emit(()->jump(target[0]));
+      }else if(eat("if")){
+        need("(");Expr condition=sequence();need(")");
+        int[] no={0},end={0};
+        emit(()->truth(condition.eval())?null:jump(no[0]));
+        read();
+        if(eat("else")){
+          emit(()->jump(end[0]));no[0]=tape.size();read();end[0]=tape.size();
+        }else no[0]=tape.size();
+      }else if(eat("switch")){
+        need("(");Expr selector=sequence();need(")");
+        var outerCases=cases;int[] outerDefault=otherwise,outerStop=stop;
+        Map<Integer,Integer> table=cases=new HashMap<>();
+        int[] fallback=otherwise=new int[]{-1};
+        stop=new int[1];
+        emit(()->jump(table.getOrDefault(val(selector.eval()),fallback[0])));
+        read();
+        if(fallback[0]<0)fallback[0]=tape.size();
+        stop[0]=tape.size();cases=outerCases;otherwise=outerDefault;stop=outerStop;
+      }else if(Set.of("while","for","do").contains(peek())){
+        String kind=pop();
+        int[] prevStop=stop,prevAgain=again,end=stop=new int[1],step=again=new int[1];
+        if(kind.equals("do")){
+          int begin=tape.size();read();step[0]=tape.size();
+          need("while");need("(");Expr test=sequence();need(")");need(";");
+          emit(()->truth(test.eval())?jump(begin):null);
+        }else{
+          boolean loop=kind.equals("for");
+          need("(");
+          if(loop&&!eat(";")){Expr first=sequence();need(";");emit(()->{first.eval();return null;});}
+          int begin=tape.size();
+          Expr test=loop&&peek().equals(";")?()->word(1):sequence();
+          emit(()->truth(test.eval())?null:jump(end[0]));
+          if(loop)need(";");
+          Expr last=loop&&!peek().equals(")")?sequence():null;
+          need(")");read();step[0]=tape.size();
+          emit(()->{if(last!=null)last.eval();return jump(begin);});
+        }
+        end[0]=tape.size();stop=prevStop;again=prevAgain;
+      }else if(eat("extern")){
+        readDeclarators(type(),false,true,true);
+      }else if(typed()||peek().equals("static")||peek().equals("return")||peek().equals(";"))emit(statement());
+      else{Expr effect=sequence();need(";");emit(()->{effect.eval();return null;});}
+    }
+
+    /** Execute with a private program counter and release every abandoned block. */
+    Value execute(){
+      List<Integer> active=List.of();
+      int base=frames.size();
+      Cursor outer=cursor;cursor=new Cursor();
+      try{
+        for(int pc=0;pc<tape.size();){
+          tick();
+          Step step=tape.get(pc++);
+          int same=0;
+          while(same<active.size()&&same<step.path.size()&&active.get(same).equals(step.path.get(same)))same++;
+          while(frames.size()>base+same)frames.pop().storage.forEach(heap::discard);
+          for(int i=same;i<step.path.size();i++)frames.push(new Scope());
+          active=step.path;
+          cursor.pc=pc-1;
+          Value r;
+          try{r=step.statement.run();}catch(Transfer t){pc=resume(t);continue;}
+          if(r!=null){if(r.t!=BRANCH)return r;pc=r.v;}
+        }
+        return null;
+      }finally{leave(outer);while(frames.size()>base)frames.pop().storage.forEach(heap::discard);}
+    }
+  }
+
+  /** Select the branch tape only where nonlocal control transfers are needed. */
+  private Stmt functionBody(){
+    int braces=0;
+    for(int i=at;i<code.size();i++){
+      String token=code.get(i);
+      if(token.equals("{"))braces++;
+      if(token.equals("}")&&--braces==0)break;
+      if(Set.of("goto","switch","do","break","continue").contains(token)||
+          (i+1<code.size()&&code.get(i+1).equals(":")&&token.matches("[a-zA-Z_]\\w*"))){
+        Flow flow=new Flow();flow.read();
+        flow.labels.forEach((name,pos)->{if(pos[0]<0)throw bad("Unknown label "+name);});
+        return flow::execute;
+      }
+    }
+    return statement();
   }
 
   /**
@@ -815,7 +1359,22 @@ public final class GuestC {
    * @return expression result
    */
   private Value binary(Value a, String op, Value b) {
+    if(real(a.t)||real(b.t))return arithmetic(a,op,b);
     int x = val(a), y = val(b);
+    if(unsignedWord(a.t)||unsignedWord(b.t)){
+      int cmp=Integer.compareUnsigned(x,y);
+      return switch(op){
+        case "/" -> new Value(UINT,Integer.divideUnsigned(x,y));
+        case "%" -> new Value(UINT,Integer.remainderUnsigned(x,y));
+        case ">>" -> unsignedWord(a.t)?new Value(UINT,x>>>y):word(x>>y);
+        case "<" -> word(cmp<0?1:0);
+        case ">" -> word(cmp>0?1:0);
+        case "<=" -> word(cmp<=0?1:0);
+        case ">=" -> word(cmp>=0?1:0);
+        default -> {Value r=binary(unsignedWord(a.t)?word(x):a,op,unsignedWord(b.t)?word(y):b);
+                    yield r.t.base==null&&!op.endsWith("=")?new Value(UINT,r.v):r;}
+      };
+    }
     // Integer + pointer has the same element stride as pointer + integer.
     if (a.t.base == null && b.t.base != null && op.equals("+")) return binary(b, op, a);
     if (a.t.base == null && b.t.base != null && op.equals("-")) throw bad("Integer minus pointer");
@@ -866,10 +1425,10 @@ public final class GuestC {
       String op = pop();
       Expr left = result;
       if (op.equals("?")) {
-        Expr yes = expr(1);
+        Expr yes = sequence();
         need(":");
         Expr no = expr(2);
-        result = () -> (val(left.eval()) != 0 ? yes : no).eval();
+        result = () -> (truth(left.eval()) ? yes : no).eval();
         continue;
       }
       Expr right = expr(prec == 1 ? 1 : prec + 1);
@@ -877,12 +1436,11 @@ public final class GuestC {
           () -> {
             tick();
             Value a = left.eval();
-            if (op.equals("&&")) return word(val(a) != 0 && val(right.eval()) != 0 ? 1 : 0);
-            if (op.equals("||")) return word(val(a) != 0 || val(right.eval()) != 0 ? 1 : 0);
+            if (op.equals("&&")) return word(truth(a) && truth(right.eval()) ? 1 : 0);
+            if (op.equals("||")) return word(truth(a) || truth(right.eval()) ? 1 : 0);
             Value b = right.eval();
             if (op.equals("=")) return assign(a, b);
-            if (op.endsWith("=") && "+-*/%".contains(op.substring(0, 1)))
-              return store(a, val(binary(a, op.substring(0, 1), b)));
+            if (OPS.get(1).contains(" "+op+" ")) return assign(a,binary(a,op.substring(0,op.length()-1),b));
             return binary(a, op, b);
           };
     }
@@ -926,13 +1484,13 @@ public final class GuestC {
       return () -> {
         Value a = arg.eval();
         return switch (op) {
-          case "*" -> deref(a);
-          case "&" -> new Value(a.t.pointer(), a.p);
-          case "-" -> word(-val(a));
-          case "+" -> word(val(a));
-          case "!" -> word(val(a) == 0 ? 1 : 0);
-          case "~" -> word(~val(a));
-          default -> store(a, val(binary(a, op.substring(0, 1), word(1))));
+          case "*" -> a.t==CALLBACK||callbackSignatures.containsKey(a.t)?a:deref(a);
+          case "&" -> a.t==CALLBACK?a:new Value(a.t.pointer(), a.p);
+          case "-" -> real(a.t)?floating(a.t,decimal(a).negate()):new Value(unsignedWord(a.t)?UINT:INT,-val(a));
+          case "+" -> snapshot(a);
+          case "!" -> word(truth(a)?0:1);
+          case "~" -> new Value(unsignedWord(a.t)?UINT:INT,~val(a));
+          default -> assign(a,binary(a,op.substring(0,1),word(1)));
         };
       };
     }
@@ -941,9 +1499,9 @@ public final class GuestC {
         Type t = stars(type());
         need(")");
         Expr a = unary();
-        return () -> new Value(t, val(a.eval()));
+        return () -> convert(t,a.eval());
       }
-      e = expr(1);
+      e = sequence();
       need(")");
     } else if (peek().startsWith("\"")) {
       String s = unquote(pop());
@@ -959,32 +1517,34 @@ public final class GuestC {
     } else if (peek().startsWith("'")) {
       int n = unquote(pop()).charAt(0);
       e = () -> word(n);
-    } else if (Character.isDigit(peek().charAt(0))) {
-      int n = Long.decode(pop().replaceFirst("[uUlL]+$", "")).intValue();
-      e = () -> word(n);
+    } else if (Character.isDigit(peek().charAt(0))||peek().startsWith(".")) {
+      String literal=pop();
+      Value fixed;
+      if(!literal.matches("0[xX].*")&&literal.matches(".*[.eE].*"))
+        fixed=floating(literal.matches(".*[fF]")?FLOAT:DOUBLE,new BigDecimal(literal.replaceFirst("[fFlL]$","")));
+      else{
+        long n=Long.decode(literal.replaceFirst("[uUlL]+$", ""));
+        if(n>4294967295L)throw bad("Integer literal overflow");
+        fixed=new Value(n>Integer.MAX_VALUE||literal.matches(".*[uU].*")?UINT:INT,(int)n);
+      }
+      e=()->fixed;
     } else {
       String id = name();
       if (eat("(")) {
-        List<Expr> args = new ArrayList<>();
-        calls.add(id);
-        if (!eat(")")) {
-          do {
-            args.add(expr(1));
-          } while (eat(","));
-          need(")");
-        }
-        e =
-            () -> {
-              int[] a = new int[args.size()];
-              for (int i = 0; i < a.length; i++) a[i] = val(args.get(i).eval());
-              return call(id, a);
-            };
-      } else e = () -> constants.containsKey(id) ? word(constants.get(id)) : lookup(id);
+        if(id.equals("__vaarg")){
+          Expr list=expr(1);need(",");Type item=stars(type());need(")");
+          e=()->nextArgument(list.eval(),item);
+        }else{calls.add(id);e=invocation(id,null);}
+      } else {
+        references.add(id);
+        e=()->constants.containsKey(id)?word(constants.get(id)):lookup(id);
+      }
     }
     while (true) {
       Expr prev = e;
-      if (eat("[")) {
-        Expr index = expr(1);
+      if(eat("("))e=invocation(null,prev);
+      else if (eat("[")) {
+        Expr index = sequence();
         need("]");
         e = () -> deref(binary(prev.eval(), "+", index.eval()));
       } else if (peek().equals(".") || peek().equals("->")) {
@@ -1003,8 +1563,8 @@ public final class GuestC {
         String op = pop().substring(0, 1);
         e =
             () -> {
-              Value a = prev.eval(), old = new Value(a.t, val(a));
-              store(a, val(binary(a, op, word(1))));
+              Value a = prev.eval(), old = snapshot(a);
+              assign(a,binary(a,op,word(1)));
               return old;
             };
       } else return e;
@@ -1018,27 +1578,76 @@ public final class GuestC {
    * @param a argument words
    * @return result
    */
-  private Value call(String id, int[] a) {
+  private Value call(String id, int[] a) {return invoke(id,a,null);}
+
+  /** Preserve real values across user and formatted I/O calls. */
+  private Value invoke(String id,int[] a,Value[] values) {
     tick();
     Function fn = functions.get(id);
     if (fn != null) {
-      if (++depth > 64 || a.length != fn.params.size()) throw bad("Call depth or arity " + id);
+      boolean var=variadicPrototypes.contains(id);
+      if(depth>=64||a.length<fn.params.size()||(!var&&a.length!=fn.params.size()))throw bad("Call depth or arity "+id);
+      depth++;
+      Arguments previous=variableArgs;
+      variableArgs=var?new Arguments(values,fn.params.size()):null;
       var caller = frames;
       frames = new ArrayDeque<>();
       frames.push(new Scope());
       try {
         int i = 0;
-        for (var arg : fn.params.entrySet()) store(bind(arg.getKey(), arg.getValue(), 0), a[i++]);
+        for(var arg:fn.params.entrySet()){
+          assign(bind(arg.getKey(),arg.getValue(),0),values==null?word(a[i]):values[i]);i++;
+        }
         Value v = fn.body.run();
-        return new Value(fn.result, v == null ? 0 : val(v));
+        return convert(fn.result,v==null?word(0):v);
       } finally {
         frames.pop().storage.forEach(heap::discard);
         frames = caller;
+        if(variableArgs!=null)positions.values().removeIf(q->q.args==variableArgs);
+        variableArgs=previous;
         depth--;
       }
     }
     int x = a.length > 0 ? a[0] : 0, y = a.length > 1 ? a[1] : 0, z = a.length > 2 ? a[2] : 0;
     switch (id) {
+      case "isalpha":case "isalnum":case "isdigit":case "isupper":case "islower":
+      case "isspace":case "iscntrl":case "isgraph":case "isprint":case "ispunct":
+      case "isxdigit":case "toupper":case "tolower":{
+        boolean up=x>='A'&&x<='Z',low=x>='a'&&x<='z',digit=x>='0'&&x<='9';
+        if(id.equals("toupper"))return word(low?x-32:x);
+        if(id.equals("tolower"))return word(up?x+32:x);
+        return word((switch(id){
+          case "isalpha"->up||low;case "isdigit"->digit;case "isalnum"->up||low||digit;
+          case "isupper"->up;case "islower"->low;case "isspace"->x==32||x>=9&&x<=13;
+          case "iscntrl"->x>=0&&x<32||x==127;case "isgraph"->x>32&&x<127;
+          case "isprint"->x>=32&&x<127;case "ispunct"->x>32&&x<127&&!up&&!low&&!digit;
+          default->digit||up&&x<='F'||low&&x<='f';
+        })?1:0);
+      }
+      case "abort": throw bad("C abort");
+      case "__vastart":{
+        if(variableArgs==null||a.length!=0)throw bad("va_start outside variadic function");
+        positions.put(++serial,new Position(variableArgs,variableArgs.first));
+        return word(serial);
+      }
+      case "__savejmp":{
+        if(cursor==null||a.length!=1||x==0)throw bad("Invalid setjmp");
+        if(cursor.resume!=0&&heap.get(x,4)==cursor.resume){
+          cursor.resume=0;
+          return word(cursor.result);
+        }
+        Scope frame=frames.peek();
+        saved.put(++serial,new Point(cursor,cursor.pc,frame,Set.copyOf(frame.vars.keySet()),frame.storage.size()));
+        cursor.tickets.add(serial);
+        heap.put(x,4,serial);
+        return word(0);
+      }
+      case "__throwjmp":{
+        if(a.length!=2||x==0)throw bad("Invalid longjmp");
+        int ticket=heap.get(x,4);
+        if(!saved.containsKey(ticket))throw bad("Expired jmp_buf");
+        throw new Transfer(ticket,y);
+      }
       case "cics_call":
         {
           if (a.length != 5 || z < 0 || z > 256) throw bad("CICS call signature");
@@ -1052,10 +1661,10 @@ public final class GuestC {
         if (a.length != 4 || z < 0 || z > 16 || a[3] == 0) return word(22);
         if(z>0)heap.read(y,4*z);
         heap.read(a[3],4);
-        Integer[] values = new Integer[z];
-        for(int i=0;i<z;i++)values[i]=heap.get(y+4*i,4);
+        Integer[] pliValues = new Integer[z];
+        for(int i=0;i<z;i++)pliValues[i]=heap.get(y+4*i,4);
         int result=esa390.pli.Foreign.run(device, tasks::cancelled, "PLI",
-             heap.string(x).toUpperCase(java.util.Locale.ROOT), values, 1048576);
+             heap.string(x).toUpperCase(java.util.Locale.ROOT), pliValues, 1048576);
         heap.put(a[3], 4, result);
         return word(0);
       }
@@ -1080,9 +1689,9 @@ public final class GuestC {
         try { return word(Integer.parseInt(device.invoke("lstopen", "LIST", heap.string(x))[0])); }
         finally { deadline += System.nanoTime() - start; }
       }
-      case "lstget": {
+      case "webreq": case "lstget": {
         if (taskId != 0 || a.length != 3 || z <= 0) return word(16);
-        String value = device.invoke("lstget", "LIST", heap.string(x))[0];
+        String value = id.equals("webreq") ? WebRequest.call(heap.string(x)) : device.invoke("lstget", "LIST", heap.string(x))[0];
         if (value.length() >= z) return word(34);
         heap.string(y, value);
         return word(0);
@@ -1435,7 +2044,9 @@ public final class GuestC {
       case "exit":
         throw new Exit(x);
       default:
-        return word(streams.call(id, a, taskId != 0));
+        BigDecimal[] decimals=new BigDecimal[a.length];
+        if(values!=null)for(int i=0;i<a.length;i++)if(real(values[i].t))decimals[i]=decimal(values[i]);
+        return word(streams.call(id,a,taskId!=0,decimals));
     }
     return new Value(CHAR.pointer(), x);
   }

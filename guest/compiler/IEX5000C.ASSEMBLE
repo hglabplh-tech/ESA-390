@@ -124,7 +124,7 @@ CP4A     BAL    R4,MOVEOPTK                                             00115001
          STH    R1,CP4D+2              UPDATE GENERATED CODE            00124001
          MVC    3(2,R9),CP4D+2                                          00125001
          BAL    R2,GENTXT6             GENERATE 6 BYTES                 00126001
-CP4D     L      R15,0(R12)             *** GENERATED CODE ***           00127001
+CP4D     L      R15,0(R12,0)           *** GENERATED CODE ***           00127001
          BR     R15                    *** GENERATED CODE ***           00128001
 *                                                                       00129001
 CP4C     CLI    0(R8),X'0A'                                             00130001
@@ -240,7 +240,7 @@ CP4Q     ST     R9,0(R10)              *** GENERATED CODE ***           00239001
 CP4R     BAL    R15,CAP1(R13)          *** GENERATED CODE ***           00240001
 CP4ZA    DC     X'0000'                *** GENERATED CODE ***           00241001
 CP4ZB    DC     X'0000'                *** GENERATED CODE ***           00242001
-CP4N     L      R8,0(R10)              *** GENERATED CODE ***           00243001
+CP4N     L      R8,0(R10,0)            *** GENERATED CODE ***           00243001
 CP4T     BAL    R15,VALUCALL(R13)      *** GENERATED CODE ***           00244001
 CP4ZC    DC     X'0000'                *** GENERATED CODE ***           00245001
 CP4ZF    DC     X'0000'                *** GENERATED CODE ***           00246001
@@ -393,7 +393,7 @@ CP36B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00388001
          BAL    R4,TRREIN                                               00393001
          MVC    CP36D+2(2),8(R9)                                        00394001
          BAL    R2,GENTXT4             GENERATE 4 BYTES                 00395001
-CP36D    ST     R14,0(R10)             *** GENERATED CODE ***           00396001
+CP36D    ST     R14,0(R10,0)           *** GENERATED CODE ***           00396001
          B      CP36E                                                   00397001
 *                                                                       00398001
 CP36F    SR     R14,R14                                                 00399001
@@ -570,7 +570,7 @@ CP38AC   ST     R15,0(R10)             *** GENERATED CODE ***           00568001
          BAL    R4,OPDREC                                               00570001
          SH     R9,KH20                                                 00571001
          BAL    R2,GENTXT4             GENERATE 4 BYTES                 00572001
-CP38AD   L      R15,0(R10)             *** GENERATED CODE ***           00573001
+CP38AD   L      R15,0(R10,0)           *** GENERATED CODE ***           00573001
          LA     R2,CP38AE                                               00574001
          BAL    R14,GENTXTS                                             00575001
          DC     H'4'                   GENERATE 4 BYTES                 00576001
@@ -659,7 +659,7 @@ CP38AH   LR     R15,R0                 *** GENERATED CODE ***           00656001
 CP38V    A      R15,0(R10)             *** GENERATED CODE ***           00659001
 CP38W    ST     R15,0(R10)             *** GENERATED CODE ***           00660001
 CP38AA   L      R9,0(R11)              *** GENERATED CODE ***           00661001
-CP38AB   L      R8,0(R12)              *** GENERATED CODE ***           00662001
+CP38AB   L      R8,0(R12,0)            *** GENERATED CODE ***           00662001
 CP38AE   BAL    R14,244(R13)           *** GENERATED CODE ***           00663001
 CP38AG   C      R15,0                  *** GENERATED CODE ***           00664001
          BL     524(R13)               *** GENERATED CODE ***           00665001

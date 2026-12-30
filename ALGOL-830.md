@@ -1,5 +1,8 @@
 # A disk-resident language for CMS and MVS
 
+[0.83.2 installation](README-0.83.2.md) · [ALGOL runtime](ALGOL-832.md) · [HTTP and QUIC](HTTP.md)
+
+
 [0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
 
 [Release guide](README-0.83.0.md)
@@ -12,7 +15,7 @@ There is no ALGOL parser or command registration in CP.
 
 ## Install on MAIN C
 
-Allow about 400 KiB of free space plus directory overhead on MAIN C for
+Allow about 700 KiB of free space plus directory overhead on MAIN C for
 the shared files and optional sample job. Use a fresh staging directory
 inside the state directory. Copy the files from guest/algol directly into
 it. This example assumes a new HOST alias named STAGE and the default
@@ -108,7 +111,9 @@ MVS user to access CMS P. Generate a different job from the project root.
     python3 tools/guest/mvs.py guest/algol/REAL.ALGOL \
       guest/algol/ALGMVS.MODULE guest/algol/IHIFSAIN.TEXT > REAL.JCL
 
-## Rebuild and study the runtime
+## Historical 0.83.0 offline study path
+
+For the current library use [the CMS build](CMS-BUILD.md). The following section and its limits describe the older offline subset only.
 
 The guest-source package includes the original compiler ZIP from the supplied
 archive and the adapted compiler members in guest/compiler. Keep that source collection off a small C disk. Only guest/algol contains installation files. The original source tape can

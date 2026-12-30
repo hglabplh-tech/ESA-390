@@ -1,0 +1,4 @@
+'BEGIN'
+'REAL' X;
+X := COS(0.5)
+'END'

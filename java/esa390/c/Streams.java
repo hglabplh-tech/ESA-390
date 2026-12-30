@@ -267,7 +267,7 @@ public final class Streams {
 
   /** Format integer, string, pointer and character conversions with bounded width. */
   private static final Pattern FORMAT =
-      Pattern.compile("%([-+ #0]*)([0-9]{0,4})(?:\\.([0-9]{1,4}))?[hl]?([diuxXocsp%])");
+      Pattern.compile("%([-+ #0]*)([0-9]{0,4})(?:\\.([0-9]{1,4}))?[hl]?([diuxXocspfFeEgG%])");
 
   /**
    * Render a checked format without forwarding guest format strings to the host.
@@ -276,7 +276,7 @@ public final class Streams {
    * @param i format argument index
    * @return rendered output
    */
-  private String format(int[] a, int i) {
+  private String format(int[] a, int i,java.math.BigDecimal[] decimals) {
     String fmt = heap.string(a[i++]);
     StringBuilder out = new StringBuilder();
     Matcher m = FORMAT.matcher(fmt);
@@ -298,6 +298,11 @@ public final class Streams {
       }
       int v = a[i++];
       String prefix = "", s;
+      if("fFeEgG".contains(kind)){
+        if(decimals==null||decimals[i-1]==null||prec>256)throw new IllegalArgumentException("Floating format");
+        String number=String.format(Locale.ROOT,"%"+f+m.group(2)+"."+(prec<0?6:prec)+(kind.equals("F")?"f":kind),decimals[i-1]);
+        out.append(number);continue;
+      }
       if (kind.equals("s")) {
         s = heap.string(v);
         if (prec >= 0) s = s.substring(0, Math.min(s.length(), prec));
@@ -411,7 +416,10 @@ public final class Streams {
    * @param worker true outside the foreground guest interpreter
    * @return C result, including zero handles and EOF
    */
-  public synchronized int call(String op, int[] a, boolean worker) {
+  public synchronized int call(String op,int[] a,boolean worker){return call(op,a,worker,null);}
+
+  /** Format guest real values without narrowing them to integer argument words. */
+  synchronized int call(String op,int[] a,boolean worker,java.math.BigDecimal[] decimals) {
     int x = a.length > 0 ? a[0] : 0;
     File f = null;
     try {
@@ -427,7 +435,7 @@ public final class Streams {
           }
         case "sprintf":
           {
-            String s = format(a, 1);
+            String s = format(a,1,decimals);
             heap.string(x, s);
             return s.length();
           }
@@ -548,7 +556,7 @@ public final class Streams {
           return f.send(bytes(heap.string(x) + (op.equals("puts") ? "\n" : "")));
         case "printf":
         case "fprintf":
-          return f.send(bytes(format(a, op.equals("printf") ? 0 : 1)));
+          return f.send(bytes(format(a,op.equals("printf")?0:1,decimals)));
         case "scanf":
         case "fscanf":
           {

@@ -1,6 +1,21 @@
-# ESA/390 0.83.1
+# ESA/390 0.83.7
 
-[0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
+[Build, extend and restart Scheme 48](SCHEME48-DEVELOPMENT.md)
+
+[ANSI C90 compiler handbook](C90-HANDBOOK.md) · [Regression results](verification/ESA837.txt)
+
+[Start here — install the emulator and build Scheme 48](INSTALL-837.md)
+
+[0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
+
+[0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
+
+[0.83.2 installation](README-0.83.2.md) · [ALGOL runtime](ALGOL-832.md) · [HTTP and QUIC](HTTP.md)
+
+
+[Rebuild ALGOL F under CMS](CMS-BUILD.md)
 
 [Guest system programming](GUEST-830.md) · [CMS and MVS ALGOL](ALGOL-830.md) · [Install 0.83.1](README-0.83.1.md)
 
@@ -10,7 +25,7 @@
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
-[Release history](RELEASES.md) · [0.83.1 upgrade](README-0.83.1.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA831.txt)
+[Release history](RELEASES.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA832.txt)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

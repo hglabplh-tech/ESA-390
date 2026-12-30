@@ -1232,7 +1232,7 @@ LOADR2   MVC   HALFW,3(R9)             GET                              01227001
          NI    9(R9),X'FC'             LAT DISP TO GENERATED CODE       01232001
          MVC   FPB22+3(1),9(R9)                                         01233001
          BAL   R2,GENTXT4              GENERATE 4 BYTES                 01234001
-FPB21    LA    R1,0(CDSA)              *** GENERATED CODE ***           01235001
+FPB21    LA    R1,0(CDSA,0)            *** GENERATED CODE ***           01235001
          BAL   R2,GENTXT6              GENERATE 6 BYTES                 01236001
 FPB22    L     ENTRY,0(LAT)            *** GENERATED CODE ***           01237001
          BALR  R14,ENTRY               *** GENERATED CODE ***           01238001
@@ -1261,14 +1261,14 @@ ADRTR0   BAL   R4,LDVWPLC              LOAD VWPLACE                     01256001
          BAL   R2,GENTXT4              GENERATE 4 BYTES                 01261001
 ADRTR1   LA    R14,0(0)                *** GENERATED CODE ***           01262001
          BAL   R2,GENTXT4              GENERATE 4 BYTES                 01263001
-ADRTR2   ST    R14,0(CDSA)             *** GENERATED CODE ***           01264001
+ADRTR2   ST    R14,0(CDSA,0)           *** GENERATED CODE ***           01264001
          B     ADRTR7                                                   01265001
 *                                                                       01266001
 ADRTR3   OI    FUOTFP,X'80'            INDICATE ADDR FROM ADR           01267001
 ADRTR31  CLI   VPLACE,X'AA'            ADDR IN STACK ?                  01268001
          BE    ADRTR5                  YES                              01269001
          BAL   R2,GENTXT4              GENERATE 4 BYTES                 01270001
-ADRTR4   ST    ADR,0(CDSA)             *** GENERATED CODE ***           01271001
+ADRTR4   ST    ADR,0(CDSA,0)           *** GENERATED CODE ***           01271001
          BAL   R4,RELADR               RELEASE REG ADR                  01272001
          B     ADRTR61                                                  01273001
 *                                                                       01274001
@@ -1385,7 +1385,7 @@ GDBB4    MVC   8(2,R9),LN              LN TO R9                         01381001
          BAL   R4,CLEARRG              STORE ALL REGS USED              01385001
          MVC   GDBG45+2(2),LN          GENERATE BRANCH PAST THUNKS      01386001
          BAL   R2,GENTXT4              GENERATE 4 BYTES                 01387001
-GDBG45   L     ADR,0(LAT)              *** GENERATED CODE ***           01388001
+GDBG45   L     ADR,0(LAT,0)            *** GENERATED CODE ***           01388001
          BAL   R2,GENTXT2              GENERATE 2 BYTES                 01389001
          BR    ADR                     *** GENERATED CODE ***           01390001
 GDBH4    ST    R6,WORKPL                                                01391001

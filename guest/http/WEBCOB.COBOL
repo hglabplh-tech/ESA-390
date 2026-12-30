@@ -1,0 +1,11 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. WEBCOB.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 REQ PIC X(64).
+       01 RESP PIC X(128).
+       PROCEDURE DIVISION.
+           MOVE '1.1 GET http://127.0.0.1:17441/' TO REQ.
+           CALL 'WEBREQ' USING REQ RESP.
+           DISPLAY RESP.
+           STOP RUN.

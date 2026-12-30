@@ -13,7 +13,7 @@
                                [0 2] "XRANGE"
                                [0 3] "RANDOM"
                                [1 1] "LISTCONTROL LISTCURSOR RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
-                               [1 2] "TRUNC DATATYPE X2D D2X C2D D2C"
+                               [1 2] "LISTPREFIX TRUNC DATATYPE X2D D2X C2D D2C"
                                [1 3] "LISTDISPLAY VALUE STRIP SPACE BITAND BITOR BITXOR"
                                [1 4] "TRANSLATE"
                                [1 5] "FORMAT"

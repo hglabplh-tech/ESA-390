@@ -1,0 +1,96 @@
+AOR      TITLE 'IHIOARRY, OUTARRAY REAL, ALGOL F LIB'                   00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        TRANSFER NUMBERS FROM ARRAY INDICATED BY SECOND ACTUAL         00008001
+*        PARAMETER TO OUTPUT BUFFER BY CALLING OUTREAL LONG OR          00009001
+*        SHORT REPEATEDLY                                               00010001
+*                                                                       00011001
+*        ENTRY POINT -                                                  00012001
+*        IHIOARRY - FROM GENERATED OBJECT MODULE                        00013001
+*                   LA   R1,PARMLIST                                    00014001
+*                   BALR R14,R15                                        00015001
+*                   DATA PASSED BY NAME                                 00016001
+*                                                                       00017001
+*        INPUT - N/A                                                    00018001
+*                                                                       00019001
+*        OUTPUT - N/A                                                   00020001
+*                                                                       00021001
+*        EXTERNAL ROUTINES -                                            00022001
+*        IHIIOR - EVALUATE DATA SET NUMBER                              00023001
+*        IHISOR - OUTREAL SHORT                                         00024001
+*        IHILOR - OUTREAL LONG                                          00025001
+*                                                                       00026001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00027001
+*                                                                       00028001
+*        EXIT - ERROR - N/A                                             00029001
+*                                                                       00030001
+*        TABLES/WORK AREAS - N/A                                        00031001
+*                                                                       00032001
+IHIOARRY CSECT                                                          00033001
+*                                                                       00034001
+         SAVE  (14,12),,'IHIOARRY LEVEL 2.1 &SYSDATE &SYSTIME'          00035001
+         LR    R8,R15                                                   00036001
+         USING IHIOARRY,R8                                              00037001
+         LR    R12,R13                  R12 -> FSA                      00038001
+         LA    R13,ASAVE(,R12)          R13 -> SECOND FSA SAVEAREA      00039001
+         SR    R3,R3                                                    00040001
+*                                                                       00041001
+*        EVALUATE DATASET NUMBER                                        00042001
+*                                                                       00043001
+         L     R15,VIOREV              R15 -> IHIIOREV ROUTINE          00044001
+         BALR  R14,R15                 CALL IHIIOREV                    00045001
+*                                                                       00046001
+*        EVALUATE SOURCE ADDR                                           00047001
+*                                                                       00048001
+         ICM   R1,B'1111',4(R1)                                         00049001
+         BNM   OTARY1                  >= 0, BRANCH                     00050001
+         O     R3,=X'80000000'                                          00051001
+         N     R1,=X'00FFFFFF'                                          00052001
+OTARY1   L     R2,12(,R1)              R2 -> DESTEND+1                  00053001
+         L     R7,8(,R1)               R7 -> STARTDEST                  00054001
+         AR    R7,R3                                                    00055001
+         AR    R2,R3                                                    00056001
+*                                                                       00057001
+*        CALL ROUTINE OUREAL LONG OR SHORT                              00058001
+*                                                                       00059001
+         LA    R4,4                    SETUP FOR SHORT                  00060001
+         TM    OPTSW(R12),X'20'        LONG OR SHORT PRECISION ?        00061001
+         BO    OTARY2                  SHORT, BRANCH                    00062001
+         LA    R4,8                    LONG                             00063001
+OTARY2   L     R15,ARROUTR(R4)                                          00064001
+         BALR  R14,R15                                                  00065001
+         TM    OPTSW(R12),X'20'        LONG OR SHORT                    00066001
+         BO    OTARY3                  SHORT                            00067001
+         LTR   R7,R7                   LONG                             00068001
+         BP    OTARY3                                                   00069001
+         SH    R7,=H'4'                                                 00070001
+OTARY3   AR    R7,R4                   INCREASE DEST ADDR               00071001
+         CR    R7,R2                                                    00072001
+         BL    OTARY2                  DESTEND NOT REACHED              00073001
+         LR    R13,R12                                                  00074001
+*                                                                       00075001
+         RETURN (14,12)                                                 00076001
+*                                                                       00077001
+*        EXTERNAL ADDRS                                                 00078001
+*                                                                       00079001
+VIOREV   DC    V(IHIIOREV)                                              00080001
+*                                                                       00081001
+ARROUTR  DC    A(0)                    +00                              00082001
+         DC    V(IHISORAR)             +04                              00083001
+         DC    V(IHILORAR)             +08                              00084001
+*                                                                       00085001
+         LTORG                                                          00086001
+*                                                                       00087001
+FAS      DSECT                                                          00088001
+*                                                                       00089001
+         COPY  FSAREA                                                   00090001
+*                                                                       00091001
+*        REGISTER EQUATES                                               00092001
+*                                                                       00093001
+         IEZREGS                                                        00094001
+*                                                                       00095001
+         END                                                            00096001

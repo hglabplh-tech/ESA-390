@@ -80,7 +80,7 @@
         rc (cc/reg end 15)]
     (when (and (zero? rc) (seq (@dd "SYSLIN")))
       (reset! pending (modu/text-file (mapcat identity (@dd "SYSLIN")))))
-    (doseq [id ["SYSPRINT" "SYSLIN"] :let [f (files id)] :when (and f (seq (@dd id)))]
+    (doseq [id (sort (keys @dd)) :let [f (files id)] :when (and (not= id "SYSIN") f (seq (@dd id)))]
       (let [rows (mapv #(byte-array (map unchecked-byte %)) (@dd id))]
         (doseq [line (:spool (jcl/output! f rows))] (emit line))))
     {:rc rc :instructions (:steps end)}))

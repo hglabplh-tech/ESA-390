@@ -1,5 +1,9 @@
 # CMS list controls from assembler, C90, PL/I, Fortran and COBOL
 
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
+
+LSTGET can also read LISTVERB.j, LISTARGS.j, LISTPARM.j and LISTCMD.j by numeric ordinal. Size output fields for the composed result.
+
 [Assembler panels and REXX via CMS SVC 202](SVC202.md) includes the register table, LSTPUT, LSTOPEN, LSTGET and the LSTASM and LSTCALL examples.
 
 This is an ESA390 0.82.4 extension for interactive CMS programs. See the [ListControl reference](REXX-LISTS.md) and [host transfers](HOST.md). The first argument to LSTOPEN is the name of a trusted PANEL on disk A. The panel contains executable REXX running with the caller's authority. Do not execute untrusted panel or filler files.

@@ -1,0 +1,97 @@
+QRT      TITLE 'IHILSQRT, SQUARE ROOT, LONG PRECISION, ALGOL F LIB'     00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        WRITE X = M*16**(2P-Q), M MANTISSA, Q=0 OR 1                   00008001
+*        THEN SQRT(X) = SQRT(M)*(4**-Q)*(16**P)                         00009001
+*                                                                       00010001
+*        ENTRY POINT -                                                  00011001
+*        IHILSQ - SQRT FUNCTION, LONG                                   00012001
+*                 LA   R1,PARMLIST                                      00013001
+*                 BALR R14,R15                                          00014001
+*                 DATA PASSED BY NAME                                   00015001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00016001
+*                                                                       00017001
+*        INPUT - N/A                                                    00018001
+*                                                                       00019001
+*        OUTPUT - N/A                                                   00020001
+*                                                                       00021001
+*        EXTERNAL ROUTINES - N/A                                        00022001
+*                                                                       00023001
+*        EXIT - NORMAL -                                                00024001
+*        RETURN VIA R14, RESULT IN FPR0                                 00025001
+*                                                                       00026001
+*        EXIT - ERROR -                                                 00027001
+*        IF ARGUMENT NEGATIVE GOTO ERROR ROUTINE VIA                    00028001
+*        B   FSAERR+23*4(R13)                                           00029001
+*                                                                       00030001
+*        TABLES/WORKAREAS - N/A                                         00031001
+*                                                                       00032001
+IHILSQRT CSECT                                                          00033001
+*                                                                       00034001
+         ENTRY IHILSQ                                                   00035001
+*                                                                       00036001
+FPR0     EQU   0                       RESULT REGISTER                  00037001
+FPR2     EQU   2                       SCRATCH REGISTERS                00038001
+FPR4     EQU   4                                                        00039001
+*                                                                       00040001
+IHILSQ   SAVE  (14,12),,'IHILSQRT LEVEL 2.1 &SYSDATE &SYSTIME'          00041001
+*                                                                       00042001
+         USING IHILSQRT,R15                                             00043001
+         L     R1,0(,R1)                                                00044001
+         LD    FPR0,0(,R1)             OBTAIN ARGUMENT                  00045001
+         LTDR  FPR4,FPR0               ARG = 0 ?                        00046001
+         BZ    FIN                     YES, ANS = 0, RETURN             00047001
+         BM    ERROR                   NEGATIVE ARG, ERROR              00048001
+         STE   FPR0,BUFF               CONSTRUCT Y = M*16**P AS FOLLOWS 00049001
+         SR    R0,R0                                                    00050001
+         IC    R0,BUFF                 P+64 = INT PART OF (CHAR+65)/2   00051001
+         AH    R0,BIAS                                                  00052001
+         SRDL  R0,1                    P+64 IN R0, R1 IS - IF EVEN CHAR 00053001
+         STC   R0,BUFF                 Y IS READY IN BUFF               00054001
+         STC   R0,B                    CONSTRUCT (2/9)*16**P IN B       00055001
+         LE    FPR0,BUFF               COMPUTE ((2/9+(8/9)*M)*16**P     00056001
+         ME    FPR0,A                                                   00057001
+         AE    FPR0,B                                                   00058001
+         LTR   R1,R1                                                    00059001
+         BM    OK                      EVEN CHAR, 1ST APPROX IS READY   00060001
+         HER   FPR0,FPR0               ODD CHAR, DIVIDE BY 4 TO OBTAIN  00061001
+         HER   FPR0,FPR0               1ST APPROXIMATION                00062001
+OK       LER   FPR2,FPR4               NEWTON RAPHSON ITERATIONS        00063001
+         DER   FPR2,FPR0               Y(N+1) = (Y(N)+ARG/Y(N))/2       00064001
+         AER   FPR0,FPR2               2 PASSES IN SHORT FORM           00065001
+         HER   FPR0,FPR0                                                00066001
+         LER   FPR2,FPR4                                                00067001
+         DER   FPR2,FPR0                                                00068001
+         AER   FPR0,FPR2                                                00069001
+         HER   FPR0,FPR0                                                00070001
+         LDR   FPR2,FPR4               2 PASSES IN LONG FORM            00071001
+         DDR   FPR2,FPR0                                                00072001
+         HDR   FPR2,FPR2                                                00073001
+         HDR   FPR0,FPR0                                                00074001
+         ADR   FPR0,FPR2                                                00075001
+         DDR   FPR4,FPR0                                                00076001
+         SWR   FPR4,FPR0                                                00077001
+         HDR   FPR4,FPR4                                                00078001
+         ADR   FPR0,FPR4                                                00079001
+*                                                                       00080001
+FIN      RETURN (14,12)                RESTORE REGS AND RETURN          00081001
+*                                                                       00082001
+ERROR    B     FSAERR+23*4(R13)        NEGATIVE PARAMETER               00083001
+*                                                                       00084001
+FSAERR   EQU   X'1CC'                                                   00085001
+*                                                                       00086001
+BUFF     DC    F'0'                                                     00087001
+A        DC    X'40E38E39'                                              00088001
+B        DC    X'4038E38E'                                              00089001
+*                                                                       00090001
+BIAS     DC    H'65'                                                    00091001
+*                                                                       00092001
+*        REGISTER EQUATES                                               00093001
+*                                                                       00094001
+         IEZREGS                                                        00095001
+*                                                                       00096001
+         END                                                            00097001

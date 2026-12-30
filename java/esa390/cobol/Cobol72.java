@@ -1051,10 +1051,10 @@ public final class Cobol72 {
                             m.put(m.scalar("RETURN-CODE"),new BigDecimal(m.io.listCall("lstput",pair)));
                             return;
                         }
-                        if (name.equals("LSTOPEN") || name.equals("LSTGET")) {
+                        if (name.equals("LSTOPEN") || name.equals("WEBREQ") || name.equals("LSTGET")) {
                             boolean open=name.equals("LSTOPEN");
                             check(args.size()==(open?1:2) && (open || !args.get(1).content),"Invalid list arguments");
-                            String answer=m.io.listCall(open?"lstopen":"lstget",m.raw(actual.get(0)));
+                            String answer=name.equals("WEBREQ") ? esa390.c.WebRequest.call(m.raw(actual.get(0))) : m.io.listCall(open?"lstopen":"lstget",m.raw(actual.get(0)));
                             if (!open) m.put(args.get(1).ref,answer);
                             m.put(m.scalar("RETURN-CODE"),open?new BigDecimal(answer):BigDecimal.ZERO);
                             return;

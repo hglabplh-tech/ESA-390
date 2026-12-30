@@ -1,0 +1,104 @@
+FDD        TITLE 'IHIFDDXP, POWER ROUTINE, REAL**REAL, LONG PRECISION, X00001001
+               ALGOL F LIB'                                             00002001
+*                                                                       00003001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00004001
+*                                                                       00005001
+*        STATUS - LEVEL 2.1                                             00006001
+*                                                                       00007001
+*        FUNCTION/OPERATION - SEE CODE                                  00008001
+*                                                                       00009001
+*        ENTRY POINT - IHIFDD - POWER FUNCTION, REAL**REAL, LONG        00010001
+*                      LA   R1,PARMLIST                                 00011001
+*                      BALR R14,R15                                     00012001
+*                      DATA PASSED BY NAME                              00013001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00014001
+*                                                                       00015001
+*        INPUT - N/A                                                    00016001
+*                                                                       00017001
+*        OUTPUT - N/A                                                   00018001
+*                                                                       00019001
+*        EXTERNAL ROUTINES -                                            00020001
+*                                                                       00021001
+*        IHILLO - LOGARITHM FUNCTION, LONG PRECISION                    00022001
+*        IHILEX - EXPONENTIAL FUNCTION, LONG PRECISION                  00023001
+*                                                                       00024001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00025001
+*                                                                       00026001
+*        EXIT - ERROR -                                                 00027001
+*        IF BASE IS ZERO AND EXPONENT NOT POSITIVE GOTO ERROR           00028001
+*        ROUTINE VIA                                                    00029001
+*        B    FSAERR+35*4(R13)                                          00030001
+*                                                                       00031001
+*        TABLES/WORKAREAS - N/A                                         00032001
+*                                                                       00033001
+IHIFDDXP CSECT                                                          00034001
+*                                                                       00035001
+*        FLOATING POINT REGISTERS                                       00036001
+*                                                                       00037001
+FPR0     EQU   0                       BASE NO, PASSING RESULT          00038001
+FPR2     EQU   2                       EXPONENT IN COMPUTATION          00039001
+*                                                                       00040001
+*        GENERAL PURPOSE REGISTERS                                      00041001
+*                                                                       00042001
+*        R1                            PARAMETER LIST REF               00043001
+*        R3                            INDEXING PARAMETER ADDR          00044001
+*                                                                       00045001
+         ENTRY IHIFDD                                                   00046001
+*                                                                       00047001
+IHIFDD   SAVE  (14,12),,'IHIFDDXP LEVEL 2.1 &SYSDATE &SYSTIME'          00048001
+*                                                                       00049001
+         LR    R2,R15                                                   00050001
+         USING IHIFDDXP,R2                                              00051001
+         LR    R3,R13                  CHAIN SAVE AREAS                 00052001
+         LA    R13,SAVEAREA                                             00053001
+         ST    R3,4(,R13)                                               00054001
+         ST    R13,8(,R3)                                               00055001
+         L     R3,0(,R1)               PLIST OF BASE NO IN R3           00056001
+         LD    FPR0,0(,R3)             BASE NO INTO FPR0                00057001
+         L     R3,4(,R1)               PLIST OF EXPONENT IN R3          00058001
+         LD    FPR2,0(,R3)             EXPONENT INTO FPR2               00059001
+         LTDR  FPR0,FPR0               BASE NO +, - OR ZERO ?           00060001
+         BZ    ERROR                   ZERO, BRANCH TO ERROR            00061001
+         BM    ERRORM                  NEGATIVE, UNDEFINED ERROR        00062001
+         LTDR  FPR2,FPR2               EXPONENT PLUS, MINUS, OR ZERO ?  00063001
+         BZ    LOAD1                   ZERO, BRANCH TO LOAD1            00064001
+         STD   FPR2,PARAM              STORE EXPONENT                   00065001
+         L     R15,VIHILLO             R15 -> IHILLO ROUTINE            00066001
+         BALR  R14,R15                 CALL IHILLO ROUTINE              00067001
+         LD    FPR2,PARAM              RELOAD FPR2 WITH EXPONENT        00068001
+         MDR   FPR0,FPR2               MULT LOG OF BASE NO BY EXPONENT  00069001
+         STD   FPR0,PARAM              STORE RESULT AS EXP RTN PARM     00070001
+         LA    R1,ADCPAR               R1 -> EXP RTN PARM               00071001
+         L     R15,VIHILEX             R15 -> IHILEX ROUTINE            00072001
+         BALR  R14,R15                 CALL IHILEX ROUTINE              00073001
+         B     EXIT                    EXIT WITH RESULT IN FPR0         00074001
+*                                                                       00075001
+LOAD1    LD    FPR0,KFPDONE            PLUS 1 AS RESULT IN FPR0         00076001
+EXIT     L     R13,4(,R13)             R13 -> CALLERS SAVE AREA         00077001
+*                                                                       00078001
+         RETURN (14,12)                RESTORE CALLERS REGS AND RETURN  00079001
+*                                                                       00080001
+ERROR    LTDR  FPR2,FPR2               EXPONENT PLUS, MINUS, OR ZERO ?  00081001
+         BP    EXIT                    EXPN IS POSITIVE, BRANCH TO EXIT 00082001
+ERRORM   L     R13,4(R13)              R13 -> CALLERS SAVE AREA         00083001
+         B     FSAERR+35*4(R13)        BASENO EQUAL ZERO AND EXPONENT   00084001
+*                                      NO GREATER THAN ZERO, UNDERFINED 00085001
+*                                                                       00086001
+*        CONSTANTS AND ADCON AREAS                                      00087001
+*                                                                       00088001
+SAVEAREA DC    18F'0'                  SAVE AREA                        00089001
+PARAM    DC    D'0'                    PARAM FOR DATA IN DEXP MATH RTN  00090001
+KFPDONE  DC    D'+1'                   CONSTANT ONE IN DOUBLE PREC FP   00091001
+*                                                                       00092001
+ADCPAR   DC    A(PARAM)                ADDR OF PARAMETER FOR EXP RTN    00093001
+*                                                                       00094001
+VIHILLO  DC    V(IHILLO)               LOG MATH LIBRARY ROUT            00095001
+VIHILEX  DC    V(IHILEX)               EXP MATH LIBRARY ROUT            00096001
+*                                                                       00097001
+FSAERR   EQU   X'1CC'                                                   00098001
+*                                                                       00099001
+*        REGISTER EQUATES                                               00100001
+*                                                                       00101001
+         IEZREGS                                                        00102001
+*                                                                       00103001
+         END                                                            00104001

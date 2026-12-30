@@ -60,7 +60,12 @@
   "PIPE TCPIP IPv4:port reads input lines and produces response lines."
   [arg rows]
   (check (and arg (not (s/blank? arg))) "TCPIP IPv4:port")
-  (exchange (s/trim arg) rows))
+  (if (re-find #"^(HTTP|QUIC|QUICHEX) " arg)
+    (do (check (empty? rows) "HTTP is a source stage")
+        (let [answer (esa390.c.WebRequest/call (s/replace-first arg #"^HTTP " ""))]
+          (check (not (s/starts-with? answer "ERROR ")) answer)
+          (s/split-lines answer)))
+    (exchange (s/trim arg) rows)))
 
 
 (defn ^{:static true :edit "2026-12-22"} issue
@@ -72,6 +77,8 @@
         connection #(check (get-in @state [:connections handle]) "Invalid TCPIP handle")
         no-extra #(check (nil? b) "Unexpected TCPIP operand")]
     (case op
+      ("HTTP" "QUIC" "QUICHEX") (let [answer (esa390.c.WebRequest/call (str (when-not (= op "HTTP") (str op " ")) a " " b))]
+               {:rc (if (s/starts-with? answer "ERROR ") 8 0) :output (s/split-lines answer)})
       "CONNECT" (do (no-extra) (check a "CONNECT IPv4:port")
                     (check (< (count (:connections @state)) 8) "TCPIP handle limit")
                     (let [c (TcpConnection/open a) id (:next @state)]

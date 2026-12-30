@@ -1,0 +1,5 @@
+      PROGRAM WEBF
+      CHARACTER*128 RESP
+      CALL WEBREQ('1.1 GET http://127.0.0.1:17441/',RESP)
+      PRINT *,RESP
+      END

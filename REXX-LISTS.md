@@ -1,4 +1,6 @@
-# REXX list built-ins for ESA390 0.82.4
+# REXX list built-ins for ESA390 0.83.3
+
+[0.83.3 installation](README-0.83.3.md) · [Configurable list prefixes](PREFIX-833.md) · [3270 handbook](ESA833-3270-Handbook.md) · [Scheme 48](SCHEME48-833.md)
 
 [CMS list controls with a REXX filler](LIST-GUEST.md) — LSTPUT, LSTOPEN, LSTGET and ListItem for C90, PL/I, Fortran and COBOL.
 
@@ -23,6 +25,7 @@ CALL puts the function value in RESULT. Functions return 0 on success except Lis
 | Format | Effect |
 |---|---|
 | CALL ListInit title, first, last | Inclusive screen rows 3 through 22. Page size is last minus first plus one. |
+| CALL ListPrefix width [, columns] | Width 1 through 75. Example: call ListPrefix 28, 'FN FT FM'. Start data at width + 4 or later. |
 | CALL ListColumn name, col, width | Add a nonoverlapping column in positions 5 through 79. Use a unique uppercase identifier starting with a letter. |
 | CALL ListStyle target, attributes | Set colors and underlining for the generated fields. |
 | CALL ListCursor index | Focus the absolute record on the next display. The nearest available row is used if the list shrinks. |
@@ -50,7 +53,7 @@ call ListDisplay 'ITEM.', 'AUTO', 'LSTTEST A'
 
 | Target | Cells |
 |---|---|
-| SELECT | Editable one-character marks in column 2 |
+| SELECT | Editable prefix starting in column 2 (one character by default) |
 | HEADER | All column headings |
 | HEADER CUSTOMER | Heading of the previously defined CUSTOMER column |
 | DATA | All record values, including flat stems |
@@ -68,7 +71,7 @@ On an existing A disk, replace both LSTTEST EXEC A and LSTTEST PANEL A together 
 
 ## Selection and cursor
 
-The selection cells are in column 2. Enter accepts any nonblank single-character marks, normalized to uppercase in screen order. The caller implements actions such as S or B. With no marks, Enter selects the record on the cursor row with action S. Outside the data region or on an empty page, no record is selected. Press Enter before paging to commit marks. Marks do not carry across pages.
+The selection cells are in column 2. Without PREFIX, Enter accepts nonblank single-character marks, normalized to uppercase in screen order. The caller implements actions such as S or B. With no marks, Enter selects the record on the cursor row with action S. Outside the data region or on an empty page, no record is selected. Press Enter before paging to commit marks. Marks do not carry across pages.
 
 - LISTSEL.0 is the selection count. LISTSEL.j holds the absolute index and LISTACT.j the corresponding mark.
 - LISTTOP is the first index of the displayed page (1 on an empty list). LISTPOS is the cursor record or 0 outside the data.
@@ -87,7 +90,7 @@ Static input fields are available as FIELD.id. They survive automatic paging wit
 The panel tests in [panel_test.clj](test/esa390/panel_test.clj) feed 3270 AIDs through the actual stream encoder and decoder. They also load the template from a temporary formatted 191 disk, scroll and verify the selected index. Run from the project root on Unix after building.
 
 ```sh
-java -Djava.awt.headless=true -cp 'target/ESA390-0.82.9.jar:src:resources:CICS/src:test:CICS/test' clojure.main -e "(require 'esa390.panel-test) (clojure.test/run-tests 'esa390.panel-test) (shutdown-agents)"
+java -Djava.awt.headless=true -cp 'target/ESA390-0.83.3.jar:src:resources:CICS/src:test:CICS/test' clojure.main -e "(require 'esa390.panel-test) (clojure.test/run-tests 'esa390.panel-test) (shutdown-agents)"
 ```
 
 ## File-defined list control and equivalent EXEC

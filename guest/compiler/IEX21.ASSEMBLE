@@ -1,0 +1,114 @@
+X21      TITLE 'IEX21 - ERROR MESSAGE EDITING, ALGOL F'                 00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00003001
+*                                                                       00004001
+*        FUNCTION/OPERATION -                                           00005001
+*        THE ERROR PATTERNS GENERATED DURING SCANI/II AND ITAB          00006001
+*        MANIPULATION ARE HANDLED AND THE CORRESPONDING                 00007001
+*        DIAGNOSTIC MESSAGES ARE GENERATED                              00008001
+*                                                                       00009001
+*        ENTRY POINT -                                                  00010001
+*        IEX21000 - ERROR MESSAGE EDITING XCTL EP=IEX21                 00011001
+*        THE MODULE IS ENTERED FROM IEX20                               00012001
+*                                                                       00013001
+*        INPUT - N/A                                                    00014001
+*                                                                       00015001
+*        OUTPUT -                                                       00016001
+*        THE DIAGNOSTIC MESSAGES ARE PUT OUT ON SYSPRINT                00017001
+*        IF SYSPRINT IS NOT AVAILABLE A WTO IS ISSUED                   00018001
+*                                                                       00019001
+*        EXTERNAL ROUTINE -                                             00020001
+*        THE PRINT ROUTINE IN IEX00 IS USED                             00021001
+*                                                                       00022001
+*        EXIT - NORMAL -                                                00023001
+*        IF NO TERMINATING ERROR HAS OCCURRED, CONTROL IS GIVEN         00024001
+*        TO THE NEXT PHASE BY MEANS OF XCTL EP=IEX30000                 00025001
+*                                                                       00026001
+*        EXIT - ERROR -                                                 00027001
+*        IF A TERMINATING ERROR HAS OCCURRED (IN THIS MODULE OR         00028001
+*        ONE OF THE PRECEDING) CONTROL IS GIVEN TO THE                  00029001
+*        TERMINATING MODULE BY MEANS OF XCTL EP=IEX51002                00030001
+*                                                                       00031001
+*        TABLES/WORKAREAS -                                             00032001
+*        THE MESSAGE TEXTS WITH CORRESPONDING ADDR TABLE ARE            00033001
+*        IN THE LOAD MODULE IEX21M                                      00034001
+*        THE ERROR MESSAGE EDITING ROUTINE, CSECT IEX60000, ALSO        00035001
+*        USES THE FOLLOWING TABLES -                                    00036001
+*        WINTEBC  - TRANSLATION OF INTERNAL CHARACTERS TO EBCDIC        00037001
+*        WSYMBSRC - TRANSLATION OF SOURCE OPERATORS                     00038001
+*        WSYMBSTK - TRANSLATION OF STACK OPERATORS                      00039001
+*        WORDSEBC - TRANSLATION OF COMPOUND SYMBOLS IF SOURCE IN        00040001
+*                   EBCDIC                                              00041001
+*        WORDSISO - TRANSLATION OF COMPOUND SYMBOLS IF SOURCE IN        00042001
+*                   ISOCODE                                             00043001
+*        WEBCDIC  - TRANSLATION EBCDIC EBCDIC                           00044001
+*        A WORKAREA OF 270 BYTES, WAREA, IS USED FOR BUILDING           00045001
+*        THE MESSAGES                                                   00046001
+*                                                                       00047001
+*        NOTES -                                                        00048001
+*        CHARACTER CODE DEPENDENCE - FOR THE BUILDING OF A MESSAGE      00049001
+*        (CODE PART BETWEEN COT03 AND COT12) THE FOLLOWING              00050001
+*        APPLIES, IN CASE NO SOURCE INFORMATION IS TO BE INSERTED       00051001
+*        (COT31), OR IF THE INFORMATION IS EBCDIC CHARACTERS            00052001
+*        (COT07), THE OPERATION OF CSECT IEX60000 DEPENDS UPON AN       00053001
+*        INTERNAL REPRESENTATION OF THE EXTERNAL CHARACTER SET          00054001
+*        WHICH IS EQUIVALENT TO THE ONE USED AT ASSEMBLY TIME.          00055001
+*        IF THE SOURCE INFORMATION TO BE INSERTED IS INTERNAL           00056001
+*        CHARACTERS (COT33) THE OPERATION OF CSECT IEX60000             00057001
+*        DEPENDS UPON A TRANSLATION FROM THE INTERNAL                   00058001
+*        REPRESENTATION TO THE EBCDIC CHARACTER SET BY MEANS OF         00059001
+*        THE TABLE WINTEBC.                                             00060001
+*        IF THE SOURCE INFORMATION TO BE INSERTED IS INTERNAL           00061001
+*        ALGOL SYMBOLS (COT10) THE OPERATION OF CSECT IEX60000          00062001
+*        DEPENDS UPON A TRANSLATION FROM THE INTERNAL                   00063001
+*        REPRESENTATION TO THE EBCDIC CHARACTER SET BY MEANS OF         00064001
+*        THE TABLES 'WSYMBSTK'/'WSYMBSRC' AND 'WORDSISO'/               00065001
+*        'WORDSEBC'.                                                    00066001
+*        FOR THE OUTPUT OF A MESSAGE (CODE PART BETWEEN COT12           00067001
+*        AND COT21) THE FOLLOWING APPLIES -                             00068001
+*        WHEN A MESSAGE HAS BEEN BUILT IN EBCDIC, AN EBCDIC TO          00069001
+*        EBCDIC TRANSLATION IS PERFORMED BEFORE OUTPUT BY MEANS         00070001
+*        OF THE TABLE WEBCDIC. THUS THE OUTPUT MAY BE MODIFIED          00071001
+*        BY MAKING CHANGES IN THIS TABLE                                00072001
+*                                                                       00073001
+*        THE OPERATION OF CSECT IEX21000 DOES NOT DEPEND UPON A         00074001
+*        PARTICULAR INTERNAL REPRESENTATION OF THE EXTERNAL             00075001
+*        CHARACTER SET                                                  00076001
+*                                                                       00077001
+*        THIS MODULE IS LINKED WITH THE MODULE IEX21M TO FORM           00078001
+*        MODULE IEX21                                                   00079001
+*                                                                       00080001
+*        THIS MODULE IS ONLY INTENDED TO BE EXECUTED IN                 00081001
+*        CONNECTION WITH THE OTHER MODULES OF THE ALGOL COMPILER        00082001
+*        IN PARTICULAR IT REQUIRES THE COMMON WORKAREA.                 00083001
+*                                                                       00084001
+IEX21000 CSECT                                                          00085001
+*                                                                       00086001
+         IEXENTRY 'IEX21000 LEVEL 2.1 &SYSDATE &SYSTIME'                00087001
+*                                                                       00088001
+         USING IEX21000,R15                                             00089001
+*                                                                       00090001
+         L     R2,=A(IEX60000)         ADDR ERROR MSG EDIT ROUTINE      00091001
+         LA    R14,SCAN3               LOAD RETURN ADDR                 00092001
+         LA    R1,ERRINFO              ADDR INFO FOR ERROR ED ROUTINE   00093001
+         BR    R2                      GOTO ERROR MESSAGE EDITING       00094001
+*                                                                       00095001
+SCAN3    XCTL  EP=IEX30000                                              00096001
+*                                                                       00097001
+ERRINFO  DC    V(IEX21M00)             ADDR OF MESSAGE TEXTS            00098001
+         DC    V(IEX21M01)             ADDR OF ADDR TABLE               00099001
+         DC    H'152'                  MODIFICATION NUMBER              00100001
+*                                                                       00101001
+         LTORG                                                          00102001
+*                                                                       00103001
+         COPY  IEX60000                                                 00104001
+*                                                                       00105001
+WORKAREA DSECT                                                          00106001
+*                                                                       00107001
+         COPY  WORKAREA                                                 00108001
+*                                                                       00109001
+*        REGISTER EQUATES                                               00110001
+*                                                                       00111001
+         IEZREGS                                                        00112001
+*                                                                       00113001
+         END                                                            00114001

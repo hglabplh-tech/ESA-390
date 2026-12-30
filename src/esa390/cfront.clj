@@ -32,9 +32,15 @@
                 (accept "-") (assign (fresh) (str "0 - " (primary)))
                 (accept "rexx") (do (expect "(")
                                     (let [x (pop!)] (expect ")") (assign (fresh) (str "rexx (" x ")"))))
+                (and (#{"gpr" "peek32" "poke32"} (peek!)) (= "(" (get ts (inc @pos))))
+                (let [op (pop!) _ (expect "(") a (expr 1)
+                      b (when (= op "poke32") (expect ",") (expr 1))]
+                  (expect ")") (assign (fresh) (str op " (" a (when b (str ", " b)) ")")))
                 (accept "svc") (do (expect "(")
-                                   (let [n (pop!) _ (expect ",") a (expr 1) _ (expect ",") b (expr 1)]
-                                     (expect ")") (assign (fresh) (str "svc (" n ", " a ", " b ")"))))
+                                   (let [n (pop!) _ (expect ",") a (expr 1) _ (expect ",") b (expr 1)
+                                         args (loop [v [a b]]
+                                                (if (accept ",") (recur (conj v (expr 1))) v))]
+                                     (expect ")") (assign (fresh) (str "svc (" n ", " (clojure.string/join ", " args) ")"))))
                 (re-matches #"(0|[1-9]\d*)" (or (peek!) ""))
                 (let [v (pop!)] (when-not (parse-long v) (fail "integer literal")) v)
                 :else (variable)))
@@ -83,7 +89,7 @@
                       (reset! out saved) (expect ")")
                       (emit (str body ":")) (stmt) (swap! out into increment)
                       (emit (str "goto " start ";")) (emit (str end ":")))))
-                :else (do (if (#{"svc" "rexx"} (peek!)) (primary) (update-var)) (expect ";"))))]
+                :else (do (if (#{"svc" "rexx" "poke32"} (peek!)) (primary) (update-var)) (expect ";"))))]
       (expect "int") (expect "main") (expect "(") (accept "void") (expect ")")
       (when-not (= "{" (peek!)) (fail "function body"))
       (stmt)

@@ -1,0 +1,36 @@
+* A guest-owned console interface. This is not the CMS SVC 202 ABI.
+* The supervisor uses R11 as its base and preserves the C base R12.
+CONSOLE  CSECT
+         EXTRN CMAIN
+         USING CONSOLE,11
+         LR    11,15
+         LA    1,TABLE
+         SVC   235
+         L     12,MAIN
+         BR    12
+* SVC 202 function 0 writes the console, 1 reads the next AID.
+HANDLER  LTR   0,0
+         BZ    DRAW
+         C     0,ONE
+         BNE   BAD
+         LA    0,2048
+         LA    1,REPLY
+         SVC   245
+         SR    15,15
+         IC    15,REPLY
+         SVC   236
+DRAW     LA    0,LENGTH
+         LA    1,STREAM
+         SVC   248
+         SVC   236
+BAD      LA    15,16
+         SVC   236
+ONE      DC    F'1'
+MAIN     DC    A(CMAIN)
+STREAM   DC    X'F5C31DE0',C'EDU OS   PF3 EXIT     ENTER REFRESH'
+LENGTH   EQU   *-STREAM
+TABLE    DS    202F
+         DC    A(HANDLER)
+         DS    53F
+REPLY    DS    2048X
+         END   CONSOLE

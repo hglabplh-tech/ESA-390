@@ -1,0 +1,775 @@
+X20      TITLE 'IEX20 - ITAB MANIPULATION, ALGOL F'                     00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00003001
+*                                                                       00004001
+*        FUNCTION/OPERATION -                                           00005001
+*        EACH ITAB BLOCK IS SCANNED FOR DUPLICATE IDENTIFIERS           00006001
+*        RELATIVE DISPLACEMENTS IN DSA IS ALLOCATED FOR ALL             00007001
+*        IDENTIFIERS, EXCEPT PROCEDURES, LABELS AND SWITCHES            00008001
+*        THE ITAB BLOCKS ARE WRITTEN IN PROGRAM BLOCK NUMBER            00009001
+*        ORDER TO SYSUT3                                                00010001
+*        THE ITAB BLOCKS ARE PRINTED ON SYSPRINT IN PROGRAM             00011001
+*        BLOCK NUMBER ORDER AND WITH THE IDENTIFIERS IN                 00012001
+*        ALPHABETIC FORM WITHIN EACH BLOCK, IF THE OPTION               00013001
+*        SOURCE IS SPECIFIED                                            00014001
+*        CREATES PBTAB2                                                 00015001
+*                                                                       00016001
+*        ENTRY POINT -                                                  00017001
+*        IEX20000 ITAB MANIPULATION - XCTL EP=IEX20                     00018001
+*                                                                       00019001
+*        INPUT - THE ITAB BLOCKS ARE READ IN FROM SYSUT3                00020001
+*                                                                       00021001
+*        OUTPUT -                                                       00022001
+*        THE ITAB BLOCKS ARE WRITTEN TO SYSUT3 AND PRINTED ON           00023001
+*        SYSPRINT IF THE OPTION SOURCE IS SPECIFIED                     00024001
+*                                                                       00025001
+*        EXTERNAL ROUTINES - THE PRINT ROUTINE IN IEX00 IS USED         00026001
+*                                                                       00027001
+*        EXITS - NORMAL -                                               00028001
+*        CONTROL IS GIVEN TO IEX21 XCTL EP=IEX21                        00029001
+*                                                                       00030001
+*        EXITS - ERROR - N/A                                            00031001
+*                                                                       00032001
+*        TABLES/WORKAREA -                                              00033001
+*        ATAB     - ADDR IS OF THE ITAB RECORDS IN PROGRAM BLOCK        00034001
+*                   NUMBER ORDER                                        00035001
+*        TRINTEXT - TRANSLATION OF INTERNAL CHARACTERS TO EBCDIC        00036001
+*                   CHARACTERS                                          00037001
+*        TAB      - PRINTING OF HEXADECIMAL DIGITS                      00038001
+*        WORK     - BUILDING THE PRINT ENTRIES                          00039001
+*                                                                       00040001
+*        NOTES -                                                        00041001
+*        CHARACTER CODE DEPENDENCE                                      00042001
+*        THE OUTPUT ON SYSPRINT -                                       00043001
+*        THE IDENTIFIER NAME IS TRANSLATED BY MEANS OF TRINTEXT,        00044001
+*        WHICH IS A CHARACTER TABLE                                     00045001
+*        THE HEXADECIMAL PART IS TRANSLATED BY MEANS OF TAB             00046001
+*        THE REMAINING PARTS DEPEND ON THE INTERNAL                     00047001
+*        REPRESENTATION OF THE EXTERNAL CHARACTER SET WHICH IS          00048001
+*        EQUIVALENT TO THE ONE USED AT ASSEMBLY TIME                    00049001
+*        THE OPERATION OF THE OTHER PARTS OF THE PHASE DOES NOT         00050001
+*        DEPEND UPON A PARTICULAR INTERNAL REPRESENTATION OF THE        00051001
+*        EXTERNAL CHARACTER SET                                         00052001
+*                                                                       00053001
+IEX20000 CSECT                                                          00054001
+*                                                                       00055001
+*        R1                       PBN                                   00056001
+*        R2                       CALCULATIONS                          00057001
+*        R3                       PARAMETER FOR CONVERT ROUTINE         00058001
+*        R3                       DOUBLE WORD POINTER                   00059001
+*        R4                       WORD POINTER                          00060001
+*        R5                       KEEPS TRACK OF WHEN TO PRINT          00061001
+*        R5                       HALF WORD POINTER                     00062001
+*        R6                       BYTE POINTER                          00063001
+*        R7                       CURRENT IDENTIFIER                    00064001
+*        R8                       CURRENT BLOCKHEAD                     00065001
+*        R9                       SCANS FOR DUPLICATES                  00066001
+*        R10                      ARRAY STORAGE ALLOCATIONS             00067001
+*        R11                      BASE REGISTER                         00068001
+*        R12                      RETURN FROM CONVERT, PRINT ROUTINE    00069001
+*        R14                      PBN DURING PRINTING                   00070001
+*        R15                                                            00071001
+*                                                                       00072001
+*        INITIALIZATION                                                 00073001
+*                                                                       00074001
+*        GETMAIN FOR ITAB AND ATAB                                      00075001
+*        FIRST ENTRY IN ATAB IS MADE ZERO IF NO PBN 0                   00076001
+*        PRINTING OF HEADING LINES IS INITIALIZED IF SOURCE SPECIFIED   00077001
+*        FPLEN IS MADE 4 IF SHORT SPECIFIED OTHERWISE IT REMAINS 8      00078001
+*                                                                       00079001
+         IEXENTRY 'IEX20000 LEVEL 2.1 &SYSDATE &SYSTIME'                00080001
+*                                                                       00081001
+         USING IEX20000,R11                                             00082001
+         LR    R11,R15                                                  00083001
+         USING WORKAREA,R13                                             00084001
+         LA    R15,SLUT2               INTERUPT BEFORE GETMAIN          00085001
+         ST    R15,ERET                                                 00086001
+         L     R1,ITAB20S              ITAB                             00087001
+         LA    R1,1024(,R1)            ATAB                             00088001
+         LR    R0,R1                                                    00089001
+*                                                                       00090001
+         GETMAIN R,LV=(0)              GET ITAB ATAB AREAS              00091001
+*                                                                       00092001
+         LA    R15,SLUT                                                 00093001
+         ST    R15,ERET                INTERRUPT ADDR AFTER GETMAIN     00094001
+         ST    R1,AREALOC                                               00095001
+         ST    R1,AITAB                ITAB START LOCATION              00096001
+         A     R1,ITAB20S                                               00097001
+         ST    R1,ATABAD               ATAB START LOCATION              00098001
+         SR    R2,R2                   ZERO REG FOR INIT VALUES         00099001
+         ST    R2,KF0                                                   00100001
+         ST    R2,SAVEPB                                                00101001
+         TM    COMPFLGS,PROC           A PB0 ?                          00102001
+         BO    INITIAL                 YES, BRANCH                      00103001
+         LA    R15,1                   NO, PROGRAM BLK 1 IS FIRST BLOCK 00104001
+         ST    R15,SAVEPB                                               00105001
+INITIAL  ST    R2,0(,R1)                                                00106001
+         ST    R2,SAVE                 INITIALIZE WITH ZEROS            00107001
+         MVC   SAVE1(16),SAVE                                           00108001
+         STC   R2,BITS1                INITIALIZE SWITCHES              00109001
+         LA    R10,PBTAB2                                               00110001
+         ST    R10,APBTAB2             START ADDR OF PBTAB2             00111001
+         TM    COMPFLGS+1,NSRCE        SOURCE SPECIFIED ?               00112001
+         BO    INITIALA                NO                               00113001
+         MVI   LINCNT+1,255            FORCE HEADINGS TO BE PRINTED     00114001
+         MVI   PAGEHD1C+1,C' '         BLANK FIRST HEADING LINE         00115001
+         MVC   PAGEHD1C+2(109),PAGEHD1C+1                               00116001
+         MVC   PAGEHD2D(L'PAGEHD2D),PAGEHD1D  BLANK 2ND HEADING LINE    00117001
+         MVC   PAGEHD3D(L'PAGEHD3D),PAGEHD1D  BLANK 3RD HEADING LINE    00118001
+         MVC   PAGEHD1D+39(L'HEAD1),HEAD1                               00119001
+         MVC   PAGEHD2D(L'HEAD2),HEAD2                                  00120001
+         MVC   PAGEHD3D(L'HEAD3),HEAD3                                  00121001
+         BAL   R12,PRINTITB            INITIALIZE PRINTING FOR ITAB     00122001
+INITIALA SR    R1,R1                                                    00123001
+         TM    COMPFLGS,LNG            LONG OR SHORT PRECISION          00124001
+         BO    READBLK                 LONG, BRANCH                     00125001
+         MVI   FPLEN+1,4               SET SHORT FPLEN=4                00126001
+*                                                                       00127001
+*        SCAN FOR DUPLICATES                                            00128001
+*                                                                       00129001
+*        READS IN A NEW BLOCK                                           00130001
+*        START ADDR IN R8 END ADDR IN AITAB                             00131001
+*        COMPARES EACH IDENTIFIER WITH ALL IDENTIFIERS FOLLOWING        00132001
+*        IT IN THE BLOCK                                                00133001
+*        IF TWO EQUAL FOUND AND IF NOT FIRST ONE IS A FORMAL            00134001
+*        PARAMETER AND SECOND NOT E45 IS GENERATED                      00135001
+*        WHEN ALL IDENTIFIERS IN THE BLOCK HAVE BEEN CHECK THE          00136001
+*        EXIT IS TO ALLOSTUR                                            00137001
+*                                                                       00138001
+READBLK  L     R12,AITAB               START ADDR OF NEW BLOCK          00139001
+         L     R2,AUT3DCB              R2 -> SYSUT3 DCB                 00140001
+*                                                                       00141001
+*        READ IN NEW BLOCK                                              00142001
+*                                                                       00143001
+         READ  UT3DECB,SF,(R2),(R12),'S'                                00144001
+*                                                                       00145001
+         CHECK UT3DECB                                                  00146001
+*                                                                       00147001
+         SR    R2,R2                                                    00148001
+         IC    R2,10(,R12)             GET NEW PBN                      00149001
+         SLA   R2,2                                                     00150001
+         L     R7,ATABAD                                                00151001
+         ST    R12,0(R2,R7)            SAVE ADDR OF BLOCK IN ATAB       00152001
+         LR    R8,R12                                                   00153001
+         MVC   LENCOUNT,0(R12)         GET LENTH OF BLOCK               00154001
+         AH    R12,LENCOUNT                                             00155001
+         ST    R12,AITAB               SAVE END ADDR OF BLOCK           00156001
+         LR    R7,R8                                                    00157001
+         TM    8(R8),X'80'             BLOCK TYPE PROC ?                00158001
+         BZ    SCANNXT                 NO                               00159001
+         LA    R7,22(,R8)              YES, SKIP CHECKING AGAINST       00160001
+         B     SCANNXTA                TYPE PROCEDURE NAME              00161001
+*                                                                       00162001
+SCANNXT  LA    R7,11(,R7)                                               00163001
+SCANNXTA C     R7,AITAB                ALL IDENTIFIERS CHECKED ?        00164001
+         BE    ALLOSTOR                YES, GO TO ALLOCATE STORAGE      00165001
+         CLI   5(R7),X'2B'             FOR HEAD OR CONT ENTRY ?         00166001
+         BE    SCANNXT                 YES, SKIP CHECKING               00167001
+         CLI   0(R7),0                 INVALID PROCEDURE NAME ?         00168001
+         BE    SCANNXT                 YES, SKIP CHECKING               00169001
+         LR    R9,R7                                                    00170001
+CHECKNXT LA    R9,11(,R9)                                               00171001
+         C     R9,AITAB                ALL IDENT CHECKED AGAINST        00172001
+         BE    SCANNXT                 THE ONE PROCESSED ?              00173001
+         CLI   5(R9),X'2B'             FOR HEAD OR CONT ENTRY ?         00174001
+         BE    CHECKNXT                                                 00175001
+         CLC   0(6,R9),0(R7)           COMPARE EACH IDENTIFIER AGAINST  00176001
+*                                      ALL FOLLOWING INDENTIFIERS       00177001
+*                                      IN THE BLOCK                     00178001
+         BNE   CHECKNXT                                                 00179001
+         TM    7(R7),X'30'             TWO EQUAL FOUND. PROCESSED       00180001
+         BM    CHECKNAA                ONE FORMAL PARAMETER ?           00181001
+         B     E43                     NO                               00182001
+*                                                                       00183001
+CHECKNAA TM    7(R9),X'30'             COMPARED ONE IS FORMAL PARAM     00184001
+         BM    E43                     YES                              00185001
+         B     CHECKNXT                NO                               00186001
+*                                                                       00187001
+*        ALLOSTOR                                                       00188001
+*                                                                       00189001
+*        ALLOCATES STORAGE FOR THE IDENTIFIERS                          00190001
+*        FOR A TYPE PROC BLOCK ALLOCATION STARTS AT 32 OTHERWISE        00191001
+*        AT 24.                                                         00192001
+*        NO BLOCK MAY GET MORE THAN 4K ALLOCATED.                       00193001
+*        IT IS ALSO CHECKED THAT THERE IS NO PROC, STRING OR            00194001
+*        SWITCH CALLED BY VALUE.                                        00195001
+*        WHEN ALL DECLARATIONS IN THE BLOCK ARE PROCESSED R3-FPLEN      00196001
+*        WILL BE PUT IN PBTAB2.                                         00197001
+*        IF THERE ARE MORE BLOCKS TO BE PROCESSED THE EXIT IS TO        00198001
+*        IDENTIFIER SCAN OTHERWISE TO WRITE ITAB.                       00199001
+*        FOUR POINTERS ARE USED -                                       00200001
+*        R3 DOUBLE WORD POINTER                                         00201001
+*        R4 WORD                                                        00202001
+*        R5 HALF WORD R6 BOOLEAN                                        00203001
+*        R3 IS INCREASED BY FPLEN WHICH IS 8 FOR LONG, 4 FOR SHORT.     00204001
+*        FOR LONG PRECISION ALL 4 POINTERS ARE USED                     00205001
+*        FOR SHORT R4 IS NEVER USED, WILL CONTAIN 0 ALL THE             00206001
+*        TIME                                                           00207001
+*        REAL WILL BE ALLOCATED TO R3, 4 OR 8 BYTES.                    00208001
+*        INTEGER WILL GET R3 OR R4. R3 ALWAYS IF SHORT R4 IF            00209001
+*        LONG AND R4 NOT ZERO.                                          00210001
+*        OTHERWISE R3, IN WHICH CASE R4 WILL EQUAL R3+4 FOR THE         00211001
+*        NEXT INTEGER.                                                  00212001
+*        BOOLEAN WILL GET R3, R4, R5 OR R6 IF LONG R3, R5 OR R6         00213001
+*        IF SHORT.                                                      00214001
+*        FIRST BOOLEAN FOUND WILL GET EITHER R4 OR R3.                  00215001
+*        R5 IS THEN INITILIZED TO R4+2 OR R3+2                          00216001
+*        R6                       R4+1    R3+1                          00217001
+*        SECOND BOOLEND WILL GET THE VALUE OF R6 AND R6 WILL BE 0.      00218001
+*        THIRD BOOLEAN WILL GET R5 AND R5 WILL BE 0 R6=R5+1.            00219001
+*        FORTH BOOLEAN WILL GET R6 AND R6 WILL BE 0.                    00220001
+*        THIS WILL THEN BE REPEATED FOR EVERY FOUR BOOLEAN              00221001
+*        IDENTIFIERS. ALL FORMAL PARAMETERS WILL GET THE R3 VALUE       00222001
+*        AND R3 WILL BE INCREASED BY 8.                                 00223001
+*        ARRAYS WILL GET R3 VALUE AND R3 WILL BE INCREASED BY           00224001
+*        4(DIM+6)+X WHERE X IS 4 WHEN LONG PRECISION AND DIM IS         00225001
+*        AN UNEVEN NUMBER, OTHERWISE X IS 0.                            00226001
+*        LABEL, SWITCH , PROCEDURE WILL NOT GET ANYTHING                00227001
+*        EX. OF STORAGE ALLOCATION                                      00228001
+*        LONG           SHORT                                           00229001
+*        01234567       01234567  FP   FORMAL PARAMETER                 00230001
+*        FP             FP        R    REAL                             00231001
+*        FP             FP        INT  INTEGER                          00232001
+*        R              R   INT   B    BOOLEAN                          00233001
+*        INT INT        INT INT   NU   NOT USED SPACE                   00234001
+*        INT BBB        BBB R                                           00235001
+*        R              INT R                                           00236001
+*        INT NU                                                         00237001
+*        R                                                              00238001
+*                                                                       00239001
+ALLOSTOR TM    8(R8),X'80'             THE BLOCK A TYPE PROCEDURE ?     00240001
+         BZ    ALLOSTAA                NO                               00241001
+         LA    R3,32                   YES, SET DOUBLE WORD POINTER     00242001
+         NI    8(R8),X'7F'             CLEAR TYPE PROCEDURE INDICATION  00243001
+         B     STARTALL                                                 00244001
+*                                                                       00245001
+ALLOSTAA LA    R3,24                   SET DOUBLE WORD POINTER          00246001
+STARTALL SR    R4,R4                   SET ALL POINTERS TO ZERO         00247001
+         SR    R5,R5                                                    00248001
+         SR    R6,R6                                                    00249001
+         LR    R7,R8                   GET FIRST VARIABLE               00250001
+         B     GETNEXT                                                  00251001
+*                                                                       00252001
+STORALLO AH    R3,FPLEN                INCREASE ALLOCATION POINTER      00253001
+STORALLA C     R3,KF4095               HAS 4K BEEN ALLOCATED ALREADY ?  00254001
+         BH    E44                                                      00255001
+GETNEXT  LA    R7,11(,R7)              GET NEXT VARIABLE                00256001
+         STM   R3,R6,DPC               STORE ALL POINTERS               00257001
+         C     R7,AITAB                ALL VARIABLES TAKEN CARE OF ?    00258001
+         BE    LASTREC                 YES                              00259001
+         CLI   5(R7),X'2B'             FOR HEADING OR CONTINUATION ?    00260001
+         BE    GETNEXT                                                  00261001
+         CLI   6(R7),X'91'             ALL PURPOSE IDENTIFIER ?         00262001
+         BE    GETNEXT                                                  00263001
+         TM    7(R7),X'30'             FORMPARAM, DEK VAR OR CONST?     00264001
+         BM    FORMPARM                                                 00265001
+         BZ    CONST                                                    00266001
+         TM    7(R7),X'03'             BOOLEAN VARIABLE ?               00267001
+         BO    BOOLEAN                                                  00268001
+         TM    COMPFLGS,LNG            SHORT PRECISION ?                00269001
+         BZ    REAL                    YES, ALLOCATE SAME FOR REAL AND  00270001
+*                                      INTEGER                          00271001
+         TM    7(R7),X'01'             INTEGER OR REAL ?                00272001
+         BO    INTEGER                                                  00273001
+REAL     MVC   9(2,R7),DPC+2           MOVE IN DISPLACEMENT             00274001
+         B     STORALLO                                                 00275001
+*                                                                       00276001
+INTEGER  LTR   R4,R4                   EMPTY HOLE LEFT FOR INTEGER ?    00277001
+         BZ    INTEGERA                NO                               00278001
+         MVC   9(2,R7),WPC+2           YES, FILL THE HOLE AND MAKE      00279001
+         LA    R4,0                    WORD POINTER= 0                  00280001
+         B     GETNEXT                                                  00281001
+*                                                                       00282001
+INTEGERA MVC   9(2,R7),DPC+2           MOVE IN DOUBLEWORD PTR AND MAKE  00283001
+         LA    R4,4(,R3)               WORDPTR POINT TD EMPTY HOLE NEXT 00284001
+         B     STORALLO                TO IT                            00285001
+*                                                                       00286001
+BOOLEAN  LTR   R6,R6                   SPACE LEFT NEXT TO PREV BOOL ?   00287001
+         BZ    BOOLEANA                NO                               00288001
+         MVC   9(2,R7),BPC+2           YES, MOVE IN DISPLACEMENT        00289001
+         SR    R6,R6                   MAKE BYTE POINTER 0              00290001
+         B     GETNEXT                                                  00291001
+*                                                                       00292001
+BOOLEANA LTR   R5,R5                   SPACE LEFT NEXT TO 2 PREV BOOL ? 00293001
+         BZ    TESTWPA                 NO                               00294001
+         MVC   9(2,R7),HPC+2           YES, MOVE IN DISPLACEMENT        00295001
+         LA    R6,1(,R5)               MAKE BYTE POINTER POINT TO NEXT  00296001
+         SR    R5,R5                   HALFWORD POINTER 0               00297001
+         B     GETNEXT                 FREE BYTE                        00298001
+*                                                                       00299001
+TESTWPA  TM    COMPFLGS,LNG            SHORT PRECISION ?                00300001
+         BZ    TAKEDP                  YES, DO NOT USE R4 POINTER       00301001
+TESTWP   LTR   R4,R4                   R4 POINTER FREE ?                00302001
+         BZ    TAKEDP                  NO, TAKE R3 POINTER INSTEAD      00303001
+         MVC   9(2,R7),WPC+2           YES, USE R4 AS DISPLACEMENT      00304001
+         LA    R6,1(,R4)               SET R5 AND R6                    00305001
+         LA    R5,2(,R4)               TO FREE BYTES IN WORD            00306001
+         SR    R4,R4                   SET R4 TO ZERO                   00307001
+         B     GETNEXT                                                  00308001
+*                                                                       00309001
+TAKEDP   MVC   9(2,R7),DPC+2           USE R3 AS DISPLACEMENT           00310001
+         LA    R6,1(,R3)               SET R4, R5, R6 TO FREE BYTES     00311001
+         LA    R5,2(,R3)               WITHIN THE DOUBLE WORD           00312001
+         LA    R4,4(,R3)                                                00313001
+         B     STORALLO                                                 00314001
+*                                                                       00315001
+CONST    TM    7(R7),X'04'             FOR LABEL, STRING, PROCEDURE     00316001
+         BZ    GETNEXT                                                  00317001
+         TM    7(R7),X'08'             DO NOT ALLOCATE ANY STORAGE      00318001
+         BO    GETNEXT                                                  00319001
+         SR    R10,R10                                                  00320001
+         IC    R10,9(R7)                                                00321001
+         SRA   R10,4                   FOR AN ARRAY                     00322001
+         LA    R10,6(,R10)             STORAGE NEEDED IS 4(DIM+6)+X     00323001
+         SLA   R10,2                                                    00324001
+         OC    9(2,R7),DPC+2           OR IN THE DISP TO SAVE DIMENSION 00325001
+         TM    COMPFLGS,LNG            X IS 4 IF LONG PRECISION         00326001
+         BZ    CONSTAA                                                  00327001
+         TM    9(R7),X'10'             DIM IS AN UNEVEN NUMBER          00328001
+         BZ    CONSTAA                 INCREASE IF NEEDED TO GET        00329001
+         LA    R10,4(,R10)             ON DOUBLE WORD BOUNDARY          00330001
+CONSTAA  LA    R3,0(R10,R3)                                             00331001
+         B     STORALLA                                                 00332001
+*                                                                       00333001
+FORMPARM TM    7(R7),X'03'             TYPE PARAMETER ?                 00334001
+         BZ    NOTTYPE                 NO                               00335001
+FORMPALL MVC   9(2,R7),DPC+2           MOVE IN DISPLACEMENT             00336001
+         LA    R3,8(,R3)                                                00337001
+         B     STORALLA                                                 00338001
+*                                                                       00339001
+NOTTYPE  TM    7(R7),X'10'             CALL BY NAME ?                   00340001
+         BO    FORMPALL                YES                              00341001
+         TM    7(R7),X'03'             NO, CHECK IF VALUE CALL CORRECT  00342001
+         BZ    NOTTYPEA                                                 00343001
+         B     FORMPALL                                                 00344001
+*                                                                       00345001
+NOTTYPEA CLI   7(R7),X'28'             LABEL CALLED BY VALUE ?          00346001
+         BE    FORMPALL                                                 00347001
+         B     E45                     PROC SWITCH OR STRING            00348001
+*                                      CALLED BY VALUE                  00349001
+LASTREC  SR    R2,R2                   CONSTRUCT ENTRY OF PBTAB2        00350001
+         IC    R2,10(,R8)              GET PBN                          00351001
+         SLA   R2,1                                                     00352001
+         L     R14,APBTAB2                                              00353001
+         LA    R14,0(R2,R14)                                            00354001
+         SH    R3,FPLEN                GET LAST BYTE USED               00355001
+         STH   R3,0(,R14)                                               00356001
+         L     R1,SAVEPB                                                00357001
+         CH    R1,PBN                  ALL ITAB REC WRITTEN OUT ?       00358001
+         LA    R1,1(,R1)                                                00359001
+         ST    R1,SAVEPB                                                00360001
+         BNE   READBLK                 NO                               00361001
+*                                                                       00362001
+*        WRITITAB                                                       00363001
+*                                                                       00364001
+*        WRITES THE ITAB RECORD TO SYSUT3 IN PROGRAM BLOCK NUMBER       00365001
+*        ORDER                                                          00366001
+*        THE ADDR TO WHERE THE BLOCK IS GOING TO BE WRITTEN             00367001
+*        IS PICKED UP FROM ATAB                                         00368001
+*        IN EACH BLOCK THE LENGTH OF THE NEXT BLOCK IS INSERTED         00369001
+*                                                                       00370001
+WRITITAB L     R12,ATABAD              START OF ADDR TABLE              00371001
+         L     R10,AUT3DCB             R10 -> SYSUT3 DCB ADDR           00372001
+*                                                                       00373001
+         CLOSE ((R10),REREAD),TYPE=T   GET TO START OF SYSUT3           00374001
+*                                                                       00375001
+         SR    R2,R2                                                    00376001
+         TM    COMPFLGS,PROC           IS THERE A PB0 ?                 00377001
+         BZ    ITLP2                   NO                               00378001
+ITABLOOP L     R10,0(,R12)             GET ADDR OF BLOCK                00379001
+         L     R7,AUT3DCB              DCB ADDR                         00380001
+         L     R5,4(,R12)              GET ADDR OF NEXT BLOCK           00381001
+         CH    R2,PBN                  LAST BLOCK ?                     00382001
+         BE    ITABLOOA                YES                              00383001
+         MVC   2(2,R10),0(R5)          INSERT LENGTH OF NEXT BLOCK      00384001
+ITABLOOA MVC   LENCOUNT,0(R10)         GET LENGTH OF CURRENT BLOCK      00385001
+         LH    R15,LENCOUNT                                             00386001
+*                                                                       00387001
+         WRITE PRCH4,SF,(R7),(R10),(R15)                                00388001
+*                                                                       00389001
+         CHECK PRCH4                                                    00390001
+*                                                                       00391001
+ITLP2    LA    R12,4(,R12)             GET ADDR OF NEXT BLOCK           00392001
+         CH    R2,PBN                  ALL ITAB REC WRITTEN OUT ?       00393001
+         LA    R2,1(,R2)                                                00394001
+         BNE   ITABLOOP                NO                               00395001
+         B     ITABPRNT                YES                              00396001
+*                                                                       00397001
+*        E43                                                            00398001
+*                                                                       00399001
+*        GENERATES ERROR MESSAGE 45                                     00400001
+*        RETURNS TO SCANNING FOR DUPLICATES                             00401001
+*                                                                       00402001
+E43      BAL   R15,ERRNAME                                              00403001
+         MVI   1(R10),X'2D'            E45                              00404001
+         B     SCANNXT                                                  00405001
+*                                                                       00406001
+*        E45                                                            00407001
+*                                                                       00408001
+*        GENERATER ERROR MESSAGE 47                                     00409001
+*        RETURNS TO FORMPALL AS IF VAR WAS CORRECT                      00410001
+*                                                                       00411001
+E45      BAL   R15,ERRNAME                                              00412001
+         MVI   1(R10),X'2F'            E47                              00413001
+         B     FORMPALL                                                 00414001
+*                                                                       00415001
+*        E44                                                            00416001
+*                                                                       00417001
+*        GENERATES ERROR MESSAGE 214                                    00418001
+*        RETURNS TO LASTREC TO TAKE NEXT BLOCK, IF ANY                  00419001
+*                                                                       00420001
+E44      L     R3,SAVEPB                                                00421001
+         BAL   R12,CONVERT             CONVERT PBN                      00422001
+         L     R10,NEXTERR                                              00423001
+         LA    R12,7(,R10)             SPACE LEFT IN ERROR POOL ?       00424001
+         C     R12,ENDPOOL                                              00425001
+         BH    E0                                                       00426001
+         ST    R12,NEXTERR                                              00427001
+         MVI   0(R10),X'87'            MOVE LENGTH AND BLANK SC INDIC   00428001
+         MVI   1(R12),X'D6'            E214                             00429001
+         MVC   4(3,R10),SAVE+1         PBN                              00430001
+         B     LASTREC                                                  00431001
+*                                                                       00432001
+*        ERRNAME                                                        00433001
+*                                                                       00434001
+*        FINDS THE LENGTH OF THE VARIABLE IN ERROR, CHECKS FOR          00435001
+*        ERRPOOL OVERFLOW, MOVES IN THE NAME OF THE VAR AND             00436001
+*        LENGTH OF MESSAGE                                              00437001
+*        RETURNS TO CALLING PROGRAM, E43 OR E44                         00438001
+*                                                                       00439001
+ERRNAME  LA    R12,5                                                    00440001
+ERRNAMEC STC   R12,ERRNAMEA+3          UPDATE NEXT INSTRUCTION          00441001
+ERRNAMEA CLI   0(R7),0                 FIND LENGTH OF NAME              00442001
+         BNE   ERRNAMEB                                                 00443001
+         BCT   R12,ERRNAMEC                                             00444001
+ERRNAMEB L     R9,NEXTERR                                               00445001
+         LA    R9,5(R12,R9)                                             00446001
+         C     R9,ENDPOOL              CHECK SPACE IN ERRORPOOL         00447001
+         BH    E0                                                       00448001
+         L     R10,NEXTERR                                              00449001
+         ST    R9,NEXTERR                                               00450001
+         EX    R12,MOVE                INSERT NAME IN ERROR PATTERN     00451001
+         LA    R12,5(,R12)                                              00452001
+         STC   R12,0(,R10)                                              00453001
+         OI    0(R10),X'80'            BLANK SC INDICATOR               00454001
+         BR    R15                                                      00455001
+*                                                                       00456001
+E0       LA    R12,NEXTERR                                              00457001
+         MVI   0(R12),X'02'                                             00458001
+         MVI   1(R12),X'D4'            E212                             00459001
+         ST    R12,NEXTERR                                              00460001
+         B     SLUT                                                     00461001
+*                                                                       00462001
+MOVE     MVC   4(1,R10),0(R7)                                           00463001
+*                                                                       00464001
+*        ITABPRNT                                                       00465001
+*                                                                       00466001
+*        PRINTS ON SYSPRINT, IF SOURCE SPECIFIED, ALL VARIABLES         00467001
+*        THE BLOCKS IN PBN NUMBER ORDER AND WITH THE VAR SORTED         00468001
+*        WITHIN EACH BLOCK                                              00469001
+*        R5 KEEPS TRACK OF WHEN PRINTING IS NEEDED, THE                 00470001
+*        INFORMATION ABOUT EACH VAR IS BUILT UP IN WORK AND THEN        00471001
+*        TRANSFERRED TO PRINTAREA. WHEN 3 VAR HAVE BEEN PLACED IN       00472001
+*        THE PRINTAREA THE LINES IS PRINTED                             00473001
+*        THE ADDR TO THE BLOCK IS TAKEN FROM ATAB                       00474001
+*        THE LENGTH IS TAKEN FROM THE FIRST 2 BYTES IN THE BLOCK        00475001
+*        THE SURROUNDING PBN FROM PBTAB1                                00476001
+*        THE STARTING SC COUNTER FOR THE BLOCK FROM BYTE 6 AND 7        00477001
+*        IN THE BLOCK                                                   00478001
+*        IF THE BLOCK DOES NOT CONTAIN ANY VAR ONLY THE PBN AND         00479001
+*        SURROUNDING PBN ARE PRINTED                                    00480001
+*        ALL HEAD ENTRIES, FOR AND CONT LINES ARE SKIPPED               00481001
+*        EACH NEW BLOCK IS PRECEEDED BY A BLANK LINE                    00482001
+*        START ADDR OF THE BLOCK IS IN R8                               00483001
+*        END ADDR OF THE BLOCK IS IN AITAB, THIS ADDR WILL BE           00484001
+*        R8+11 WHEN ALL VAR PROCESSED                                   00485001
+*                                                                       00486001
+ITABPRNT TM    COMPFLGS+1,NSRCE        SOURCE SPECIFIED ?               00487001
+         BO    SLUT                    NO                               00488001
+         SR    R14,R14                 CLEAR REG                        00489001
+         TM    COMPFLGS,PROC           THERE A PB0 ?                    00490001
+         BO    GETPBA                  YES, PROCESS PB0, R14=0          00491001
+GETPB    LA    R14,1(,R14)             INCREASE PBN                     00492001
+GETPBA   LR    R12,R14                                                  00493001
+         SLA   R12,2                                                    00494001
+         L     R8,ATABAD               GET ADDR OF NEW BLOCK            00495001
+         L     R8,0(R12,R8)            VIA ATAB + 4 TIMES PBN           00496001
+         MVC   LENCOUNT,0(R8)          GET LENGTH OF THE BLOCK          00497001
+         LH    R12,LENCOUNT                                             00498001
+         LA    R12,0(R12,R8)           GET END OF BLOCK                 00499001
+         ST    R12,AITAB               STORE END OF IT                  00500001
+         BAL   R12,PRINTITB            PRINT A BLANK LINE               00501001
+         LR    R3,R14                  CONVERT PBN                      00502001
+         BAL   R12,CONVERT                                              00503001
+         MVC   0(3,R1),SAVE+1          NEW PBN                          00504001
+         IC    R3,PBTAB1(R14)          CONVERT SURROUNDING PBN          00505001
+         BAL   R12,CONVERT                                              00506001
+         MVC   10(3,R1),SAVE+1         SURROUNDING PBN                  00507001
+         MVC   SCSAVE(2),6(R8)         CONVERT SC COUNTER TO DECIMAL    00508001
+         LH    R12,SCSAVE                                               00509001
+         CVD   R12,DOUBLE              STARTING SC OF BLOCK IS INSERTED 00510001
+         UNPK  4(5,R1),DOUBLE                                           00511001
+         OI    8(R1),X'F0'                                              00512001
+         CLC   LENCOUNT,KA11           EMPTY BLOCK ?                    00513001
+         BNE   ITABPRNX                NO                               00514001
+         BAL   R12,PRINTITB            FOR AN EMPTY BLOCK PRINT         00515001
+         B     ENDBLOCK                ONLY THE BLOCK NUMBERS           00516001
+*                                                                       00517001
+ITABPRNX SR    R5,R5                                                    00518001
+*                                                                       00519001
+*        GETNVAR                                                        00520001
+*                                                                       00521001
+*        LOOPS THROUGH BLOCK TO GET THE CURRENT LOWEST VARIABLE         00522001
+*        EXITS TO ENDBLOCK WHEN ALL VAR IN THE BLOCK HAVE BEEN          00523001
+*        PROCESSED, OTHERWISE TO TESTVAR                                00524001
+*                                                                       00525001
+GETNVAR  LA    R7,11(,R8)              GET FIRST VAR AFTER HEADING      00526001
+         LR    R10,R7                                                   00527001
+         C     R7,AITAB                ALL VAR PROCESSED ?              00528001
+         BE    ENDBLOCK                YES                              00529001
+         CLI   5(R7),X'2B'             HEAD OR CONTINUATION LINE ?      00530001
+         BE    ENDVAR2                                                  00531001
+TESTNXT  LA    R10,11(,R10)            GET NEXT VAR                     00532001
+         C     R10,AITAB               ALL VAR COMPARED ?               00533001
+         BE    TESTVAR                                                  00534001
+         CLI   5(R10),X'2B'            HEAD OR CONTINUATION LINE ?      00535001
+         BE    TESTNXT                 YES, SKIP THAT LINE              00536001
+         CLC   0(6,R7),0(R10)          COMPARE CURRENT LOWEST - NEW ?   00537001
+         BL    TESTNXT                 CURRENT LOWEST STILL LOW         00538001
+         LR    R7,R10                  NO, SHIFT R7 TO NEW              00539001
+         B     TESTNXT                                                  00540001
+*                                                                       00541001
+*        TESTVAR                                                        00542001
+*                                                                       00543001
+*        CHECKS THE INTERNAL NAME TO FIND TYPE AND MOVES                00544001
+*        CHARACTERISTICS TO WORKAREA                                    00545001
+*                                                                       00546001
+TESTVAR  TM    6(R7),X'91'             ALL PURPOSE IDENTIFIER ?         00547001
+         BO    ENDVAR                  YES                              00548001
+         TM    7(R7),X'03'             TYPE ?                           00549001
+         BO    BOL                     TYPE=BOOLEAN                     00550001
+         BZ    BOLA                    NOT TYPE                         00551001
+         TM    7(R7),X'01'             INTEGER OR REAL ?                00552001
+         BZ    TESTVARA                                                 00553001
+         MVI   WORK+7,C'I'             INTEGER                          00554001
+         B     BOLA                                                     00555001
+*                                                                       00556001
+TESTVARA MVI   WORK+7,C'R'             REAL                             00557001
+         B     BOLA                                                     00558001
+*                                                                       00559001
+BOL      MVI   WORK+7,C'B'             BOOLEAN                          00560001
+BOLA     TM    7(R7),X'0C'                                              00561001
+         BZ    TESTPROC                                                 00562001
+         BO    SWITCH                                                   00563001
+         TM    7(R7),X'08'             ARRAY OR LABEL ?                 00564001
+         BZ    ARRAY                                                    00565001
+         MVI   WORK+8,C'L'             LABEL                            00566001
+TESTPROC TM    7(R7),X'C0'                                              00567001
+         BO    PROCEDUR                                                 00568001
+         BZ    FORMAL                                                   00569001
+         TM    7(R7),X'40'                                              00570001
+         BZ    FORMAL                                                   00571001
+         MVI   WORK+11,C'C'            CODE PROCEDURE                   00572001
+         B     PROCEDUR                                                 00573001
+*                                                                       00574001
+FORMAL   TM    7(R7),X'30'             SPECIFIED IDENTIFIER ?           00575001
+         BO    ENDVAR                                                   00576001
+         BZ    ENDVAR                                                   00577001
+FORMALC  NI    BITS1,PROCOFF           RESET PROCEDURE BIT              00578001
+         TM    6(R7),X'01'                                              00579001
+         BZ    FORMALA                                                  00580001
+         MVI   WORK+8,C'T'             STRING                           00581001
+FORMALA  TM    7(R7),X'10'             NAME OR VALUE CALL ?             00582001
+         BZ    FORMALB                                                  00583001
+         MVI   WORK+10,C'N'            NAME                             00584001
+         B     ENDVAR                                                   00585001
+*                                                                       00586001
+FORMALB  MVI   WORK+10,C'V'            VALUE                            00587001
+         B     ENDVAR                                                   00588001
+*                                                                       00589001
+SWITCH   MVI   WORK+8,C'S'             SWITCH                           00590001
+         B     CONVERT2                CONVERT NUMBER OF COMPONENTS     00591001
+*                                                                       00592001
+PROCEDUR MVI   WORK+9,C'P'             PROCEDURE                        00593001
+         OI    BITS1,PROCBIT           SET PROCEDURE BIT                00594001
+         B     CONVERT2                CONVERT NUM OF PARAMETERS        00595001
+*                                                                       00596001
+ARRAY    MVI   WORK+9,C'A'             ARRAY                            00597001
+*                                                                       00598001
+*        CONVERT2                                                       00599001
+*                                                                       00600001
+*        ENTERED FOR PROCEDURE, ARRAY AND SWITCH CONVERTS THE           00601001
+*        NUMBER OF PARAMETERS, DIMENSIONS OR COMPONENTS TO              00602001
+*        DECIMAL FORM AND PUTS IT IN WORK                               00603001
+*        FOR ARRAY OR SWITCH THE COUNTER IS FIRST INCREASED BY          00604001
+*        ONE TO GET THE REAL VALUE.                                     00605001
+*                                                                       00606001
+CONVERT2 TM    7(R7),X'30'                                              00607001
+         BM    FORMALC                                                  00608001
+         IC    R3,9(,R7)                                                00609001
+         SRA   R3,4                    SWITCH OR PROCEDURE              00610001
+         TM    BITS1,PROCBIT           TEST IF PROC PARAMETERS          00611001
+         BO    *+8                     YES                              00612001
+         LA    R3,1(,R3)               NO, INCREASE DIM COUNTER         00613001
+         NI    BITS1,PROCOFF           TO GIVE CORRECT VALUE            00614001
+         BAL   R12,CONVERT             CONVERT IT TO DECIMAL            00615001
+         MVC   WORK+13(2),SAVE+2       AND MOVE IT OUT                  00616001
+         B     FORMAL                                                   00617001
+*                                                                       00618001
+*        CONVERT                                                        00619001
+*                                                                       00620001
+*        CONVERTS FROM HEXADECIMAL TO DECIMAL                           00621001
+*        USED FOR LN, DISP AND PBN TO BE WRITEN OUT                     00622001
+*                                                                       00623001
+CONVERT  CVD   R3,DOUBLE               CONVERT TO DECIMAL               00624001
+         UNPK  SAVE(4),DOUBLE+5(3)     UNPACK                           00625001
+         OI    SAVE+3,X'F0'            MAKE PRINTABLE                   00626001
+         BR    R12                     RETURN                           00627001
+*                                                                       00628001
+*        PRINTITB                                                       00629001
+*        PRINTS A LINE, SAVES NEW PRINTAREA ADDR, RESETS R5             00630001
+*                                                                       00631001
+PRINTITB STM   R14,R15,SAVE1                                            00632001
+         L     R15,PRTRTADD            PRINT A RECORD                   00633001
+         BALR  R14,R15                                                  00634001
+         ST    R1,APRNTAR              SAVE ADDR OF NEXT PRINT AREA     00635001
+         LM    R14,R15,SAVE1                                            00636001
+         SR    R5,R5                   RESET R5                         00637001
+         BR    R12                     RETURN                           00638001
+*                                                                       00639001
+*        ENDVAR                                                         00640001
+*                                                                       00641001
+*        MOVES EXTERNAL NAME TO WORK, TRANSLATES IT                     00642001
+*        CONVERTS LN OR DISP AND MOVES THAT TO WORK                     00643001
+*        MOVES WORK TO CURRENT PRINTAREA WITH AN EXECUTE MVC            00644001
+*        INCREASES R5 AND CHECKS IF ONE LINE HAS BEEN FILLED UP         00645001
+*        IN THAT CASE - PRINTS THAT LINE                                00646001
+*        SHIFTS AWAY THE NOW PROCESSED VAR AND STORES THE NEW           00647001
+*        ENDING ADDR OF THE BLOCK IN AITAB                              00648001
+*        RETURNS TO PROCESS NEXT VAR                                    00649001
+*                                                                       00650001
+ENDVAR   MVC   WORK(6),0(R7)           MOVE EXTERNAL NAME               00651001
+         TR    WORK(6),TRINTEXT                                         00652001
+         MVC   SAVE2(2),9(R7)          MOVE                             00653001
+         UNPK  SAVE3,SAVE2             CONVERT DISP OR LABEL NUMBER     00654001
+         TR    SAVE3+1(3),TAB-240      TO BE WRITTEN OUT                00655001
+         MVC   WORK+16(3),SAVE3+1                                       00656001
+         EX    R0,MOVEVAR(R5)          MOVE OUT WORK TO PRINT AREA      00657001
+         MVI   WORK,C' '               CLEAR WORK                       00658001
+         MVC   WORK+1(L'WORK-1),WORK                                    00659001
+         LA    R5,8(,R5)                                                00660001
+         C     R5,KF24                 TIME TO PRINT ?                  00661001
+         BNE   ENDVAR2                 NO                               00662001
+         BAL   R12,PRINTITB            YES, CALL FOR PRINT ROUTINE      00663001
+ENDVAR2  L     R10,AITAB                                                00664001
+         LA    R12,12(,R7)             LEN TO MOVE ITAB UP TO           00665001
+         C     R12,AITAB               NOTHING TO MOVE ?                00666001
+         BNH   ENDVAR3                                                  00667001
+         ST    R7,AITAB                STORE ADDR OF CURRENT AS ENDADDR 00668001
+         B     GETNVAR                                                  00669001
+*                                                                       00670001
+ENDVAR3  SR    R10,R12                 CALCULATE NEW END ADDR OF THE    00671001
+         LA    R12,1(R10,R7)           BLOCK AND STORE IT IN AITAB      00672001
+         ST    R12,AITAB                                                00673001
+COMPARE  C     R10,KF256                                                00674001
+         BNH   EX1                                                      00675001
+         MVC   0(256,R7),11(R7)        TRANSFER A 256 BYTE SECTION      00676001
+         LA    R7,256(,R7)             OF THE BLOCK AT THE TIME         00677001
+         S     R10,KF256                                                00678001
+         B     COMPARE                                                  00679001
+*                                                                       00680001
+EX1      EX    R10,MOVEITAB            MOVE LAST PARTIAL SECTION        00681001
+         B     GETNVAR                                                  00682001
+*                                                                       00683001
+*        ENDBLOCK                                                       00684001
+*                                                                       00685001
+*        PRINTS LAST LINE OF BLOCK, IF NEEDED                           00686001
+*        EXITS TO GETPB IF ANY BLOCK LEFT TO BE PROCESSED               00687001
+*        OTHERWISE A FREEMAIN IS DONE AND LINK TO IEX21                 00688001
+*                                                                       00689001
+ENDBLOCK C     R5,KF0                  VAR LEFT TO BE WRITTEN OUT ?     00690001
+         BE    *+8                                                      00691001
+         BAL   R12,PRINTITB                                             00692001
+         LA    R12,1(,R14)                                              00693001
+         CH    R12,PBN                 ALL BLOCKS PROCESSED ?           00694001
+         BNH   GETPB                   NO, TAKE NEXT                    00695001
+SLUT     L     R1,ITAB20S              ITAB AREA                        00696001
+         LA    R1,1024(0,R1)           AND ATAB AREA ARE MADE           00697001
+         LR    R0,R1                   FREEMAIN FOR                     00698001
+         L     R1,AREALOC                                               00699001
+*                                                                       00700001
+         FREEMAIN R,LV=(0),A=(1)                                        00701001
+*                                                                       00702001
+SLUT2    XCTL  EP=IEX21000                                              00703001
+*                                                                       00704001
+*        HEADING LINES                                                  00705001
+*                                                                       00706001
+HEAD1    DC    C'IDENTIFIER TABLE'                                      00707001
+*                                                                       00708001
+HEAD2    DC    C'PBN SC    PBN      NAME   TYPE  DM DSP       NAME   TYX00709001
+               PE  DM DSP       NAME   TYPE  DM DSP'                    00710001
+*                                                                       00711001
+HEAD3    DC    C'          SURR                  PR LN                 X00712001
+                   PR LN                     PR LN '                    00713001
+*                                                                       00714001
+SCSAVE   DC    H'0'                    SAVE SEMICOLON COUNTER           00715001
+KF256    DC    F'256'                  USED BY MOVE LOOP                00716001
+SAVE2    DC    C'000'                  USED FOR CONVERSION              00717001
+SAVE3    DC    XL5'00'                                                  00718001
+DOUBLE   DC    D'0'                                                     00719001
+MOVEITAB MVC   0(1,R7),11(R7)          USED BY ENDVAR                   00720001
+WORK     DC    CL30' '                 USED TO BUILD PRINT RECORD       00721001
+KF4095   DC    F'4095'                 STORAGE ALLOCATION MAXIMUM       00722001
+*                                                                       00723001
+MOVEVAR  MVC   19(27,R1),WORK          USED TO SORT REC TO BE PRINTED   00724001
+         CNOP  0,4                                                      00725001
+         MVC   45(27,R1),WORK                                           00726001
+         CNOP  0,4                                                      00727001
+         MVC   71(19,R1),WORK                                           00728001
+*                                                                       00729001
+KF24     DC    F'24'                   USED BY ENDVAR                   00730001
+FPLEN    DC    H'8'                    4 = SHORT PREC, 8 = LONG PREC    00731001
+*                                      INCREASE VALUE DURING            00732001
+*                                      STORAGE ALLOCATION               00733001
+*                                                                       00734001
+*        TRANSLATE FOR INTERNAL TO EBCDIC CODE                          00735001
+*                                                                       00736001
+TRINTEXT DS    0CL96                                                    00737001
+         DC    C' '                                                     00738001
+         DC    47C')'                                                   00739001
+         DC    C'0123456789'                                            00740001
+         DC    6C')'                                                    00741001
+         DC    C'ABCDEFGHIJKLMNOPQRSTUVWXYZ$_#@))'                      00742001
+*                                                                       00743001
+*        FOR PRINTABLE HEXADECIMAL                                      00744001
+*                                                                       00745001
+TAB      DC    C'0123456789ABCDEF'                                      00746001
+KA11     DC    AL2(11)                                                  00747001
+*                                                                       00748001
+         LTORG                                                          00749001
+*                                                                       00750001
+WORKAREA DSECT                                                          00751001
+         COPY  WORKAREA                                                 00752001
+KF0      DS    F                  ZERO CONSTANT                         00753001
+SAVE     DS    F                                                        00754001
+SAVE1    DS    4F                                                       00755001
+APBTAB2  DS    A                  START ADDR OF PBTAB2                  00756001
+ATABAD   DS    A                  START ADDR OF ATAB                    00757001
+DPC      DS    F                  SAVE AREAS FOR R3, R4, R5 AND R6      00758001
+WPC      DS    F                                                        00759001
+HPC      DS    F                                                        00760001
+BPC      DS    F                                                        00761001
+AITAB    DS    F                  ITAB ADDR                             00762001
+APRNTAR  DS    A                  ADDR OF CURRENT PRINTAREA             00763001
+AREALOC  DS    A                  ADDR OF GETMAIN POOL                  00764001
+SAVEPB   DS    F                  COUNTS NO OF BLOCKS READ              00765001
+LENCOUNT DS    H                  SAVES LENGTH OF BLOCK                 00766001
+BITS1    DS    C                                                        00767001
+PROCBIT  EQU   X'02'              PROCEDURE IS PROCESSED                00768001
+PROCOFF  EQU   X'FD'                                                    00769001
+*                                                                       00770001
+*        REGISTER EQUATES                                               00771001
+*                                                                       00772001
+         IEZREGS                                                        00773001
+*                                                                       00774001
+         END   IEX20000                                                 00775001

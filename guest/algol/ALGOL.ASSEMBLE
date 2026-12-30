@@ -1,0 +1,41 @@
+* CMS command. R1 addresses the eight-byte tokens ALGOL and fn.
+* A private save area is safe because each job loads its own copy.
+ALGOL    CSECT
+         USING ALGOL,12
+         LR    12,15
+         ST    14,BACK
+         CLI   8(1),X'FF'
+         BE    USAGE
+         CLI   16(1),X'FF'
+         BNE   USAGE
+         MVC   SOURCE+16(8),8(1)
+         MVC   LISTING+16(8),8(1)
+         MVC   OBJECT+16(8),8(1)
+         LA    1,SOURCE
+         SVC   237
+         LTR   15,15
+         BNZ   DONE
+         LA    13,SAVEA
+         SR    1,1
+         LINK  EP=IEX00000
+         ST    15,RESULT
+         LA    1,LISTING
+         SVC   237
+         LTR   15,15
+         BNZ   DONE
+         L     15,RESULT
+         LTR   15,15
+         BNZ   DONE
+         LA    1,OBJECT
+         SVC   237
+         B     DONE
+USAGE    LA    15,8
+DONE     L     14,BACK
+         BR    14
+BACK     DS    F
+RESULT   DS    F
+SAVEA    DS    18F
+SOURCE   DC    CL8'READ80',CL8'SYSIN',CL8' ',CL8'ALGOL',CL8'A'
+LISTING  DC    CL8'PRINT',CL8'SYSPRINT',CL8' ',CL8'LISTING',CL8'A'
+OBJECT   DC    CL8'DECK',CL8'SYSLIN',CL8' ',CL8'TEXT',CL8'A'
+         END   ALGOL

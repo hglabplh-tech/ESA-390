@@ -1,0 +1,78 @@
+ESA390 0.83.0 verification — 2026-12-30
+Base ESA829-Full.zip SHA256 ff12344bb7bd577f21abfe67dad6807e0716609a6e6932064a14fde4af470f66
+Release JAR SHA256 972f61e2197c6b074c2ff9dbffd35c82d589e3c7f468989bf142ef7341d4817a
+Linux x86_64, Java 21, Xvfb desktop 1920x1080. No native macOS or Windows test.
+All disk and spool tests used isolated fixtures. No production state was mounted.
+The suites overlap. Do not sum the counts.
+
+Full graphical regression
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+
+Additional checks
+Five-window Robot: {:test 1, :pass 21, :fail 0, :error 0}
+FILELIST Robot: {:test 1, :pass 5, :fail 0, :error 0}
+Keyboard, XEDIT and FILELIST: {:test 13, :pass 749, :fail 0, :error 0}
+TLS: ['Ran 28 tests containing 260 assertions.', '0 failures, 0 errors.']
+Administration: ['Ran 6 tests containing 120 assertions.', '0 failures, 0 errors.']
+Two terminals disconnected without errors [5001 5002]
+GUI RELEASE and HELP passed
+30-file shared directory, redirected aliases and persisted modes passed
+CLI to CMS private round trip passed
+SPIE transfer, missing LOAD/DELETE, storage errors, EODAD and fallback disable passed
+Both fixed-card guide examples passed
+Backup and restore: 14 volumes. Original files unchanged. Corruption was rejected.
+An early FILELIST Robot run timed out waiting for the PF6 confirmation.
+The repeat, final release run and keyboard suite passed unchanged. No change
+was made to the key assignments. The intermittent cause is undetermined.
+
+Rebuild and guest execution
+14 compiler units assembled and linked in 10 groups. Three reference decks checked.
+33 runtime sources and four macro members extracted. IHIFSA subset linked.
+No claim of complete runtime compatibility. See ALGOL-830.md.
+ALGOL.MODULE {:rc 0}
+IHIFSAIN.TEXT {:rc 0}
+ALGOL.ASSEMBLE {:rc 0}
+[ALGOL MODULE P]
+MINIMAL {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 3244, :pc 75700, :halted? true, :rc 0}
+MINIMAL START 0 147
+MINIMAL RUN MINIMAL 0 147
+ASSIGN {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 4129, :pc 75700, :halted? true, :rc 0}
+ASSIGN START 0 152
+ASSIGN RUN ASSIGN 0 152
+REAL {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [4.0000004768371584251696049250313080847263336181640625M 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 4936, :pc 75700, :halted? true, :rc 0}
+REAL START 0 154
+REAL RUN REAL 0 154
+LOOP {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 7795, :pc 75700, :halted? true, :rc 0}
+LOOP START 0 295
+LOOP RUN LOOP 0 295
+INVALID {:gpr [0 500 0 0 0 0 0 0 0 0 0 0 256 388 75700 8], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 2581, :pc 75700, :halted? true, :rc 8}
+
+Values before block exit
+assign [1 0] RC 0
+loop [11 55] RC 0
+real [1101004800 0] RC 0
+
+Installation and actual CMS-to-MVS job
+USE UPLOAD STAGE {:rc 0}
+UPLOAD ALGINST EXEC A TEXT ALGINST.EXEC {:rc 0}
+UPLOAD ALGLOOP JCL C TEXT ALGLOOP.JCL {:rc 0}
+{:rc 0, :result 0, :output [IHIFSAIN.TEXT RC=0 ALGOL.ASSEMBLE RC=0 ALGMVS.ASSEMBLE RC=0 ALGMVS.MODULE RC=0 ALGOL.MODULE RC=0], :variables {FILE ALGOL.MODULE, FILES.5 ALGOL.MODULE, FILES.4 ALGMVS.MODULE, CMDRESULT.0 0, FT MODULE, RC 0, CODE 0, ALIAS STAGE, FN ALGOL, FILES.2 ALGOL.ASSEMBLE, I 6, FILES.1 IHIFSAIN.TEXT, FILES.3 ALGMVS.ASSEMBLE}, :steps 1274, :language :rexx}
+MVS READY RES830
+{:id 1, :name ALGLOOP}
+{:id 1, :name ALGLOOP, :active false, :rc 0, :steps [{:step BUILD, :pgm ALGMVS, :rc 0, :instructions 7773} {:step GO, :pgm LOADER, :rc 0, :instructions 295}]}
+
+Boot volumes and virtual devices
+../fba830/MIXED.fba {NUCLEUS 0, CMAIN 1088} entry 0 bytes 1184
+../fba830/CARDS.fba {DEVICES 0} entry 0 bytes 156
+../fba830/NATIVE.fba {CMAIN 0} entry 0 bytes 644
+../fba830/SHELL.fba {CONSOLE 0, CMAIN 3184} entry 0 bytes 3328
+OSONE {:gpr [42 0 0 0 0 0 0 0 0 0 0 0 1088 0 1184 42], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 29, :pc 28, :halted? true, :rc 42}
+OSTWO {:gpr [1 76 15 1 1 0 3 0 0 0 0 0 0 0 156 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 36, :pc 70, :halted? true, :rc 0}
+OSTHREE {:gpr [1 0 14 1 4 0 0 0 0 0 0 0 0 0 644 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 116, :pc 506, :halted? true, :rc 0}
+Console {:gpr [3 1136 243 243 0 0 0 0 0 0 0 0 3184 0 3328 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 90, :pc 3292, :halted? true, :rc 0}
+
+Each FBA was assigned read-only at 280. Tests checked rejection of writes,
+abc card content in all three queues (uppercase), nested SVC return, vector
+cleanup and console Enter/PF3. Console input used the virtual terminal API.
+The 5-window Robot suite is separate. No real channel hardware was tested.

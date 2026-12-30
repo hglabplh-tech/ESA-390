@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.cards :as cards] [esa390.os-phases :as phases] [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.os-monitor :as os] [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -1488,6 +1488,60 @@
     {:rc 0 :output files :cards (count (module/cards deck))}))
 
 
+(defn- ^{:static true :edit "2026-12-30"} disk-snapshot
+  "Read one validated CMS mapping for a multi-member assembler or binder operation."
+  [cp tok mode]
+  (let [[addr original] (ensure! (get-in (session cp tok) [:modes mode]) "Mode not accessed")]
+    (ensure! (= original (mapping cp tok addr)) "Mapping changed, ACCESS again")
+    (fs/operate original :snapshot nil nil)))
+
+
+(defn- ^{:static true :edit "2026-12-30"} build-output!
+  "Protect pre-existing build targets unless the caller explicitly requests replacement."
+  [cp tok n ft mode policy data]
+  (let [id (str (name! n) " " ft " " mode)]
+    (ensure! (#{"NEW" "REPLACE"} policy) "Expected NEW or REPLACE")
+    (when (= policy "NEW")
+      (ensure! (empty? (cms-command cp tok (str "FILELIST " id))) (str "Target exists " id)))
+    (cms-command cp tok (str "WRITE " id) data)
+    {:rc 0 :output [id]}))
+
+
+(defn- ^{:static true :edit "2026-12-30"} fixed-member!
+  "Assemble historical fixed cards with explicit macro preludes and COPY resolution on one disk."
+  [cp tok [source mode _ target dest policy & prelude]]
+  (let [files (disk-snapshot cp tok mode)
+        get-text (fn [id] (fs/member-text (ensure! (get files id) (str "Missing member " id))))
+        library (fn [type]
+                  (into {} (for [id (keys files) :let [[member ft] (s/split id #" ")] :when (= ft type)]
+                             [member (delay (cards/preprocess (get-text id) :fixed))])))
+        input (s/join "\n" (map #(s/trimr (get-text %))
+                                (concat (map #(str (name! %) " MACRO") prelude)
+                                        [(str (name! source) " ASSEMBLE")])))
+        image (asm/assemble input {:source-format :fixed :legacy-ex true
+                                   :copies (merge (library "ASSEMBLE") (library "MACRO") (library "COPY"))})
+        deck (module/object-file (name (:section image)) image)]
+    (build-output! cp tok target "TEXT" dest policy deck)))
+
+
+(defn- ^{:static true :edit "2026-12-30"} bind-groups!
+  "Bind private TEXT groups from a CMS BIND file. Each group exports its entry and selected aliases."
+  [cp tok id source work capacity]
+  (let [spec (cms-command cp tok (str "TYPE " (name! id) " BIND " source))
+        files (disk-snapshot cp tok work)
+        read-text (fn [n] (fs/member-text (ensure! (get files (str (name! n) " TEXT"))
+                                                  (str "Missing TEXT " n " " work))))
+        groups (for [line (s/split-lines spec) :let [line (s/trim (s/upper-case line))]
+                     :when (not (or (empty? line) (s/starts-with? line "*")))
+                     :let [[members aliases] (s/split line #"/" 2)
+                           [entry & names] (s/split (s/trim members) #"\s+")]]
+                 (do (ensure! (seq names) "BIND requires an entry and at least one member")
+                     {:name (name! entry) :decks (mapv read-text names)
+                      :exports (when aliases (mapv name! (s/split (s/trim aliases) #"\s+")))}))]
+    (ensure! (seq groups) "Empty BIND file")
+    (new-load cp tok id (phases/link groups capacity))))
+
+
 (defn- ^{:static true :edit "2026-12-20"} loader!
   "Processes the CMS loading commands."
   [cp tok line]
@@ -1497,7 +1551,18 @@
         me (session cp tok)
         capacity (count (get-in me [:cpu :memory]))]
     (ensure! (not (:busy me)) "CPU busy")
-    (case op
+    (cond
+      (and (= op "ASSEMBLE") (= "(LEGACY" (second opts)))
+      (fixed-member! cp tok (cons a opts))
+      (and (= op "LOAD") (= "(PHASES" (first opts)))
+      (do (ensure! (= 3 (count opts)) "LOAD name (PHASES source-mode work-mode")
+          (bind-groups! cp tok a (second opts) (last opts) capacity))
+      (and (= op "GENMOD") (= 2 (count opts)) (#{"(NEW" "(REPLACE"} (last opts)))
+      (let [image (ensure! (:loaded me) "LOAD first")]
+        (ensure! (and (:binary? image) (= a (:name image))) "Expected matching binary LOAD")
+        (build-output! cp tok a "MODULE" (first opts) (subs (last opts) 1) (module/encode image)))
+      :else
+      (case op
       "ASSEMBLE" (assemble-file! cp tok line)
       "LOAD" (let [fmt (some-> (last args) (s/replace #"[()]" ""))
                    explicit? (and (some-> (last args) (s/starts-with? "("))
@@ -1522,7 +1587,7 @@
                      (if ir?
                        (do (ensure! (= 1 (count names)) "LOAD name (IR")
                            (module/read-ir (read-deck a) capacity))
-                       (module/link-runtime decks capacity))))))
+                       (module/link-runtime (module/autolink decks read-deck) capacity))))))
       "LOADMOD" (do (ensure! (empty? args) "LOADMOD name")
                     (new-load cp tok (name! a) (module/read-module (cms-read cp tok a "MODULE") capacity)))
       ("MODUL" "MODULE" "GENMOD")
@@ -1533,7 +1598,7 @@
             target (name! (or a (:name image))) mode (or (first opts) "A")]
         (ensure! (and (<= (count opts) 1) (re-matches #"[A-Z]" mode)) "GENMOD [name [mode]]")
         (cms-command cp tok (str "WRITE " target " MODULE " mode) (module/encode image))
-        {:name target :type :module :mode mode :size (count (:bytes image)) :rc 0}))))
+        {:name target :type :module :mode mode :size (count (:bytes image)) :rc 0})))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} cms-run
@@ -2072,6 +2137,32 @@
       (cli/execute! dispatch line))))
 
 
+(declare io!)
+
+
+(defn- ^{:static true :edit "2026-12-30"} boot-fba!
+  "Load a bounded, absolute guest image from a mapped disk. A failed validation leaves memory untouched."
+  [cp tok address]
+  (let [a (dev address)]
+    (locking cp
+      (let [me (session cp tok)
+            {:keys [kind length]} (mapping cp tok a)
+            _ (ensure! (and (= kind :fba) (not (:busy me))) "Idle VM and an FBA disk required")
+            block #(io! cp tok a :read-block %)
+            head (block 0)
+            _ (ensure! (= [69 83 65 66 79 79 84 49] (subvec head 0 8)) "No ESABOOT1 header")
+            size (guest-cc/number-of (subvec head 8 12))
+            entry (guest-cc/number-of (subvec head 12 16))
+            blocks (quot (+ size 511) 512)
+            capacity (count (get-in me [:cpu :memory]))]
+        (ensure! (and (<= 2 size (- capacity 256)) (< blocks length)) "Invalid boot image length")
+        (let [image (module/validate {:binary? true :boot? true :entry entry :symbols {}
+                                      :bytes (vec (take size (mapcat block (range 1 (inc blocks)))))} capacity)]
+          (swap! (:live cp) assoc-in [tok :cpu] (fresh capacity))
+          (new-load cp tok "BOOT" image))))
+    (start-loaded cp tok "*" a)))
+
+
 (defn- ^{:static true :edit "2026-12-21"} route!
   "Select a guest first. CP fallback accepts only known host verbs."
   [cp tok line & [vars]]
@@ -2081,6 +2172,8 @@
         guest #(process-command! cp tok %)]
     (cond
       (cmd/password-request line) (throw (ex-info "Use PASSWORD userid at the terminal with a protected password prompt" {:rc 5}))
+      (and (= raw "CP") (re-matches #"(?i)IPL\s+[0-9A-F]{3}" (or tail "")))
+      (boot-fba! cp tok (s/upper-case (last (s/split tail #"\s+"))))
       (= raw "CP") (locked-command! cp tok tail)
       (= raw "CMS") (cms-line! cp tok (or tail "") vars)
       (= raw "MVS") (if (= system :mvs) (guest (or tail ""))
@@ -2431,6 +2524,119 @@
           (done (assoc state :response {:error (.getMessage e)}) rc))))))
 
 
+(defn- ^{:static true :edit "2026-12-30"} disk-dd
+  "SVC 237 transfers one named CMS file between the caller's disks and its job-local DD map."
+  [cp tok output c _]
+  (try
+    (locking cp
+      (let [p (guest-cc/reg c 1)
+            decode #(String. (byte-array (map unchecked-byte %)) (esa390.CodePage/name))
+            field #(s/trim (decode (guest-cc/read-b c (+ p %) 8)))
+            [op dd fnm ft fm] (mapv field [0 8 16 24 32])
+            id (str (name! fnm) " " (name! ft) " " fm)
+            _ (ensure! (re-matches #"[A-Z]" fm) "Expected a disk mode")
+            records (get @(:os-dd c) (name! dd))]
+        (if (= op "READ80")
+          (let [lines (s/split-lines (cms-command cp tok (str "TYPE " id)))
+                card (fn [line]
+                       (let [v (term/ebcdic (format "%-80s" line))]
+                         (ensure! (and (= 80 (count v)) (= line (s/trimr (decode v)))) "Invalid FB80 input")
+                         v))]
+            (swap! (:os-dd c) assoc dd (mapv (comp card s/trimr) lines)))
+          (do
+            (assert-writable! cp tok id)
+            (ensure! (seq records) "Empty DD")
+            (ensure! (empty? (cms-command cp tok (str "FILELIST " id))) (str id " already exists"))
+            (cms-command cp tok (str "WRITE " id)
+              (case op
+                "PRINT" (s/join "\n" (map (comp s/trimr decode) records))
+                "DECK" (let [deck (module/text-file (mapcat identity records))]
+                         (module/cards deck) deck)
+                (throw (ex-info "Invalid DD request" {})))))))
+      (guest-cc/put-r c 15 0))
+    (catch Exception e
+      (swap! output conj (str "DD transfer failed - " (.getMessage e)))
+      (guest-cc/put-r c 15 12))))
+
+
+(defn- ^{:static true :edit "2026-12-30"} unit-record
+  "SVC 233 handles bounded EBCDIC records. Reader selection never consumes a spool file."
+  [cp tok c _]
+  (try
+    (locking cp
+      (let [r #(guest-cc/reg c %) n (r 0) p (r 1) device (r 2) index (r 3)
+            uid (:uid (session cp tok)) db @(:state cp)
+            q (case device 12 :reader 13 :punch 14 :printer)
+            lim (if (= q :printer) 132 80)
+            result (fn [s rc len] (-> s (guest-cc/put-r 15 rc) (guest-cc/put-r 0 len)))
+            rows (get-in c [:unit-records device] [])]
+        (ensure! (not (get-in db [:users uid :drained q])) "Device drained")
+        (cond
+          (= q :reader)
+          (let [id (r 4)
+                file (first (sort-by :id (filter #(and (= uid (:owner %)) (= q (:queue %))
+                                                    (not (:held? %)) (or (zero? id) (= id (:id %))))
+                                                  (vals (:spool db)))))
+                line (get (:lines file) index)]
+            (ensure! (and (<= 0 index) (<= 0 n)) "Invalid record request")
+            (if (nil? line) (result c 4 0)
+              (let [data (term/ebcdic line) size (count data)]
+                (if (> size n) (result c 8 size)
+                  (result (-> c (guest-cc/write-b p data) (guest-cc/put-r 4 (:id file))) 0 size)))))
+
+          (= index 1)
+          (do (ensure! (seq rows) "Empty file")
+              (publish-records! cp tok (if (= q :punch) "PUNCH" "PRINT") rows)
+              (result (update c :unit-records dissoc device) 0 (count rows)))
+
+          (= index 2) (result (update c :unit-records dissoc device) 0 0)
+
+          :else
+          (let [_ (ensure! (and (zero? index) (<= 1 n lim) (< (count rows) 10000)) "Bad spool record")
+                v (guest-cc/read-b c p n)
+                line (String. (byte-array (map unchecked-byte v)) (esa390.CodePage/name))]
+            (ensure! (= v (term/ebcdic line)) "Non-roundtrippable record")
+            (result (assoc-in c [:unit-records device] (conj rows line)) 0 n)))))
+    (catch Exception _ (guest-cc/put-r c 15 12))))
+
+
+(defn- ^{:static true :edit "2026-12-30"} vector-service
+  "Enter a boot guest's own service code. Preserve the continuation and condition code per invocation."
+  [c [_ _ _ n :as ir]]
+  (let [base (:guest-vectors c)
+        target (if base (guest-cc/number-of (guest-cc/read-b c (+ base (* 4 n)) 4)) 0)]
+    (cond
+      (= n 235)
+      (let [p (guest-cc/reg c 1)]
+        (ensure! (and (<= 0 p) (zero? (mod p 4))) "Invalid SVC table alignment")
+        (when (pos? p) (guest-cc/read-b c p 1024))
+        (assoc c :guest-vectors (when (pos? p) p)))
+
+      (= n 236)
+      (let [[resume cc] (ensure! (peek (:guest-frames c)) "No SVC continuation")]
+        (swap! (:psw c) assoc :cc cc)
+        (-> c (assoc :next-pc resume) (update :guest-frames pop)))
+
+      (zero? target)
+      ((get (:machine-services c) n (get svc/jump-table n)) c ir)
+
+      :else
+      (do
+        (ensure! (and (even? target) (< target (:guest-limit c))
+                      (< (count (:guest-frames c)) 64)) "Bad SVC vector or nesting limit")
+        (-> c (update :guest-frames conj [(:next-pc c) (:cc @(:psw c))])
+            (assoc :next-pc target))))))
+
+
+(defn- ^{:static true :edit "2026-12-30"} boot-services
+  "Keep guest vectors local to this execution. Ordinary programs keep their normal SVC table."
+  [c image]
+  (if (:boot? image)
+    (assoc c :machine-services (:svc-table c) :guest-frames [] :guest-limit (count (:bytes image))
+             :svc-table (zipmap (range 256) (repeat vector-service)))
+    c))
+
+
 (defn ^{:static true :edit "2026-12-20"} run!
   "Runs the IR with the devices of the registered VM."
   [cp tok ir & [image]]
@@ -2448,6 +2654,7 @@
                                  (ensure! (<= (+ a (count plist)) (count mem)) "No room for PLIST")
                                  (-> (vm/initial-state)
                                      (assoc :memory (reduce-kv #(assoc %1 (+ a %2) %3) mem (vec plist)))
+                                     (assoc :program-locations [(max 4096 (+ a (count plist)))])
                                      (assoc-in [:gpr 1] a)))
                                image
                                (let [{:keys [locations entry bytes]} image
@@ -2473,6 +2680,8 @@
           _ (when-not (allowed?) (swap! (:psw cpu) assoc :problem 1))
           guest (-> cpu (assoc :steps 0 :halted? false :operator-check allowed?)
                     (dissoc :response) cms/install (assoc :cms-execute bridge)
+                    (svc/install 233 (partial unit-record cp tok))
+                    (svc/install 237 (partial disk-dd cp tok output))
                     (svc/install 239 (rxc/service
                                       #(run-script cp tok "REXX" "RXENTRY" (:args image) nil {:image %})
                                       output))
@@ -2484,10 +2693,11 @@
                     (install-terminal cp tok)
                     (os/install #(swap! output conj %) nil (update-keys (:symbols image) name))
                     (svc/install 250 (fn [s i] (virtual-io cp tok s i)))
-                    (svc/install 251 (fn [s i] (virtual-io cp tok s i))))
+                    (svc/install 251 (fn [s i] (virtual-io cp tok s i)))
+                    (boot-services image))
           end (binding [env/*scope* (env/enter tok)]
                 (if (:binary? image) (decode/execute guest image) (vm/run ir {:cpu guest})))]
-      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc end :operator-check :cms-execute :wto :os-dd :os-entries :os-pool :os-pending :os-open :os-pos :os-trap :os-pica :os-interrupt :os-loaded) :svc-table dissoc 4 5 120 238 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
+      (locking cp (session cp tok) (swap! (:live cp) assoc-in [tok :cpu] (update (dissoc (if (:boot? image) (assoc end :svc-table {}) end) :unit-records :machine-services :guest-frames :guest-limit :guest-vectors :operator-check :cms-execute :wto :os-dd :os-entries :os-pool :os-pending :os-open :os-pos :os-trap :os-pica :os-interrupt :os-loaded) :svc-table dissoc 4 5 120 233 237 238 239 242 254 202 244 245 246 247 248 249 250 251 252 253)))
       (cond-> (select-keys end [:response :gpr :fpr :steps :pc :halted?]) (seq @output) (assoc :response @output)))
       (catch Exception e
         (log/record! cp (get-in @(:live cp) [tok :uid]) "ERROR" (str "GUEST " (.getSimpleName (class e))))

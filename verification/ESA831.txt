@@ -1,0 +1,109 @@
+ESA/390 0.83.1 verification — 2026-12-30
+Linux x86_64, JDK 21, Xvfb 1920x1080. No native macOS or Windows test.
+Disposable states only. No user state was supplied or modified.
+SHA-256 of baseline, release JAR and standalone example volume
+1378dc60738dee3ee229fc3f6defe30b7c499120063663ffc719bdd395a4638f  ESA830-Full.zip
+218767c085519585ef577b6eae1c30bee7b28bd927d6d6e43b1cf8add7b0dfe1  rel831/ESA390-0.83.1.jar
+ba7d69d501f0c0f3d215c82337e773ea945a5c00537ff2a7199c898098e7ca84  ESA831C.fba
+
+Full suite with HEADLESS=false, sh tools/test-release.sh
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+
+Additional checks overlap the full suite. Do not add the counts.
+robot
+{:test 1, :pass 21, :fail 0, :error 0}
+filelist-robot
+{:test 1, :pass 5, :fail 0, :error 0}
+keys
+{:test 13, :pass 749, :fail 0, :error 0}
+tls
+Ran 28 tests containing 260 assertions.
+0 failures, 0 errors.
+admin
+Ran 6 tests containing 120 assertions.
+0 failures, 0 errors.
+desktop
+6 launcher checks passed
+gui
+GUI RELEASE and HELP passed
+shutdown
+Two terminals disconnected without errors [5001 5002]
+modes
+30-file shared directory, redirected aliases and persisted modes passed
+cross
+Offline and live permissions, disk allocation and restart passed
+bulk
+Compiled bulk transfer and overwrite protection passed
+services
+SPIE transfer, missing LOAD/DELETE, storage errors, EODAD and fallback disable passed
+examples
+Both fixed-card guide examples passed
+Backup and restore on 14 volumes, including rejection of a corrupted image
+21 matching files excluding metadata and lock
+VM-ADMIN stopped: Integrity failure: main191.fba
+CP READY  /  CMS AVAILABLE
+Original files unchanged
+
+Source collision test. SHA-256 checks after refusal
+:ok
+Existing source differs. No overwrite.
+/tmp/tmp.ddPr4gaq0U/cp.edn: OK
+/tmp/tmp.ddPr4gaq0U/EPROP-191-D00003.fba: OK
+/tmp/tmp.ddPr4gaq0U/EPROP-192-D00004.fba: OK
+/tmp/tmp.ddPr4gaq0U/MAIN-192-D00002.fba: OK
+/tmp/tmp.ddPr4gaq0U/MAIN-193-D00001.fba: OK
+/tmp/tmp.ddPr4gaq0U/main191.fba: OK
+
+Legacy guest boot, console, CMS installation and MVS checks
+OSONE {:gpr [42 0 0 0 0 0 0 0 0 0 0 0 1088 0 1184 42], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 29, :pc 28, :halted? true, :rc 42}
+OSTWO {:gpr [1 76 15 1 1 0 3 0 0 0 0 0 0 0 156 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 36, :pc 70, :halted? true, :rc 0}
+OSTHREE {:gpr [1 0 14 1 4 0 0 0 0 0 0 0 0 0 644 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 116, :pc 506, :halted? true, :rc 0}
+Console {:gpr [3 1136 243 243 0 0 0 0 0 0 0 0 3184 0 3328 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 90, :pc 3292, :halted? true, :rc 0}
+MVS READY RES830
+{:id 1, :name ALGLOOP, :active false, :rc 0, :steps [{:step BUILD, :pgm ALGMVS, :rc 0, :instructions 7773} {:step GO, :pgm LOADER, :rc 0, :instructions 295}]}
+OK
+
+Shared disk contents. All 38 inputs matched their source files
+56 (ALGMVS ASSEMBLE ALGMVS BIND ALGMVS MODULE ALGOL ASSEMBLE ALGOL BIND ALGOL MACRO ALGOL MODULE BUILD EXEC DIAGALL EXEC DIAGDEMO EXEC DSTABLE MACRO FILELIST EXEC FLACT XEDIT FLINIT XEDIT FSACONV MACRO FSAREA MACRO GRAPH EXEC HELLO EXEC HETUNZIP EXEC IEX00 ASSEMBLE IEX10 ASSEMBLE IEX11 ASSEMBLE IEX20 ASSEMBLE IEX21 ASSEMBLE IEX21M ASSEMBLE IEX30 ASSEMBLE IEX31 ASSEMBLE IEX31M ASSEMBLE IEX40 ASSEMBLE IEX50 ASSEMBLE IEX50002 ASSEMBLE IEX50003 ASSEMBLE IEX50004 ASSEMBLE IEX50005 ASSEMBLE IEX50006 ASSEMBLE IEX5000C ASSEMBLE IEX51 ASSEMBLE IEX51M ASSEMBLE IEX60000 ASSEMBLE IEXCGEN MACRO IEXCHAR MACRO IEXENTRY MACRO IHIENTRY MACRO IHIFSA ASSEMBLE IHIFSAIN TEXT ISPFDEMO EXEC KEYSET XEDIT NOTE EXEC OPTIONS ASSEMBLE PROFILE XEDIT RXPANEL EXEC SGIEX001 MACRO STAMP XEDIT WAEXT MACRO WORKAREA MACRO XEDIT EXEC)
+
+CMS-only rebuild, sh verification/rebuild831.sh
+Prior 0.83.0 images were used for comparison only. An initial direct binary
+comparison exposed assembly time differences. Comparison now checks for
+eight timestamps per module and permits the runtime ESD name to be either
+IHIFSA or IHIFSARA. All other decoded content and exports must match.
+Expected RC 8 for duplicate NEW and the INVALID syntax test.
+A conflicting A-disk tutorial was encountered in an early disposable run.
+EXECLOAD pins the intended BUILD EXEC. Never skip this step.
+"/tmp/tmp.3Xhxf5rOgR"
+Installed 38 members in MAIN 193 on B00001
+Preserved original /tmp/tmp.3Xhxf5rOgR/MAIN-193-D00001.fba and /tmp/tmp.3Xhxf5rOgR/cp-1c30cc2e-71d3-4197-bfd0-70b9085f1b66.edn.backup
+/tmp/tmp.3Xhxf5rOgR/MAIN-193-D00001.fba: OK
+Sources already installed
+{:rc 0, :name BUILD, :type EXEC, :mode C}
+[ASSEMBLE OPTIONS OPTIONS TEXT B ASSEMBLE IEX00 IEX00 TEXT B ASSEMBLE IEX10 IEX10 TEXT B ASSEMBLE IEX11 IEX11 TEXT B ASSEMBLE IEX20 IEX20 TEXT B ASSEMBLE IEX21 IEX21 TEXT B ASSEMBLE IEX21M IEX21M TEXT B ASSEMBLE IEX30 IEX30 TEXT B ASSEMBLE IEX31 IEX31 TEXT B ASSEMBLE IEX31M IEX31M TEXT B ASSEMBLE IEX40 IEX40 TEXT B ASSEMBLE IEX50 IEX50 TEXT B ASSEMBLE IEX51 IEX51 TEXT B ASSEMBLE IEX51M IEX51M TEXT B ASSEMBLE ALGOL ALGOL TEXT B ASSEMBLE ALGMVS ALGMVS TEXT B ASSEMBLE IHIFSA IHIFSAIN TEXT C LOAD ALGMVS GENMOD ALGMVS C ALGMVS MODULE C LOAD ALGOL GENMOD ALGOL C ALGOL MODULE C BUILD COMPLETE ON C]
+{:rc 8, :output [ASSEMBLE OPTIONS Target exists OPTIONS TEXT B]}
+{:rc 0, :name BUILD}
+ALGOL MODULE 101196 verified against 830
+ALGMVS MODULE 100917 verified against 830
+IHIFSAIN TEXT 8225 verified against 830
+MINIMAL {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 3244, :pc 75700, :halted? true, :rc 0}
+MINIMAL START 0 147
+MINIMAL RUN MINIMAL 0 147
+ASSIGN {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 4129, :pc 75700, :halted? true, :rc 0}
+ASSIGN START 0 152
+ASSIGN RUN ASSIGN 0 152
+REAL {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [4.0000004768371584251696049250313080847263336181640625M 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 4936, :pc 75700, :halted? true, :rc 0}
+REAL START 0 154
+REAL RUN REAL 0 154
+LOOP {:gpr [0 540 0 0 0 0 0 0 0 0 0 0 256 388 75700 0], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 7795, :pc 75700, :halted? true, :rc 0}
+LOOP START 0 295
+LOOP RUN LOOP 0 295
+INVALID {:gpr [0 500 0 0 0 0 0 0 0 0 0 0 256 388 75700 8], :fpr [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0], :steps 2581, :pc 75700, :halted? true, :rc 8}
+MVS READY RES831
+{:id 1, :name ALGLOOP, :active false, :rc 0, :steps [{:step BUILD, :pgm ALGMVS, :rc 0, :instructions 7773} {:step GO, :pgm LOADER, :rc 0, :instructions 295}]}
+{:rc 0, :name BUILD, :type EXEC, :mode P}
+[ASSEMBLE OPTIONS OPTIONS TEXT B ASSEMBLE IEX00 IEX00 TEXT B ASSEMBLE IEX10 IEX10 TEXT B ASSEMBLE IEX11 IEX11 TEXT B ASSEMBLE IEX20 IEX20 TEXT B ASSEMBLE IEX21 IEX21 TEXT B ASSEMBLE IEX21M IEX21M TEXT B ASSEMBLE IEX30 IEX30 TEXT B ASSEMBLE IEX31 IEX31 TEXT B ASSEMBLE IEX31M IEX31M TEXT B ASSEMBLE IEX40 IEX40 TEXT B ASSEMBLE IEX50 IEX50 TEXT B ASSEMBLE IEX51 IEX51 TEXT B ASSEMBLE IEX51M IEX51M TEXT B ASSEMBLE ALGOL ALGOL TEXT B ASSEMBLE ALGMVS ALGMVS TEXT B ASSEMBLE IHIFSA IHIFSAIN TEXT B LOAD ALGMVS GENMOD ALGMVS B ALGMVS MODULE B LOAD ALGOL GENMOD ALGOL B ALGOL MODULE B BUILD COMPLETE ON B]
+{:rc 8, :output [ASSEMBLE OPTIONS Target exists OPTIONS TEXT B]}
+{:rc 0, :name BUILD}
+Shared and private rebuild passed

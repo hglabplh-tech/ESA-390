@@ -1,0 +1,1131 @@
+         TITLE 'IEX50 - COMPILATION PHASE - CP69'                       00001001
+*                                                                       00002001
+*********************************************************************** 00003001
+*                                                                       00004001
+*        COMPILER PROGRAM - CP69                                        00005001
+*                                                                       00006001
+*********************************************************************** 00007001
+*                                                                       00008001
+*        ARITHMETIC AND RELATIONAL OPERATIONS                           00009001
+*        CONTEXT              EXPRESSION                                00010001
+*        SOURCE OPERATOR      SEE EXPRESSION CONTEXT  MATRIX            00011001
+*        STACK OPERATOR       SEE EXPRESSION CONTEXT  MATRIX            00012001
+*        OPERANDS             TWO OPERANDS                              00013001
+*                                                                       00014001
+         USING CP69,R12                                                 00015001
+CP69     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00016001
+         BZ    GNB2                    NO, BRANCH                       00017001
+         BAL   R4,ARRTEST2                                              00018001
+         TM    1(R9),X'03'             LO ARITHMETIC ?                  00019001
+         BNM   GND2                    NO, BRANCH                       00020001
+         TM    6(R9),X'03'             BLO ARITHMETIC ?                 00021001
+         BNM   GND22                   NO, BRANCH                       00022001
+         TM    COMPFLGS,COMPMODE+SUBSCOPT  SYNTAX + SUBSCRIPT OPT ?     00023001
+         BNZ   GOE11                   NO, BRANCH                       00024001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER LO            00025001
+         LA    R9,5(,R9)               INCREASE R9                      00026001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER BLO           00027001
+         SH    R9,KH5                  DECREASE R9                      00028001
+         TM    1(R9),X'02'             LO REAL ?                        00029001
+         BZ    GOB3                    INTEGER, BRANCH                  00030001
+         TM    6(R9),X'02'             BLO REAL ?                       00031001
+         BZ    HQB1                    INTEGER, BRANCH                  00032001
+HEB1     CLI   0(R10),XFPOWER          OPT POWER ?                      00033001
+         BE    HOB1                    YES, BRANCH                      00034001
+DHEB2    TM    5(R9),X'20'             BLO A VALUE ?                    00035001
+         BO    HFB1                    NO, BRANCH                       00036001
+         TM    5(R9),X'40'             BLO IN A FPR ?                   00037001
+         BO    HEC3                    NO, BRANCH                       00038001
+HEE31    MVZ   UPLACE(1),8(R9)         U=R(BLO)                         00039001
+         LA    R9,5(,R9)                                                00040001
+         BAL   R4,CLFPR                                                 00041001
+         SH    R9,KH5                                                   00042001
+         CLI   0(R10),X'10'                                             00043001
+         BL    HEF2                                                     00044001
+         SH    R7,ONEENTRY                                              00045001
+HEF2     LA    R4,HLD1                                                  00046001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           00047001
+         MVN   UPLACE(1),VPLACE                                         00048001
+         BAL   R4,CLFPR                                                 00049001
+         BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           00050001
+         B     HKD1                                                     00051001
+*                                                                       00052001
+HEC3     TM    5(R9),X'80'             BLO IN A REGISTER ?              00053001
+         BO    HFB1                                                     00054001
+         SH    R7,ONEENTRY             REDUCE P                         00055001
+HFB1     TM    0(R9),X'20'             LO A VALUE ?                     00056001
+         BO    HGD1                    AN ADDR, BRANCH                  00057001
+         TM    0(R9),X'40'             LO IN A FPR ?                    00058001
+         BO    HGB1                    NO, BRANCH                       00059001
+         CLI   0(R10),XFSLASH          OPT / ?                          00060001
+         BNE   HFD2                    NO, BRANCH                       00061001
+         TM    RIR+1,X'0F'                                              00062001
+         BO    HFB11                                                    00063001
+         BAL   R4,ROUTIN11             CALL ROUTINE NUMBER 11           00064001
+         SH    R7,ONEENTRY                                              00065001
+         BAL   R4,CLFPR                                                 00066001
+         SLL   R3,1                                                     00067001
+         SLL   R14,4                                                    00068001
+         OR    R3,R14                                                   00069001
+         SRL   R14,4                                                    00070001
+         STC   R3,HFB12+1                                               00071001
+         STC   R3,UPLACE                                                00072001
+         TM    5(R9),X'20'                                              00073001
+         BO    HFB13                                                    00074001
+         BAL   R4,ROUTINE4             CALL ROUTINE NUMBER 4            00075001
+HFB14    BAL   R2,GENTXTP2             GENERATE 2 BYTES                 00076001
+HFB12    DDR   0,0                     *** GENERATED CODE ***           00077001
+         B     GOE2                                                     00078001
+*                                                                       00079001
+CLFPR    SR    R3,R3                                                    00080001
+         IC    R3,3(R9)                                                 00081001
+         SRL   R3,5                                                     00082001
+         LA    R15,1                                                    00083001
+         SLL   R15,0(R3)                                                00084001
+         STC   R15,HEE3+1                                               00085001
+         XI    HEE3+1,X'FF'                                             00086001
+HEE3     NI    RIR+1,X'00'                                              00087001
+         BR    R4                                                       00088001
+*                                                                       00089001
+HFB13    BAL   R4,ROUTINE2             CALL ROUTINE NUMBER 2            00090001
+         B     HFB14                                                    00091001
+*                                                                       00092001
+HFB11    SR    R14,R14                 STORE LO                         00093001
+         IC    R14,3(R9)                                                00094001
+         STC   R14,UPLACE              U=R(BLO)                         00095001
+         SRL   R14,4                                                    00096001
+         BAL   R4,ROUTIN13             CALL ROUTINE NUMBER 13           00097001
+         TM    5(R9),X'20'             BLO A VALUE ?                    00098001
+         BO    HFF2                    AN ADDR, BRANCH                  00099001
+         BAL   R4,ROUTINE4             CALL ROUTINE NUMBER 4            00100001
+HFG2     BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00101001
+         B     HLD1                                                     00102001
+*                                                                       00103001
+HFF2     BAL   R4,ROUTINE2             CALL ROUTINE NUMBER 2            00104001
+         B     HFG2                                                     00105001
+*                                                                       00106001
+HFD2     MVZ   UPLACE(1),3(R9)         V=R(LO)                          00107001
+         CLI   0(R10),XFASSIGN         OPT .= ?                         00108001
+         BNE   HFD3                    NO, BRANCH                       00109001
+         BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           00110001
+         LA    R9,5(,R9)               INCREASE R9                      00111001
+         BAL   R4,ROUTIN15             CALL ROUTINE NUMBER 15           00112001
+HFC51    SH    R9,KH5                  DECREASE R9                      00113001
+         B     HLD1                                                     00114001
+*                                                                       00115001
+HFD3     MVC   KONSUM(5),0(R9)                                          00116001
+         MVC   0(5,R9),5(R9)                                            00117001
+         MVC   5(5,R9),KONSUM                                           00118001
+         TM    0(R10),X'10'            OPT ARITHMETIC ?                 00119001
+         BO    HFE4                    RELATIONAL, BRANCH               00120001
+HFH3     MVI   SWREL,X'FF'             SWREL=FF                         00121001
+HGG11    TM    0(R9),X'20'             LO A VALUE ?                     00122001
+         LA    R4,HLD1                                                  00123001
+         BO    HFJ3                    AN ADDR, BRANCH                  00124001
+         B     ROUTINE1                                                 00125001
+*                                                                       00126001
+HFJ3     B     ROUTINE3                                                 00127001
+*                                                                       00128001
+HFE4     BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           00129001
+         B     HFH3                                                     00130001
+*                                                                       00131001
+HGB1     TM    0(R9),X'80'             LO IN A REGISTER ?               00132001
+         BO    HGD1                    NO, BRANCH                       00133001
+         SH    R7,ONEENTRY                                              00134001
+HGD1     CLI   0(R10),XFASSIGN         OPT .= ?                         00135001
+         BE    HGD2                    YES, BRANCH                      00136001
+         BAL   R4,ROUTIN11             CALL ROUTINE NUMBER 11           00137001
+         TM    5(R9),X'20'             IS BLO A VALUE                   00138001
+         BZ    HGG1                    YES, BRANCH                      00139001
+         BAL   R4,ROUTINE2             CALL ROUTINE NUMBER 2            00140001
+HGH1     SLL   R14,4                   1=R(BLO)                         00141001
+         STC   R14,UPLACE                                               00142001
+         CLI   0(R10),X'10'            OPT ARITHMETIC ?                 00143001
+         BL    HGG11                   YES, BRANCH                      00144001
+         BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           00145001
+         B     HGG11                                                    00146001
+*                                                                       00147001
+HGG1     BAL   R4,ROUTINE4             ROUTINE NR.4                     00148001
+         B     HGH1                                                     00149001
+*                                                                       00150001
+HGD2     TM    5(R9),X'20'             BLO A VALUE ?                    00151001
+         BO    HJB1                    AN ADDR, BRANCH                  00152001
+         TM    0(R9),X'20'             LO A VALUE ?                     00153001
+         BO    HGB2                    AN ADDR, BRANCH                  00154001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00155001
+         MVC   HJH11+2(2),8(R9)        PREPARE INSTRUCTION              00156001
+         CLC   SPBNST+1(1),7(R9)       DSA OF BLO CDSA  ?               00157001
+         BNE   HGB4                    NO, BRANCH                       00158001
+         OI    HJH11+2,X'A0'           PREPARE INSTRUCTION              00159001
+         B     HJH1                                                     00160001
+*                                                                       00161001
+HGB4     CLI   GPBN+1,X'FF'            GDSA DESTROYED ?                 00162001
+         BE    HGB41                   YES, BRANCH                      00163001
+         CLC   GPBN(1),7(R9)           DSA OF BLO IN GPBN ?             00164001
+         BNE   HGB5                    NO, BRANCH                       00165001
+HGC4     OI    HJH11+2,X'90'           PREPARE INSTRUCTION              00166001
+         B     HJH1                                                     00167001
+*                                                                       00168001
+HGB41    MVI   GPBN+1,0                SFT TO ZERO                      00169001
+HGB5     SR    R1,R1                   PREPARE INSTRUCTION              00170001
+         IC    R1,7(R9)                                                 00171001
+         SLL   R1,3                                                     00172001
+         STH   R1,WORKPL                                                00173001
+         CLI   VPLACE,X'99'            DSA OF LO IN GDSA ?              00174001
+         BE    HGE5                    YES, BRANCH                      00175001
+         MVC   HGA5+2(2),WORKPL                                         00176001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00177001
+HGA5     L     GDSA,0(PBT,0)           *** GENERATED CODE ***           00178001
+         MVC   GPBN(1),7(R9)           STORE NEW GDSA                   00179001
+         B     HGC4                                                     00180001
+*                                                                       00181001
+HGE5     MVC   HGF5+2(2),WORKPL                                         00182001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00183001
+HGF5     L     R14,0(PBT,0)            *** GENERATED CODE ***           00184001
+         OI    HJH11+2,X'E0'           PREPARE INSTRUCTION              00185001
+         B     HJH1                                                     00186001
+*                                                                       00187001
+HGB2     BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            00188001
+         MVC   HJH11+4(2),WPLACE                                        00189001
+         MVZ   HJH11+4(1),VPLACE                                        00190001
+         LA    R9,5(0,R9)              INCREASE R9                      00191001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00192001
+         SH    R9,KH5                  DECREASE R9                      00193001
+         MVC   HJH11+2(2),WPLACE                                        00194001
+         MVZ   HJH11+2(1),VPLACE                                        00195001
+         B     HJH111                                                   00196001
+*                                                                       00197001
+HJB1     LA    R9,5(0,R9)              INCREASE R9                      00198001
+         BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            00199001
+         MVC   HJH11+2(2),WPLACE                                        00200001
+         MVZ   HJH11+2(1),VPLACE                                        00201001
+         SH    R9,KH5                  DECREASE R9                      00202001
+         TM    0(R9),X'20'             LO A VALUE ?                     00203001
+         BO    HJC1                    AN ADDR, BRANCH                  00204001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00205001
+HJH1     MVC   HJH11+4(2),WPLACE                                        00206001
+         MVZ   HJH11+4(1),VPLACE                                        00207001
+HJH111   MVI   HJH11+1,0                                                00208001
+         TM    1(R9),X'03'                                              00209001
+         BO    HJH13                                                    00210001
+         MVI   HJH11+1,X'03'                                            00211001
+         TM    1(R9),X'01'                                              00212001
+         BO    HJH13                                                    00213001
+         LH    R14,ONEENTRY                                             00214001
+         BCTR  R14,0                                                    00215001
+         STC   R14,HJH11+1                                              00216001
+HJH13    BAL   R2,GENTXT6              GENERATE 6 BYTES                 00217001
+HJH11    MVC   0(8,0),0(0)             *** GENERATED CODE ***           00218001
+HLE21    L     R1,ABIG2                R1 -> ABIG2 ENTRY IN CP20        00219001
+         MVI   SWREL,X'00'                                              00220001
+         L     R12,SCPTAB+4*20         R12 -> CP20 FOR ADDRESSABILITY   00221001
+         BR    R1                      BRANCH TO CP20                   00222001
+*                                                                       00223001
+ABIG2    DC    A(BIG2)                                                  00224001
+*                                                                       00225001
+HJC1     MVC   HJC11+2(2),3(R9)                                         00226001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00227001
+HJC11    L     R14,0(CDSA,0)           *** GENERATED CODE ***           00228001
+         MVI   VPLACE,X'E0'                                             00229001
+         B     HJH1                                                     00230001
+*                                                                       00231001
+HKD1     MVC   HKH4+1(1),UPLACE                                         00232001
+         MVI   HKH4,X'2A'                                               00233001
+         CLI   0(R10),XFMINUS          OPT MINUS ?                      00234001
+         BL    HKH41                   OPT PLUS, BRANCH                 00235001
+         BE    HKF2                    OPT MINUS, BRANCH                00236001
+         MVI   HKH4,X'2C'                                               00237001
+         CLI   0(R10),XFSLASH          OPT REAL DIVISION ?              00238001
+         BL    HKH41                   OPT MULTIPLICATION, BRANCH       00239001
+         BE    HKD2                    OPT DIVISION, BRANCH             00240001
+         TM    0(R10),X'10'            OPT RELATIONAL ?                 00241001
+         BO    HKA2                    YES, BRANCH                      00242001
+HKG22    CLI   0(R10),X'04'                                             00243001
+         BE    GOE112                                                   00244001
+HKG2     BAL   R4,SERR2                                                 00245001
+         DC    H'194'                  ERROR 194                        00246001
+*                                                                       00247001
+GOE1     LA    R9,5(,R9)                                                00248001
+GOEZ     STH   R7,WORKPL                                                00249001
+         MVN   3(1,R9),WORKPL                                           00250001
+         MVC   4(1,R9),WORKPL+1                                         00251001
+         OI    0(R9),X'08'                                              00252001
+GOF1     BCT   R10,COMP                CLOP AND COMPARE                 00253001
+HKA2     MVI   HKH4,X'29'              PREPARE INSTRUCTIONS             00254001
+HKH41    BAL   R2,GENTXTP2             GENERATE 2 BYTES                 00255001
+HKH4     ADR   0,0                     *** GENERATED CODE ***           00256001
+         CLI   0(R10),XFEQUAL                                           00257001
+         BL    GOE2                                                     00258001
+IMB1     AH    R7,ONEENTRY                                              00259001
+         STH   R7,WORKPL               CHECK MAX                        00260001
+         BAL   R4,MAXCH                                                 00261001
+         MVC   8(2,R9),WORKPL                                           00262001
+         MVC   IMD2+2(2),WORKPL        PREPARE INSTRUCTION              00263001
+         OI    IMD2+2,X'A0'                                             00264001
+         NI    IMH4+1,X'0F'                                             00265001
+         TM    SWREL,X'FF'                                              00266001
+         BO    INE2                                                     00267001
+         CLI   0(R10),XFLT             OPT < ?                          00268001
+         BL    IME4                    =, BRANCH                        00269001
+         BE    IMG4                    YES, BRANCH                      00270001
+         CLI   0(R10),X'13'                                             00271001
+         BE    IMH41                   BRANCH ON NOT EQUAL              00272001
+         BL    IMC4                    BRANCH ON GREATER                00273001
+         CLI   0(R10),X'15'                                             00274001
+         BE    IMD4                    BRANCH ON NOT LOW                00275001
+         BH    HKG2                    BRANCH ON ERROR                  00276001
+IMF4     OI    IMH4+1,X'D0'            PREPARE INSTRUCTION              00277001
+IMH51    MVC   IMH5+2(2),IMD2+2                                         00278001
+         LA    R2,IMD2                                                  00279001
+         BAL   R14,GENTXTS                                              00280001
+         DC    H'14'                   GENERATE 14 BYTES                00281001
+         OI    6(R9),X'03'             ADJUST R9 ENTRY OF BLO           00282001
+         OI    5(R9),X'40'                                              00283001
+         NI    5(R9),X'5F'                                              00284001
+         B     GOE1                    RETURN                           00285001
+*                                                                       00286001
+IMD2     MVI   0(CDSA),X'01'           *** GENERATED CODE ***           00287001
+         BALR  BRR,0                   *** GENERATED CODE ***           00288001
+IMH4     NOP   8(0,BRR)                *** GENERATED CODE ***           00289001
+IMH5     MVI   0(CDSA),X'00'           *** GENERATED CODE ***           00290001
+HKD2     MVI   HKH4,X'2D'                                               00291001
+         B     HKH41                                                    00292001
+*                                                                       00293001
+HKF2     MVI   HKH4,X'2B'                                               00294001
+         B     HKH41                                                    00295001
+*                                                                       00296001
+IMC4     OI    IMH4+1,X'20'            SET BRANCH CONDITION IN GEN INST 00297001
+         B     IMH51                                                    00298001
+*                                                                       00299001
+IMD4     OI    IMH4+1,X'B0'            SET BRANCH CONDITION IN GEN INST 00300001
+         B     IMH51                                                    00301001
+*                                                                       00302001
+IME4     OI    IMH4+1,X'80'            SET BRANCH CONDITION IN GEN INST 00303001
+         B     IMH51                                                    00304001
+*                                                                       00305001
+IMG4     OI    IMH4+1,X'40'            SET BRANCH CONDITION IN GEN INST 00306001
+         B     IMH51                                                    00307001
+*                                                                       00308001
+IMH41    OI    IMH4+1,X'70'            SET BRANCH CONDITION IN GEN INST 00309001
+         B     IMH51                                                    00310001
+*                                                                       00311001
+INE2     MVI   SWREL,0                 ZERO SWREL                       00312001
+         CLI   0(R10),XFLT             WHICH OPT                        00313001
+         BL    IME4                    =, BRANCH                        00314001
+         BE    IMC4                    <, BRANCH                        00315001
+         CLI   0(R10),X'13'                                             00316001
+         BE    IMH41                   BRANCH ON NOT EQUAL              00317001
+         BL    IMG4                    BRANCH ON GREATER                00318001
+         CLI   0(R10),X'15'                                             00319001
+         BE    IMF4                    BRANCH ON NOT LOW                00320001
+         BH    HKG2                    BRANCH ON ERROR                  00321001
+         B     IMD4                    PREPARE INSTRUCTION              00322001
+*                                                                       00323001
+GNB2     BAL   R4,SERR4                                                 00324001
+         DC    H'162'                  ERROR 162                        00325001
+*                                                                       00326001
+         OI    COMPFLGS,OPERAND        SET OPERAND ON                   00327001
+GNE3     MVC   0(5,R9),API             INSTRUCTION API                  00328001
+         BCT   R10,COMP                CLOPT AND COMPARE                00329001
+GND2     TM    0(R9),APIMASK           LO AN API ?                      00330001
+         BZ    GND21                   LO IS NOT AN API, BRANCH         00331001
+GND3     LA    R9,5(,R9)               INCREASE R9                      00332001
+         B     GNE3                                                     00333001
+*                                                                       00334001
+GND21    BAL   R4,SERR2                                                 00335001
+         DC    H'163'                  ERROR 163                        00336001
+*                                                                       00337001
+         B     GND3                                                     00338001
+*                                                                       00339001
+GND22    TM    5(R9),APIMASK           BLO AN API ?                     00340001
+         BO    GND3                    YES, BRANCH                      00341001
+         BCTR  R10,0                   REDUCE R10                       00342001
+         BAL   R4,SERR2                                                 00343001
+         DC    H'163'                  ERROR  163                       00344001
+         LA    R10,1(,R10)             INCREASE R10                     00345001
+         B     GND3                                                     00346001
+*                                                                       00347001
+GOE11    CLI   0(R10),X'04'            OPT IN STACK INT# DIV ?          00348001
+         BNE   GOE111                  NO, BRANCH                       00349001
+         TM    1(R9),X'02'             LO REAL ?                        00350001
+         BO    GOE112                                                   00351001
+         TM    6(R9),X'02'             BLO REAL ?                       00352001
+         BO    GOE112                  YES, BRANCH                      00353001
+GOE111   TM    0(R10),X'10'            OPT RELATIONAL ?                 00354001
+         BZ    GOE1                    NO, BRANCH                       00355001
+         OI    6(R9),X'03'             ADJUST R9 ENTRY OF BLO           00356001
+         B     GOE1                                                     00357001
+*                                                                       00358001
+GOE2     SR    R14,R14                                                  00359001
+         NI    UPLACE,X'F0'                                             00360001
+         IC    R14,UPLACE                                               00361001
+         SRL   R14,3                                                    00362001
+         LA    R9,5(,R9)                                                00363001
+         ST    R9,RUTR(R14)                                             00364001
+         SRL   R14,1                                                    00365001
+         STH   R14,CIR                                                  00366001
+         SRL   R14,1                                                    00367001
+         LA    R15,1                                                    00368001
+         SLL   R15,0(R14)                                               00369001
+         STC   R15,HEF21+1                                              00370001
+HEF21    OI    RIR+1,X'00'                                              00371001
+         B     GOEZ                                                     00372001
+*                                                                       00373001
+HLD1     MVC   HLJ4+1(1),UPLACE        PREPARE INSTRUCTION              00374001
+         MVN   HLJ4+1(1),VPLACE                                         00375001
+         MVC   HLJ4+2(2),WPLACE                                         00376001
+         MVI   HLJ4,X'6A'                                               00377001
+         CLI   0(R10),XFMINUS          OPT MINUS ?                      00378001
+         BL    HLJ41                   +, BRANCH                        00379001
+         BE    HLF2                    MINUS, BRANCH                    00380001
+         MVI   HLJ4,X'6C'                                               00381001
+         CLI   0(R10),X'03'            DIVISION ?                       00382001
+         BL    HLJ41                                                    00383001
+         BE    HLB2                    YES, BRANCH                      00384001
+         TM    0(R10),X'10'            A RELATIONAL OPT ?               00385001
+         BZ    HKG22                                                    00386001
+         MVI   HLJ4,X'60'                                               00387001
+         CLI   0(R10),XFASSIGN         OPT .= ?                         00388001
+         BE    HLJ41                   YES, BRANCH                      00389001
+HLA2     MVI   HLJ4,X'69'              PREPARE INSTRUCTION              00390001
+HLJ41    BAL   R2,GENTXTP4             GENERATE 4 BYTES                 00391001
+HLJ4     AD    0,0(0,0)                *** GENERATED CODE ***           00392001
+         CLI   0(R10),XFMINUS          OPT MINUS ?                      00393001
+         BE    HLF3                    YES, BRANCH                      00394001
+         CLI   0(R10),XFASSIGN         OPT ASSIGNMENT?                  00395001
+         BE    HLE21                   YES, BRANCH                      00396001
+         TM    0(R10),X'10'            OPT RELATIONAL ?                 00397001
+         BO    IMB1                    NO, BRANCH                       00398001
+         MVI   SWREL,0                                                  00399001
+         B     GOE2                                                     00400001
+*                                                                       00401001
+GOE112   BAL   R4,SERR3                                                 00402001
+         DC    H'185'                                                   00403001
+*                                                                       00404001
+         B     GOE1                                                     00405001
+*                                                                       00406001
+HLF3     TM    SWREL,X'FF'                                              00407001
+         BZ    GOE2                                                     00408001
+         MVI   SWREL,X'00'              SET TO ZERO SWREL               00409001
+         MVC   HLH3+1(1),UPLACE         PREPARE INSTRUCTION             00410001
+         SR    R14,R14                                                  00411001
+         IC    R14,UPLACE                                               00412001
+         SRL   R14,4                                                    00413001
+         STC   R14,WORKPL                                               00414001
+         MVN   HLH3+1(1),WORKPL                                         00415001
+         BAL   R2,GENTXTP2              GENERATE 2 BYTES                00416001
+HLH3     LCDR  0,0                      *** GENERATED CODE ***          00417001
+         B     GOE2                                                     00418001
+*                                                                       00419001
+HLB2     MVI   HLJ4,X'6D'                                               00420001
+         B     HLJ41                                                    00421001
+*                                                                       00422001
+HLF2     MVI   HLJ4,X'6B'                                               00423001
+         B     HLJ41                                                    00424001
+*                                                                       00425001
+GOB3     TM    6(R9),X'02'             BLO REAL ?                       00426001
+         BO    HTB1                    YES, BRANCH                      00427001
+         CLI   0(R10),XFASTER          OPT * ?                          00428001
+         BL    DHZB1                                                    00429001
+         BE    IPB1                    YES, BRANCH                      00430001
+         TM    0(R10),X'10'            OPT RELATIONAL ?                 00431001
+         BO    DHZB1                                                    00432001
+         CLI   0(R10),X'04'            OPT INTEGER DIV ?                00433001
+         BE    ISB1                    YES, BRANCH                      00434001
+         BH    IUB1                    OPT IS POWER, BRANCH             00435001
+HWB1     BAL   R4,TRINRE               CALL CONVERT ROUTINE             00436001
+         MVC   HYG2+2(2),3(R9)                                          00437001
+         LA    R9,5(,R9)               INCREASE R9                      00438001
+         BAL   R4,TRINRE                                                00439001
+         BAL   R2,GENTXTP4             GENERATE 4 BYTES                 00440001
+HYG2     DD    0,0(CDSA,0)             *** GENERATED CODE ***           00441001
+         SH    R7,ONEENTRY             REDUCE P                         00442001
+         B     GOEZ                                                     00443001
+*                                                                       00444001
+DHZB1    TM    5(R9),X'20'             BLO A VALUE ?                    00445001
+         BO    IAB1                    AN ADDR, BRANCH                  00446001
+         TM    5(R9),X'40'             BLO IN A REGISTER ?              00447001
+         BO    HZC2                    IN STORAGE, BRANCH               00448001
+         MVZ   UPLACE(1),8(R9)         V=R(BLO)                         00449001
+         TM    0(R10),X'10'            OPT RELATIONAL ?                 00450001
+         BZ    HZF1                    ARITHMETIC, BRANCH               00451001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00452001
+HZF1     LA    R4,IFC3                                                  00453001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           00454001
+         MVN   UPLACE(1),VPLACE        PREPARE INSTRUCTION              00455001
+         BAL   R4,ROUTINE8             RELILO                           00456001
+         B     IEC3                                                     00457001
+*                                                                       00458001
+HZC2     TM    5(R9),X'80'             BLO IN A REGISTER ?              00459001
+         BO    IAB1                    NO, BRANCH                       00460001
+         SH    R7,ONEENTRY             REDUCE P                         00461001
+IAB1     TM    0(R9),X'20'             LO A VALUE ?                     00462001
+         BO    IAD3                    AN ADDR, BRANCH                  00463001
+         TM    0(R9),X'40'             LO IN A REGISTER ?               00464001
+         BO    IAC2                    IN STORAGE, BRANCH               00465001
+         MVZ   UPLACE(1),3(R9)         U=R(LO)                          00466001
+         CLI   0(R10),XFASSIGN         OPT.= ?                          00467001
+         BNE   IAE1                    NO, BRANCH                       00468001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00469001
+         LA    R9,5(,R9)               INCREASE R9                      00470001
+         BAL   R4,ROUTIN15             CALL ROUTINE NUMBER 15           00471001
+IAE21    SH    R9,KH5                  REDUCE R9                        00472001
+         B     IFC3                                                     00473001
+*                                                                       00474001
+IAE1     MVC   KONSUM(5),0(R9)         INTERCHANGE PLACES               00475001
+         MVC   0(5,R9),5(R9)                                            00476001
+         MVC   5(5,R9),KONSUM                                           00477001
+         TM    0(R10),X'10'            OPT ARITHMETIC ?                 00478001
+         BO    IAG2                    RELATIONAL, BRANCH               00479001
+         SR    R14,R14                 INTRODUCE R9 ADD IN RUM          00480001
+         LA    R9,5(,R9)                                                00481001
+         IC    R14,3(R9)                                                00482001
+         SRL   R14,4                                                    00483001
+         SLL   R14,2                                                    00484001
+         ST    R9,RUTI(R14)                                             00485001
+         SH    R9,KH5                  DECREASE R9                      00486001
+IAJ1     MVI   SWREL,X'FF'             SWREL= ONE                       00487001
+IAF3     TM    0(R9),X'20'             LO A VALUE ?                     00488001
+         LA    R4,IFC3                                                  00489001
+         BO    IAK1                    AN ADDR, BRANCH                  00490001
+         B     ROUTINE1                BRANCH TO ROUTINE NUMBER 1       00491001
+*                                                                       00492001
+IAK1     B     ROUTINE3                BRANCH TO ROUTINE NUMBER 3       00493001
+*                                                                       00494001
+IAG2     BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00495001
+         B     IAJ1                                                     00496001
+*                                                                       00497001
+IAC2     TM    0(R9),X'80'             LO IN A REGISTER ?               00498001
+         BO    IAD3                    NO, BRANCH                       00499001
+         SH    R7,ONEENTRY             REDUCE P                         00500001
+IAD3     CLI   0(R10),XFASSIGN         OPT.= ?                          00501001
+         BE    HGD2                    YES, BRANCH                      00502001
+         BAL   R4,ROUTINE7             CALL ROUTINE NUMBER 7            00503001
+         TM    5(R9),X'20'             BLO A VALUE ?                    00504001
+         BO    IAG3                    AN ADDR, BRANCH                  00505001
+         BAL   R4,ROUTINE5             CALL ROUTINE NUMBER 5            00506001
+IAH3     SLL   R14,4                   U=R(BLO)                         00507001
+         STC   R14,UPLACE                                               00508001
+         TM    0(R10),XFEQUAL                                           00509001
+         BZ    IAF3                                                     00510001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00511001
+         B     IAF3                                                     00512001
+*                                                                       00513001
+IAG3     BAL   R4,ROUTINE6             CALL ROUTINE NUMBER 6            00514001
+         B     IAH3                                                     00515001
+*                                                                       00516001
+IEC3     MVC   IED3+1(1),UPLACE        PREPARE INSTRUCTION              00517001
+         MVI   IED3,X'1A'                                               00518001
+         CLI   0(R10),XFMINUS          OPT MINUS ?                      00519001
+         BL    IED31                   OPT PLUS, BRANCH                 00520001
+         BH    IED4                    OPT RELATIONAL, BRANCH           00521001
+         MVI   IED3,X'1B'              PREPARE INSTRUCTION              00522001
+IED31    BAL   R2,GENTXT2              GENERATE 2 BYTES                 00523001
+IED3     SR    0,0                     *** GENERATED CODE ***           00524001
+         CLI   0(R10),X'10'                                             00525001
+         BL    GOE1                                                     00526001
+         B     IMB1                                                     00527001
+*                                                                       00528001
+IED4     MVI   IED3,X'19'                                               00529001
+         B     IED31                                                    00530001
+*                                                                       00531001
+IFC3     MVC   IFD3+1(1),UPLACE        PREPARE INSTRUCTION              00532001
+         MVN   IFD3+1(1),VPLACE                                         00533001
+         MVC   IFD3+2(2),WPLACE                                         00534001
+         MVI   IFD3,X'5A'                                               00535001
+         CLI   0(R10),XFMINUS          WHICH OPT                        00536001
+         BL    IFD31                   +, BRANCH                        00537001
+         BH    IFD4                    RELATIONAL, BRANCH               00538001
+         MVI   IFD3,X'5B'              PREPARE  INSTRUCTION             00539001
+IFD31    BAL   R2,GENTXT4              GENERATE 4 BYTES                 00540001
+IFD3     S     0,0(0,0)                *** GENERATED CODE ***           00541001
+         CLI   0(R10),XFMINUS          WHICH OPERATOR                   00542001
+         BL    IFG3+2                  +, BRANCH                        00543001
+         BH    IFD41                   RELATIONAL, BRANCH               00544001
+         CLI   SWREL,X'FF'             SWREL = ONE                      00545001
+         BNE   IFG3+2                                                   00546001
+         IC    R14,UPLACE              PREPARE INSTRUCTION              00547001
+         SRL   R14,4                                                    00548001
+         STC   R14,IFG3+1                                               00549001
+         MVZ   IFG3+1(1),UPLACE                                         00550001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00551001
+IFG3     LCR   0,0                     *** GENERATED CODE ***           00552001
+         MVI   SWREL,0                                                  00553001
+         B     GOE1                                                     00554001
+*                                                                       00555001
+IFD4     MVI   IFD3,X'59'                                               00556001
+         CLI   0(R10),XFASSIGN         OPT.= ?                          00557001
+         BNE   IFD31                   NO, BRANCH                       00558001
+         MVI   IFD3,X'50'              PREPARE INSTRUCTION              00559001
+         B     IFD31                                                    00560001
+*                                                                       00561001
+IFD41    CLI   0(R10),XFASSIGN         OPT.= ?                          00562001
+         BE    HLE21                   YES, BRANCH                      00563001
+         B     IMB1                    BRANCH TO RELATIONAL ROUTINE     00564001
+*                                                                       00565001
+*        INTEGER-INTEGER MULTIPLICATION                                 00566001
+*                                                                       00567001
+IPB1     TM    5(R9),X'20'             BLO A VALUE ?                    00568001
+         BO    IRD1                    AN ADDR, BRANCH                  00569001
+         TM    5(R9),X'40'             BLO A IN A REGISTER ?            00570001
+         BO    IRB1                    IN STORAGE, BRANCH               00571001
+         SR    R1,R1                   BLO IN AN ODD REG ?              00572001
+         IC    R1,8(,R9)                                                00573001
+         STC   R1,UPLACE                                                00574001
+         SRL   R1,4                                                     00575001
+         SH    R7,ONEENTRY             DECREASE P                       00576001
+         TM    UPLACE,X'10'                                             00577001
+         BZ    IPD2                    BLO IN EVEN GPR, BRANCH          00578001
+         LA    R2,1                    CLEAR RII OF BLO                 00579001
+         SLL   R2,0(R1)                                                 00580001
+         STC   R2,IPH11+1                                               00581001
+         XI    IPH11+1,X'FF'                                            00582001
+IPH11    NI    RII+1,0                                                  00583001
+         BCTR  R1,0                    V=R(BLO-1)                       00584001
+         NI    UPLACE,X'E0'                                             00585001
+         SRL   R2,1                    NEXT EVEN GPR FREE ?             00586001
+         STC   R2,IPH1+1                                                00587001
+IPH1     TM    RII+1,0                                                  00588001
+         BO    IPH31                                                    00589001
+IPJ1     LA    R4,IQE2                                                  00590001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           00591001
+IQC1     BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00592001
+IQD11    MVZ   IQD1+1(1),UPLACE        PREPARE INSTRUCTION              00593001
+         SR    R2,R2                                                    00594001
+         IC    R2,3(R9)                                                 00595001
+         SRL   R2,4                                                     00596001
+IQC12    LA    R1,1                                                     00597001
+         SLL   R1,0(R2)                                                 00598001
+         STC   R1,IQC13+1                                               00599001
+         XI    IQC13+1,X'FF'                                            00600001
+IQC13    NI    RII+1,0                                                  00601001
+         MVN   IQD1+1(1),VPLACE                                         00602001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00603001
+IQD1     MR    0,0                     *** GENERATED CODE  ***          00604001
+IQE11    MVZ   IQE1+1(1),UPLACE        PREPARE INSTRUCTION              00605001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00606001
+IQE1     SLDA  0,32                    *** GENERATED CODE  ***          00607001
+IQB1     SR    R1,R1                   SET NEW CII                      00608001
+         IC    R1,UPLACE                                                00609001
+         SRL   R1,4                                                     00610001
+         STC   R1,CII+1                                                 00611001
+         SLL   R1,4                                                     00612001
+         STC   R1,8(R9)                                                 00613001
+         SRL   R1,4                                                     00614001
+         LA    R2,1                    SET TO ONE RII OF BLO            00615001
+         SLL   R2,0(R1)                                                 00616001
+         STC   R2,IQC14+1                                               00617001
+IQC14    OI    RII+1,0                                                  00618001
+         AH    R7,ONEENTRY                                              00619001
+         SLL   R1,2                                                     00620001
+         LA    R9,5(,R9)                                                00621001
+         ST    R9,RUTI(R1)                                              00622001
+         B     GOEZ                                                     00623001
+*                                                                       00624001
+IQE2     MVZ   IQE21+1(1),UPLACE       PREPARE INSTRUCTION              00625001
+         MVN   IQE21+1(1),VPLACE                                        00626001
+         MVC   IQE21+2(2),WPLACE                                        00627001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00628001
+IQE21    M     0,0(0,0)                *** GENERATED CODE  ***          00629001
+         B     IQE11                                                    00630001
+*                                                                       00631001
+IPH31    TM    0(R9),X'20'             LO AN ADDR ?                     00632001
+         BO    IPH4                    YES, BRANCH                      00633001
+         TM    0(R9),X'40'                                              00634001
+         BO    IPH4                                                     00635001
+IPH3     MVZ   WORKPL(1),3(R9)         LO IN THAT GPR ?                 00636001
+         NI    WORKPL,X'F0'                                             00637001
+         NI    UPLACE,X'F0'                                             00638001
+         CLC   UPLACE(1),WORKPL                                         00639001
+         BNE   IPH4                    BRANCH IF NOT IN THAT GPR        00640001
+         SH    R7,ONEENTRY             INCREASE P                       00641001
+         B     IQD11                                                    00642001
+*                                                                       00643001
+IPH4     LA    R1,2(,R1)               NEXT EVEN FREE                   00644001
+         CH    R1,KH8                  NEXT EVEN GPR8 ?                 00645001
+         BE    IPH41                   YES, BRANCH                      00646001
+         SLL   R2,2                                                     00647001
+IPH43    STC   R2,IPH42+1                                               00648001
+IPH42    TM    RII+1,0                                                  00649001
+         BZ    IPD3                    BRANCH IN FREE                   00650001
+         TM    0(R9),X'20'             LO A VALUE ?                     00651001
+         BO    IPH44                                                    00652001
+         TM    0(R9),X'40'                                              00653001
+         BO    IPH44                                                    00654001
+         SR    R3,R3                   LO IN THAT GPR ?                 00655001
+         IC    R3,3(0,R9)                                               00656001
+         SRL   R3,4                                                     00657001
+         CR    R3,R1                                                    00658001
+         BE    IPD3                    YES, BRANCH                      00659001
+IPH44    LR    R14,R1                                                   00660001
+         ST    R2,RETADR+56            SAVE CONTENTS OF R2 ACROSS RTN9  00661001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00662001
+         L     R2,RETADR+56                                             00663001
+         LR    R1,R14                                                   00664001
+IPD3     LA    R1,1(,R1)               NEXT ODD FREE ?                  00665001
+         SLL   R2,1                                                     00666001
+IPD33    STC   R2,IPD31+1                                               00667001
+IPD31    TM    RII+1,0                                                  00668001
+         BZ    IPE3                                                     00669001
+         LR    R14,R1                                                   00670001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00671001
+         LR    R1,R14                                                   00672001
+         XI    IPD31+1,X'FF'           CLEAR RII OF LAST CLEARED        00673001
+         NC    RII+1(1),IPD31+1                                         00674001
+IPE3     SLL   R1,4                    PREPARE INSTRUCTION              00675001
+         STC   R1,UPLACE                                                00676001
+         MVC   IPE31+1(1),UPLACE                                        00677001
+         NI    UPLACE,X'E0'                                             00678001
+         IC    R2,8(,R9)                                                00679001
+         SRL   R2,4                                                     00680001
+         STC   R2,WORKPL                                                00681001
+         MVN   IPE31+1(1),WORKPL                                        00682001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00683001
+IPE31    LR    0,0                     *** GENERATED CODE ***           00684001
+         B     IPJ1                                                     00685001
+*                                                                       00686001
+IPH41    SR    R1,R1                                                    00687001
+         LA    R2,1                                                     00688001
+         B     IPH43                                                    00689001
+*                                                                       00690001
+IPD2     SR    R2,R2                   LO IN NEXT GPR ?                 00691001
+         LA    R1,1(0,R1)                                               00692001
+         TM    0(R9),X'20'                                              00693001
+         BO    IPD21                                                    00694001
+         TM    0(R9),X'40'                                              00695001
+         BO    IPD21                                                    00696001
+         IC    R2,3(,R9)                                                00697001
+         SRL   R2,4                                                     00698001
+         CR    R1,R2                                                    00699001
+         BE    IQC11                   YES,  BRANCH                     00700001
+IPD21    LA    R2,1                                                     00701001
+         SLL   R2,0(R1)                                                 00702001
+         B     IPD33                                                    00703001
+*                                                                       00704001
+IRB1     TM    5(R9),X'80'             BLO IN A GPR ?                   00705001
+         BO    IRD1                                                     00706001
+         SH    R7,ONEENTRY                                              00707001
+IRD1     TM    CII+1,X'01'             LAST OCCUPIED REG ODD ?          00708001
+         BO    IRD11                   YES, BRANCH                      00709001
+         TM    CII+1,X'06'             LAST OCCUPIED R6 ?               00710001
+         BO    IRD12                   YES, BRANCH                      00711001
+         SR    R1,R1                                                    00712001
+         IC    R1,CII+1                NEXT EVEN REG FREE ?             00713001
+         LA    R1,2(,R1)                                                00714001
+IRD14    LA    R2,1                                                     00715001
+         STC   R1,CII+1                                                 00716001
+         SLL   R2,0(R1)                                                 00717001
+         LR    R14,R1                                                   00718001
+         STC   R2,IRD13+1                                               00719001
+IRD13    TM    RII+1,0                                                  00720001
+         BZ    IRF1                    FREE, BRANCH                     00721001
+         ST    R2,RETADR+52                                             00722001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00723001
+         L     R2,RETADR+52                                             00724001
+         LR    R1,R14                                                   00725001
+IRF1     SLL   R2,1                    NEXT ODD FREE ?                  00726001
+         OC    RII+1(0),IRD13+1                                         00727001
+         SLL   R14,4                                                    00728001
+         STC   R14,UPLACE                                               00729001
+         STC   R2,IRF11+1                                               00730001
+         LA    R1,1(,R1)                                                00731001
+         LR    R14,R1                                                   00732001
+IRF11    TM    RII+1,0                                                  00733001
+         BZ    IRG1                    BRANCH IF FREE                   00734001
+         XI    IRF11+1,X'FF'                                            00735001
+         NC    RII+1(1),IRF11+1                                         00736001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00737001
+IRG1     TM    5(R9),X'20'             BLO A VALUE ?                    00738001
+         BO    IRA1                    AN ADDR, BRANCH                  00739001
+         BAL   R4,ROUTINE5             CALL ROUTINE NUMBER 5            00740001
+         B     IPJ1                                                     00741001
+*                                                                       00742001
+IRA1     BAL   R4,ROUTINE6             CALL ROUTINE NUMBER 6            00743001
+         B     IPJ1                                                     00744001
+*                                                                       00745001
+IRD12    SR    R1,R1                                                    00746001
+         B     IRD14                                                    00747001
+*                                                                       00748001
+IRD11    TM    CII+1,X'07'             LAST OCCUPIED R7 ?               00749001
+         BO    IRD12                                                    00750001
+         SR    R1,R1                                                    00751001
+         IC    R1,CII+1                                                 00752001
+         LA    R1,1(,R1)               INCR                             00753001
+         B     IRD14                                                    00754001
+*                                                                       00755001
+IQC11    BCTR  R2,0                                                     00756001
+         STC   R2,VPLACE                                                00757001
+         SH    R7,ONEENTRY                                              00758001
+         B     IQD11                                                    00759001
+*                                                                       00760001
+*        INTEGER-INTEGER DIVISION                                       00761001
+*                                                                       00762001
+ISB1     TM    5(R9),X'20'             BLO A VALUE ?                    00763001
+         BO    ISB4                    AN ADDR, BRANCH                  00764001
+         TM    5(R9),X'40'             BLO IN A GPR ?                   00765001
+         BO    ISC2                    IN STORAGE, BRANCH               00766001
+         SR    R14,R14                 CLEAR RII OF BLO                 00767001
+         IC    R14,8(R9)                                                00768001
+         SRL   R14,4                                                    00769001
+         LA    R2,1                                                     00770001
+         SLL   R2,0(R14)                                                00771001
+         STC   R2,ISE3+1                                                00772001
+         XI    ISE3+1,X'FF'                                             00773001
+ISE3     NI    RII+1,X'00'                                              00774001
+         SH    R7,ONEENTRY                                              00775001
+         TM    8(R9),X'10'             BLO IN AN EVEN GPR ?             00776001
+         BO    ISG4                    ODD, BRANCH                      00777001
+ISH11    SLL   R2,1                    NEXT ODD FREE ?                  00778001
+         LA    R14,1(,R14)                                              00779001
+         STC   R2,ISH1+1                                                00780001
+ISH1     TM    RII+1,0                                                  00781001
+         BO    ISH2                    OCCUPIED, BRANCH                 00782001
+ISJ11    MVZ   ISJ1+1(1),8(R9)         PREPARE INSTRUCTION              00783001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00784001
+ISJ1     SRDA  0,32                    *** GENERATED CODE ***           00785001
+         LA    R4,ITF21                                                 00786001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 5            00787001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00788001
+         MVZ   ITE1+1(1),8(R9)         PREPARE INSTRUCTION              00789001
+         MVN   ITE1+1(1),VPLACE                                         00790001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00791001
+ITE1     DR    0,0                     *** GENERATED CODE ***           00792001
+ITZZ     MVZ   UPLACE(1),8(R9)                                          00793001
+         OI    UPLACE,X'10'                                             00794001
+         B     IQB1                                                     00795001
+*                                                                       00796001
+ITF21    MVZ   ITF2+1(1),8(R9)         PREPARE INSTRUCTION              00797001
+         MVN   ITF2+1(1),VPLACE                                         00798001
+         MVC   ITF2+2(2),WPLACE                                         00799001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00800001
+ITF2     D     0,0(0,0)                *** GENERATED CODE ***           00801001
+         B     ITZZ                                                     00802001
+*                                                                       00803001
+ISH2     TM    0(R9),X'20'             LO A VALUE ?                     00804001
+         BO    ISH3                    AN ADDR, BRANCH                  00805001
+         TM    0(R9),X'40'             LO IN A GPR ?                    00806001
+         BO    ISH3                                                     00807001
+         SR    R3,R3                   LO IN THAT GPR ?                 00808001
+         IC    R3,3(R9)                                                 00809001
+         SRL   R3,4                                                     00810001
+         STC   R3,VPLACE                                                00811001
+         CR    R3,R14                                                   00812001
+         BNE   ISH3                    NO THERE, BRANCH                 00813001
+         MVN   ISJ2+1(1),VPLACE        PREPARE INSTRUCTION              00814001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00815001
+ISJ2     LR    R14,0                   *** GENERATED CODE ***           00816001
+         NI    3(R9),X'0F'             ADJUST R9 ENTRY                  00817001
+         OI    3(R9),X'E0'                                              00818001
+         B     ISJ11                                                    00819001
+*                                                                       00820001
+ISH3     BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 8            00821001
+         B     ISJ11                                                    00822001
+*                                                                       00823001
+ISG4     LA    R14,1(,R14)             NEXT EVEN FREE ?                 00824001
+         TM    CII+1,X'07'             NEXT EVEN GPR7                   00825001
+         BO    ISG401                  YES                              00826001
+         SLL   R2,1                                                     00827001
+         STC   R2,ISG41+1                                               00828001
+ISG41    TM    RII+1,0                                                  00829001
+         BZ    ISH4                    BRANCH IF FREE                   00830001
+         ST    R2,RETADR                                                00831001
+         BAL   R4,ROUTINE9             STOPINT                          00832001
+         XI    ISG41+1,X'FF'                                            00833001
+         NC    RII+1(1),ISG41+1                                         00834001
+ISH4     SLL   R14,4                   PREPARE INSTRUCTION              00835001
+         STC   R14,ISH41+1                                              00836001
+         IC    R1,8(R9)                                                 00837001
+         SRL   R1,4                                                     00838001
+         STC   R1,WORKPL                                                00839001
+         MVN   ISH41+1(1),WORKPL                                        00840001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00841001
+ISH41    LR    0,0                     *** GENERATED CODE ***           00842001
+         L     R2,RETADR                                                00843001
+         MVZ   8(1,R9),ISH41+1         ADJUST R9 ENTRY                  00844001
+         SRL   R14,4                                                    00845001
+         B     ISH11                                                    00846001
+*                                                                       00847001
+ISC2     TM    5(R9),X'80'             BLO IN A REG ?                   00848001
+         BO    ISB4                    NO, BRANCH                       00849001
+         SH    R7,ONEENTRY             REDUCE P                         00850001
+ISB4     TM    CII+1,X'01'             LAST OCCUPIED EVEN ?             00851001
+         BO    ISD5                    ODD, BRANCH                      00852001
+         TM    CII+1,X'06'             LAST OCCUPIEN R6 ?               00853001
+         BO    ISD51                   YES, BRANCH                      00854001
+         SR    R1,R1                                                    00855001
+         IC    R1,CII+1                                                 00856001
+         LA    R1,2(,R1)                                                00857001
+ISD52    LA    R2,1                                                     00858001
+         SLL   R2,0(R1)                                                 00859001
+         STC   R2,ISE4+1                                                00860001
+         LR    R14,R1                                                   00861001
+ISE4     TM    RII+1,0                                                  00862001
+         BZ    ISF4                    BRANCH IF FREE                   00863001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00864001
+ISF4     TM    5(R9),X'20'             BLO A VALUE ?                    00865001
+         BO    ISF41                   AN ADDR, BRANCH                  00866001
+         BAL   R4,ROUTINE5             CALL ROUTINE NUMBER 5            00867001
+ISF42    SR    R2,R2                                                    00868001
+         IC    R2,ISE4+1                                                00869001
+         B     ISH11                                                    00870001
+*                                                                       00871001
+ISF41    BAL   R4,ROUTINE6             LOAD BLO                         00872001
+         B     ISF42                                                    00873001
+*                                                                       00874001
+ISD51    SR    R1,R1                   CLEAR R1                         00875001
+         B     ISD52                                                    00876001
+*                                                                       00877001
+ISD5     TM    CII+1,X'07'             LAST OCCUPIED R7 ?               00878001
+         BO    ISD51                   YES, BRANCH                      00879001
+         LH    R1,CII                                                   00880001
+         LA    R1,1(,R1)                                                00881001
+         B     ISD52                                                    00882001
+*                                                                       00883001
+ISG401   SR    R14,R14                 CLEAR R14                        00884001
+         LA    R2,1                                                     00885001
+         STC   R2,ISG41+1                                               00886001
+         B     ISG41                                                    00887001
+*                                                                       00888001
+HQB1     BAL   R4,I1B13                                                 00889001
+         B     HEB1                                                     00890001
+*                                                                       00891001
+HTB1     CLI   0(R10),XFPOWER          OPT POWER ?                      00892001
+         BE    I1B1                                                     00893001
+HTB11    BAL   R4,TRINRE               CONVERTION ROUTINE               00894001
+         B     DHEB2                                                    00895001
+*                                                                       00896001
+*        INTEGER-INTEGER POWER                                          00897001
+*                                                                       00898001
+IUB1     TM    0(R9),X'C0'                                              00899001
+         BNO   IUB2                                                     00900001
+         TM    1(R9),X'30'                                              00901001
+         BNZ   IUB2                    NOT CONSTANT, BRANCH             00902001
+         TM    SWVAL,X'FF'                                              00903001
+         BO    IUB2                                                     00904001
+         TM    RII+1,X'01'             R0 FREE ?                        00905001
+         BZ    IUC1                    YES, BRANCH                      00906001
+         SR    R14,R14                 R14=0                            00907001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00908001
+IUC1     TM    RII+1,X'02'             R1 FREE ?                        00909001
+         BZ    IUC11                   YES, BRANCH                      00910001
+         LA    R14,1                                                    00911001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00912001
+         NI    RII+1,X'FD'                                              00913001
+IUC11    AH    R7,ONEENTRY             INCREASE P                       00914001
+         STH   R7,IUG2+2               PREPARE INSTRUCTION              00915001
+         AH    R7,ONEENTRY             INCREASE P                       00916001
+         STH   R7,WORKPL               CHECK MAX                        00917001
+         BAL   R4,MAXCH                                                 00918001
+         SH    R7,ONEENTRY                                              00919001
+         LA    R9,5(,R9)                                                00920001
+         LA    R4,IUH21                                                 00921001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           00922001
+         SR    R14,R14                 STORE BLO                        00923001
+         SH    R7,ONEENTRY                                              00924001
+         IC    R14,3(,R9)                                               00925001
+         SRL   R14,4                                                    00926001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00927001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00928001
+         MVC   WPLACE(2),3(R9)                                          00929001
+         MVI   VPLACE,X'AA'            V=CDSA                           00930001
+IUH21    MVC   IUH2+2(2),WPLACE        PREPARE INSTRUCTION              00931001
+         MVN   IUH2+1(1),VPLACE                                         00932001
+         SH    R9,KH5                                                   00933001
+         LA    R2,IUG2                                                  00934001
+         BAL   R14,GENTXTS                                              00935001
+         DC    H'8'                    GENERATE 8 BYTES                 00936001
+*                                                                       00937001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00938001
+         MVC   IUH2+6(2),WPLACE                                         00939001
+         MVN   IUH2+5(1),VPLACE                                         00940001
+         LA    R2,IUH2+4                                                00941001
+         BAL   R14,GENTXTS                                              00942001
+         DC    H'14'                   GENERATE 14 BYTES                00943001
+*                                                                       00944001
+         OI    RII+1,X'01'             SET TO ONE RII OF GPR0           00945001
+         MVI   CII+1,0                                                  00946001
+         STH   R7,WORKPL               ADJUST R9 ENTRY                  00947001
+         MVC   8(2,R9),WORKPL                                           00948001
+         LA    R9,5(0,R9)                                               00949001
+         ST    R9,RUTI                 INTRODUCE R9 ADD IN RUT          00950001
+         MVC   2(1,R9),SPBNST+1        ADJUST R9 ENTRY                  00951001
+         OI    1(R9),X'30'                                              00952001
+         NI    0(R9),X'90'                                              00953001
+         OI    0(R9),X'88'                                              00954001
+         L     R14,LATAB                                                00955001
+         NI    96(R14),X'7F'                                            00956001
+         BCT   R10,COMP                                                 00957001
+IUG2     LA    R1,R7(CDSA,0)           *** GENERATED CODE ***           00958001
+IUH2     LA    R14,0(0,0)              *** GENERATED CODE ***           00959001
+         LA    BRR,0(0,0)              *** GENERATED CODE ***           00960001
+         STM   R14,BRR,0(R1)           *** GENERATED CODE ***           00961001
+         L     ENTRY,96(LAT,0)         *** GENERATED CODE ***           00962001
+         BALR  R14,ENTRY               *** GENERATED CODE ***           00963001
+*                                                                       00964001
+IUB2     LA    R4,I1B1                                                  00965001
+         TM    0(R9),X'20'                                              00966001
+         BO    I1B13                                                    00967001
+         TM    0(R9),X'40'                                              00968001
+         BO    I1B13                                                    00969001
+         TM    5(R9),X'20'                                              00970001
+         BO    I1B13                                                    00971001
+         TM    5(R9),X'40'                                              00972001
+         BO    I1B13                                                    00973001
+         SR    R14,R14                                                  00974001
+         IC    R14,8(R9)                                                00975001
+         SRL   R14,4                                                    00976001
+         LA    R15,1                                                    00977001
+         SLL   R15,0(R14)                                               00978001
+         STC   R15,IUB3+1                                               00979001
+         XI    IUB3+1,X'FF'                                             00980001
+IUB3     NI    RII+1,0                                                  00981001
+         SR    R14,R14                                                  00982001
+         TM    CII+1,X'07'                                              00983001
+         BO    IUB13                                                    00984001
+         LH    R14,CII                                                  00985001
+         LA    R14,1(,R14)                                              00986001
+IUB13    STH   R14,CII                                                  00987001
+         BAL   R4,I1B13                                                 00988001
+*                                                                       00989001
+*        REAL-INTEGER POWER                                             00990001
+*                                                                       00991001
+I1B1     BAL   R3,HOB11                                                 00992001
+         LA    R4,I1C11                                                 00993001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           00994001
+         SR    R14,R14                                                  00995001
+         IC    R14,3(,R9)                                               00996001
+         SRL   R14,4                                                    00997001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            00998001
+         BAL   R4,ROUTINE8             CALL ROUTINE NUMBER 8            00999001
+         MVC   WPLACE(2),3(R9)         PREPARE INSTRUCTION              01000001
+         MVI   VPLACE,X'AA'                                             01001001
+I1C11    BAL   R3,HOD1                                                  01002001
+         L     R14,LATAB                                                01003001
+         NI    100(R14),X'7F'                                           01004001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 01005001
+         L     ENTRY,100(LAT,0)        *** GENERATED CODE ***           01006001
+         BALR  R14,ENTRY               *** GENERATED CODE ***           01007001
+         BCT   R10,COMP                                                 01008001
+*                                                                       01009001
+*        REAL-REAL POWER                                                01010001
+*                                                                       01011001
+HOB1     BAL   R3,HOB11                                                 01012001
+         LA    R4,HOC31                                                 01013001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           01014001
+         SR    R14,R14                                                  01015001
+         IC    R14,3(,R9)                                               01016001
+         SRL   R14,4                                                    01017001
+         STC   R14,CIR+1                                                01018001
+         BAL   R4,ROUTIN13             CALL ROUTINE NUMBER 13           01019001
+         BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           01020001
+         MVC   WPLACE(2),3(R9)         PREPARE INSTRUCTION              01021001
+         MVI   VPLACE,X'AA'                                             01022001
+HOC31    BAL   R3,HOD1                                                  01023001
+         L     R14,LATAB                                                01024001
+         NI    104(R14),X'7F'                                           01025001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 01026001
+         L     ENTRY,104(LAT,0)        *** GENERATED CODE ***           01027001
+         BALR  R14,ENTRY               *** GENERATED CODE ***           01028001
+         BCT   R10,COMP                                                 01029001
+HOB11    TM    RIR+1,X'01'             FPR0 FREE ?                      01030001
+         ST    R3,RETADR+52                                             01031001
+         BZ    HOB21                   YES, BRANCH                      01032001
+         BAL   R4,ROUTIN14             CALL ROUTINE NUMBER 14           01033001
+HOB21    TM    RIR+1,X'02'             FPR2 FREE ?                      01034001
+         BZ    HOB2                                                     01035001
+         LA    R14,2                                                    01036001
+         BAL   R4,ROUTIN13             CALL ROUTINE NUMBER 13           01037001
+         NI    RIR+1,X'FD'                                              01038001
+HOB2     TM    RII+1,X'02'             GPR1 FREE ?                      01039001
+         BZ    HOB3                    YES, BRANCH                      01040001
+         LA    R14,1                                                    01041001
+         BAL   R4,ROUTINE9             CALL ROUTINE NUMBER 9            01042001
+         NI    RII+1,X'FD'                                              01043001
+HOB3     AH    R7,ONEENTRY             INCREASE P                       01044001
+         STH   R7,HOB4+2               PREPARE INSTRUCTION              01045001
+         AH    R7,ONEENTRY             INCREASE P                       01046001
+         STH   R7,WORKPL               CHECK MAX                        01047001
+         BAL   R4,MAXCH                                                 01048001
+         SH    R7,ONEENTRY             REDUCE P                         01049001
+         LA    R9,5(,R9)                                                01050001
+         LA    R4,HOC11                                                 01051001
+         BAL   R3,ROUTIN15                                              01052001
+         SH    R7,ONEENTRY                                              01053001
+         SR    R14,R14                                                  01054001
+         IC    R14,3(,R9)                                               01055001
+         SRL   R14,4                                                    01056001
+         BAL   R4,ROUTIN13             CALL ROUTINE NUMBER 13           01057001
+         SRL   R14,1                                                    01058001
+         LA    R15,1                                                    01059001
+         SLL   R15,0(R14)                                               01060001
+         STC   R15,WORKPL                                               01061001
+         XI    WORKPL,X'FF'                                             01062001
+         NC    RIR+1(1),WORKPL                                          01063001
+         MVC   WPLACE(2),3(R9)         W = DISPL                        01064001
+         MVI   VPLACE,X'AA'            V = CDSA                         01065001
+HOC11    MVC   HOB5+2(2),WPLACE        PREPARE INSTRUCTION              01066001
+         MVN   HOB5+1(1),VPLACE                                         01067001
+         SH    R9,KH5                                                   01068001
+         LA    R2,HOB4                                                  01069001
+         BAL   R14,GENTXTS                                              01070001
+         DC    H'8'                    GENERATE 8 BYTES                 01071001
+*                                                                       01072001
+         L     R3,RETADR+52                                             01073001
+         BR    R3                                                       01074001
+*                                                                       01075001
+HOD1     MVC   HOB5+6(2),WPLACE                                         01076001
+         ST    R3,RETADR+52                                             01077001
+         MVN   HOB5+5(1),VPLACE                                         01078001
+         LA    R2,HOB4+8                                                01079001
+         BAL   R14,GENTXTS                                              01080001
+         DC    H'8'                    GENERATE 8 BYTES                 01081001
+         OI    RIR+1,X'01'             SET TO ONE RIR OF FPR0           01082001
+         MVI   CIR+1,0                                                  01083001
+         STH   R7,WORKPL               ADJUST R9 ENTRY                  01084001
+         MVC   8(2,R9),WORKPL                                           01085001
+         LA    R9,5(,R9)                                                01086001
+         ST    R9,RUTR                 INTRODUCE R9 ADD IN RUTR         01087001
+         MVC   2(1,R9),SPBNST+1        USE R9 ENTRY                     01088001
+         OI    1(R9),X'30'                                              01089001
+         NI    0(R9),X'90'                                              01090001
+         OI    0(R9),X'88'                                              01091001
+         L     R3,RETADR+52                                             01092001
+         BR    R3                                                       01093001
+*                                                                       01094001
+HOB4     LA    R1,7(CDSA,0)            *** GENERATED CODE ***           01095001
+HOB5     LA    R14,0(0,0)              *** GENERATED CODE ***           01096001
+         LA    BRR,0(0,0)              *** GENERATED CODE ***           01097001
+         STM   R14,BRR,0(R1)           *** GENERATED CODE ***           01098001
+I1B13    ST    R4,RET69                                                 01099001
+         TM    0(R9),X'20'                                              01100001
+         BO    I1B14                                                    01101001
+         TM    0(R9),X'C0'                                              01102001
+         BO    I1B15                                                    01103001
+I1B14    TM    5(R9),X'20'                                              01104001
+         BO    I1B16                                                    01105001
+         TM    5(R9),X'C0'                                              01106001
+         BO    I1B15                                                    01107001
+I1B16    STH   R7,RET691                                                01108001
+         MVC   WORKPL(2),8(R9)                                          01109001
+         NI    WORKPL,X'0F'                                             01110001
+         LH    R7,WORKPL                                                01111001
+         LA    R9,5(,R9)                                                01112001
+         BAL   R4,TRINRE                                                01113001
+         LH    R7,RET691                                                01114001
+         B     I1B17                                                    01115001
+*                                                                       01116001
+I1B15    LA    R9,5(,R9)                                                01117001
+         BAL   R4,TRINRE                                                01118001
+I1B17    SH    R9,KH5                                                   01119001
+         L     R4,RET69                                                 01120001
+         BR    R4                                                       01121001
+*                                                                       01122001
+RET69    DC    F'0'                                                     01123001
+RET691   DC    H'0'                                                     01124001
+*                                                                       01125001
+*********************************************************************** 01126001
+*                                                                       01127001
+*        END OF IEX50006                                                01128001
+*                                                                       01129001
+*********************************************************************** 01130001
+*                                                                       01131001

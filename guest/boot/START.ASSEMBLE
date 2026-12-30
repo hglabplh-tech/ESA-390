@@ -1,0 +1,29 @@
+* Guest supervisor. The loader puts the entry address into R15.
+NUCLEUS    CSECT
+         EXTRN CMAIN
+         USING NUCLEUS,12
+         LR    12,15
+         LA    1,VECTORS
+         SVC   235
+* A raw 3270 erase/write with reset and keyboard restore.
+         LA    0,MSGLEN
+         LA    1,MSG
+         SVC   248
+* The C service doubles R0 through nested assembler service 43.
+         LA    0,21
+         SVC   42
+         LR    15,0
+         SVC   246
+* The caller exits after SVC 42 and does not reuse R12.
+CALLC    DS    0H
+         L     12,CADDR
+         BR    12
+DOUBLE   AR    0,0
+         SVC   236
+MSG      DC    X'F5C3',C'GUEST OS ONLINE'
+MSGLEN   EQU   *-MSG
+CADDR    DC    A(CMAIN)
+VECTORS  DS    42F
+         DC    A(CALLC),A(DOUBLE)
+         DS    212F
+         END   NUCLEUS

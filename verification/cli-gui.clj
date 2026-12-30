@@ -37,7 +37,7 @@
       (assert (some (fn [_] (Thread/sleep 100)
                       (let [v (promise)]
                         (SwingUtilities/invokeAndWait #(deliver v (.getText out)))
-                        (re-find #"(?s)0\.82\.9.*HOST STATE_DIR.*2 commands completed" @v))) (range 100))))
+                        (re-find #"(?s)0\.83\.1.*HOST STATE_DIR.*2 commands completed" @v))) (range 100))))
     (finally (SwingUtilities/invokeAndWait #(.dispose frame))))
   (assert (= "Editor closed" (deref session 5000 nil)))
   (println "GUI RELEASE and HELP passed"))

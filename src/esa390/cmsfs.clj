@@ -154,6 +154,7 @@
                   (save v (+ start (* stride (mod (inc gen) 2))) cap (inc gen) updated)
                   (check (<= (alength ^bytes (directory-bytes updated)) cap) "CMS minidisk full")))
               [(count fs) (count changes)])
+            :snapshot fs
             :list (vec (sort (keys fs)))
             :dates (:dates (meta fs) {})
             ;; Snapshot FILELIST attributes and times in one disk read, including legacy files.

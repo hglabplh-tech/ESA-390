@@ -1,0 +1,815 @@
+         TITLE 'IEX50003 - CP0,4,7,8,16,25,36,38,41'                    00001001
+*                                                                       00002001
+*********************************************************************** 00003001
+*                                                                       00004001
+*        THIS SOURCE FOR THE START OF IEX50003 WAS RECOVERED BY         00005001
+*        DISASSMBLY OF THE LOAD MODULE                                  00006001
+*                                                                       00007001
+*********************************************************************** 00008001
+*                                                                       00009001
+*                                                                       00010001
+*********************************************************************** 00011001
+*                                                                       00012001
+*        COMPILER PROGRAM - CP0                                         00013001
+*                                                                       00014001
+*********************************************************************** 00015001
+*                                                                       00016001
+         USING CP0,R12                                                  00017001
+CP0      TM    COMPFLGS,OPERAND                                         00018001
+         BZ    CP0D                                                     00019001
+         CLI   0(R10),X'25'                                             00020001
+         BE    CP0C                                                     00021001
+         BAL   R4,SERR4                                                 00022001
+         DC    H'164'                  ERROR 164                        00023001
+*                                                                       00024001
+CP0A     LA    R9,5(,R9)                                                00025001
+CP0B     BAL   R4,MOVEOPTK                                              00026001
+         MVC   0(1,R10),0(R8)                                           00027001
+         CLI   0(R8),X'0C'                                              00028001
+         BER   R5                                                       00029001
+         BAL   R4,PBNHDL                                                00030001
+         BR    R5                                                       00031001
+*                                                                       00032001
+CP0C     BAL   R4,SERR1                                                 00033001
+         DC    H'173'                  ERROR 173                        00034001
+*                                                                       00035001
+         B     CP0A                                                     00036001
+*                                                                       00037001
+CP0D     CLI   0(R8),X'0D'                                              00038001
+         BNE   CP0B                                                     00039001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00040001
+         BO    CP0B                    YES, BRANCH                      00041001
+         BAL   R4,CLEARRG                                               00042001
+         MVC   CP0E+1(1),1(R8)                                          00043001
+         LA    R2,CP0E                                                  00044001
+         BAL   R14,GENTXTS                                              00045001
+         DC    H'8'                    LENGTH OF TXT                    00046001
+*                                                                       00047001
+         B     CP0B                                                     00048001
+*                                                                       00049001
+CP0E     MVI   SAVOUTA+1,X'00'         *** GENERATED TEXT ***           00050001
+         BAL   R15,PROLOG(R13,0)       *** GENERATED TEXT ***           00051001
+*                                                                       00052001
+*********************************************************************** 00053001
+*                                                                       00054001
+*        COMPILER PROGRAM - CP1                                         00055001
+*                                                                       00056001
+*********************************************************************** 00057001
+*                                                                       00058001
+         USING CP1,R12                                                  00059001
+CP1      TM    COMPFLGS,OPERAND                                         00060001
+         BZ    CP1A                                                     00061001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00062001
+         BO    CP1B                    YES, BRANCH                      00063001
+         CLI   1(R9),X'08'                                              00064001
+         BNE   CP1A                                                     00065001
+         BAL   R4,CLEARRG                                               00066001
+         MVC   WORKPL(2),3(R9)                                          00067001
+         LH    R1,WORKPL                                                00068001
+         A     R1,LATAB                                                 00069001
+         ST    R6,0(,R1)                                                00070001
+CP1B     CLI   0(R10),X'0D'                                             00071001
+         BL    CP1C                                                     00072001
+         CLI   0(R10),X'0F'                                             00073001
+         BNL   CP1C                                                     00074001
+         BAL   R4,MOVEOPTK                                              00075001
+         MVI   0(R10),X'0B'                                             00076001
+CP1C     LA    R9,5(,R9)                                                00077001
+         BR    R5                                                       00078001
+*                                                                       00079001
+CP1A     L     R12,SCPTAB+4*84         R12 -> CP84                      00080001
+         BR    R12                                                      00081001
+*                                                                       00082001
+*********************************************************************** 00083001
+*                                                                       00084001
+*        COMPILER PROGRAM - CP3                                         00085001
+*                                                                       00086001
+*********************************************************************** 00087001
+*                                                                       00088001
+         USING CP3,R12                                                  00089001
+CP3      TM    COMPFLGS,OPERAND                                         00090001
+         BO    CP3A                                                     00091001
+         TM    COMPFLGS,PROC                                            00092001
+         BO    CP3B                                                     00093001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00094001
+         B     TERMNTE(FSA)            *** GENERATED TEXT ***           00095001
+*                                                                       00096001
+CP3B     B     CPEND                                                    00097001
+*                                                                       00098001
+CP3A     L     R12,SCPTAB+4*84         R12 -> CP84                      00099001
+         BR    R12                                                      00100001
+*                                                                       00101001
+*********************************************************************** 00102001
+*                                                                       00103001
+*        COMPILER PROGRAM - CP4                                         00104001
+*                                                                       00105001
+*********************************************************************** 00106001
+*                                                                       00107001
+         USING  CP4,R12                                                 00108001
+CP4      TM     COMPFLGS,OPERAND                                        00109001
+         BZ     CP4A                                                    00110001
+         BAL    R4,SERR4                                                00111001
+         DC     H'164'                 ERROR 164                        00112001
+*                                                                       00113001
+         LA     R9,5(R9)                                                00114001
+CP4A     BAL    R4,MOVEOPTK                                             00115001
+         MVC    0(1,R10),0(R8)                                          00116001
+         CLI    0(R8),X'09'                                             00117001
+         BE     CP4B                                                    00118001
+         SH     R9,KH5                                                  00119001
+         BAL    R4,MOVEOPDK                                             00120001
+         CLI    SPBNST+1,0                                              00121001
+         BE     CP4C                                                    00122001
+         BAL    R4,LATRES                                               00123001
+         STH    R1,CP4D+2              UPDATE GENERATED CODE            00124001
+         MVC    3(2,R9),CP4D+2                                          00125001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00126001
+CP4D     L      R15,0(R12)             *** GENERATED CODE ***           00127001
+         BR     R15                    *** GENERATED CODE ***           00128001
+*                                                                       00129001
+CP4C     CLI    0(R8),X'0A'                                             00130001
+         BER    R5                     RETURN TO SUBSTART               00131001
+         BAL    R4,PBNHDL                                               00132001
+         BAL    R4,CP4E                                                 00133001
+         MVC    5(5,R9),STRDNAME                                        00134001
+         LA     R9,5(R9)                                                00135001
+         BAL    R4,DECOMP                                               00136001
+         MVC    0(5,R9),STRDNAME                                        00137001
+         SH     R9,KH5                                                  00138001
+         MVC    HALFW,KH15                                              00139001
+         L      R15,LATAB                                               00140001
+         AH     R15,OPDLN                                               00141001
+         ST     R6,0(R15)                                               00142001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00143001
+         BO     CP4F                   YES, BRANCH                      00144001
+         CLI    0(R8),XFLBRAC                                           00145001
+         BE     CP4G                                                    00146001
+CP4F     NI     COMPFLGS,255-OPERAND   TURN OFF OPERAND FLAG            00147001
+CP4H     CLI    0(R8),XFDELTA                                           00148001
+         BE     COMP                                                    00149001
+         BAL    R4,CP4E                                                 00150001
+         B      CP4H                                                    00151001
+*                                                                       00152001
+CP4G     BAL    R4,CP4E                                                 00153001
+         MVC    CP4I(2),STRDNAME                                        00154001
+         BAL    R2,GENTXT2             GENERATE 4 BYTES                 00155001
+CP4I     DC     X'0000'                *** GENERATED CODE ***           00156001
+         MVI    CBVTAB+45,X'00'                                         00157001
+         TM     STRDNAME+1,X'20'                                        00158001
+         BZ     CP4J                                                    00159001
+         MVI    CBVTAB+45,X'80'                                         00160001
+         MVC    CBVTAB+46(2),STRDNAME                                   00161001
+         TM     STRDNAME+1,X'08'                                        00162001
+         BZ     CP4J                                                    00163001
+         MVI    CBVTAB+45,X'C0'                                         00164001
+CP4J     MVC    CBVTAB(45),CBVTAB+3                                     00165001
+         LH     R15,HALFW                                               00166001
+         BCTR   R15,R0                                                  00167001
+         STH    R15,HALFW                                               00168001
+         CLI    0(R8),XFCOMMA                                           00169001
+         BE     CP4G                                                    00170001
+         LH     R15,HALFW                                               00171001
+         LTR    R15,R15                                                 00172001
+         BZ     CP4K                                                    00173001
+         MVI    CBVTAB+45,X'00'                                         00174001
+         B      CP4J                                                    00175001
+*                                                                       00176001
+CP4K     LH     R15,HALFW                                               00177001
+         LA     R15,1(,R15)                                             00178001
+         STH    R15,HALFW                                               00179001
+         SH     R15,KH15                                                00180001
+         BP     CP4F                                                    00181001
+         TM     CBVTAB,X'80'                                            00182001
+         BZ     CP4L                                                    00183001
+         LH     R15,OPDPBN                                              00184001
+         SLL    R15,3                                                   00185001
+         STH    R15,CP4ZA                                               00186001
+         STH    R15,CP4ZB                                               00187001
+         SR     R15,R15                                                 00188001
+         TM     6(R9),X'03'                                             00189001
+         BZ     CP4M                                                    00190001
+         LA     R15,1(,R15)                                             00191001
+CP4M     AH     R15,HALFW                                               00192001
+         SLL    R15,3                                                   00193001
+         LA     R15,16(,R15)                                            00194001
+         STH    R15,CP4N+2                                              00195001
+         STH    R15,CP4ZC                                               00196001
+         STH    R15,CP4P+2                                              00197001
+         LA     R15,4(,R15)                                             00198001
+         STH    R15,CP4Q+2                                              00199001
+         LA     R2,CP4R                                                 00200001
+         BAL    R14,GENTXTS                                             00201001
+         DC     H'12'                  GENERATE 12 BYTES                00202001
+*                                                                       00203001
+         TM     CBVTAB,X'40'                                            00204001
+         BZ     CP4S                                                    00205001
+         LA     R2,CP4P                                                 00206001
+         BAL    R14,GENTXTS                                             00207001
+         DC     H'8'                   GENERATE 8 BYTES                 00208001
+*                                                                       00209001
+         B      CP4L                                                    00210001
+*                                                                       00211001
+CP4S     MVC    CP4ZF(2),CBVTAB+1                                       00212001
+         LA     R2,CP4T                                                 00213001
+         BAL    R14,GENTXTS                                             00214001
+         DC     H'8'                   GENERATE 8 BYTES                 00215001
+*                                                                       00216001
+CP4L     MVC    CBVTAB(45),CBVTAB+3                                     00217001
+         B      CP4K                                                    00218001
+CP4E     ST     R4,STRETURN                                             00219001
+         MVC    STRDNAME+3(2),ZEROHW                                    00220001
+CP4V     CLI    1(R8),XFZETA                                            00221001
+         BL     CP4U                                                    00222001
+         BH     CP4W                                                    00223001
+         BAL    R4,JBUFFER                                              00224001
+         B      CP4V                                                    00225001
+*                                                                       00226001
+CP4W     MVC    STRDNAME(5),1(R8)                                       00227001
+         LA     R8,5(,R8)                                               00228001
+         B      CP4V                                                    00229001
+*                                                                       00230001
+CP4U     LA     R8,1(,R8)                                               00231001
+         L      R15,STRETURN                                            00232001
+         BR     R15                                                     00233001
+*                                                                       00234001
+CP4B     L      R11,STC                                                 00235001
+         BR     R5                     RETURN TO SUBSTART               00236001
+*                                                                       00237001
+CP4P     ST     R8,0(R10)              *** GENERATED CODE ***           00238001
+CP4Q     ST     R9,0(R10)              *** GENERATED CODE ***           00239001
+CP4R     BAL    R15,CAP1(R13)          *** GENERATED CODE ***           00240001
+CP4ZA    DC     X'0000'                *** GENERATED CODE ***           00241001
+CP4ZB    DC     X'0000'                *** GENERATED CODE ***           00242001
+CP4N     L      R8,0(R10)              *** GENERATED CODE ***           00243001
+CP4T     BAL    R15,VALUCALL(R13)      *** GENERATED CODE ***           00244001
+CP4ZC    DC     X'0000'                *** GENERATED CODE ***           00245001
+CP4ZF    DC     X'0000'                *** GENERATED CODE ***           00246001
+*                                                                       00247001
+*********************************************************************** 00248001
+*                                                                       00249001
+*        COMPILER PROGRAM - CP7                                         00250001
+*                                                                       00251001
+*********************************************************************** 00252001
+*                                                                       00253001
+         USING  CP7,R12                                                 00254001
+CP7      BAL    R4,MOVEOPTK                                             00255001
+         MVI    0(R10),X'0B'                                            00256001
+         B      COMP                                                    00257001
+*                                                                       00258001
+*********************************************************************** 00259001
+*                                                                       00260001
+*        COMPILER PROGRAM - CP8                                         00261001
+*                                                                       00262001
+*********************************************************************** 00263001
+*                                                                       00264001
+         USING  CP8,R12                                                 00265001
+CP8      TM     COMPFLGS,OPERAND                                        00266001
+         BO     CP8A                                                    00267001
+CP8B     BAL    R4,MOVEOPTK                                             00268001
+         MVI    0(R10),XFRBRAC                                          00269001
+         LA     R11,614(,R11)                                           00270001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00271001
+         BOR    R5                     YES, RETURN TO SUBSTART          00272001
+         BAL    R4,CLEARRG                                              00273001
+         BR     R5                     RETURN TO SUBSTART               00274001
+*                                                                       00275001
+CP8A     BAL    R4,SERR3                                                00276001
+         DC     H'177'                 ERROR 177                        00277001
+*                                                                       00278001
+         LA     R9,5(,R9)                                               00279001
+         B      CP8B                                                    00280001
+*                                                                       00281001
+*********************************************************************** 00282001
+*                                                                       00283001
+*        COMPILER PROGRAM - CP16                                        00284001
+*                                                                       00285001
+*********************************************************************** 00286001
+*                                                                       00287001
+         USING  CP16,R12                                                00288001
+CP16     TM     COMPFLGS,OPERAND                                        00289001
+         BZ     CP16A                                                   00290001
+         BAL    R4,PLPRST                                               00291001
+         LA     R9,5(R9)                                                00292001
+         NI     COMPFLGS,255-OPERAND   TURN OFF OPERAND                 00293001
+CP16A    CLI    0(R8),XFEND                                             00294001
+         BNE    CP16B                                                   00295001
+         BCT    R10,SPECTEST                                            00296001
+CP16B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00297001
+         BO     CP16C                  YES, BRANCH                      00298001
+         CLI    0(R10),X'0D'                                            00299001
+         BE     CP16D                                                   00300001
+         TM     6(R9),X'80'                                             00301001
+         BZ     CP16E                                                   00302001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00303001
+         B      232(R13)               *** GENERATED CODE ***           00304001
+*                                                                       00305001
+CP16C    CLI    0(R10),X'0D'                                            00306001
+         BE     CP16F                                                   00307001
+         CLI    1(R8),XFPLUS                                            00308001
+         BE     CP16G                                                   00309001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00310001
+         BO     CP16G                  YES, BRANCH                      00311001
+         BAL    R4,DECOMP                                               00312001
+         LH     R4,OPDLN                                                00313001
+         L      R15,LATAB                                               00314001
+         ST     R6,0(R4,R15)                                            00315001
+CP16G    LA     R9,5(R9)                                                00316001
+         LA     R1,4                                                    00317001
+CP16H    CLI    0(R10),X'0F'                                            00318001
+         BNE    CP16I                                                   00319001
+         LA     R1,4(R1)                                                00320001
+CP16I    SLL    R1,12                                                   00321001
+         IC     R1,3(R9)                                                00322001
+         SRL    R1,4                                                    00323001
+         LA     R9,5(R9)                                                00324001
+CP16F    LH     R15,SPBNST                                              00325001
+         SLL    R15,2                                                   00326001
+         STH    R1,PBTAB3+2(R15)                                        00327001
+         BAL    R4,PBNHDL                                               00328001
+         BCT    R10,SPECTEST                                            00329001
+CP16D    BAL    R2,GENTXT4             GENERATE 4 BYTES                 00330001
+         BAL    R15,EPILOGB(FSA)       *** GENERATED CODE ***           00331001
+         LH     R1,ZEROHW                                               00332001
+         B      CP16F                                                   00333001
+*                                                                       00334001
+CP16E    LA     R1,20                                                   00335001
+         LA     R9,5(R9)                                                00336001
+         B      CP16H                                                   00337001
+*                                                                       00338001
+*********************************************************************** 00339001
+*                                                                       00340001
+*        COMPILER PROGRAM - CP24                                        00341001
+*                                                                       00342001
+*********************************************************************** 00343001
+*                                                                       00344001
+         USING  CP24,R12                                                00345001
+CP24     TM     COMPFLGS,OPERAND                                        00346001
+         BZ     CP24A                                                   00347001
+         BAL    R4,SERR3                                                00348001
+         DC     H'177'                 ERROR 177                        00349001
+*                                                                       00350001
+         LA     R9,5(,R9)                                               00351001
+CP24A    BAL    R4,SCHDL                                                00352001
+         BR     R5                     RETURN TO SUBSTART               00353001
+*                                                                       00354001
+*********************************************************************** 00355001
+*                                                                       00356001
+*        COMPILER PROGRAM - CP25                                        00357001
+*                                                                       00358001
+*********************************************************************** 00359001
+*                                                                       00360001
+         USING  CP25,R12                                                00361001
+CP25     TM     COMPFLGS,OPERAND                                        00362001
+         BZ     CP25A                                                   00363001
+         BAL    R4,PLPRST                                               00364001
+         LA     R9,5(,R9)                                               00365001
+CP25A    BAL    R4,MOVEOPTK                                             00366001
+         MVC    0(1,R10),0(R8)                                          00367001
+         BAL    R4,SCHDL                                                00368001
+         BR     R5                     RETURN TO SUBSTART               00369001
+*                                                                       00370001
+*********************************************************************** 00371001
+*                                                                       00372001
+*        COMPILER PROGRAM - CP36                                        00373001
+*                                                                       00374001
+*********************************************************************** 00375001
+*                                                                       00376001
+         USING  CP36,R12                                                00377001
+CP36     LA     R4,CP36A                                                00378001
+         BAL    R3,OPDTEST                                              00379001
+         BAL    R4,TARITHM                                              00380001
+         B      CP36B                  +00                              00381001
+*                                                                       00382001
+CP36A    LA     R9,5(,R9)              +04                              00383001
+         BAL    R4,MOVEOPTK                                             00384001
+         MVC    0(1,R10),0(R8)                                          00385001
+         BR     R5                     RETURN TO SUBSTART               00386001
+*                                                                       00387001
+CP36B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00388001
+         BO     CP36A                  YES, BRANCH                      00389001
+         BAL    R4,OPDREC                                               00390001
+         TM     1(R9),X'01'                                             00391001
+         BO     CP36C                                                   00392001
+         BAL    R4,TRREIN                                               00393001
+         MVC    CP36D+2(2),8(R9)                                        00394001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00395001
+CP36D    ST     R14,0(R10)             *** GENERATED CODE ***           00396001
+         B      CP36E                                                   00397001
+*                                                                       00398001
+CP36F    SR     R14,R14                                                 00399001
+         IC     R14,3(R9)                                               00400001
+         SRL    R14,4                                                   00401001
+         BAL    R4,ROUTINE9                                             00402001
+         BAL    R4,ROUTINE8                                             00403001
+CP36E    AH     R7,ONEENTRY                                             00404001
+         AH     R7,ONEENTRY                                             00405001
+         STH    R7,WORKPL                                               00406001
+         BAL    R4,MAXCH                                                00407001
+         B      CP36A                                                   00408001
+*                                                                       00409001
+CP36C    LA     R3,CP36F                                                00410001
+         BAL    R4,ROUTIN15                                             00411001
+         TM     0(R9),X'A0'                                             00412001
+         BZ     CP36E                                                   00413001
+         NC     CP36G+2(2),CLEARDIS    UPDATE GENERATED CODE            00414001
+         OC     CP36G+2(2),8(R9)                                        00415001
+         MVC    CP36G+4(2),WPLACE                                       00416001
+         MVZ    CP36G+4(1),VPLACE                                       00417001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00418001
+CP36G    MVC    0(4,R10),0             *** GENERATED CODE ***           00419001
+         B      CP36E                                                   00420001
+*                                                                       00421001
+*********************************************************************** 00422001
+*                                                                       00423001
+*        COMPILER PROGRAM - CP38                                        00424001
+*                                                                       00425001
+*********************************************************************** 00426001
+*                                                                       00427001
+         USING  CP38,R12                                                00428001
+CP38     LA     R4,CP38A                                                00429001
+         BAL    R3,OPDTEST                                              00430001
+         BAL    R4,TARITHM                                              00431001
+         B      CP38B                                                   00432001
+CP38B    TM     20(R9),X'10'                                            00433001
+         BO     CP38A                                                   00434001
+         TM     21(R9),X'08'                                            00435001
+         BZ     CP38C                                                   00436001
+         CLI    0(R8),XFRSQBR                                           00437001
+         BNE    CP38F                                                   00438001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00439001
+         BZ     CP38D                  NO, BRANCH                       00440001
+         B      CP38E                                                   00441001
+*                                                                       00442001
+CP38G    MVI    20(R9),X'A0'                                            00443001
+         NI     21(R9),X'03'                                            00444001
+         OI     21(R9),X'30'                                            00445001
+CP38H    LA     R9,20(R9)                                               00446001
+         OI     COMPFLGS,OPERAND                                        00447001
+         SH     R10,KH2                                                 00448001
+         CLC    1(1,R10),99(R11)                                        00449001
+         BE     SPECTEST                                                00450001
+         LA     R11,324(,R11)                                           00451001
+         CLC    1(1,R10),99(R11)                                        00452001
+         BE     SPECTEST                                                00453001
+         SH     R11,KH614                                               00454001
+         B      SPECTEST                                                00455001
+*                                                                       00456001
+CP38F    BAL    R4,SERR1                                                00457001
+         DC     H'180'                 ERROR 180                        00458001
+*                                                                       00459001
+         MVC    20(5,R9),API                                            00460001
+CP38C    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00461001
+         BZ     CP38J                  NO, BRANCH                       00462001
+CP38A    NI     COMPFLGS,255-NLOAD                                      00463001
+         CLI    0(R8),XFRSQBR                                           00464001
+         BNE    CP38K                                                   00465001
+         TM     21(R9),X'30'                                            00466001
+         BM     CP38L                                                   00467001
+         CLC    18(1,R9),17(R9)                                         00468001
+         BNE    CP38M                                                   00469001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00470001
+         BZ     CP38N                  NO, BRANCH                       00471001
+         B      CP38G                                                   00472001
+*                                                                       00473001
+CP38M    TM     20(R9),X'10'                                            00474001
+         BO     CP38H                                                   00475001
+         BAL    R4,SERR1                                                00476001
+         DC     H'179'                 ERROR 179                        00477001
+*                                                                       00478001
+         B      CP38G                                                   00479001
+*                                                                       00480001
+CP38K    LA     R9,5(,R9)                                               00481001
+         SR     R1,R1                                                   00482001
+         IC     R1,13(,R9)                                              00483001
+         LA     R1,1(,R1)                                               00484001
+         STC    R1,13(,R9)                                              00485001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00486001
+         BOR    R5                     YES, RETURN TO SUBSTART          00487001
+         CLI    14(R9),X'01'                                            00488001
+         BNER   R5                     NO, BRANCH TO SUBSTART           00489001
+         MVC    WORKPL(2),3(R9)                                         00490001
+         LH     R0,WORKPL                                               00491001
+         SLL    R0,15(R1)                                               00492001
+         LTR    R0,R0                                                   00493001
+         BNMR   R5                     NO, BRANCH TO SUBSTART           00494001
+         OI     COMPFLGS,SUBSCOPT                                       00495001
+         BR     R5                     RETURN TO SUBSTART               00496001
+*                                                                       00497001
+CP38J    TM     COMPFLGS,SUBSCOPT                                       00498001
+         BO     CP38O                                                   00499001
+         BAL    R4,CP38P                                                00500001
+CP38O    TM     21(R9),X'30'                                            00501001
+         LA     R9,20(R9)                                               00502001
+         BM     CP38Q                                                   00503001
+         BAL    R4,ROUTINE1                                             00504001
+         B      CP38R                                                   00505001
+*                                                                       00506001
+CP38Q    BAL    R4,ROUTINE3                                             00507001
+         AH     R7,ONEENTRY                                             00508001
+         MVI    RII,X'01'                                               00509001
+         ST     R9,RUTI+32                                              00510001
+         MVI    0(R9),X'A8'                                             00511001
+CP38R    SH     R9,KH20                                                 00512001
+         SR     R1,R1                                                   00513001
+         IC     R1,16(R9)                                               00514001
+         LA     R1,4(R1)                                                00515001
+         STC    R1,16(R9)                                               00516001
+         TM     COMPFLGS,SUBSCOPT                                       00517001
+         BO     CP38A                                                   00518001
+         AH     R1,WPLACE                                               00519001
+         STH    R1,CP38S+2             UPDATE GENERATED CODE            00520001
+         MVN    CP38S+1(1),VPLACE                                       00521001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00522001
+CP38S    M      R14,0                  *** GENERATED CODE ***           00523001
+         TM     10(R9),X'40'                                            00524001
+         BO     CP38T                                                   00525001
+         MVZ    CP38U+1(1),13(R9)                                       00526001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00527001
+CP38U    AR     R0,R15                 *** GENERATED CODE ***           00528001
+         B      CP38A                                                   00529001
+*                                                                       00530001
+CP38T    MVC    CP38V+2(2),13(R9)                                       00531001
+         MVC    CP38W+2(2),13(R9)                                       00532001
+         LA     R2,CP38V                                                00533001
+         BAL    R14,GENTXTS                                             00534001
+         DC     H'8'                   GENERATE 8 BYTES                 00535001
+*                                                                       00536001
+         B      CP38A                                                   00537001
+*                                                                       00538001
+CP38D    BAL    R4,CP38P                                                00539001
+         BAL    R4,CLEARRG                                              00540001
+         TM     21(R9),X'30'                                            00541001
+         BM     CP38X                                                   00542001
+         SR     R1,R1                                                   00543001
+         IC     R1,22(R9)                                               00544001
+         SLL    R1,3                                                    00545001
+         STH    R1,CP38AA+2            UPDATE GENERATED CODE            00546001
+         MVC    CP38AB+2(2),23(R9)                                      00547001
+         NI     CP38AB+2,X'0F'                                          00548001
+         LA     R2,CP38AA                                               00549001
+         BAL    R14,GENTXTS                                             00550001
+         DC     H'12'                  GENERATE 12 BYTES                00551001
+*                                                                       00552001
+         AH     R7,ONEENTRY                                             00553001
+         OI     RII,X'01'                                               00554001
+CP38E    MVC    20(2,R9),CP38YA                                         00555001
+         STH    R7,SPBNST+2                                             00556001
+         OI     SPBNST+2,X'80'                                          00557001
+         MVC    22(3,R9),SPBNST+1                                       00558001
+         B      CP38H                                                   00559001
+*                                                                       00560001
+CP38X    LR     R1,R7                                                   00561001
+         AH     R1,ONEENTRY                                             00562001
+         STH    R1,CP38AC+2            UPDATE GENERATED CODE            00563001
+         STH    R1,CP38AD+2                                             00564001
+         STH    R1,WORKPL                                               00565001
+         BAL    R4,MAXCH                                                00566001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00567001
+CP38AC   ST     R15,0(R10)             *** GENERATED CODE ***           00568001
+         LA     R9,20(R9)                                               00569001
+         BAL    R4,OPDREC                                               00570001
+         SH     R9,KH20                                                 00571001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00572001
+CP38AD   L      R15,0(R10)             *** GENERATED CODE ***           00573001
+         LA     R2,CP38AE                                               00574001
+         BAL    R14,GENTXTS                                             00575001
+         DC     H'4'                   GENERATE 4 BYTES                 00576001
+*                                                                       00577001
+         B      CP38E                                                   00578001
+*                                                                       00579001
+CP38L    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00580001
+         BO     CP38G                  YES, BRANCH                      00581001
+         MVC    CP38AF+1(1),18(R9)                                      00582001
+         LA     R2,CP38AF                                               00583001
+         BAL    R14,GENTXTS                                             00584001
+         DC     H'8'                   GENERATE 8 BYTES                 00585001
+*                                                                       00586001
+         SH     R7,ONEENTRY                                             00587001
+         MVI    RII,X'00'                                               00588001
+CP38N    LH     R1,WPLACE                                               00589001
+         LA     R1,8(R1)                                                00590001
+         STH    R1,CP38AG+2            UPDATE GENERATED CODE            00591001
+         LA     R1,4(R1)                                                00592001
+         STH    R1,CP38AI+2                                             00593001
+         MVZ    VPLACE(1),13(R9)                                        00594001
+         TM     10(R9),X'40'                                            00595001
+         BZ     CP38AHA                                                 00596001
+         MVZ    VPLACE(1),CP38AH+1                                      00597001
+CP38AHA  MVC    CP38AG+1(1),VPLACE     UPDATE GENERATED CODE            00598001
+         MVC    CP38AI+1(1),VPLACE                                      00599001
+         BO     CP38AL                                                  00600001
+         TM     CP38AG+1,X'80'                                          00601001
+         BO     CP38AK                                                  00602001
+         BAL    R4,ROUTINE8                                             00603001
+         AH     R7,ONEENTRY                                             00604001
+         SR     R14,R14                                                 00605001
+         IC     R14,13(R9)                                              00606001
+         SRL    R14,4                                                   00607001
+         TM     RII,X'01'                                               00608001
+         BZ     CP38AM                                                  00609001
+         BAL    R4,ROUTINE9                                             00610001
+         B      CP38AL                                                  00611001
+*                                                                       00612001
+CP38AM   OI     RII,X'01'                                               00613001
+         LA     R14,128(R14)                                            00614001
+         STC    R14,CP38AN+1                                            00615001
+         TM     COMPFLGS+2,NOTEST                                       00616001
+         BZ     CP38AO                                                  00617001
+         STC    R14,CP38AP+1                                            00618001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00619001
+CP38AP   LR     R0,R0                  *** GENERATED CODE ***           00620001
+CP38AO   MVI    CP38YB+1,X'12'         UPDATE GENERATED CODE            00621001
+         MVZ    13(1,R9),CP38AN+1                                       00622001
+CP38AK   LA     R1,20(R9)                                               00623001
+         ST     R1,RUTI+32                                              00624001
+CP38AL   LA     R2,CP38AG                                               00625001
+         TM     COMPFLGS+2,NOTEST                                       00626001
+         BO     CP38BA                                                  00627001
+         BAL    R14,GENTXTS                                             00628001
+CP38YB   DC     H'16'                  GENERATE 16 BYTES                00629001
+*                                                                       00630001
+CP38BA   MVI    CP38YB+1,X'10'                                          00631001
+         MVC    20(5,R9),10(R9)                                         00632001
+         B      CP38H                                                   00633001
+*                                                                       00634001
+CP38P    ST     R4,CP38YD                                               00635001
+         BAL    R4,OPDREC                                               00636001
+         TM     1(R9),X'01'                                             00637001
+         BO     CP38YE                                                  00638001
+         BAL    R4,TRREIN                                               00639001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00640001
+         LR     R15,R14                *** GENERATED CODE ***           00641001
+CP38YF   L      R4,CP38YD                                               00642001
+         BR     R4                                                      00643001
+*                                                                       00644001
+CP38YE   LA     R3,CP38YG                                               00645001
+         BAL    R4,ROUTIN15                                             00646001
+         MVC    CP38YH+2(2),WPLACE                                      00647001
+         MVN    CP38YH+1(1),VPLACE                                      00648001
+         BAL    R2,GENTXT4                                              00649001
+CP38YH   L      R15,0                  *** GENERATED CODE ***           00650001
+         B      CP38YF                                                  00651001
+*                                                                       00652001
+CP38YG   BAL    R4,ROUTINE8                                             00653001
+         MVN    CP38AH+1(1),VPLACE                                      00654001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00655001
+CP38AH   LR     R15,R0                 *** GENERATED CODE ***           00656001
+         B      CP38YF                                                  00657001
+*                                                                       00658001
+CP38V    A      R15,0(R10)             *** GENERATED CODE ***           00659001
+CP38W    ST     R15,0(R10)             *** GENERATED CODE ***           00660001
+CP38AA   L      R9,0(R11)              *** GENERATED CODE ***           00661001
+CP38AB   L      R8,0(R12)              *** GENERATED CODE ***           00662001
+CP38AE   BAL    R14,244(R13)           *** GENERATED CODE ***           00663001
+CP38AG   C      R15,0                  *** GENERATED CODE ***           00664001
+         BL     524(R13)               *** GENERATED CODE ***           00665001
+CP38AI   C      R15,0                  *** GENERATED CODE ***           00666001
+         BNL    524(R13)               *** GENERATED CODE ***           00667001
+CP38AN   LR     R0,R0                  *** GENERATED CODE ***           00668001
+CP38AF   CLI    0(R8),0                *** GENERATED CODE ***           00669001
+         BNE    536(R13)               *** GENERATED CODE ***           00670001
+CP38YA   DC     X'A038'                                                 00671001
+CP38YD   DC     F'0'                   R4 SAVEAREA                      00672001
+*                                                                       00673001
+*********************************************************************** 00674001
+*                                                                       00675001
+*        COMPILER PROGRAM - CP41                                        00676001
+*                                                                       00677001
+*********************************************************************** 00678001
+*                                                                       00679001
+         USING  CP41,R12                                                00680001
+CP41     LA     R4,CP41A                                                00681001
+         BAL    R3,OPDTEST                                              00682001
+         TM     1(R9),X'04'                                             00683001
+         BZ     CP41B                                                   00684001
+CP41A    MVC    CP41C+1(1),0(R10)                                       00685001
+         BAL    R4,MOVEOPTK                                             00686001
+         MVC    0(1,R10),99(R11)                                        00687001
+         L      R11,DECAADD                                             00688001
+         LA     R11,290(,R11)                                           00689001
+         SH     R9,KH15                                                 00690001
+         BAL    R4,MOVEOPTK                                             00691001
+         MVC    0(1,R10),0(R8)                                          00692001
+         TM     15(R9),X'10'                                            00693001
+         BO     CP41D                                                   00694001
+         TM     16(R9),X'08'                                            00695001
+         BZ     CP41D                                                   00696001
+         LA     R1,6                                                    00697001
+CP41E    LA     R2,CP41Z-1(R1)                                          00698001
+CP41C    CLI    0(R2),0                UPDATED INSTRUCTION              00699001
+         BER    R5                     ZERO, BRANCH TO SUBSTART         00700001
+         BCT    R1,CP41E                                                00701001
+         BAL    R4,SERR1                                                00702001
+         DC     H'181'                 ERROR 181                        00703001
+*                                                                       00704001
+         MVC    15(5,R9),API                                            00705001
+         BR     R5                     RETURN TO SUBSTART               00706001
+*                                                                       00707001
+CP41G    MVC    0(5,R9),API                                             00708001
+         B      CP41A                                                   00709001
+*                                                                       00710001
+CP41B    BAL    R4,SERR3                                                00711001
+         DC     H'184'                 ERROR 184                        00712001
+*                                                                       00713001
+         B      CP41G                                                   00714001
+*                                                                       00715001
+CP41D    MVI    5(R9),X'00'                                             00716001
+         MVC    6(9,R9),5(R9)                                           00717001
+         MVI    13(R9),X'01'                                            00718001
+         SR     R1,R1                                                   00719001
+         IC     R1,18(,R9)                                              00720001
+         SRL    R1,4                                                    00721001
+         LA     R1,1(,R1)                                               00722001
+         STC    R1,12(R9)                                               00723001
+         NI     18(R9),X'0F'                                            00724001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00725001
+         BOR    R5                     YES, RETURN TO SUBSTART          00726001
+         MVI    11(R9),X'10'                                            00727001
+         TM     16(R9),X'30'                                            00728001
+         BNM    CP41H                                                   00729001
+         AH     R7,ONEENTRY                                             00730001
+         LA     R9,15(,R9)                                              00731001
+         BAL    R4,OPDREC                                               00732001
+         SH     R9,KH15                                                 00733001
+         SH     R7,ONEENTRY                                             00734001
+         SH     R7,ONEENTRY                                             00735001
+CP41H    TM     RII,X'01'                                               00736001
+         BO     CP41I                                                   00737001
+         LA     R14,8                                                   00738001
+         AH     R7,ONEENTRY                                             00739001
+         OI     RII,X'01'                                               00740001
+         B      CP41J                                                   00741001
+*                                                                       00742001
+CP41I    BAL    R4,ROUTINE7                                             00743001
+CP41J    LA     R2,5(R9)                                                00744001
+         SLL    R14,2                                                   00745001
+         ST     R2,RUTI(R14)                                            00746001
+         SLL    R14,2                                                   00747001
+         STC    R14,CP41K+1            UPDATE GENERATED INSTRUCTION     00748001
+         STH    R7,SPBNST+2                                             00749001
+         MVZ    SPBNST+2(1),CP41K+1    UPDATE GENERATED INSTRUCTION     00750001
+         MVC    7(3,R9),SPBNST+1                                        00751001
+         MVC    5(2,R9),CP41L                                           00752001
+         NC     6(1,R9),16(R9)                                          00753001
+         OI     6(R9),X'30'                                             00754001
+         TM     16(R9),X'30'                                            00755001
+         BM     CP41M                                                   00756001
+         LA     R3,CBVTAB+39                                            00757001
+         LR     R1,R8                                                   00758001
+         S      R1,SOURCEB                                              00759001
+         STH    R1,NUMBBL+1                                             00760001
+CP41P    LA     R3,9(R3)                                                00761001
+         C      R3,SUTABCA                                              00762001
+         BNH    CP41N                                                   00763001
+         ST     R9,CP41Q                                                00764001
+         LA     R9,15(,R9)                                              00765001
+         BAL    R4,ROUTINE1                                             00766001
+         LA     R1,4                                                    00767001
+         AH     R1,WPLACE                                               00768001
+         STH    R1,WPLACE                                               00769001
+         B      CP41S                                                   00770001
+*                                                                       00771001
+CP41N    CLC    1(3,R3),NUMBBL                                          00772001
+         BNE    CP41P                                                   00773001
+         MVC    0(5,R9),4(R3)                                           00774001
+         MVI    14(R9),X'01'                                            00775001
+         TM     3(R9),X'80'                                             00776001
+         BZ     CP41R                                                   00777001
+         OI     COMPFLGS,SUBSCOPT                                       00778001
+CP41R    MVC    WORKPL+1(3),0(R9)                                       00779001
+         L      R1,WORKPL                                               00780001
+         TM     0(R1),X'40'                                             00781001
+         BO     CP41U                                                   00782001
+         IC     R1,3(R1)                                                00783001
+         SRA    R1,4                                                    00784001
+         STC    R1,CP41V+1                                              00785001
+         MVZ    CP41V+1(1),CP41K+1     UPDATE GENERATED INSTRUCTION     00786001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00787001
+CP41V    LR     R0,R0                  *** GENERATED CODE ***           00788001
+         BR     R5                     RETURN TO SUBSTART               00789001
+*                                                                       00790001
+CP41U    ST     R9,CP41Q                                                00791001
+         LR     R9,R1                                                   00792001
+         BAL    R4,ROUTINE1                                             00793001
+CP41S    L      R9,CP41Q                                                00794001
+         MVC    CP41K+2(2),WPLACE                                       00795001
+         MVZ    CP41K+2(1),VPLACE                                       00796001
+         B      CP41X                                                   00797001
+*                                                                       00798001
+CP41M    AH     R7,ONEENTRY                                             00799001
+         MVC    CP41K+2(2),CP41W       UPDATE GENERATED CODE            00800001
+CP41X    BAL    R2,GENTXT4             GENERATE 4 BYTES                 00801001
+CP41K    L      R0,0                   *** GENERATED CODE ***           00802001
+         BR     R5                     RETURN TO SUBSTART               00803001
+*                                                                       00804001
+CP41Z    DC     X'1E1F2E170629'                                         00805001
+CP41Q    DC     F'0'                   SAVE AREA FOR R9                 00806001
+CP41W    DC     X'8004'                CODE UPDATES                     00807001
+CP41L    DC     X'A003'                CODE UPDATES                     00808001
+*                                                                       00809001
+*********************************************************************** 00810001
+*                                                                       00811001
+*        END OF SOURCE RECOVERED FROM DISASMBLY                         00812001
+*                                                                       00813001
+*********************************************************************** 00814001
+*                                                                       00815001

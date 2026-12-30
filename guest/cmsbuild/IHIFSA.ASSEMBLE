@@ -1,0 +1,1958 @@
+FSA      TITLE 'IHIFSA, RUNTIME FIXED STORAGE AREA, ALGOL F LIB'        00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        FUNCTION/OPERATION -                                           00005001
+*        IHIFSA IS A COLLECTION OF ABOUT 20 ROUTINES WHICH ARE          00006001
+*        REQUIRED FOR THE EXECUTION OF ALGOL PROGRAMS. THE ENTRY        00007001
+*        POINT AND PURPOSE OF EACH ROUTINE IS LISTED UNDER ENTRY        00008001
+*        POINTS BELOW DETAILED INFORMATION ON THE FUNCTION,             00009001
+*        CALLING SEQUENCE, TRANSMISSION OF PARAMETERS ETC CAN BE        00010001
+*        FOUND IN THE COMMENTARY WHICH PRECEDES THE PROGRAM             00011001
+*        LISTING FOR EACH ROUTINE                                       00012001
+*                                                                       00013001
+*        THE MODULE CONSISTS OF TWO CONTROL SECTIONS, IHIFSARA          00014001
+*        AND IHIFSARB.                                                  00015001
+*        IHIFSARA CONTAINS THE ROUTINES, TABLES AND OTHER               00016001
+*        INFORMATION USED DURING THE EXECUTION OF THE ALGOL             00017001
+*        OBJECT PROGRAM                                                 00018001
+*        IHIFSARB CONTAINS MAINLY THE INITIALIZATION AND                00019001
+*        TERMINATION ROUTINES WITH THEIR ASSOCIATED TABLES AND          00020001
+*        WORK AREAS                                                     00021001
+*                                                                       00022001
+*        R13 - BASE REGISTER FOR IHIFSARA                               00023001
+*        R7  - BASE REGISTER FOR IHIFSARB                               00024001
+*                                                                       00025001
+*        ENTRY POINTS -                                                 00026001
+*        MOST OF THE ENTRY POINTS LISTED HERE ARE COLLECTED IN A        00027001
+*        BRANCH LIST LOCATED AT BRLIST. THE ENTRY POINTS                00028001
+*        CONTAINED IN THIS BRANCH LIST ARE MARKED WITH AN               00029001
+*        ASTERISK AFTER THE NAME IN THE LISTING BELOW                   00030001
+*                                                                       00031001
+*        CAP1*     - CALL ACTUAL PARAMETER                              00032001
+*                    PART 1. ENTER THUNK ROUTINE FROM A PROCEDURE       00033001
+*        CAP2*     - CALL ACTUAL PARAMETER                              00034001
+*                    PART 2. RETURN FROM THE THUNK ROUTINE TO           00035001
+*                    THE PROCEDURE                                      00036001
+*        PROLOGP*  - ENTER A PROCEDURE WHEN IT IS CALLED VIA AN         00037001
+*                    ACTUAL PARAMETER                                   00038001
+*        PROLOG*   - ENTER A BLOCK OR A PROCEDURE                       00039001
+*        RETPROG*  - LEAVE A BLOCK OR PROCEDURE VIA A 'GO TO'           00040001
+*                    STATEMENT                                          00041001
+*        EPILOGP*  - RETURN FROM A PROCEDURE VIA THE 'END'              00042001
+*                    STATEMENT                                          00043001
+*        EPILOGB*  - LEAVE A BLOCK VIA THE 'END' STATEMENT              00044001
+*        FRDSA     - FREE STORAGE FOR DSA AND ARRAYS                    00045001
+*                    SYNONYM FOR EPILOGB WHEN USED AS A SUBROUTINE      00046001
+*                    BY THE ERROR ROUTINE IHGERROR                      00047001
+*        CSWE1*    - CALL SWITCH ELEMENT, PART 1                        00048001
+*        CSWE2*    - CALL SWITCH ELEMENT, PART 2                        00049001
+*        LOADPP*   - LOAD A PRECOMPILED PROCEDURE                       00050001
+*        SPDECL    - STANDARD PROCEDURE DECLARATION ROUTINE             00051001
+*                    (ENTERED VIA THE PROLOG ROUTINE)                   00052001
+*        VALUCALL* - HANDLE FORMAL PARAMETERS CALLED BY VALUE           00053001
+*        GETMSTO*  - GET MAIN STORAGE FOR ARRAYS                        00054001
+*        CNVIRD    - CONVERT INTEGER TO REAL                            00055001
+*        CNVRDI    - CONVERT REAL TO INTEGER                            00056001
+*        ENTIER    - EXECUTE ALGOL ENTIER FUNCTION                      00057001
+*        TRACE*    - STORE THE CURRENT SEMICOLON NUMBER                 00058001
+*        IHGFSAIN  - INITIALIZE FOR PROGRAM EXECUTION AND GIVE          00059001
+*                    CONTROL TO THE OBJECT MODULE                       00060001
+*        TERMNTE*  - TERMINATE THE EXECUTION                            00061001
+*        PIEROUT   - PROGRAM INTERRUPT ROUTINE                          00062001
+*        FSAERR    - STORE ERROR NUMBER AND CALL THE ERROR              00063001
+*                    ROUTINE IHIERROR                                   00064001
+*                                                                       00065001
+*        INPUT -                                                        00066001
+*        IF THE TRACE OPTION IS USED, THE TERMINATION ROUTINE MAY       00067001
+*        READ A TABLE OF SEMICOLON NUMBERS, WHICH HAS BEEN              00068001
+*        WRITTEN ON SYSUT1 BY THE TRACE ROUTINE                         00069001
+*                                                                       00070001
+*        OUTPUT -                                                       00071001
+*        IF THE TRACE OPTION IS USED, THE TRACE ROUTINE MAY WRITE       00072001
+*        A TABLE OF SEMICOLON NUMBERS ON SYSUT1. THIS TABLE IS          00073001
+*        READ AND THEN WRITTEN ON SYSPRINT IN EDITED FORMAT BY          00074001
+*        THE TERMINATION ROUTINE.                                       00075001
+*        THE MESSAGE 'END OF ALGOL PROGRAM EXECUTION' IS WRITTEN        00076001
+*        ON SYSPRINT AS THE FINAL OUTPUT FROM THE EXECUTION.            00077001
+*                                                                       00078001
+*        EXTERNAL ROUTINES -                                            00079001
+*        IHIIOROP - OPEN A DATASET (USED ONLY FOR SYSPRINT)             00080001
+*        IHIIORCL - CLOSE A DATASET (USED ONLY FOR SYSPRINT)            00081001
+*        IHIIORCP - CLOSE ALL OPEN DATASETS (EXCEPT SYSUT1)             00082001
+*        IHIIORNX - HANDLE THE NEXT I/O RECORD                          00083001
+*        IHIERROR - EDIT AND PRINT AN ERROR MESSAGE AND, IF             00084001
+*                   REQUESTED, AN ALGOL STORAGE DUMP.                   00085001
+*                   (ENTERED BY CALL)                                   00086001
+*                                                                       00087001
+*        THE FOLLOWING TWO EXTERNAL TABLES ARE IN THE OBJECT            00088001
+*        MODULE -                                                       00089001
+*        IHIENTIF - INFORMATION NEEDED FOR ENTERING THE OBJECT MODULE   00090001
+*             FORMAT -                                                  00091001
+*             IHIENTIF DC A(PBTAB)  ADDR OF PROGRAM BLOCK TABLE         00092001
+*                      DC A(LATAB)  ADDR OF LABEL ADDR TABLE            00093001
+*                      DC X'02' OR X'00' FOR SHORT/LONG PREC            00094001
+*                      DC AL3(ENTRYPOINT)  ADDR OF FIRST INSTRUCTION    00095001
+*                                                                       00096001
+*        IHIDSTAB - INFORMATION ABOUT THE STATUS OF EACH DATASET USED   00097001
+*             FORMAT AND USE -                                          00098001
+*             SEE THE DSECT DSTABLE AND THE LISTING OF                  00099001
+*             THE I/O SUBROUTINE MODULE IHIIORTN                        00100001
+*                                                                       00101001
+*        EXITS - NORMAL -                                               00102001
+*        THE TERMINATION ROUTINE IS ENTERED BY A BRANCH TO              00103001
+*        TERMNTE, AND A FINAL RETURN IS BY A RETURN MACRO WITH          00104001
+*        THE RETURN CODE ZERO IN R15                                    00105001
+*                                                                       00106001
+*        EXITS - ERRORS -                                               00107001
+*        ON RETURN FROM THE ERROR ROUTINE IHIERROR, THE                 00108001
+*        TERMINATION ROUTINE IS ENTERED BY A BRANCH TO ALGTRMA,         00109001
+*        AND A FINAL RETURN IS MADE BY A RETURN MACRO WITH THE          00110001
+*        RETURN CODE 16 IN R15                                          00111001
+*                                                                       00112001
+*        TABLES/WORK AREAS -                                            00113001
+*        THE LOWER PART OF IHIFSARA CONTAINS A BLOCK OF WORK            00114001
+*        AREAS AND CONSTANTS WHICH ARE USED IN COMMON BY SEVERAL        00115001
+*        ROUTINES.                                                      00116001
+*        THE MOST IMPORTANT ARE -                                       00117001
+*        SAVE     - STANDARD SAVEAREA USED BY ALL FIRST LEVEL           00118001
+*                   SUBROUTINES EXCEPT THOSE CONTAINED IN THIS MODULE   00119001
+*        ASAVE    - SAVE AREA USED BY SOME ROUTINES IN THIS MODULE      00120001
+*        FCTVALST - STORAGE FOR THE RESULT OF AN ALGOL FUNCTION         00121001
+*        PROLPBN  - PROGRAM BLOCK NUMBER OF A BLOCK OR PROCEDURE        00122001
+*                   TO BE ENTERED VIA THE PROLOG ROUTINE                00123001
+*        PGOPSW   - THE OLD PSW IN CASE OF A PROGRAM INTERRUPT          00124001
+*        SCRCS    - THE CURRENT SEMICOLON NUMBER                        00125001
+*        OPTSW    - FLAG BITS REPRESENTING EXECUTION TIME OPTIONS       00126001
+*                   AND SWITCHES FOR CONTROLLING THE PROGRAM FLOW       00127001
+*        FSAERCOD - ERROR NUMBER IDENTIFYING AN EXECUTION ERROR         00128001
+*        IHIFSARS - FOUR POINTERS FOR CONTROLLING THE RETURN            00129001
+*                   ADDR STACK                                          00130001
+*        BRLIST   - A LIST OF ENTRY POINTS TO MOST OF THE ROUTINES      00131001
+*                   MENTIONED UNDER 'ENTRY POINTS'. THE LIST CONSISTS   00132001
+*                   MAINLY OF BRANCH INSTRUCTIONS                       00133001
+*        IHIFSAER - A LIST OF BAL INSTRUCTIONS, EACH                    00134001
+*                   CORRESPONDING TO ONE TYPE OF ERROR, THE             00135001
+*                   NUMBER OF WHICH IS DETERMINED BY ITS POSITION       00136001
+*                   IN THE LIST                                         00137001
+*                                                                       00138001
+*        OTHER WORK AREAS AND CONSTANTS OF GENERAL                      00139001
+*        INTEREST ARE -                                                 00140001
+*        PARMLIST - A LIST OF THE VALID EXECUTION OPTION                00141001
+*                   PARAMETERS                                          00142001
+*        TRBUF    - BUFFER POINTERS AND RECORD COUNTER FOR              00143001
+*                   CONTROLLING THE OUTPUT OF TRACING                   00144001
+*                   INFORMATION ON SYSUT1                               00145001
+*        PIETAB   - A LIST OF 16 ADDR CONSTANTS EACH POINTING           00146001
+*                   TO AN ENTRY IN IHIFSAER, WHICH CORRESPONDS          00147001
+*                   TO A TYPE OF PROGRAM INTERRUPT                      00148001
+*        FPINST   - A LIST OF FLOATING POINT INSTRUCTIONS USED BY       00149001
+*                   THE VALUCALL AND SPDECL ROUTINES                    00150001
+*        CNVINSTE - INSTRUCTIONS TO BE INSERTED INTO THE CONVERT        00151001
+*                   ROUTINE FOR SHORT PRECISION                         00152001
+*        CNVINSTD - INSTRUCTIONS TO BE INSERTED INTO THE CONVERT        00153001
+*                   ROUTINE FOR LONG PRECISION                          00154001
+*                                                                       00155001
+*        ATTRIBUTES - THIS MODULE IS SERIALLY REUSABLE                  00156001
+*                                                                       00157001
+*        NOTES -                                                        00158001
+*        THIS MODULE IS ONLY INTENDED TO BE USED WHEN LINKAGE           00159001
+*        EDITED TOGETHER WITH AN OS/360 ALGOL OBJECT MODULE AND         00160001
+*        WITH THE OS/360 ALGOL I/O ROUTINES. FOR REASONS OF             00161001
+*        EFFICIENCY CERTAIN LOCAL CONVENTIONS ARE OBEYED IN THE         00162001
+*        COMMUNICATION BETWEEN THESE MODULES                            00163001
+*        REGISTER SAVING AND RESTORING IS ONLY DONE WHEN                00164001
+*        REQUIRED AND THEN GENERALLY IN A NON STANDARD FASHION          00165001
+*                                                                       00166001
+*        USE OF GENERAL REGISTERS WHEN COMMUNICATING WITH THE           00167001
+*        OBJECT MODULE -                                                00168001
+*        R8 (ADR)    MAY BE USED AS RETURN REGISTER AND                 00169001
+*                    PARAMETER POINTER                                  00170001
+*        R10 (CDSA)  -> CURRENT ACTIVE DATA STORAGE AREA                00171001
+*        R11 (PBT)   -> PROGRAM BLOCK TABLE IN THE OBJECT MODULE        00172001
+*        R12 (LAT)   -> LABEL ADDR TABLE IN THE OBJECT MODULE           00173001
+*        R13 (FSA)   SERVES BOTH AS THE STANDARD SAVE AREA              00174001
+*                    REGISTER AND AS BASE REGISTER FOR THE              00175001
+*                    CSECT IHIFSARA                                     00176001
+*        R14         TRANSMIT INTEGER VALUES TO OR                      00177001
+*                    FROM CONVERT ROUTINES                              00178001
+*        R15         RETURN REGISTER AND PARAMETER POINTER              00179001
+*        FP0         TRANSMIT REAL VALUES TO OR FROM CONVERT ROUTINES   00180001
+*                                                                       00181001
+*        USE OF GENERAL REGISTERS WHEN COMMUNICATING WITH THE           00182001
+*        I/O ROUTINES -                                                 00183001
+*                                                                       00184001
+*        R5      (DSN)    -> RELEVANT ENTRY IN THE DATASET TABLE        00185001
+*        R6      (DSNR)      DATASET NUMBER                             00186001
+*        R12     (FSAA)      BASE ADDR OF IHIFSARA                      00187001
+*                                                                       00188001
+*        PARAMETER VALUES AND OTHER INFORMATION ARE OFTEN               00189001
+*        TRANSMITTED IMPLICITLY VIA THE COMMONLY ACCESSIBLE             00190001
+*        WORKING STORAGE IN THE LOWER PART OF IHIFSARA AND (FOR         00191001
+*        I/O ROUTINES) VIA THE DATASET TABLE IN THE OBJECT              00192001
+*        MODULE                                                         00193001
+*                                                                       00194001
+*        THE MODULE WORKS FOR EITHER SINGLE OR DOUBLE FLOATING          00195001
+*        POINT PRECISION. IT SENSES THE PRECISION FOR WHICH THE         00196001
+*        OBJECT MODULE WAS COMPILED AND INITIALIZES ITSELF              00197001
+*        ACCORDINGLY. THE AREAS AFFECTED ARE THE LIST OF FLOATING       00198001
+*        POINT INSTRUCTIONS AT FPINST AND THE BLOCK OF                  00199001
+*        INSTRUCTIONS STARTING AT CNVINST IN THE CONVERT                00200001
+*        ROUTINES                                                       00201001
+*                                                                       00202001
+*        THE OPERATION OF THIS MODULE DEPENDS UPON AN INTERNAL          00203001
+*        REPRESENTATION OF THE EXTERNAL CHARACTER SET WHICH IS          00204001
+*        EQUIVALENT TO THE ONE USED AT ASSEMBLY TIME                    00205001
+*                                                                       00206001
+IHIFSARA CSECT                                                          00207001
+*                                                                       00208001
+*        REGISTERS FOR COMMUNICATION WITH THE OBJECT MODULE             00209001
+*                                                                       00210001
+*        R8                            ADDRESSING REGISTER              00211001
+GDSA     EQU   9                       GLOBAL DSA                       00212001
+CDSA     EQU   10                      CURRENT DSA                      00213001
+PBT      EQU   11                      PROGRAM BLOCK TABLE              00214001
+LAT      EQU   12                      LABEL ADDR TABLE                 00215001
+*        R13                           IHIFSARA BASE REGISTER           00216001
+*                                                                       00217001
+*        REGISTERS FOR COMMUNICATION WITH I/O SUBROUTINES               00218001
+*                                                                       00219001
+*        R5                            -> DATASET TABLE ENTRY           00220001
+*        R6                            DATASET NUMBER                   00221001
+FSAA     EQU   12                      ALTERNATE FSA BASE REGISTER      00222001
+*                                                                       00223001
+*        REGISTERS USED BY TRACE AND TERMINATION ROUTINES               00224001
+*                                                                       00225001
+*        R4                            BYTE POINTER IN TRACE BUFFER     00226001
+*        R5                            SEMICOLON NUMBER                 00227001
+*        R6                            LOWER TRACE LIMIT                00228001
+*        R7                            UPPER TRACE LIMIT                00229001
+*        R8                            TRACE BUFFER ADDR                00230001
+*        R9                            ALTERNATE TRACE BUFFER ADDR      00231001
+*        R10                           LENGTH OF TRACE BUFFER           00232001
+*        R11                           NUMBER OF TRACE RECORDS          00233001
+*                                                                       00234001
+*        FLOATING POINT REGISTER                                        00235001
+*                                                                       00236001
+FPR0     EQU   0                                                        00237001
+*                                                                       00238001
+*        BIT PATTERNS                                                   00239001
+*                                                                       00240001
+BETABM   EQU   X'0C'                   MASK FOR BETA BLOCK FLAG IN PBT  00241001
+CODEPRM  EQU   X'10'                   MASK FOR CODE PROCEDURE IN PBT   00242001
+PIMASK   EQU   X'04'                   MASK FOR PI PROCEDURE IN PBT     00243001
+RASLOADM EQU   X'FE'                   LOAD PROCEDURE ENTRY IN RAS      00244001
+RASPARMM EQU   X'00'                   CAP OR CSWE ENTRY IN RAS         00245001
+SHORTBIT EQU   X'10'                   FP OPCODE MODIFIER               00246001
+*                                                                       00247001
+*        SWITCHES IN OPTSW                                              00248001
+*                                                                       00249001
+DPSW     EQU   X'80'                   DUMP  OPTION SWITCH              00250001
+TRSW     EQU   X'40'                   TRACE OPTION SWITCH              00251001
+SHSW     EQU   X'20'                   SHORT PRECISION OPTION SWITCH    00252001
+TERMSW   EQU   X'10'                   TERMINATION ROUTINE ENTERED      00253001
+ERROR    EQU   X'08'                   ERROR ROUTINE ENTERED            00254001
+UT1ERR   EQU   X'04'                   ERROR ON SYSUT1                  00255001
+PRNTERR  EQU   X'02'                   ERROR ON SYSPRINT                00256001
+UCTRSW   EQU   X'41'                   UNCONDITIONAL TRACE OPTION       00257001
+PPTRSW   EQU   X'01'                   TRACE PRECOMP PROCEDURES         00258001
+*                                                                       00259001
+*        ESD SYMBOLS                                                    00260001
+*                                                                       00261001
+         ENTRY IHIFSAIN                                                 00262001
+*                                                                       00263001
+         EXTRN IHIDSTAB                                                 00264001
+         EXTRN IHIENTIF                                                 00265001
+*                                                                       00268001
+         USING IHIFSARA,R13
+*                                                                       00001001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
+*                                                                       00003001
+*        STATUS - LEVEL 2.1                                             00004001
+*                                                                       00005001
+*********************************************************************** 00006001
+*                                                                       00007001
+*        COMMON DATA AREA                                               00008001
+*                                                                       00009001
+*        FSAREA                                                         00010001
+*                                                                       00011001
+*********************************************************************** 00012001
+*                                                                       00013001
+*        DATA THAT IS IMMEDIATELY ACCESSIBLE TO ALL                     00014001
+*        MODULES DURING THE EXECUTION                                   00015001
+*                                                                       00016001
+*        ADDRESSED BY MEANS OF R13 OR (FOR THE LIBRARY                  00017001
+*        SUBROUTINES) BY R12                                            00018001
+*                                                                       00019001
+FSAREA   EQU   *                                                        00020001
+*                                                                       00021001
+*        SAVE AREAS                                                     00022001
+*                                                                       00023001
+         DS    18F                     STANDARD SAVE AREA               00024001
+ASAVE    EQU   *-FSAREA                ALTERNATE SAVE AREA USED BY      00025001
+         DS    18F                     CERTAIN SUBROUTINES              00026001
+*                                                                       00027001
+*        MISCELLANEOUS WORK AREAS AND CONSTANTS                         00028001
+*                                                                       00029001
+FCTVALST EQU   *-FSAREA                TEMPORARY STORAGE FOR            00030001
+         DS    D                       FUNCTION VALUES                  00031001
+ASTLOC   EQU   *-FSAREA                DISPL FOR ADDR OF STAND LOCTN    00032001
+         DC    A(FSAREA+FCTVALST)                                       00033001
+BRRST    EQU   *-FSAREA                TEMPORARY SAVE REG BRR           00034001
+HW       EQU   BRRST                   TEMPORARY HALFWORD STORAGE       00035001
+         DS    F                                                        00036001
+PROLREG  EQU   *-FSAREA                STORAGE FOR PBT AND LAT WHEN     00037001
+         DS    2A                      A PROCEDURE IS FORMAL PARAM      00038001
+*                                                                       00039001
+*        HALFWORD CONTAINING PBN OF CALLED BLOCK IN SECOND BYTE         00040001
+*                                                                       00041001
+         DS    0H                                                       00042001
+         DC    X'00'                                                    00043001
+PROLPBN  EQU   *-FSAREA                STORAGE FOR CALLED PBN           00044001
+         DC    X'00'                                                    00045001
+EIGHT    EQU   *-FSAREA                CONST FOR REDUCING RAS           00046001
+         DC    H'8'                                                     00047001
+*                                                                       00048001
+         DS    0F                                                       00049001
+ADSTAB   EQU   *-FSAREA                ADDR OF DSTABLE                  00050001
+         DS    A                       IN THE OBJECT PROGRAM            00051001
+ANOTTAB  EQU   *-FSAREA                ADDR OF NOTE TABLE               00052001
+         DS    A                       (INSERTED BY THE OPEN ROUTINE)   00053001
+*                                                                       00054001
+IHIFSAST EQU   *                                                        00055001
+PGOPSW   EQU   *-FSAREA                PROGRAM CHECK OLD PSW            00056001
+         DS    2F                                                       00057001
+FSAPICA  EQU   *-FSAREA                OLD PICA ADDR                    00058001
+         DC    F'0'                                                     00059001
+SCRCS    EQU   *-FSAREA                SEMICOLON NUMBER                 00060001
+         DS    H                                                        00061001
+DTSW     EQU   *-FSAREA                OPTION SWITCHES                  00062001
+OPTSW    EQU   DTSW                                                     00063001
+         DC    X'00'                   DUMP-80, TRACE-40, SHORT-20      00064001
+FSAERCOD EQU   *-FSAREA                ERROR CODE FOR ERROR ROUTINE     00065001
+         DS    C                                                        00066001
+*                                                                       00067001
+*        RETURN ADDRESS STACK POINTERS DO NOT CHANGE ORDER              00068001
+*                                                                       00069001
+         DS    0F                                                       00070001
+IHIFSARS EQU   *                                                        00071001
+RASSTART EQU   *-FSAREA                ADDR OF FIRST ENTRY IN RAS-8     00072001
+         DS    F                                                        00073001
+RASPT    EQU   *-FSAREA                RAS POINTER FROM TOP             00074001
+         DS    F                                                        00075001
+RASEND   EQU   *-FSAREA                ADDR OF LAST  ENTRY IN RAS+8     00076001
+         DS    F                                                        00077001
+RASPB    EQU   *-FSAREA                RAS POINTER FROM BOTTOM          00078001
+         DS    F                                                        00079001
+*                                                                       00080001
+*        LIST OF BRANCH INSTRUCTIONS TO COMMONLY USED SUBROUTINES       00081001
+*                                                                       00082001
+BRLIST   DS    0F                                                       00083001
+CAP1     EQU   *-FSAREA                FIRST PART CAPS                  00084001
+         B     CAP1A                   CAP1                             00285001
+CAP2     EQU   *-FSAREA                SECOND PART CAPS                 00086001
+         B     CAP2A                   CAP2                             00286001
+PROLOGP  EQU   *-FSAREA                PROLOGUE FORMAL PARAMETER ENTRY  00088001
+PROLOGFP EQU   PROLOGP                                                  00089001
+         B     PROLP                   PROLOGP                          00287001
+PROLOG   EQU   *-FSAREA                PROLOGUE PROGRAM USUAL ENTRY     00091001
+         B     PROL                    PROLOG                           00288001
+RETPROG  EQU   *-FSAREA                DISPLACEMENT RETURN PROGRAM      00093001
+         B     RETPROGA                RETPROG                          00289001
+EPILOGP  EQU   *-FSAREA                EPILOGUE PROGRAM,PROCEDURE ENTRY 00095001
+         B     EPILP                   EPILOGP                          00290001
+EPILOGB  EQU   *-FSAREA                EPILOGE PROGRAM,BETA-BLOCK ENTRY 00097001
+         B     EPILB                   EPILOGB                          00291001
+EPILPR3  EQU   *-FSAREA                EPILOGUE PROGRAM ENTRY 3         00099001
+         B     EPIL3                   EPILPR3                          00292001
+CSWE1    EQU   *-FSAREA                FIRST PART CSWES                 00101001
+         B     CSWE1A                  CSWE1                            00293001
+CSWE2    EQU   *-FSAREA                SECOND PART CSWES                00103001
+         B     CSWE2A                  CSWE2                            00294001
+LOADPP   EQU   *-FSAREA                LOAD PRECOMPILED PROC ROUTINE    00105001
+         B     LOADPPA                 LOADPP                           00295001
+TRACE    EQU   *-FSAREA                                                 00107001
+         MVC   SCRCS(2,R13),0(R15)     INSERT SEMICOLON NUMBER          00299001
+         B     2(R15)                  MODIFIED TO NOP IF TRACE         00300001
+         B     TRACEA                                                   00301001
+TERMNTE  EQU   *-FSAREA                NORMAL TERMINATION EXIT          00111001
+         B     TERMN                   TERMNTE                          00302001
+BCR      EQU   *-FSAREA                                                 00113001
+         NOPR  R15                     BCR                              00303001
+GETMSTO  EQU   *-FSAREA                                                 00115001
+         B     GETMAIN                 GETMSTO                          00304001
+*                                                                       00117001
+VALUCALL EQU   *-FSAREA                                                 00118001
+         B     VALUCAL                 VALUCALL                         00305001
+IORLST   EQU   *-FSAREA                                                 00120001
+         DC    A(ADRLST)                                                00309001
+*                                                                       00122001
+FSAERR   EQU   X'1CC'                  DISPL  FOR ERROR LIST            00123001
+*                                                                       00124001
+*        DISPLACEMENTS FOR CERTAIN ERROR EXITS IN FSA                   00125001
+*                                                                       00126001
+OUTOFB   EQU   FSAERR+4*16                                              00127001
+NUMBIND  EQU   FSAERR+4*19                                              00128001
+ARRAYBD  EQU   FSAERR+4*15                                              00129001
+ERROR40  EQU   FSAERR+4*40                                              00130001
+OERR22   EQU   FSAERR+4*22                                              00131001
+ENDLESL  EQU   FSAERR+4*17                                              00132001
+OERR21   EQU   FSAERR+4*21                                              00133001
+*                                                                       00134001
+*                                                                       00270001
+*                                                                       00001001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
+*                                                                       00003001
+*        STATUS - LEVEL 2.1                                             00004001
+*                                                                       00005001
+*********************************************************************** 00006001
+*                                                                       00007001
+*        TYPE CONVERSION ROUTINES                                       00008001
+*                                                                       00009001
+*        FSACONV                                                        00010001
+*                                                                       00011001
+*********************************************************************** 00012001
+*                                                                       00013001
+*        PERFORM CONVERSION BETWEEN INTEGER AND REAL TYPE               00014001
+*        FOR EITHER SINGLE OR DOUBLE PRECISION                          00015001
+*                                                                       00016001
+*        CALLING SEQUENCES -                                            00017001
+*                                                                       00018001
+*        REAL TO INTEGER CONVERSION                                     00019001
+*        BAL   R8,CNVRDI(R13)           REAL NUMBER IN FPR0             00020001
+*                                       RETURN WITH INTEGER IN R14      00021001
+*                                                                       00022001
+*        INTEGER TO REAL CONVERSION                                     00023001
+*        BAL   R8,CNVIRD(R13)           INTEGER NUMBER IN R14           00024001
+*                                       RETURN WITH REAL NO IN FPR0     00025001
+*                                                                       00026001
+*        ALGOL ENTIER FUNCTION                                          00027001
+*        BAL   R8,ENTIER(R13)           REAL NUMBER IN FPR0             00028001
+*                                       RETURN WITH INTEGER IN R14      00029001
+*                                                                       00030001
+*        INTEGER TO REAL CONVERSION                                     00031001
+*                                                                       00032001
+         USING FSAREA,R13                                               00033001
+CONVIR   EQU   *                                                        00034001
+CNVIRD   EQU   *-FSAREA                                                 00035001
+         X     R14,CNVCNST1+4                                           00036001
+         ST    R14,CNVBUF1+4                                            00037001
+         LD    FPR0,CNVBUF1                                             00038001
+         SD    FPR0,CNVCNST1                                            00039001
+CNVINST  EQU   *                        ***                             00040001
+         STD   FPR0,CNVBUF2               *                             00041001
+         MVC   CNVBUF2+1(3),CNVCNST1+1    *                             00042001
+         AD    FPR0,CNVBUF2               *                             00043001
+         BR    R8                         *                             00044001
+*                                         * FOR LONG PRECISION, THESE   00045001
+*        REAL TO INTEGER CONVERSION       * ARE REPLACED AT EXECUTION   00046001
+*                                         * TIME BY THE INSTRUCTIONS    00047001
+*                                         * AT CNVINSTD                 00048001
+ENTIER   EQU   *-FSAREA                   *                             00049001
+         STE   FPR0,CNVBUF3               *                             00050001
+         LD    FPR0,CNVBUF3               *                             00051001
+         B     ENTIER1                    *                             00052001
+*                                         *                             00053001
+CNVRDI   EQU   *-FSAREA                   *                             00054001
+         STE   FPR0,CNVBUF3               *                             00055001
+         LD    FPR0,CNVBUF3               *                             00056001
+*                                       ***                             00057001
+         AD    FPR0,CNVCNST2                                            00058001
+ENTIER1  STD   FPR0,CNVBUF4                                             00059001
+         CE    FPR0,CNVCNST3                                            00060001
+         BNL   ERROR40(R13)                                             00061001
+         AW    FPR0,CNVCNST1                                            00062001
+         BP    LABEL1                                                   00063001
+         CLC   CNVBUF4(8),CNVCNST4                                      00064001
+         BH    ERROR40(R13)                                             00065001
+LABEL1   STD   FPR0,CNVBUF2                                             00066001
+         L     R14,CNVBUF2+4                                            00067001
+         X     R14,CNVCNST1+4                                           00068001
+         SD    FPR0,CNVCNST1                                            00069001
+         CD    FPR0,CNVBUF4                                             00070001
+         BNHR  R8                                                       00071001
+         BCTR  R14,R8                                                   00072001
+*                                                                       00073001
+         DC    0D'0'                                                    00074001
+CNVBUF1  DC    X'4E00000000000000'                                      00075001
+CNVBUF2  DC    D'0'                                                     00076001
+CNVBUF3  DC    X'0000000000000000'                                      00077001
+CNVBUF4  DC    D'0'                                                     00078001
+CNVCNST1 DC    X'4E00000080000000'                                      00079001
+CNVCNST2 DC    X'4080000000000000'                                      00080001
+CNVCNST4 DC    X'C880000000000000'                                      00081001
+CNVCNST3 DC    X'48800000'                                              00082001
+*                                                                       00083001
+         DC    0F'0'                                                    00084001
+*                                                                       00085001
+*        END OF SYMLIB PART OF FIXED STORAGE AREA                       00086001
+*                                                                       00087001
+*                                                                       00272001
+         ORG   FSAREA+ADSTAB                                            00273001
+         DC    A(IHIDSTAB)                                              00274001
+*                                                                       00275001
+*********************************************************************** 00276001
+*                                                                       00277001
+*        INSTRUCTIONS/DATA INSERTED INTO THE FSA AT BRLIST              00278001
+*                                                                       00279001
+*********************************************************************** 00280001
+*                                                                       00281001
+*                                                                       00310001
+*********************************************************************** 00311001
+*                                                                       00312001
+*        EXITS FOR EXECUTION ERRORS                                     00313001
+*                                                                       00314001
+*********************************************************************** 00315001
+*                                                                       00316001
+*                                                                       00317001
+*        ENTRY POINTS FOR ALL TYPES OF EXECUTION ERRORS                 00318001
+*                                                                       00319001
+*        STORE THE ERROR NUMBER AND LINK TO THE ERROR                   00320001
+*        ROUTINE IHIFSAER                                               00321001
+*        THE NUMBER OF EACH ERROR IS DETERMINED BY ITS POSITION         00322001
+*        IN THE BRANCH LIST                                             00323001
+*                                                                       00324001
+*        CALLING SEQUENCE -                                             00325001
+*        BC    ERRORCONDITION,FSAERR+4*ERRORNUMBER(R13)                 00326001
+*                                                                       00327001
+         ORG   FSAERR+FSAREA                                            00328001
+*                                                                       00329001
+IHIFSAER BAL   R1,FSAERRL               0                               00330001
+         BAL   R1,FSAERRL               1                               00331001
+         BAL   R1,FSAERRL               2                               00332001
+         BAL   R1,FSAERRL               3                               00333001
+         BAL   R1,FSAERRL               4                               00334001
+         BAL   R1,FSAERRL               5                               00335001
+         BAL   R1,FSAERRL               6                               00336001
+         BAL   R1,FSAERRL               7                               00337001
+         BAL   R1,FSAERRL               8                               00338001
+         BAL   R1,FSAERRL               9                               00339001
+         BAL   R1,FSAERRL              10                               00340001
+         BAL   R1,FSAERRL              11                               00341001
+         BAL   R1,FSAERRL              12                               00342001
+         BAL   R1,FSAERRL              13                               00343001
+         BAL   R1,FSAERRL              14                               00344001
+         BAL   R1,FSAERRL              15                               00345001
+         BAL   R1,FSAERRL              16                               00346001
+         BAL   R1,FSAERRL              17                               00347001
+NOMAIN   EQU   *-FSAREA                                                 00348001
+         BAL   R1,FSAERRL              18                               00349001
+         BAL   R1,FSAERRL              19                               00350001
+ERROR20  EQU   *                                                        00351001
+OERR20   EQU   *-FSAREA                                                 00352001
+PARERR   EQU   *-FSAREA                                                 00353001
+         BAL   R1,FSAERRL              20                               00354001
+ERROR21  BAL   R1,FSAERRL              21                               00355001
+         BAL   R1,FSAERRL              22                               00356001
+         BAL   R1,FSAERRL              23                               00357001
+         BAL   R1,FSAERRL              24                               00358001
+         BAL   R1,FSAERRL              25                               00359001
+         BAL   R1,FSAERRL              26                               00360001
+ERROR27  BAL   R1,FSAERRL              27                               00361001
+ERROR28  BAL   R1,FSAERRL              28    0C8 FROM SPIE              00362001
+ERROR29  BAL   R1,FSAERRL              29    0CC FROM SPIE              00363001
+ERROR30  BAL   R1,FSAERRL              30    0C9 FROM SPIE              00364001
+ERROR31  BAL   R1,FSAERRL              31                               00365001
+ERROR32  BAL   R1,FSAERRL              32                               00366001
+ERROR33  BAL   R1,FSAERRL              33    0CX FROM SPIE              00367001
+ERROR34  EQU   *                                                        00368001
+SWDMERR  EQU   *-FSAREA                                                 00369001
+         BAL   R1,FSAERRL              34                               00370001
+ERROR35  BAL   R1,FSAERRL              35                               00371001
+ERROR36  EQU   *                                                        00372001
+RASOVERF EQU   *-FSAREA                                                 00373001
+         BAL   R1,FSAERRL              36                               00374001
+         BAL   R1,FSAERRL              37                               00375001
+         BAL   R1,FSAERRL              38                               00376001
+         BAL   R1,FSAERRL              39                               00377001
+         BAL   R1,FSAERRL              40                               00378001
+DDERROR  EQU   *-FSAREA                                                 00379001
+         BAL   R1,FSAERRL              41                               00380001
+INVOPT   EQU   *-FSAREA                                                 00381001
+         BAL   R1,FSAERRL              42                               00382001
+         BAL   R1,FSAERRL              43                               00383001
+*                                                                       00384001
+*        LINK TO ERROR ROUTINE IHIFSAERR                                00385001
+*                                                                       00386001
+FSAERRL  LA    R1,0(,R1)               ZERO HIORDER BYTE                00387001
+         S     R1,=A(IHIFSAER+4)       ERRORNUMBER*4 IN R1              00388001
+         STC   R1,FSAERCOD(R13)        SAVE ERROR CODE                  00389001
+         TM    OPTSW(R13),ERROR        TO PREVENT ENTERING              00390001
+         BO    TERMAA                  ERROR ROUTINE                    00391001
+         OI    OPTSW(R13),ERROR        MORE THAN ONCE                   00392001
+*                                                                       00393001
+         B     TERMA
+*                                                                       00396001
+         USING IHIFSARB,R7                                              00397001
+*                                                                       00398001
+*        ABNORMAL TERMINATION                                           00399001
+*                                                                       00400001
+TERMA    L     R7,=A(IHIFSARB)                                          00401001
+         TM    OPTSW(R13),TERMSW                                        00402001
+         BO    ALGTRMAA                IF ERROR IN TERM ROUTINE         00403001
+         B     ALGTRMA                                                  00404001
+*                                                                       00405001
+*        VERY ABNORMAL TERMINATION                                      00406001
+*                                                                       00407001
+TERMAA   L     R7,=A(IHIFSARB)                                          00408001
+         B     ALGTRMAA                                                 00409001
+*                                                                       00410001
+*        NORMAL TERMINATION                                             00411001
+*                                                                       00412001
+TERMN    L     R7,=A(IHIFSARB)                                          00413001
+         B     ALGTRMN                                                  00414001
+*                                                                       00415001
+         DROP  R7                                                       00416001
+*                                                                       00418001
+*********************************************************************** 00419001
+*                                                                       00420001
+*        INSTRUCTIONS FOR SHORT OR LONG FLOATING POINT PRECISION        00421001
+*                                                                       00422001
+*********************************************************************** 00423001
+*                                                                       00424001
+*        THE FOLLOWING INSTRUCTIONS ARE MODIFIED BY THE                 00425001
+*        INITIALIZATION ROUTINE FOR SHORT OR LONG PRECISION AS          00426001
+*        REQUIRED                                                       00427001
+*                                                                       00428001
+FPINST   EQU   *                                                        00429001
+*                                       USED BY VALUCALL                00430001
+VALLD    LE    0,0(R1)                                                  00431001
+VALST    STE   0,0(R2)                                                  00432001
+*                                       USED BY SPDECL                  00433001
+LINSTR   LE    0,0(R2)                                                  00434001
+STINSTR  STE   0,FCTVALST(R13)                                          00435001
+LTRINSTR LTER  0,0                                                      00436001
+         NOPR  0                                                        00437001
+FPINSTE  EQU   *                                                        00438001
+LPRINSTR LPER  0,0                                                      00439001
+*                                                                       00440001
+FPINSTAD DC    A(FPINST,4,FPINSTE)                                      00441001
+*                                                                       00442001
+*        ONE OF THE FOLLOWING SETS OF INSTRUCTIONS IS INSERTED          00443001
+*        INTO THE CONVERT ROUTINE BY THE INITIALIZATION ROUTINE         00444001
+*        IN ORDER TO SET UP FOR LONG OR SHORT PRECISION AS              00445001
+*        REQUIRED                                                       00446001
+*                                                                       00447001
+*        SHORT PRECISION                                                00448001
+*                                                                       00449001
+CNVINSTE STD   FPR0,CNVBUF2                                             00450001
+         MVC   CNVBUF2+1(3),CNVCNST1+1                                  00451001
+         AD    FPR0,CNVBUF2                                             00452001
+         BR    R8                                                       00453001
+*                                                                       00454001
+         STE   FPR0,CNVBUF3                                             00455001
+         LD    FPR0,CNVBUF3                                             00456001
+         B     ENTIER1                                                  00457001
+*                                                                       00458001
+         STE   FPR0,CNVBUF3                                             00459001
+         LD    FPR0,CNVBUF3                                             00460001
+*                                                                       00461001
+*        LONG PRECISION                                                 00462001
+*                                                                       00463001
+CNVINSTD BR    R8                                                       00464001
+*                                                                       00465001
+         DC    14X'FF'                                                  00466001
+         B     ENTIER1                                                  00467001
+*                                                                       00468001
+         DC    8X'FF'                                                   00469001
+         AD    FPR0,CNVCNST2                                            00470001
+         B     ENTIER1                                                  00471001
+*                                                                       00472001
+CNVINSTL EQU   *-CNVINSTD                                               00473001
+*                                                                       00474001
+*********************************************************************** 00475001
+*                                                                       00476001
+*        GETMAIN ROUTINE                                                00477001
+*                                                                       00478001
+*********************************************************************** 00479001
+*                                                                       00480001
+*        ISSUE A CONDITIONAL GETMAIN IN RESPONSE TO A REQUEST BY        00481001
+*        THE OBJECT MODULE FOR STORAGE FOR AN ARRAY. IF STORAGE         00482001
+*        IS NOT AVAILABLE, AN ERROR EXIT IS TAKEN                       00483001
+*                                                                       00484001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          00485001
+*                                                                       00486001
+*        BAL   R8,GETMSTO(R13)         LENGTH OF AREA IN R0             00487001
+*        ---                           RETURN WITH ADDR IN R1           00488001
+*                                                                       00489001
+GETMAIN  LR    R2,R0                   LENGTH VALUE                     00490001
+*                                                                       00491001
+         GETMAIN R,LV=(R2)
+         ST    R1,STORAGE
+*                                                                       00493001
+         LTR   R15,R15                                                  00494001
+         BNZ   NOMAIN(R13)                                              00495001
+         L     R1,STORAGE                                               00496001
+         BR    R8                      RETURN TO CALLING PROG           00497001
+*                                                                       00498001
+STORAGE  DC    A(0)                    ADDR OF THE AREA                 00499001
+*                                                                       00500001
+*********************************************************************** 00501001
+*                                                                       00502001
+*        CALL ACTUAL PARAMETER ROUTINE                                  00503001
+*                                                                       00504001
+*********************************************************************** 00505001
+*                                                                       00506001
+*                                                                       00507001
+*        THIS ROUTINE IS AN INTERMEDIATE LINK BETWEEN A PROCEDURE       00508001
+*        AND THE THUNK FOR AN ACTUAL PARAMETER TO THE PROCEDURE.        00509001
+*        IT SEARCHES THE DSA CHAIN FOR THE DSA OF THE PROCEDURE         00510001
+*        DECLARATION. THEN IT LOADS THE THUNK ADDR FROM THIS            00511001
+*        DSA, LOADS CDSA WITH THE DSA ADDR OF THE ENCLOSING             00512001
+*        BLOCK AND BRANCHES TO THE THUNK                                00513001
+*                                                                       00514001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          00515001
+*                                                                       00516001
+*        BAL   R15,CAP1(R13)                                            00517001
+*        DC    H'PBN1'                 PBN OF PROCEDURE                 00518001
+*        DS    H                                                        00519001
+*        L     R8,DISPL(CDSA)          LOAD ADDR OF THUNK               00520001
+*        ---                           RETURN FROM THUNK VIA CAP2       00521001
+*                                      WITH PARAM ADDR IN R8            00522001
+*                                                                       00523001
+CAP1A    EQU   *                                                        00524001
+CAPA     L     R14,RASPT(R13)          RAS POINTER FROM TOP             00525001
+         ST    R15,12(,R14)            SAVE RETURN ADDR IN RAS          00526001
+         LH    R1,0(,R15)              PBN OF PROCEDURE                 00527001
+         LA    R1,0(R1,PBT)            PROCEDURE ENTRY IN PBT           00528001
+CAPI1    LA    R14,8(,R14)             RESERVE ONE ENTRY IN RAS         00529001
+         C     R14,RASPB(R13)          CHECK FOR STACK OVERFLOW         00530001
+         BNL   RASOVERF(R13)                                            00531001
+         ST    CDSA,0(,R14)            SAVE DSA POINTER IN RAS          00532001
+         AH    PBT,8(,CDSA)            ADDR OF CURRENT PBT ENTRY        00533001
+         L     R2,0(,CDSA)             LAST GENERATION DSA POINTER      00534001
+         ST    R2,0(,PBT)              IS STORED IN PBT ENTRY           00535001
+         CR    R1,PBT                  RIGHT PROCEDURE REACHED          00536001
+         EX    0,4(,R15)               LOAD ADDR OF THUNK               00537001
+         L     CDSA,4(,CDSA)           LOAD DYNAMICALLY ENCLOSING DSA   00538001
+         LM    PBT,LAT,16(CDSA)        PBT AND LAT CAN BE DIFFERENT     00539001
+         ST    R14,RASPT(R13)          SAVE RAS TOP POINTER             00540001
+         BZR   R8                      TO THUNK OF ACTUAL PARAM         00541001
+*                                      IF RIGHT BLOCK REACHED           00542001
+         SR    R2,R2                   ZERO TO RETURN ENTRY IN          00543001
+         ST    R2,12(,R14)             RAS INSTEAD OF R15               00544001
+         B     CAPI1                                                    00545001
+*                                                                       00546001
+*        HANDLE THE TRANSFER FROM THE THUNK BACK TO THE PROCEDURE       00547001
+*                                                                       00548001
+*        RELOAD CDSA WITH THE ADDR OF THE DSA THAT WAS ACTIVE           00549001
+*        WHEN CAP1 WAS ENTERED                                          00550001
+*                                                                       00551001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          00552001
+*        B     CAP2(R13)                                                00553001
+*                                                                       00554001
+CAP2A    EQU   *                                                        00555001
+CAPB     EQU   *                                                        00556001
+         L     R14,RASPT(R13)          RAS POINTER FROM TOP             00557001
+CAPI3    L     CDSA,0(,R14)            DSA POINTER FROM RAS             00558001
+         LM    PBT,LAT,16(CDSA)        PBT AND LAT CAN BE DIFFERENT     00559001
+         L     R15,4(R14)              RETURN ADDR FROM RAS             00560001
+         SH    R14,EIGHT(R13)          RELEASE ONE ENTRY IN RAS         00561001
+         LH    R1,8(CDSA)              PROGRAM BLOCK NUMBER TO REG      00562001
+         ST    CDSA,0(R1,PBT)          CURRENT DSA POINTER TO PBT       00563001
+         LTR   R15,R15                 CALLING BLOCK REACHED            00564001
+         BZ    CAPI3                   NO CONTINUE                      00565001
+CAPI4    ST    R14,RASPT(R13)          SAVE RAS TOP POINTER             00566001
+         B     8(,R15)                 RETURN TO CALLING SEQUENCE       00567001
+*                                                                       00568001
+*********************************************************************** 00569001
+*                                                                       00570001
+*        PROLOGUE PROGRAM                                               00571001
+*                                                                       00572001
+*********************************************************************** 00573001
+*                                                                       00574001
+*        THIS ROUTINE IS EXECUTED WHENEVER A BLOCK OR PROCEDURE         00575001
+*        IS TO BE ENTERED                                               00576001
+*                                                                       00577001
+*        IT CREATES AND INITIALIZES A NEW DSA. FOR A PROCEDURE          00578001
+*        WITH PARAMETERS IT MOVES THE PARAMETER LIST TO THE DSA         00579001
+*        AND CHECKS IT AGAINST THE FORMAL PARAMETER LIST IN THE         00580001
+*        PROCEDURE DECLARATION. THEN IT ENTERS THE BLOCK OR             00581001
+*        PROCEDURE                                                      00582001
+*        THE ENTRY POINT PROLOGP IS USED ONLY WHEN THE PROCEDURE        00583001
+*        IS CALLED VIA AN ACTUAL PARAMETER TO ANOTHER                   00584001
+*        PROCEDURE                                                      00585001
+*                                                                       00586001
+*        CALLING SEQUENCE (ENTRY VIA BRLIST)                            00587001
+*        BAL   R15,PROLOG(R13)                                          00588001
+*        MVI   PROLPBN(R13),PBN         PBN OF BLOCK TO BE ENTERED      00589001
+*                                       PARAMETER LIST FOR PROCEDURE    00590001
+*        DC    A(THUNK1)                ADDR OF THUNK FOR 1ST PARAM     00591001
+*        DC    H'CH'                    CHARACTERISTICS OF 1ST PARAM    00592001
+*        DC    H'N'                     NUMBER OF PARAMETERS            00593001
+*         .                                                             00594001
+*         .                                                             00595001
+*         .                                                             00596001
+*        DC    A(THUNKN)                ADDR OF THUNK FOR LAST PARAM    00597001
+*        DC    H'CH'                                                    00598001
+*        DC    H'0'                                                     00599001
+*                                                                       00600001
+PROLP    MVI   PROLPBN-1(R13),X'00'                                     00601001
+*                                                                       00602001
+*        SET OFF SW SET BY GENERATE PROG TO DETECT ERROR                00603001
+*        SEE BELOW                                                      00604001
+*                                                                       00605001
+         LM    PBT,LAT,PROLREG(R13)    UPDATE PBT AND LAT               00606001
+*                                                                       00607001
+PROL     LH    R3,PROLPBN-1(R13)       CALLED PROGRAM BLOCK NUMBER      00608001
+         SLL   R3,3                    CALCULATE PBT DISPLACEMENT       00609001
+         LTR   R2,R3                   STANDARD PROCEDURE CALLED ?      00610001
+         BZ    SPDECL(,R13)            YES, BRANCH                      00611001
+         BM    OERR21(R13)             ERROR, ACTUAL PROCEDURE          00612001
+*                                                                       00613001
+*        PARAMETER IS PARAMETERLESS WHILE FORMAL PROCEDURE IS           00614001
+*        CALLED WITH PARAMETERS                                         00615001
+*        PROLPBN-1 WAS SET TO X'FF' BY GENERATED PROG BEFORE CAP1       00616001
+*        WAS CALLED                                                     00617001
+*                                                                       00618001
+         AR    R3,PBT                  ADDR OF PBT ENTRY                00619001
+         TM    6(R3),BETABM            PROCEDURE CALLED ?               00620001
+         BZ    PROLOG1                 NO                               00621001
+         C     R8,ASTLOC(,R13)         COMP CONT OF ADDR WITH ADDR OF   00622001
+*                                      FUNCTION VALUE STORAGE           00623001
+         BE    OERR21(,R13)            EQUAL, BRANCH                    00624001
+         TM    6(R3),CODEPRM           CODE PROCDURE CALLED ?           00625001
+         BO    PROLOG2                 YES.                             00626001
+PROLOG1  LH    R0,4(,R3)               LENGTH OF DSA TO REG 0           00627001
+         LR    R4,R15                  SAVE R15 DURING GETMAIN          00628001
+*                                                                       00629001
+         GETMAIN R,LV=(0)              GETMAIN FOR DSA                  00630001
+*                                                                       00631001
+         LR    R15,R4                                                   00632001
+         L     R0,0(R2,PBT)            LOAD POINTER OF LAST GENERATION  00633001
+         ST    R0,0(,R1)               STORE IT IN DSA                  00634001
+         ST    CDSA,4(,R1)             STORE POINTER OF EMBRACING PB    00635001
+         STH   R2,8(,R1)               STORE PBT DISPLACEMENT           00636001
+         MVI   10(R1),0                ZEROS TO VALUE ARRAY AND         00637001
+         MVC   11(5,R1),10(R1)         ARRAY POINTERS                   00638001
+         ST    R1,0(R2,PBT)            STORE CURR DSA POINTER IN PBT    00639001
+         LR    CDSA,R1                 SET CDSA POINTER                 00640001
+         STM   PBT,LAT,16(CDSA)                                         00641001
+         L     R14,RASPT(R13)          RAS-POINTER TOP                  00642001
+         LA    R14,8(R14)              RESERVE ONE ENTRY                00643001
+         C     R14,RASPB(R13)          COMPARE WITH RAS-POINTER BOTTOM  00644001
+         BNL   RASOVERF(R13)           STACK OVERFLOW                   00645001
+         ST    CDSA,0(,R14)                                             00646001
+         MVI   0(R14),X'FF'                                             00647001
+         ST    R14,RASPT(R13)          SAVE POINTER                     00648001
+         TM    6(R3),BETABM            PROCEDURE CALLED ?               00649001
+         BZR   R15                     NO, USUAL BLOCK RETURN, EXIT 1   00650001
+A4       CLI   7(R3),0                 ANY FORMAL PARAMETERS ?          00651001
+         BE    F4                      ZERO, BRANCH                     00652001
+         CLC   7(1,R3),7(R15)          COMP NO OF FORM AND ACT PARAM    00653001
+         BNE   OERR21(,R13)            ¬=, BRANCH                       00654001
+         SR    R2,R2                                                    00655001
+         IC    R2,7(,R3)               FETCH NUMBER OF PARAMETERS       00656001
+         LR    R4,R2                   SAVE NUMBER IN R4                00657001
+         SLL   R2,3                    CALCULATE LENGTH OF PARAMETER    00658001
+         BCTR  R2,0                    ENTRY-1                          00659001
+         LA    R1,24(CDSA)             START OF PARAM IF PROC           00660001
+         TM    6(R3),PIMASK            FUNCTION PROCEDURE CALLED        00661001
+         BZ    PROLOG3                 YES                              00662001
+         EX    R2,PIMOVE                                                00663001
+         B     LOOP                                                     00664001
+*                                                                       00665001
+PIMOVE   MVC   24(1,CDSA),0(R15)       MOVE PROCEDURE PARAMETERS        00666001
+PHIMOVE  MVC   32(1,CDSA),0(R15)       MOVE FUNCTION PARAMETERS         00667001
+PROLOG3  EX    R2,PHIMOVE                                               00668001
+         LA    R1,8(R1)                START OF PARAM. IF TYPE          00669001
+LOOP     TM    0(R8),X'01'             FORM PAR 'STRING' ?              00670001
+         BO    STRTST                  YES, GOTO STRINGTEST             00671001
+         CLI   1(R8),X'D0'             FORM PAR 'PROC' WITHOUT TYP ?    00672001
+         BE    PROTST                  YES, GOTO PROCEDURE TEST         00673001
+         CLI   1(R8),X'1C'             FORM PAR 'SWITCH' ?              00674001
+         BE    SWTTST                  YES, GOTO SWITCH TEST            00675001
+         TM    1(R8),X'08'             FORM PAR 'LABEL' ?               00676001
+         BO    LBLTST                  YES, GOTO LABEL TEST             00677001
+         TM    1(R8),X'04'             FORM PAR 'ARRAY' ?               00678001
+         BO    ARRTST                  YES, GOTO ARRAY TEST             00679001
+         TM    1(R8),X'C0'             FORM PAR A TYP PROCEDURE ?       00680001
+         BO    TPRTST                  YES, GOTO TYP PROCEDURE TEST     00681001
+         TM    5(R15),X'04'            ACT PAR 'ARRAY' ?                00682001
+         BO    OERR20(,R13)            YES, ERR 20                      00683001
+TYPTST   TM    1(R8),X'03'             TEST TYP                         00684001
+         BM    ARITST                  IF ARITHM TYP GOTO ARITH TEST    00685001
+         TM    5(R15),X'03'            ACT PAR BOOL ?                   00686001
+         BO    ASSFLAG                 YES, SPECIAL ASSIGNMENT TEST     00687001
+         B     OERR20(,R13)            NO, GOTO ERR 20                  00688001
+*                                                                       00689001
+STRTST   TM    4(R15),X'01'            ACT PAR 'STRING' ?               00690001
+         BO    EXIT                    YES, TEST NEXT PAR               00691001
+         B     OERR20(,R13)            NO, BRANCH TO OBJEXT TIME ERR 20 00692001
+*                                                                       00693001
+PROTST   TM    5(R15),X'C0'            ACT PAR IS 'PROCEDURE' ?         00694001
+         BZ    OERR20(,R13)            NO, ERR 20                       00695001
+         B     EXIT                    YES, TEST NEXT PAR               00696001
+*                                                                       00697001
+SWTTST   TM    5(R15),X'0C'            ACT PAR 'SWITCH' ?               00698001
+         B     STRTST+4                BRANCH TO STRTST+4 TO TEST CC    00699001
+*                                                                       00700001
+LBLTST   TM    5(R15),X'08'            ACT PAR 'LABEL' ?                00701001
+         BZ    OERR20(,R13)            NO, ERR 20                       00702001
+         TM    5(R15),X'04'            ACT PAR 'SWITCH' ?               00703001
+         BO    OERR20(,R13)            YES, ERR 20                      00704001
+         B     EXIT                    TEST NEXT PAR                    00705001
+*                                                                       00706001
+ARRTST   TM    5(R15),X'04'            ACT PAR 'ARRAY' ?                00707001
+         BZ    OERR20(0,R13)           NO, ERR 20                       00708001
+         B     TYPTST                  YES, GOTO TYP TEST               00709001
+*                                                                       00710001
+TPRTST   TM    5(R15),X'C0'            ACT PAR 'PROCEDURE' ?            00711001
+         BZ    OERR20(0,R13)           NO, ERR 20                       00712001
+         B     TYPTST                  YES, GOTO TYP TEST               00713001
+*                                                                       00714001
+ARITST   TM    5(R15),X'03'            ACTUAL PAR ARITHMETIC ?          00715001
+         BNM   OERR20(R13)             NO                               00716001
+         TM    1(R8),X'10'             FORMAL PARAMETER CALLED BY NAME? 00717001
+         BZ    PARAMPR                 NO                               00718001
+         TM    1(R8),X'02'             FORMAL PARAMETER REAL TYPE ?     00719001
+         BZ    INTTST                  NO, INTEGER TYPE                 00720001
+         TM    5(R15),X'02'            ACTUAL PARAMETER REAL ?          00721001
+         BZ    OERR20(R13)             NO, ERROR                        00722001
+         B     ASSFLAG2                SPECIAL ASSIGNMENT TEST          00723001
+*                                                                       00724001
+INTTST   TM    5(R15),X'01'            ACTUAL PARAMETER INTEGER ?       00725001
+         BZ    OERR20(R13)             NO, ERROR                        00726001
+*                                                                       00727001
+*        SPECIAL TEST IF ACTUAL PARAMETER IS FORMAL BY NAME AND         00728001
+*        THEN MOVE THE ASGNMENT FLAG FR ACT PARAMETER ENT IN DSA        00729001
+*        TO THE NEW PARAMETER ENT IN DSA OF BLK TO BE ENTERED           00730001
+*                                                                       00731001
+*        NOTE: THIS CODE IS EXTREMELY DEPENDENT ON CODE                 00732001
+*        GENERATED FOR FORMAL PARAMETERS CALLED BY NAME                 00733001
+*                                                                       00734001
+ASSFLAG  TM    1(R8),X'10'             FORMAL PARM BY NAME ?            00735001
+         BZ    PARAMPR                 NO                               00736001
+ASSFLAG2 TM    5(R15),X'10'            ACT IS TYPE CALLED BY NAME ?     00737001
+         BZ    PARAMPR                                                  00738001
+         TM    5(R15),X'20'            IF NOT GOTO SPECIAL              00739001
+         BO    PARAMPR                 PARAMETERLESS PR TEST            00740001
+         L     R2,4(CDSA)              DSA OF CALLING SEQUENSE          00741001
+         L     R2,16(,R2)              PBT ADDR OF CALLING SEQ          00742001
+         L     R3,0(,R1)               ADDR OF THUNK OF ACT PARM        00743001
+*                                      WHICH IS FORMAL                  00744001
+         MVC   ORI+5(1),11(R3)         MOVE DISPL OF PARAM FOUND        00745001
+*                                      IN THUNK CODE TO OR INST         00746001
+         IC    R3,4(,R3)               DISPLACEMENT OF                  00747001
+         N     R3,MASKFF               PROCEDURE IN PBT                 00748001
+         L     R3,0(R3,R2)             ADDR OF DSA OF PROCEDURE         00749001
+         LA    R3,4(,R3)               ADDR CHARACTERISTIC PART         00750001
+*                                      OF PARAMETER ENTRY               00751001
+ORI      OC    4(1,R1),0(R3)           MOVE ASGNMENT BIT FROM           00752001
+*                                      CALLING PARAMETER ENT IN         00753001
+*                                      DSA TO NEW DSA ENT               00754001
+*                                                                       00755001
+*        TEST IF ACTUAL PARAMETER IS PARAMETERLESS PROCEDURE            00756001
+*                                                                       00757001
+PARAMPR  TM    5(R15),X'C0'            ACTUAL PARAMETER PROCEDURE ?     00758001
+         BZ    EXIT                    NO                               00759001
+         TM    5(R15),X'30'                                             00760001
+         BM    EXIT                                                     00761001
+         TM    1(R8),X'D0'             FORMAL PROC CALLED BY NAME ?     00762001
+         BO    EXIT                    YES, EXIT                        00763001
+         TM    4(R15),X'C0'            PROCEDURE CALLED ?               00764001
+         BO    OERR20(R13)                                              00765001
+EXIT     LA    R15,8(,R15)             GET NEXT ACT PAR ADDR            00766001
+         LA    R8,2(,R8)               GET NEXT FORM PAR ADDR           00767001
+         LA    R1,8(,R1)               NEXT PARAMETER IN DSA            00768001
+         BCT   R4,LOOP                 IF A NEXT PAR OCCURS GOTO LOOP   00769001
+F4       ST    R15,4(,R14)             STORE RETURN ADDR IN RAS         00770001
+         BR    R8                      EXIT 2                           00771001
+*                                                                       00772001
+*        PRECOMPILED PROCEDURE CALLED                                   00773001
+*                                                                       00774001
+PROLOG2  L     R1,0(,R3)               ADDR OF PRECOMP PR CONST         00775001
+         LM    PBT,LAT,0(R1)           LOAD NEW PBT AND LAT ADDRS       00776001
+         CLC   7(1,R3),15(PBT)         PARAMETER DEFINITION IN CODE     00777001
+*                                      PROCEDURE SAME AS IN LOADED      00778001
+*                                      PRECOMPILED PROCEDURE ?          00779001
+         BNE   OERR21(R13)             NO, ERROR 21                     00780001
+         L     R8,8(,R1)               PROCEDURE DECLAR ENTRY POINT     00781001
+         MVI   PROLPBN(R13),1          PBN OF PROCEDURE IS 1            00782001
+         B     PROLOG(R13)             CALL PRECOMPILED PROCEDURE       00783001
+*                                                                       00784001
+MASKFF   DC    X'000000FF'             MASK TO CLEAR 3 BYTES OF REG     00785001
+*                                                                       00786001
+*********************************************************************** 00787001
+*                                                                       00788001
+*        VALUE CALL ROUTINE                                             00789001
+*                                                                       00790001
+*********************************************************************** 00791001
+*                                                                       00792001
+*        SUBROUTINE FOR HANDLING FORMAL PARAMETERS                      00793001
+*                                                                       00794001
+*        CALLED BY VALUE                                                00795001
+*                                                                       00796001
+*        USED FOR FORMAL PARAMETERS OF TYPE REAL, INTEGER OR            00797001
+*        BOOLEAN, INCLUDING ARRAYS                                      00798001
+*                                                                       00799001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          00800001
+*        CALL  ACTUAL PARAMETER                                         00801001
+*        BAL   R15,VALUCALL(R13)                                        00802001
+*        DC    H'DISPL'                FORMAL PARAMETER DISPLACEMENT    00803001
+*        DC    XL2'  '                 CHARACTERISTIC OF PARAMETER      00804001
+*        ---                           RETURN FROM VALUCALL             00805001
+*                                                                       00806001
+*        DISPL(CDSA) CONTAINS IF PARAMETER IS AN ARRAY ADDR OF          00807001
+*        SMF OTHERWISE VALUE OF THE ACTUAL PARAMETER, CONVERTED         00808001
+*        IF NECESSARY                                                   00809001
+*                                                                       00810001
+VALUCAL  MVI   CONVFL,0                ZERO TO CONVERSION FLAG          00811001
+         ST    R15,BRRSAVE             SAVE R15, R8                     00812001
+         ST    R8,ADRSAVE                                               00813001
+         LH    R1,0(,R15)                                               00814001
+VALUC10  LA    R14,0(R1,CDSA)                                           00815001
+*                                                                       00816001
+*        INSERT COMPONENT SIZE OF ORIGINAL                              00817001
+*                                                                       00818001
+         MVI   CSIZORIG+1,X'01'        ONE TO COMP SIZE INCASE BOOLEAN  00819001
+         TM    5(R14),X'03'            TEST ACTUAL PARAMETER TYPE       00820001
+         BO    VALUC12                 BOOLEAN, BRANCH                  00821001
+         MVI   CSIZORIG+1,X'04'        FOUR TO COMPONENT SIZE           00822001
+         TM    5(R14),X'01'            ACTUAL PAR INTEGER ?             00823001
+         BO    VALUC00                 INTEGER, BRANCH                  00824001
+         TM    OPTSW(R13),X'20'        PRECISION ?                      00825001
+         BO    VALUC00                 SHORT PRECISION, BRANCH          00826001
+         MVI   CSIZORIG+1,X'08'        LONG, EIGHT TO COMPONENT SIZE    00827001
+*                                                                       00828001
+VALUC00  TM    5(R14),X'02'            ACTUAL PARAMETER REAL            00829001
+         BO    VALUC11                 YES, BRANCH                      00830001
+*                                                                       00831001
+*        ACTUAL PARAMETER INTEGER                                       00832001
+*                                                                       00833001
+         TM    3(R15),X'01'            FORMAL PAR INTEGER ?             00834001
+         BO    VALUC12                 YES, BRANCH                      00835001
+*                                                                       00836001
+         MVI   CONVFL,X'01'            1 (= INTEGER TO REAL) TO FLAG    00837001
+         B     VALUC12                                                  00838001
+*                                                                       00839001
+*        ACTUAL PARAMETER REAL                                          00840001
+*                                                                       00841001
+VALUC11  TM    3(R15),X'02'            FORMAL PAR REAL ?                00842001
+         BO    VALUC12                 YES, BRANCH                      00843001
+         MVI   CONVFL,X'03'            3 (=REAL TO INTEGER) TO FLG      00844001
+VALUC12  MVC   CSIZCOPY+1(1),CSIZORIG+1  COPY COMPONENT SIZE            00845001
+         TM    3(R15),X'04'            ARRAY ?                          00846001
+         BO    VALUC21                 YES, BRANCH                      00847001
+VALUC13  MVC   0(8,R14),0(R8)          MOVE CONT OF R8 TO CDSA          00848001
+         LR    R1,R14                  ADDR OF FORMAL PARAM ENTRY       00849001
+         LR    R2,R1                   STORE BACK AFTER CONVERSION      00850001
+         LA    R5,4(,R15)              RETURN ADDR                      00851001
+VALUC14  TM    CONVFL,X'03'            CONVERSION NECESSARY ?           00852001
+         BZR   R5                      NO, RETURN                       00853001
+         BO    VALUC15                 REAL INTEGER                     00854001
+*                                                                       00855001
+*        CALL INTEGER REAL CONVERSION ROUTINE                           00856001
+*                                                                       00857001
+         L     R14,0(,R1)                                               00858001
+         BAL   R8,CNVIRD(R13)                                           00859001
+         EX    0,VALST                                                  00860001
+         BR    R5                      RETURN                           00861001
+*                                                                       00862001
+*        CALL REAL-INTEGER CONVERSION ROUTINE                           00863001
+*                                                                       00864001
+VALUC15  EX    0,VALLD                                                  00865001
+         BAL   R8,CNVRDI(R13)                                           00866001
+         ST    R14,0(,R2)                                               00867001
+         BR    R5                      RETURN                           00868001
+*                                                                       00869001
+*        HANDLE VALUE CALL OF ARRAY                                     00870001
+*                                                                       00871001
+VALUC21  MVC   SIZEARR(4),16(R8)       SIZE OF ORIGINAL ARRAY           00872001
+         L     R15,8(,R8)                                               00873001
+         S     R15,4(,R8)              DIFF (ADDRLOWCOMP - ADRZEROCOMP) 00874001
+         ST    R15,DIFFLZ                                               00875001
+*                                                                       00876001
+         MVI   SMFFL,0                 ZERO TO SMF FLAG                 00877001
+*                                                                       00878001
+         TM    OPTSW(R13),X'20'        PRECISION ?                      00879001
+         BO    VALUC31                 SHORT PRECISION, BRANCH          00880001
+         TM    CONVFL,X'03'            LONG, TEST CONV FLAG             00881001
+         BZ    VALUC31                 NO CONV NEEDED, BRANCH           00882001
+         MVC   SMFFL(1),CONVFL         CONV FLAG TO SMF FLAG            00883001
+         L     R15,SIZEARR                                              00884001
+         L     R14,DIFFLZ                                               00885001
+         LH    R1,CSIZCOPY                                              00886001
+         BO    VALUC25                                                  00887001
+*                                                                       00888001
+*        INCREMENT 'SIZE OF ARRAY', DIFF AND COMPONENT SIZE             00889001
+*                                                                       00890001
+         SLA   R15,1                                                    00891001
+         SLA   R14,1                                                    00892001
+         SLA   R1,1                                                     00893001
+         B     VALUC26                                                  00894001
+*                                                                       00895001
+*        DECREMENT 'SIZE OF ARRAY', DIFF AND COMPONENT SIZE             00896001
+*                                                                       00897001
+VALUC25  SRA   R15,1                                                    00898001
+         SRA   R14,1                                                    00899001
+         SRA   R1,1                                                     00900001
+VALUC26  ST    R15,SIZEARR                                              00901001
+         ST    R14,DIFFLZ                                               00902001
+         STH   R1,CSIZCOPY                                              00903001
+*                                                                       00904001
+*        EXECUTE SUBROUTINE WITH GETMAIN                                00905001
+*                                                                       00906001
+VALUC31  SR    R15,R15                                                  00907001
+         IC    R15,0(R8)               NUMBER OF SUBSCRIPTS             00908001
+         LA    R15,5(R15)                                               00909001
+         SLA   R15,2                                                    00910001
+         CLI   CSIZCOPY+1,X'08'        REAL ARRAY LONG ?                00911001
+         BNE   VALUC32                 NO                               00912001
+         TM    0(R8),X'01'             SMF LENGTH DOUBLE WORDS          00913001
+         BO    VALUC32                 YES                              00914001
+         LA    R15,4(,R15)             FORCE ARRAY TO DOUBLE WORD       00915001
+VALUC32  STC   R15,SIZESMF+1           INSERT SIZE OF SMF               00916001
+         LH    0,SIZESMF                                                00917001
+         A     0,SIZEARR               NUMBER OF BYTES REQUESTED        00918001
+         BAL   R8,GETMSTO(R13)                                          00919001
+*                                                                       00920001
+*        COPY SMF                                                       00921001
+*                                                                       00922001
+         L     R8,ADRSAVE                                               00923001
+VALUC33  MVC   0(1,R1),0(R8)                                            00924001
+*                                                                       00925001
+*        INSERT FIRST FOUR WORDS INTO SMF COPY                          00926001
+*                                                                       00927001
+         MVC   2(2,R1),10(CDSA)        CHAIN DISPL FROM DSA             00928001
+         L     R15,BRRSAVE                                              00929001
+         LH    R2,0(,R15)              DISPL OF FORMAL PARAM ENTRY      00930001
+         STH   R2,10(,CDSA)            CHAIN DISPL                      00931001
+         ST    R1,0(R2,CDSA)           ADDR OF VALUE ARRAY              00932001
+*                                      TO FORMAL PARAMETER ENTRY        00933001
+         LR    R15,R1                                                   00934001
+         AH    R15,SIZESMF                                              00935001
+         ST    R15,8(,R1)                                               00936001
+         S     R15,DIFFLZ                                               00937001
+         ST    R15,4(,R1)                                               00938001
+         A     R15,DIFFLZ                                               00939001
+         A     R15,SIZEARR                                              00940001
+         ST    R15,12(,R1)                                              00941001
+*                                                                       00942001
+*        COPY DOUBLE OR HALF P-VALUES INTO NEW SMF                      00943001
+*                                                                       00944001
+         LA    R15,16(,R1)                                              00945001
+         LA    R2,16(,R8)                                               00946001
+*                                                                       00947001
+VALUC35  L     R14,0(R2)                                                00948001
+         TM    SMFFL,X'03'             TEST IF P-VALUES MUST CHANGE     00949001
+         BZ    VALUC36                                                  00950001
+         SLL   R14,1                                                    00951001
+         BM    VALUC36                 BR IF FLAG=1 (INCREM IS OK)      00952001
+         SRL   R14,2                   DECREMENT INSTEAD                00953001
+VALUC36  ST    R14,0(,R15)                                              00954001
+         LA    R15,4(,R15)                                              00955001
+         LA    R2,4(,R2)                                                00956001
+         C     R15,8(,R1)                                               00957001
+         BL    VALUC35                                                  00958001
+*                                                                       00959001
+*        COPY ARRAY                                                     00960001
+*                                                                       00961001
+*        INITIALIZE COPYING                                             00962001
+*                                                                       00963001
+VALUC41  L     R3,SIZEARR              SIZE OF ARRAY                    00964001
+         L     R2,8(,R1)               ADDR OF COPY ARRAY               00965001
+         L     R1,8(,R8)               ADDR OF ORIGINAL ARRAY           00966001
+         TM    CONVFL,X'03'            CONVERSION NECESSARY ?           00967001
+         BZ    VALUC61                 NO, MOVE ARRAY                   00968001
+VALUC51  BAL   R5,VALUC14              CONVERT ONE ELEMENT, STORE IT    00969001
+         AH    R1,CSIZORIG             NEXT ELEMENT FROM ORIGINAL       00970001
+         AH    R2,CSIZCOPY             NEXT ELEMENT FROM COPY           00971001
+         SH    R3,CSIZCOPY                                              00972001
+         BP    VALUC51                 CONTINUE IF ELEMENTS LEFT        00973001
+VALUC52  L     R15,BRRSAVE                                              00974001
+         B     4(,R15)                 RETURN                           00975001
+*                                                                       00976001
+VALUC61  LA    R4,255                  MAX IN ONE MOVE                  00977001
+VALUC61A BCTR  R3,0                    SIZE-1                           00978001
+         CR    R3,R4                                                    00979001
+         BNH   VALUC62                 NOT MORE THAN 256 BYTES          00980001
+         EX    R4,VALUC63              MOVE 256 BYTES                   00981001
+         SR    R3,R4                   REDUCE SIZE                      00982001
+         LA    R1,256(,R1)                                              00983001
+         LA    R2,256(,R2)                                              00984001
+         B     VALUC61A                CONTINUE                         00985001
+*                                                                       00986001
+VALUC62  EX    R3,VALUC63              MOVE LAST PART OF ARRAY          00987001
+         B     VALUC52                 RETURN                           00988001
+*                                                                       00989001
+VALUC63  MVC   0(0,R2),0(R1)           ORIGINAL ARRAY TO COPY           00990001
+*                                                                       00991001
+*        WORK AREA                                                      00992001
+*                                                                       00993001
+BRRSAVE  DC    F'0'                    STORAGE OF R15                   00994001
+ADRSAVE  DC    F'0'                    STORAGE OF R8                    00995001
+DIFFLZ   DC    F'0'                    DIFFERENCE BETWEEN LOW           00996001
+*                                      AND ZERO COMPONENTS              00997001
+SIZEARR  DC    F'0'                    SIZE OF ARRAY                    00998001
+SIZESMF  DC    H'0'                    SIZE OF SMF                      00999001
+CSIZORIG DC    H'0'                    COMPONENT SIZE, ORIGINAL         01000001
+CSIZCOPY DC    H'0'                    COMPONENT SIZE, COPY             01001001
+CONVFL   DC    X'00'                   CONVERSION FLAG                  01002001
+SMFFL    DC    X'00'                   ARRAY SIZE FLAG                  01003001
+*                                                                       01004001
+*********************************************************************** 01005001
+*                                                                       01006001
+*        RETURN PROGRAM                                                 01007001
+*                                                                       01008001
+*********************************************************************** 01009001
+*                                                                       01010001
+*        THIS ROUTINE IS ENTERED WHEN A BRANCH IS MADE OUT OF A         01011001
+*        BLOCK OR PROCEDURE BY MEANS OF A 'GO TO' STATEMENT             01012001
+*                                                                       01013001
+*        IT SEARCHES RAS FOR AN ENTRY POINTING TO THE DSA OF THE        01014001
+*        TARGET BLOCK. FOR EACH BLOCK THAT IS BYPASSED, THE             01015001
+*        FREEDSA ROUTINE IS INVOKED TO RELEASE STORAGE FOR DSA          01016001
+*        AND ARRAYS. CALLING SEQUENCE - (ENTRY VIA BRLIST)              01017001
+*                                                                       01018001
+*        B     RETPROG(R13)                                             01019001
+*                                                                       01020001
+RETPROGA BALR  R15,0                   SET RETURN REGISTER              01021001
+         L     R14,RASPT(R13)          FETCH RAS TOP POINTER            01022001
+RETPR1   CLI   0(R14),RASPARMM         RAS PARAMETER ENTRY ?            01023001
+         BNE   PBNENTRY                NO                               01024001
+         SH    R14,EIGHT(,R13)         CLEAR PARAMETER ENTRY            01025001
+         B     RETPR1                  TEST NEXT ENTRY                  01026001
+*                                                                       01027001
+PBNENTRY IC    R1,0(R14)               SAVE FLAG                        01028001
+         MVI   0(R14),0                CLEAR FLAG                       01029001
+         L     CDSA,0(,R14)            UPDATE DSA REG                   01030001
+         C     GDSA,0(,R14)            COMPARE DSA ADDR                 01031001
+         STC   R1,0(,R14)              RESTORE FLAG                     01032001
+         ST    R14,RASPT(R13)          SAVE RAS POINTER                 01033001
+         BER   R8                      EQUAL, EXIT TO ADDR IN R8        01034001
+         B     FREEDSA(R13)            FREE DSA SUBROUTINE IN EPILOG    01035001
+*                                                                       01036001
+*********************************************************************** 01037001
+*                                                                       01038001
+*        EPILOGUE PROGRAM                                               01039001
+*                                                                       01040001
+*********************************************************************** 01041001
+*                                                                       01042001
+*        THIS ROUTINE IS EXECUTED WHENEVER AN EXIT IS MADE FROM         01043001
+*        A PROCEDURE (ENTRY POINT EPILOGP) OR BLOCK (ENTRY POINT        01044001
+*        EPILOGB) VIA THE 'END' STATEMENT                               01045001
+*                                                                       01046001
+*        CLEAR THE CORRESPONDING ENTRY FROM RAS AND FREES               01047001
+*        THE STORAGE FOR DSA AND ARRAYS. IF THE EXIT WAS FROM A         01048001
+*        PRECOMPILED PROCEDURE, THE PROCEDURE IS DELETED                01049001
+*                                                                       01050001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          01051001
+*                                                                       01052001
+*        B     EPILOGP(R13)                                             01053001
+*                                                                       01054001
+EPILP    MVC   FCTVALST(8,R13),24(CDSA) FUNCTION VALUE TO FSA           01055001
+         LA    R8,FCTVALST(R13)         FUNCTION VALUE ADDR TO R8       01056001
+         BAL   R15,FREEDSA(R13)         LEAVE BLOCK AND UPDATE REG      01057001
+         L     R14,RASPT(R13)                                           01058001
+         L     R15,12(,R14)             RETURN ADDR FROM RAS            01059001
+         BR    R15                      RETURN                          01060001
+*                                                                       01061001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          01062001
+*                                                                       01063001
+*        B     EPILOGB(R13)                                             01064001
+*                                                                       01065001
+EPILB    EQU   *                                                        01066001
+FREEDSA  EQU   EPILOGB                 LEAVE A BLOCK                    01067001
+FRDSA    EQU   *                       FREEMAIN UPDATE REG              01068001
+         ST    R15,BRRST(R13)          SAVE RETURN ADDR                 01069001
+         L     R14,RASPT(R13)          FETCH RAS POINTER                01070001
+         SH    R14,EIGHT(R13)          REDUCE RETURN ADDR STACK         01071001
+         ST    R14,RASPT(R13)          SAVE RAS POINTER                 01072001
+         CLI   8(R14),RASLOADM         LOAD PROCEDURE ENTRY ?           01073001
+         BNE   VTEST                   NO                               01074001
+         L     R1,RASPB(R13)           FETCH ADDR OF NAME OF            01075001
+         LR    R0,R1                   PROCEDURE TO BE DELETED          01076001
+         LA    R1,8(,R1)               CLEAR PRECOMPILED PROCEDURE      01077001
+         ST    R1,RASPB(R13)           NAME FROM RAS                    01078001
+*                                                                       01079001
+         DELETE  EPLOC=(0)                                              01080001
+*                                                                       01081001
+         B     FRDSA+4                 CONTINUE                         01082001
+*                                                                       01083001
+*        VALUE ARRAY HANDLING                                           01084001
+*                                                                       01085001
+EPIL3    EQU   *                                                        01086001
+VTEST    ICM   R0,B'0011',10(CDSA)     TEST VALUE ARRAY FIELD           01087001
+         BZ    ATEST                   ZERO, GOTO NEXT TEST             01088001
+         LH    R2,10(,CDSA)            LOAD LAST VALUE ARRAY DISPL      01089001
+         L     R1,0(R2,CDSA)           LOAD ADDR OF STOR MAP FCT        01090001
+         L     R0,16(,R1)              LOAD LENGTH OF ARRAY             01091001
+         LH    R2,2(,R1)               LOAD BEFORE LAST VALUE           01092001
+*                                      ARRAY DISPLACEMENT               01093001
+         STH   R2,10(,CDSA)            STORE BEFORE LAST VALUE          01094001
+*                                      ARRAY DISPLACEMENT               01095001
+         SR    R2,R2                   CLEAR A WORK REGISTER            01096001
+         IC    R2,0(,R1)                                                01097001
+         LA    R2,1(,R2)               CALCULATE LENGTH OF STORAGE      01098001
+         SLL   R2,2                    MAPPING FUNCTION                 01099001
+         LA    R2,16(,R2)                                               01100001
+         AR    R0,R2                   ADD ST MAP FUNCT LENGTH          01101001
+*                                      AND ARRAY LENGTH                 01102001
+*                                      FREEMAIN FOR VAL ARRAY           01103001
+         FREEMAIN R,LV=(0),A=(1)       INCL ST MAP FCT                  01104001
+*                                                                       01105001
+         B     VTEST                   RETURN TO VALUE ARRAY TEST       01106001
+*                                                                       01107001
+*        ARRAY HANDLING                                                 01108001
+*                                                                       01109001
+ATEST    SR    R2,R2                   CLEAR WORK REGISTER              01110001
+         ICM   R2,B'0011',14(CDSA)     TEST LAST ARRAY DISPLACEMENT     01111001
+         BZ    DSAHDL                  ZERO, GOTO DSAHDL                01112001
+         LH    R3,2(R2,CDSA)           LOAD BEFORE LAST ARRAY DISPL     01113001
+         STH   R3,14(,CDSA)            STORE BEFORELAST ARRAY DISPL     01114001
+         L     R1,8(R2,CDSA)           LOAD ADDR OF LOWEST COMPON       01115001
+         L     R0,16(R2,CDSA)          LOAD LENGTH OF ARRAY             01116001
+*                                                                       01117001
+         FREEMAIN R,LV=(0),A=(1)       FREEMAIN FOR ARRAY               01118001
+*                                                                       01119001
+         B     ATEST                   RETURN TO ARRAY TEST             01120001
+*                                                                       01121001
+*        DSA HANDLING                                                   01122001
+*                                                                       01123001
+DSAHDL   LR    R1,CDSA                 LOAD DSA ADDR                    01124001
+         LH    R2,8(,CDSA)             LOAD PBT DISPL                   01125001
+         L     R3,0(,CDSA)             UPDATE DSA ADDR                  01126001
+         ST    R3,0(R2,PBT)            IN PBT                           01127001
+         LH    R0,4(R2,PBT)            LENGTH OF DSA TO R0              01128001
+         L     CDSA,4(,CDSA)           RESET CDSA POINTER               01129001
+         LM    PBT,LAT,16(CDSA)        UPDATE PBT AND LAT REGISTERS     01130001
+*                                                                       01131001
+         FREEMAIN R,LV=(0),A=(1)       FREEMAIN FOR DSA                 01132001
+*                                                                       01133001
+         L     R15,BRRST(R13)          RESTORE RETURN ADDR              01134001
+         BR    R15                     BRANCH                           01135001
+*                                                                       01136001
+*********************************************************************** 01137001
+*                                                                       01138001
+*        STANDARD PROCEDURE DECLARATION ROUTINE                         01139001
+*                                                                       01140001
+*********************************************************************** 01141001
+*                                                                       01142001
+*                                                                       01143001
+*        ENTERED FROM THE PROLOG ROUTINE IF PBN IS ZERO, IE A           01144001
+*        STANDARD PROCEDURE IS CALLED VIA AN ACTUAL PARAMETER TO        01145001
+*        AN ANOTHER PROCEDURE                                           01146001
+*                                                                       01147001
+*        ON ENTRY, R15 CONTAINS THE ADDR OF THE PARAMETER               01148001
+*        LIST, WHILE R8 CONTAINS THE INTERNAL NAME OF THE               01149001
+*        STANDARD PROCEDURE.                                            01150001
+*        THE ROUTINE BUILDS THE PARAMETER LIST AND EXECUTES THE         01151001
+*        CALL IN THE SAME WAY AS WOULD NORMALLY BE DONE BY THE          01152001
+*        GENERATED OBJECT CODE. SINCE THE ROUTINE MAY BE ENTERED        01153001
+*        REPEATEDLY DURING THE EVALUATION OF THE ACTUAL                 01154001
+*        PARAMETERS, THE PARAMETER LIST AND OTHER INFORMATION IS        01155001
+*        STORED IN A DYNAMIC AREA CALLED SPDA.                          01156001
+*                                                                       01157001
+         DS    0H                                                       01158001
+SPDECL   EQU   *-FSAREA                                                 01159001
+*                                                                       01160001
+*        TEST FOR AUXILIARY ROUTINE INPUT OR OUTPUT                     01161001
+*                                                                       01162001
+         LTR   R8,R8                                                    01163001
+         BPR   R8                      TO ROUTINE INPUT OR OUTPUT       01164001
+*                                                                       01165001
+*        GET DYNAMIC STORAGE AREA                                       01166001
+*                                                                       01167001
+SPDECL00 LR    R2,R15                  SAVE R15 DURING GETMAIN          01168001
+*                                                                       01169001
+         LA    R0,SPDALG
+         GETMAIN R,LV=(0)
+*                                                                       01171001
+         LR    R15,R2                                                   01172001
+         MVC   0(4,R1),SPDAP           INSERT CHAIN ADDR                01173001
+         ST    R1,SPDAP                STORE CURRENT AREA POINTER       01174001
+         LR    R5,R1                                                    01175001
+         USING SPDA,R5                                                  01176001
+         ST    R8,PRID                                                  01177001
+         LR    R4,LAT                  R4 IS NOW LAT POINTER            01178001
+         LR    R0,R8                                                    01179001
+         LR    R2,R0                                                    01180001
+         SRL   R2,12                                                    01181001
+         N     R0,=F'3'                NUMBER OF FORMAL PARAMETERS      01182001
+         BNZ   *+8                     ZERO MEANS ONE PARAMETER         01183001
+         LA    R0,1                                                     01184001
+         CH    R0,6(,R15)              COMPARE NUMBER OF ACTUAL PARAM   01185001
+         BNE   ERROR21                                                  01186001
+*                                                                       01187001
+*        INITIALIZE FOR CREATING PARAMETER LIST                         01188001
+*                                                                       01189001
+         LA    R1,PARLIST                                               01190001
+         LA    R3,PARAMS                                                01191001
+         MVI   0(R1),0                                                  01192001
+         MVC   1(11,R1),0(R1)          RESET PARAMETER LIST             01193001
+SPDECL02 STC   R2,FPTYPA                                                01194001
+         STC   R2,FPTYP                                                 01195001
+         XC    FPTYP,5(R15)            COMPARE WITH ACTUAL PAR CHAR     01196001
+         TM    FPTYP,X'07'                                              01197001
+         BZ    SPDECL15                IDENTICAL TYPES                  01198001
+         BO    PARERR(R13)             NOT COMPATIBLE TYPES             01199001
+*                                                                       01200001
+*        TYPES ARE NOT IDENTICAL BUT MAY BE COMPATIBLE                  01201001
+*                                                                       01202001
+         TM    FPTYPA,X'08'            TEST FOR VALUE OR NAME           01203001
+         BO    PARERR(R13)             CALL BY NAME AND NOT SAME TYPE   01204001
+         TM    FPTYP,X'03'             TEST IF REAL-INTEGER COMPATIBLE  01205001
+         BNO   PARERR(R13)                                              01206001
+         TM    5(R15),X'03'            TEST ACTUAL PARAMETER            01207001
+         BNM   PARERR(R13)             IF NOT REAL OR INTEGER           01208001
+         OI    0(R1),X'80'             SET TYPE CONVERSION FLAG         01209001
+*                                                                       01210001
+*        ACTIVATE THUNK TO GET ADDR OF ACTUAL PARAMETER                 01211001
+*                                                                       01212001
+SPDECL15 STM   R15,R4,SPSAVE                                            01213001
+         MVC   SPTHAD(4),0(R15)        THUNK ADDR TO FULLWORD LOCATION  01214001
+         L     R3,RASPT(R13)                                            01215001
+         LA    R3,8(,R3)               NEXT ENTRY IN RAS                01216001
+         C     R3,RASPB(R13)                                            01217001
+         BNL   RASOVERF(R13)           IF RAS FULL                      01218001
+         ST    R3,RASPT(R13)                                            01219001
+         ST    CDSA,0(,R3)             DSA POINTER TO RAS               01220001
+         LM    PBT,LAT,16(CDSA)                                         01221001
+         LA    R2,SPDECL17-8                                            01222001
+         ST    R2,4(R3)                ADDR USED BY CAP2                01223001
+         L     R15,SPTHAD              ADDR OF THUNK                    01224001
+         BR    R15                     BRANCH TO THUNK                  01225001
+*                                                                       01226001
+*        RETURN HERE VIA CAP2                                           01227001
+*        R8 CONTAINS ADDR OF ACTUAL PARAM                               01228001
+*                                                                       01229001
+SPDECL17 L     R5,SPDAP                RESTORE SPDA POINTER             01230001
+         LM    R15,R4,SPSAVE           RESTORE REGISTERS                01231001
+         C     R8,ASTLOC(R13)                                           01232001
+         BNE   SPDECL19                                                 01233001
+         MVC   0(8,R3),0(R8)           SAVE PARAM VALUE IN SPDA         01234001
+         LR    R8,R3                                                    01235001
+SPDECL19 O     R8,0(,R1)               COMBINE FLAGS AND PARAM ADDR     01236001
+         ST    R8,0(,R1)               STORE PARAM ADDR IN PARLIST      01237001
+         TM    PRID,X'03'              I/O PROCEDURE ?                  01238001
+         BNZ   SPDECL01                NO, BRANCH                       01239001
+*                                                                       01240001
+*        I/O PROCEDURE                                                  01241001
+*                                                                       01242001
+         TM    PRID+2,X'02'            SYSACT ?                         01243001
+         BZ    SPDECL01                NO, BRANCH                       01244001
+         CH    R0,=H'1'                TEST IF THIRD PARAM              01245001
+         BNE   SPDECL01                BR IF NO                         01246001
+         TM    4(R15),X'08'            ASSIGNMENT POSSIBLE ?            01247001
+         BZ    SPDECL01                YES, BRANCH                      01248001
+         OI    0(R1),X'40'             SET NO ASSIGNMENT FLAG           01249001
+*                                                                       01250001
+SPDECL01 LA    R1,4(,R1)               STEP PARLIST POINTER             01251001
+         LA    R3,8(,R3)               STEP PARAMETER POINTER           01252001
+         LA    R15,8(,R15)             STEP ACTUAL PARAMETER POINTER    01253001
+         SRL   R2,4                                                     01254001
+         BCT   R0,SPDECL02             BRANCH IF MORE PARAMETERS        01255001
+*                                                                       01256001
+*        PARAMETER LIST COMPLETE - ACTIVATE THE PROCEDURE               01257001
+*                                                                       01258001
+         ST    R15,SPSAVE              SAVE RETURN ADDR                 01259001
+         LA    R1,PARLIST                                               01260001
+         TM    PRID+3,X'80'            ABS/SIGN/LENGTH/ENTIER ?         01261001
+         BO    SPDECL03                YES, BRANCH                      01262001
+         IC    R2,PRID+3                                                01263001
+         N     R2,=X'000000FC'         GET DISPLACEMENT IN LAT          01264001
+         L     R15,0(R2,R4)            LOAD ADDR OF PROCEDURE           01265001
+         TM    PRID,X'03'              I/O PROCEDURE ?                  01266001
+         BNZ   SPDECL04                NO, BRANCH                       01267001
+*                                                                       01268001
+*        I/O PROCEDURE EXIT                                             01269001
+*                                                                       01270001
+         BALR  R14,R15                                                  01271001
+         B     SPDECL18                                                 01272001
+*                                                                       01273001
+SPDECL03 TM    PRID+3,X'50'                                             01274001
+         BNM   SPDECL04                BR IF ABS OR ENTIER FUNCTION     01275001
+         TM    PRID+3,X'20'                                             01276001
+         BZ    SPDECL05                BR IF SIGN FUNCTION              01277001
+*                                                                       01278001
+*        LENGTH FUNCTION                                                01279001
+*                                                                       01280001
+         L     R1,0(R1)                                                 01281001
+         MVC   HW(2,R13),0(R1)                                          01282001
+         LH    R0,HW(R13)              LENGTH OF ENTIRE STRING FIELD    01283001
+         BCTR  R0,0                    REDUCE BY TWO TO GET             01284001
+         BCTR  R0,0                    ACTUAL STRING LENGTH             01285001
+         ST    R0,FCTVALST(R13)                                         01286001
+         B     SPDECL13                                                 01287001
+*                                                                       01288001
+*        SIGN FUNCTION                                                  01289001
+*                                                                       01290001
+SPDECL05 L     R2,0(,R1)               LOAD PARAMETER ADDR              01291001
+         SR    R0,R0                   INITIALIZE OUTPUT VALUE          01292001
+         TM    0(R1),X'80'             TYPE CONVERSION ?                01293001
+         BO    SPDECL06                YES, BRANCH                      01294001
+         EX    0,LINSTR                VALUE TO FPR0                    01295001
+         EX    0,LTRINSTR              TEST SIGN                        01296001
+         B     SPDECL07                                                 01297001
+*                                                                       01298001
+SPDECL06 ICM   R0,B'1111',0(R2)        VALUE TO R0                      01299001
+SPDECL07 BZ    SPDECL08                TEST SIGN                        01300001
+         LA    R0,1                    FUNCTION VALUE=1                 01301001
+         BP    SPDECL08                                                 01302001
+         LCR   R0,R0                   FUNCTION VALUE=-1                01303001
+SPDECL08 ST    R0,FCTVALST(,R13)                                        01304001
+         B     SPDECL13                                                 01305001
+*                                                                       01306001
+*        MATHEMATICAL FUNCTIONS (INCLUDING ABS, ENTIER)                 01307001
+*                                                                       01308001
+SPDECL04 L     R2,0(,R1)                                                01309001
+         TM    0(R1),X'80'             TYPE CONVERSION ?                01310001
+         BZ    SPDECL09                                                 01311001
+         L     R14,0(,R2)              LOAD PARAMETER VALUE             01312001
+         BAL   R8,CNVIRD(R13)                                           01313001
+         EX    0,STINSTR                                                01314001
+         MVC   0(4,R1),ASTLOC(R13)     CHANGE PARAMETER ADDR            01315001
+         B     SPDECL10                                                 01316001
+*                                                                       01317001
+SPDECL09 EX    0,LINSTR                                                 01318001
+SPDECL10 CLI   PRID+3,X'80'            ABS ?                            01319001
+         BNE   SPDECL11                NO, BRANCH                       01320001
+*                                                                       01321001
+*        ABS FUNCTION                                                   01322001
+*                                                                       01323001
+         EX    0,LPRINSTR              ABS VALUE TO FPR0                01324001
+         B     SPDECL14                                                 01325001
+*                                                                       01326001
+SPDECL11 CLI   PRID+3,X'F0'            ENTIER ?                         01327001
+         BNE   SPDECL12                NO, BRANCH                       01328001
+*                                                                       01329001
+*        ENTIER FUNCTION                                                01330001
+*                                                                       01331001
+         BAL   R8,ENTIER(R13)                                           01332001
+         ST    R14,FCTVALST(R13)                                        01333001
+         B     SPDECL13                                                 01334001
+*                                                                       01335001
+*        ALL OTHER FUNCTIONS                                            01336001
+*                                                                       01337001
+SPDECL12 BALR  R14,R15                 CALL SUBROUTINE                  01338001
+SPDECL14 EX    0,STINSTR                                                01339001
+SPDECL13 L     R8,ASTLOC(R13)          ADDR OF FUNCTION VALUE           01340001
+*                                                                       01341001
+*        COMMON EXIT                                                    01342001
+*                                                                       01343001
+SPDECL18 LR    R1,R5                                                    01344001
+         MVC   SPDAP(4),0(R1)          RESTORE PREV DA POINTER          01345001
+         L     R2,SPSAVE               LOAD RETURN ADDR (PREV R15)      01346001
+*                                                                       01347001
+         FREEMAIN R,A=(1),LV=SPDALG                                     01348001
+*                                                                       01349001
+         LM    PBT,LAT,16(CDSA)                                         01350001
+         BR    R2                      RETURN TO CALLING PROGRAM        01351001
+*                                                                       01352001
+         DROP  R5                                                       01353001
+*                                                                       01354001
+*        CONSTANTS AND WORK AREAS                                       01355001
+*                                                                       01356001
+SPTHAD   DC    F'0'                    TEMP STORAGE FOR THUNK ADDR      01357001
+SPDAP    DC    F'0'                    POINTER TO CURRENT DYNAMIC AREA  01358001
+FPTYP    DC    X'00'                   TYPE OF FORMAL PARAMETER         01359001
+FPTYPA   DC    X'00'                   SAVE AREA FOR FPTYP              01360001
+*                                                                       01361001
+*        DYNAMIC STORAGE AREA                                           01362001
+*                                                                       01363001
+SPDA     DSECT                                                          01364001
+         DS    F                       LINK TO LOWER DA                 01365001
+SPSAVE   DS    6F                      REGS R15, R0, R1, R2, R3, R4     01366001
+PRID     DS    F                       PROCEDURE IDENTIFICATION         01367001
+PARLIST  DS    3F                      PARAMETER LIST                   01368001
+PARAMS   DS    3D                      PARAMETER VALUES                 01369001
+SPDALG   EQU   *-SPDA                                                   01370001
+*                                                                       01371001
+IHIFSARA CSECT                                                          01372001
+*                                                                       01373001
+*********************************************************************** 01374001
+*                                                                       01375001
+*        CALL SWITCH ELEMENT SUBROUTINE                                 01376001
+*                                                                       01377001
+*********************************************************************** 01378001
+*                                                                       01379001
+*        THIS ROUTINE IS AN INTERMEDIATE LINK BETWEEN A SWITCH          01380001
+*        DESIGNATOR AND A SWITCH LIST                                   01381001
+*                                                                       01382001
+*        IT SEARCHES THE DSA CHAIN FOR THE DSA OF THE SWITCH LIST       01383001
+*        AND BRANCHES TO THE CALLED SWITCH LIST ENTRY                   01384001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          01385001
+*        ADDR OF SWITCH LIST IN R8, ADDR OF DSA FOR                     01386001
+*        BLOCK IN WHICH SWITCH IS DECLARED IN REG GDSA AND THE          01387001
+*        SWITCH ELEMENT NUMBER IN R15                                   01388001
+*                                                                       01389001
+*                                                                       01390001
+*        BAL   R14,CSWE1(R13)                                           01391001
+*        ---                           RETURN VIA CSWE2 WITH BRANCH     01392001
+*                                      ADDR IN R8 AND ADDR OF           01393001
+*                                      DSA IN GDSA                      01394001
+*                                                                       01395001
+CSWE1A   LTR   R15,R15                 ELEMENT NUMBER POSITIVE ?        01396001
+         BNH   SWDMERR(R13)            NO, DIMENSION ERROR              01397001
+         CH    R15,2(,R8)              COMPARE NO WITH SWITCH LIST NO   01398001
+         BH    SWDMERR(R13)            DIMENSION ERROR                  01399001
+         SLL   R15,2                                                    01400001
+         L     R3,RASPT(R13)           RAS POINTER FROM TOP             01401001
+CSWEI1   LA    R3,8(R3)                RESERVE ONE ENTRY IN RAS         01402001
+         C     R3,RASPB(R13)           STACK OVERFLOW ?                 01403001
+         BNL   RASOVERF(R13)                                            01404001
+         ST    CDSA,0(,R3)             STORE CDSA IN RAS                01405001
+         ST    R14,4(,R3)              SAVE RETURN ADDR IN STACK        01406001
+         SR    R14,R14                 NOT CALLING BLOCK INDICATION     01407001
+         CR    CDSA,GDSA               SWITCH BLOCK REACHED ?           01408001
+         BNE   CSWEI2                  NO                               01409001
+         ST    R3,RASPT(R13)           SAVE RAS TOP POINTER             01410001
+         L     R15,0(R15,R8)           ADDR OF SWITCH ELEMENT           01411001
+         BR    R15                                                      01412001
+*                                                                       01413001
+CSWEI2   LH    R1,8(,CDSA)             PROGRAM BLOCK DISPL TO REG       01414001
+         L     R2,0(,CDSA)             LAST GENERATION DSA POINTER IS   01415001
+         ST    R2,0(R1,PBT)            STORED IN PROGRAM BLOCK TABLE    01416001
+         L     CDSA,4(,CDSA)           LOAD DYNAMICALLY ENCLOSING DSA   01417001
+         LM    PBT,LAT,16(CDSA)        PBT AND LAT CAN BE DIFFERENT     01418001
+         B     CSWEI1                  CONTINUE                         01419001
+*                                                                       01420001
+*        THIS ROUTINE HANDLES THE TRANSFER FROM THE SWITCH LIST         01421001
+*        BACK TO THE SWITCH DESIGNATOR                                  01422001
+*                                                                       01423001
+*        IT RELOADS CDSA WITH THE ADDR OF THE DSA THAT WAS              01424001
+*        ACTIVE WHEN CSWEU WAS ENTERED                                  01425001
+*                                                                       01426001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          01427001
+*        B     CSWE2(R13)                                               01428001
+*                                                                       01429001
+CSWE2A   L     R3,RASPT(R13)           RAS POINTER FROM TOP             01430001
+CSWEI3   L     R14,4(,R3)              RETURN ADDR FROM STACK           01431001
+         SH    R3,EIGHT(R13)           RELEASE ONE ENTRY IN RAS         01432001
+         ST    R3,RASPT(R13)           SAVE RAS TOP POINTER             01433001
+         LTR   R14,R14                 RETURN ADDR FOUND ?              01434001
+         BNZR  R14                     YES, RETURN                      01435001
+         L     CDSA,0(R3)              NEW DSA POINTER FROM RAS         01436001
+         LH    R1,8(,CDSA)             PROGRAM BLOCK DISPL TO REG       01437001
+         ST    CDSA,0(R1,PBT)          CURRENT DSA POINTER TO PBT       01438001
+         LM    PBT,LAT,16(CDSA)        PBT AND LAT CAN BE DIFFERENT     01439001
+         B     CSWEI3                  CONTINUE                         01440001
+*                                                                       01441001
+*********************************************************************** 01442001
+*                                                                       01443001
+*        LOAD PRECOMPILED PROCEDURE                                     01444001
+*                                                                       01445001
+*********************************************************************** 01446001
+*                                                                       01447001
+*        ENTERED FROM THE DECLARATION OF A 'CODE' PROCEDURE             01448001
+*                                                                       01449001
+*        SEARCH THE BOTTOM PART OF RAS FOR THE NAME OF THE              01450001
+*        PROCEDURE. IF IT IS NOT FOUND, THE PRECOMPILED PROCEDURE       01451001
+*        WITH THE SAME NAME IS LOADED AND ENTRIES ARE MADE IN           01452001
+*        RAS FOR THE NAME AND FOR THE ENTRY POINT                       01453001
+*                                                                       01454001
+*        THE ENTRY POINT ADDR IS STORED IN THE PROGRAM BLOCK TABLE      01455001
+*                                                                       01456001
+*        CALLING SEQUENCE - (ENTRY VIA BRLIST)                          01457001
+*                                                                       01458001
+*        BAL   R8,LOADPP(R13)                                           01459001
+*        DC    CL8(PPNAME)             NAME OF PRECOMPILED PROCEDURE    01460001
+*        DC    H'PBN'                  PROG BLOCK NUMBER                01461001
+*                                                                       01462001
+LOADPPA  LM    R3,R4,RASEND(R13)       RASEND AND RASPB TO REG          01463001
+         LA    R2,8                    SET TO 8                         01464001
+LOADPP2  CR    R3,R4                                                    01465001
+         BNH   LOADPP1                 BRANCH IF STACK EMPTY            01466001
+         CLC   0(8,R4),0(R8)           PROCEDURE ALREADY LOADED ?       01467001
+         LA    R4,8(,R4)               STEP TO NEXT PP NAME             01468001
+         BNE   LOADPP2                 NO, NAME NOT FOUND               01469001
+         L     R3,RASPT(R13)           RAS POINTER FROM TOP             01470001
+         S     R4,RASPB(R13)                                            01471001
+         SRL   R4,3                    NAME FOUND IN ENTRY NR R4        01472001
+LOADPP3  SR    R3,R2                                                    01473001
+         CLI   8(R3),RASLOADM          LOAD PROCEDURE ENTRY ?           01474001
+         BNE   LOADPP3                 NO, CONTINUE SEARCH              01475001
+         BCT   R4,LOADPP3              LOOP TO FIND RIGHT ENTRY         01476001
+         L     R0,12(,R3)              FETCH ADDR OF CONSTANTS          01477001
+         B     LOADPP4                                                  01478001
+*                                                                       01479001
+*        PROCEDURE MUST BE LOADED                                       01480001
+*                                                                       01481001
+LOADPP1  L     R3,RASPT(R13)                                            01482001
+         L     R4,RASPB(R13)                                            01483001
+         AR    R3,R2                   RESERVE ONE ENTRY FROM TOP       01484001
+         SR    R4,R2                   RESERVE ONE ENTRY FROM BOTTOM    01485001
+         CR    R3,R4                   STACK OVERFLOW ?                 01486001
+         BNL   RASOVERF(R13)                                            01487001
+         ST    R4,RASPB(R13)           STORE UPDATED STACK POINTER      01488001
+         ST    R3,RASPT(R13)                                            01489001
+         MVC   0(8,R4),0(R8)           ENTER NAME IN STACK              01490001
+         LR    R0,R4                   R0 -> NAME                       01491001
+*                                                                       01492001
+         LOAD  EPLOC=(0)                                                01493001
+*                                                                       01494001
+         ST    CDSA,0(,R3)             SAVE CDSA IN RAS ENTRY           01495001
+         MVI   0(R3),RASLOADM          INSERT LOAD PROCEDURE FLAG       01496001
+         ST    R0,4(,R3)               STORE ADDR TO ENTRY CONSTANT     01497001
+LOADPP4  LH    R3,8(,R8)               FETCH PBN CODE PROCEDURE         01498001
+         ST    R0,0(R3,PBT)            ADDR OF PRECOMPILED PROCEDURE    01499001
+*                                      CONSTANT TO CODE PROC.PBT ENTRY  01500001
+*                                      CONSTANT A(PBT),A(LAT),A(ENTRY)  01501001
+         B     10(,R8)                 RETURN TO DECLARATION END        01502001
+*                                                                       01503001
+*********************************************************************** 01504001
+*                                                                       01505001
+*        TRACE ROUTINE                                                  01506001
+*                                                                       01507001
+*********************************************************************** 01508001
+*                                                                       01509001
+*        EXECUTED WHENEVER THE END OF AN ALGOL STATEMENT IS REACHED     01510001
+*                                                                       01511001
+*        IF ANY OF THE PARAMETERS TRACE, TRBEG OR TREND WAS             01512001
+*        SPECIFIED. IT CHECKS IF THE SEMICOLON NUMBER IS WITHIN A       01513001
+*        TRACE AREA AND, IF THIS IS THE CASE, STORES IT IN A            01514001
+*        BUFFER FOR OUTPUT ON SYSUT1 WHEN THE BUFFER OVERFLOWS.         01515001
+*        WHEN A DISCONTINUITY IS ENCOUNTERED (TRANSFER INTO A           01516001
+*        TRACE AREA OR BETWEEN THE MAIN PROGRAM AND A PRECOMPILED       01517001
+*        PROCEDURE), THE NAME OF THE ACTIVE MODULE IS ALSO              01518001
+*        STORED IN THE BUFFER                                           01519001
+*                                                                       01520001
+*        THE FORMAT OF THE INFORMATION IN THE BUFFER IS -               01521001
+*                                                                       01522001
+*        DC    H'LENGTH'               POINTER TO NEXT FREE PLACE       01523001
+*        DS    H                       NOT USED                         01524001
+*        DC    H'SC'                   SEMICOLON NUMBER                 01525001
+*         .                                                             01526001
+*         .                                                             01527001
+*        DC    H'0'                    FLAG FOR MODULE NAME             01528001
+*        DC    CL4'NAME'               MODULE NAME (FIRST 4 CHAR)       01529001
+*        DC    H'SC'                   SEMICOLON NUMBER                 01530001
+*         .                                                             01531001
+*         .                                                             01532001
+*                                                                       01533001
+*        THE ROUTINE IS ENTERED VIA INSTRUCTIONS IN THE BRANCH          01534001
+*        LIST AT BRLIST. THESE INSTRUCTIONS STORE THE SEMICOLON         01535001
+*        NUMBER AND THEN EXECUTE A BRANCH EITHER TO THIS ROUTINE        01536001
+*        OR, IF TRACE WAS NOT REQUESTED, DIRECTLY BACK TO THE           01537001
+*        ALGOL PROGRAM.                                                 01538001
+*                                                                       01539001
+*        CALLING SEQUENCE -                                             01540001
+*                                                                       01541001
+*        BAL   R15,TRACE(R13)                                           01542001
+*        DC    H'SC'                   SEMICOLON NUMBER                 01543001
+*        ---                           (RETURN POINT)                   01544001
+*                                                                       01545001
+TRACEA   B     TERMA
+TRPGID   DC    H'0'                    FLAG FOR PROGID                  01629001
+         DC    2H'0'                   FIRST FOUR BYTES OF PROG NAME    01630001
+         DC    X'FFFF'                 INITIAL VALUE FOR TREND          01631001
+TRBEG    DC    F'0'                    BEGINNING OF TRACE AREA          01632001
+TREND    DC    F'0'                    END OF TRACE AREA                01633001
+TRFLAG   DC    X'00'                   STATUS INDICATOR                 01634001
+*                                        00 - OUTSIDE BOTH TRACE AREAS  01635001
+*                                        01 - INSIDE LOWER AREA         01636001
+*                                        02 - INSIDE HIGHER AREA        01637001
+TRFLAG1  DC    X'00'                   PREVIOUS VALUE OF TRFLAG         01638001
+TRMPNAME DC    CL4' '                  NAME OF MAIN PROGRAM             01639001
+*                                                                       01640001
+         DROP  R3                                                       01641001
+*                                                                       01642001
+*********************************************************************** 01643001
+*                                                                       01644001
+*        PROGRAM INTERRUPT ROUTINE                                      01645001
+*                                                                       01646001
+*********************************************************************** 01647001
+*                                                                       01648001
+*        USE INTERRUPT CODE TO LOAD ENTRY FROM PIETAB TO PASS           01649001
+*        CONTROL TO FSA ERROR ROUTINE BY UPDATING THE OLD PSW           01650001
+*        AND RETURNING FROM SPIE                                        01651001
+*                                                                       01652001
+         USING PIEROUT,R15                                              01653001
+PIEROUT  L     R13,=A(IHIFSARA)                                         01654001
+         MVC   PGOPSW(8,R13),4(R1)     MOVE BC MODE PSW TO PGOPSW       01655001
+         IC    R2,PGOPSW+3(,R13)       LOAD INTERRUPTION CODE           01656001
+         N     R2,PGCMASK              REMOVE IMPRECISE CODES (M/91)    01657001
+         SLA   R2,2                    CONVERT INTERRUPT CODE           01658001
+         LA    R2,PIETAB(R2)           FOR TABLE LOOKUP                 01659001
+PIEROUT2 MVC   9(3,R1),1(R2)           CHANGE RETURN ADDR IN OLD PSW    01660001
+         BR    R14                     RETURN FROM SPIE RTN             01661001
+*                                                                       01662001
+         DROP  R15                                                      01663001
+*                                                                       01664001
+         DC    0F'0'                                                    01665001
+PGCMASK  DC    X'0000000F'             MASK FOR INTERRUPT CODE          01666001
+*                                                                       01667001
+PIETAB   DC    A(ERROR33)              MOD/91 ONLY                      01668001
+         DC    A(ERROR33)              OPERATION        - 0C1           01669001
+         DC    A(ERROR33)              PRIVILAGE        - 0C2           01670001
+         DC    A(ERROR33)              EXECUTE          - 0C3           01671001
+         DC    A(ERROR33)              PROTECTION       - 0C4           01672001
+         DC    A(ERROR33)              ADDRESSING       - 0C5           01673001
+         DC    A(ERROR33)              SPECIFICATION    - 0C6           01674001
+         DC    A(ERROR33)              DATA             - 0C7           01675001
+         DC    A(ERROR28)              FIXED PT OVFL    - 0C8           01676001
+         DC    A(ERROR30)              FIXED PT DIVIDE  - 0C9           01677001
+         DC    A(ERROR33)              DECIMAL OVFL     - 0CA           01678001
+         DC    A(ERROR33)              DECIMAL DIVIDE   - 0CB           01679001
+         DC    A(ERROR29)              EXPONENT OVFL    - 0CC           01680001
+         DC    A(ERROR33)              EXPONENT UNDERFL - 0CD           01681001
+         DC    A(ERROR33)              FP SIGNIFICANCE  - 0CE           01682001
+         DC    A(ERROR31)              FP DIVIDE        - 0CF           01683001
+*                                                                       01684001
+*********************************************************************** 01685001
+*                                                                       01686001
+*        ENTRY POINTS IN IHIIOR USED BY I/O ROUTINES                    01687001
+*                                                                       01688001
+*********************************************************************** 01689001
+*                                                                       01690001
+ADRLST   DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+         DC    A(TERMA)
+*                                                                       01700001
+*********************************************************************** 01701001
+*                                                                       01702001
+*        INITIAL ENTRY POINT                                            01703001
+*                                                                       01704001
+*********************************************************************** 01705001
+*                                                                       01706001
+         DROP  R13                                                      01707001
+         USING IHIFSAIN,R15                                             01708001
+*                                                                       01709001
+IHIFSAIN LA    R13,RTSAVE
+         SR    R1,R1
+         SAVE  (14,12)
+*                                                                       01711001
+         L     FSAA,=A(IHIFSARA)                                        01712001
+         ST    R13,4(,FSAA)            LINK SAVE AREAS TOGETHER         01713001
+         ST    FSAA,8(,R13)                                             01714001
+         LR    R13,FSAA                                                 01715001
+         L     R7,=A(IHIFSARB)                                          01716001
+         USING IHIFSARB,R7                                              01717001
+         B     ALGIN                   TO INITIALIZATION ROUTINE        01718001
+*                                                                       01719001
+         DROP  R15                                                      01720001
+         DROP  R7                                                       01721001
+*                                                                       01722001
+RTSAVE   DS    18F
+         LTORG
+IHIFSARB DS    0D
+*                                                                       01724001
+*********************************************************************** 01725001
+*                                                                       01726001
+*        INITIALIZATION ROUTINE                                         01727001
+*                                                                       01728001
+*********************************************************************** 01729001
+*                                                                       01730001
+*        THIS IS THE FIRST ROUTINE EXECUTED WHEN AN ALGOL               01731001
+*        PROGRAM IS EXECUTED OR CALLED VIA A PROGRAM                    01732001
+*                                                                       01733001
+*        PERFORM INITIALIZING FUNCTIONS AND TRANSFER CONTROL TO         01734001
+*        THE ALGOL OBJECT PROGRAM                                       01735001
+*                                                                       01736001
+         USING IHIFSARA,R13                                             01737001
+         USING IHIFSARB,R7                                              01738001
+*                                                                       01739001
+ALGIN    SPIE  PIEROUT,((1,9),12,15)   EXIT FOR RELEVANT PROG CHECKS    01740001
+*                                                                       01741001
+         ST    R1,FSAPICA(,R13)                                         01742001
+*                                                                       01743001
+*        GET STORAGE FOR RETURN ADDR STACK                              01744001
+*        INITIALIZE RAS POINTERS                                        01745001
+*                                                                       01746001
+         GETMAIN R,LV=2048                                              01747001
+*                                                                       01748001
+         SH    R1,EIGHT(,R13)                                           01749001
+         ST    R1,RASPT(,R13)                                           01750001
+         ST    R1,RASSTART(,R13)                                        01751001
+         LA    R1,2056(,R1)                                             01752001
+         ST    R1,RASPB(,R13)                                           01753001
+         ST    R1,RASEND(,R13)                                          01754001
+         SR    CDSA,CDSA                                                01755001
+         L     R5,ADSTAB(R13)          INITIALIZE DS ENTRIES FOR        01756001
+         L     R2,0(,R5)               S P K Q                          01757001
+         LA    R5,4(,R5)                                                01758001
+         LTR   R2,R2                   THERE A PUT/GET CONTROL FILE ?   01759001
+         BM    ALGIN01A                                                 01760001
+         LA    R1,2048                 YES                              01761001
+         ST    R1,16(,R2)              INSERT BE LENGTH                 01762001
+         ST    CDSA,24(,R2)            INITIALIZE S, TYP IN PGCF        01763001
+ALGIN01A LA    R2,0(,R2)               CLEAR HIGH ORDER BYTE            01764001
+ALGIN01  CR    R2,R5                                                    01765001
+         BE    ALGIN02                                                  01766001
+         MVC   20(6,R5),DSINIT                                          01767001
+         LA    R5,36(,R5)                                               01768001
+         B     ALGIN01                                                  01769001
+*                                                                       01770001
+ALGIN02  STH   CDSA,TRPGID             INITIALIZE TRACE COUNTERS        01771001
+         ST    CDSA,TRPGID+2                                            01772001
+         STC   CDSA,TRFLAG                                              01773001
+         MVI   TRPGID+6,X'FF'                                           01774001
+         MVI   TRPGID+7,X'FF'                                           01775001
+         STH   CDSA,SCRCS(R13)         INITIALIZE SEMICOLON COUNT       01776001
+         ST    CDSA,ANOTTAB(R13)       RESET NOTE TABLE ADDR            01777001
+         ST    CDSA,SPDAP              RESET SPECIAL DECL POINTER       01778001
+*                                                                       01779001
+*        EXECUTION TIME OPTIONS AND SET SWITCHES                        01780001
+*                                                                       01781001
+*        TEST FOR SHORT/LONG PRECISION                                  01782001
+*                                                                       01783001
+         L     R2,=A(IHIENTIF)         GET S/L SWITCH                   01784001
+         MVC   OPTSW(1,R13),8(R2)      FROM THE OBJECT MODULE           01785001
+         MVC   CNVINST(CNVINSTL),CNVINSTE  ASSUME SHORT                 01786001
+         LA    R2,SETSHORT                                              01787001
+         TM    OPTSW(R13),SHSW                                          01788001
+         BO    ALGIN4                  IF SHORT                         01789001
+         MVC   CNVINST(CNVINSTL),CNVINSTD    MODIFY CONVERT ROUTINE     01790001
+         LA    R2,4(,R2)                                                01791001
+ALGIN4   LM    R3,R5,FPINSTAD          MODIFY FLOATING POINT            01792001
+ALGIN4A  EX    0,0(R2)                 INSTRUCTIONS                     01793001
+         BXLE  R3,R4,ALGIN4A                                            01794001
+*                                                                       01795001
+*        CHECK EXECUTION PARAMETERS DUMP AND TRACE                      01796001
+*                                                                       01797001
+ALGIN0   OI    TRACE+7(R13),X'F0'      DEACTIVATE BRANCH TO TRACE RT    01798001
+ALGIN1   SR    CDSA,CDSA
+         L     R15,=A(IHIENTIF)                                         01908001
+         LM    PBT,LAT,0(R15)                                           01909001
+         MVC   4(4,PBT),PGMID
+         L     R15,8(,R15)                                              01917001
+         BR    R15                     ENTER ALGOL PROGRAM              01918001
+PGMID    DC    CL4'MAIN'
+DSINIT   DC    X'000100500200'         INITIALIZE DSTAB                 01944001
+*                                                                       01945001
+SETSHORT OI    0(R3),SHORTBIT          MODIFY FP INSTR FOR SHORT        01946001
+         NI    0(R3),255-SHORTBIT      OR LONG PR                       01947001
+ALGTRMA  MVI   COMPCODE+3,16           ENTRY IN CASE OF ERROR           01994001
+         B     ALGTRM0                                                  01995001
+*                                                                       01996001
+*        NORMAL ENTRY                                                   01997001
+*                                                                       01998001
+ALGTRMN  MVI   COMPCODE+3,0                                             01999001
+ALGTRM0  LR    FSAA,R13                PREPARE FOR                      02000001
+*                                                                       02149001
+ALGTRM10 L     R1,RASSTART(R13)        FREE RETURN ADDR STACK           02150001
+         LA    R1,8(,R1)                                                02151001
+*                                                                       02152001
+         FREEMAIN R,LV=2048,A=(1)                                       02153001
+*                                                                       02154001
+ALGTRM17 L     R2,FSAPICA(,R13)                                         02155001
+*                                                                       02156001
+*                                                                       02158001
+ALGTRMAA L     R13,4(,R13)                                              02159001
+         L     R15,COMPCODE            RETURN CODE INTO R15             02160001
+*                                                                       02161001
+         RETURN (14,12),RC=(15)        TO OS OR THE CALLING PROGRAM     02162001
+*                                                                       02163001
+*                                                                       02233001
+*        THE BYTE POINTER IS CONTAINED IN THE FIRST TWO BYTES OF        02234001
+*        THE RECORD AND SERVES AS RECORD LENGTH FIELD                   02235001
+*                                                                       02236001
+COMPCODE DC    F'0'                    COMPLETION CODE (0 OR 16)        02237001
+*                                                                       02238001
+*        WORK STORAGE FOR EDITING THE TRACE LISTING                     02239001
+*                                                                       02240001
+PIDFIELD DC    CL2' '                                                   02241001
+PROGID   DC    CL4' '                  MODULE NAME                      02242001
+         DC    CL4' '                                                   02243001
+PIDLGTH  EQU   *-PIDFIELD                                               02244001
+CONVBUF  DC    D'0'                    FOR CONVERTING SEMICOLON NUMBER  02245001
+DSTABLEL EQU   36
+         IEZREGS
+         END   IHIFSAIN

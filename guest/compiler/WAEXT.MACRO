@@ -1,0 +1,69 @@
+*                                                                       00001001
+*        AREA USED BY COMPILATION PHASE                                 00002001
+*                                                                       00003001
+         ORG   SYSUT1                                                   00004001
+*                                                                       00005001
+RETADR   DS    17F                      SAVE AREA                       00006001
+PLACE14  DS    F                           -''-                         00007001
+RUTI     DS    9F                       GPR CONTROL                     00008001
+RUTR     DS    4F                       FLREG CONTROL                   00009001
+GPROLN   DS    H                        LABEL NR OF OBJ PRG ENTRY POINT 00010001
+KONSUM   DS    H                        WORKPLACE                       00011001
+WORKPL   DS    F                        WORKPLACE                       00012001
+IBUF1    EQU   SRCE1ADD                 ADDR OF FIRST SOURCE BUFFER     00013001
+IBUF2    DS    A                          -''  SECOND    -''-           00014001
+SOURCEB  DS    A                          -''  CURRENT   -''-           00015001
+RSRCB    DS    A                          -''  READ      -''-           00016001
+OPBUF1   DS    A                        ADDR OF FIRST OPTAB BUFFER      00017001
+OPBUF2   DS    A                          -''-  SECOND    -''-          00018001
+OPBUFB   DS    A                          -''-  CURRENT   -''-          00019001
+ROPTB    DS    A                          -''-  READ      -''-          00020001
+AOPTABE  DS    A                        ADDR OF CURRENT OPTAB ENTRY     00021001
+LATAB    DS    A                        ADDR OF LABEL ADDR TABLE        00022001
+APBTAB4  EQU   LATAB                    ADDRESS OF PBTAB4               00023001
+SUTABCA  DS    A                        ADDR OF LAST USED SUTAB ENTRY   00024001
+STRETURN DS    F                        RETURN ADDRESS                  00025001
+FREEMADR DS    A                        ADDR FOR FREEMAIN IN 50000      00026001
+FREEMSIZ DS    F                        SIZE          -''-              00027001
+         SPACE                                                          00028001
+PBTAB3   DS    1024C                    PROGRAM BLOCK TABLE, 3RD VERS   00029001
+         SPACE                                                          00030001
+IOTAB    DC    18X'00'                  LIST OF DATA SETS               00031001
+CII      DC    H'0'                     REGISTER CONTROL                00032001
+CIR      DC    H'0'                          -''-                       00033001
+RII      DC    H'0'                          -''-                       00034001
+RIR      DC    H'0'                          -''-                       00035001
+OPDPBN   DC    H'0'                     PROGRAM BLOCK NO (BYTE 2 OF OPD 00036001
+OPDADR   DC    H'0'                     BYTES 3 AND 4 OF OPERAND        00037001
+OPDLN    DC    H'0'                     LABEL NUMBER TIMES FOUR         00038001
+ZEROHW   DC    H'0'                     ZEROES                          00039001
+CFSN     DC    X'00'                    CURRENT FS NUMBER               00040001
+MAXFSN   DC    X'FF'                    MAX FS NUMBER                   00041001
+CLEARDIS DC    X'F000'                  FOR CLEARING OF DISPLACEM PART  00042001
+ONEENTRY DC    H'4'                     SHORT, FOR INCR OF OT STACK PTR 00043001
+         ORG   ONEENTRY                                                 00044001
+         DC    H'8'                     LONG            -''-            00045001
+PRECMASK DC    X'10'                    SHORT, TO MODIFY INSTRUCTIONS   00046001
+         ORG   PRECMASK                                                 00047001
+         DC    X'00'                    LONG            -''-            00048001
+NUMBBL   DC    X'00'                    RECORD COUNTER                  00049001
+         DS    H                                                        00050001
+SPBNST   DC    H'0'                     CURRENT PBN                     00051001
+         DS    H                                    AND DISPLACEMENT    00052001
+GPBN     DC    H'255'                   GLOBAL DSA CONTROL              00053001
+MAXOVERF DC    H'4092'                  SHORT, TO CHECK OT STACK OVERFL 00054001
+         ORG   MAXOVERF                                                 00055001
+         DC    H'4088'                  LONG            -''-            00056001
+HALFW    DS    H                        WORKPLACE                       00057001
+USPEI2   DS    H                        FOR ARRAY DECLA-                00058001
+USPEI4   DS    H                                        RATION HANDLING 00059001
+WPLACE   DS    H                        FOR INSTRUCTION GENERATION      00060001
+XPLACE   DS    H                                                        00061001
+YPLACE   DS    H                                                        00062001
+UPLACE   DS    H                                                        00063001
+VPLACE   DS    C                                    -''-                00064001
+STRDNAME DS    5C                       TO STORE OPERAND                00065001
+CBVTAB   DS    CL48                     CALLED-BY-VALUE TABLE           00066001
+SUTABC   DS    CL768                    FOR SUBSCRIPT OPTIMIZATION      00067001
+         ORG   SUTABC                                                   00068001
+DSTAB    DS    CL608                    DATA SET TABLE                  00069001

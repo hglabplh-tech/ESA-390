@@ -1,0 +1,21 @@
+/* REXX - Install the shared compiler as MAIN from a HOST upload alias.
+   No REPLACE option is ever used. Check RC 4 before mixing versions. */
+parse upper arg alias
+if alias = '' then exit 16
+address HOST
+'USE UPLOAD' alias
+if rc <> 0 then exit rc
+files.1 = 'IHIFSAIN.TEXT'
+files.2 = 'ALGOL.ASSEMBLE'
+files.3 = 'ALGMVS.ASSEMBLE'
+files.4 = 'ALGMVS.MODULE'
+files.5 = 'ALGOL.MODULE'
+do i = 1 to 5
+  file = files.i
+  parse var file fn '.' ft
+  'UPLOAD' fn ft 'C TEXT' file
+  code = rc
+  say file 'RC='code
+  if code <> 0 then exit code
+end
+exit 0

@@ -1,4 +1,8 @@
-# ESA/390 0.82.9
+# ESA/390 0.83.1
+
+[0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
+
+[Guest system programming](GUEST-830.md) · [CMS and MVS ALGOL](ALGOL-830.md) · [Install 0.83.1](README-0.83.1.md)
 
 [OS macros and the ALGOL F compiler](OS-829.md) · [Conditional assembly](MACRO-828.md)
 
@@ -6,7 +10,7 @@
 
 [Private QUERY HOST, GUI and live disk commands](README-0.82.6.md)
 
-[Release history](RELEASES.md) · [0.82.9 upgrade](README-0.82.9.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA829.txt)
+[Release history](RELEASES.md) · [0.83.1 upgrade](README-0.83.1.md) · [Batch and GUI](CLI.md) · [Regression](verification/ESA831.txt)
 
 [Private HOST transfers](HOST-GRANTS.md) covers GRANT and REVOKE for UPLOAD, DOWNLOAD, DIR and EXISTS, including BULKXFR examples.
 

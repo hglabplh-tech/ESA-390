@@ -1,0 +1,56 @@
+         MACRO                                                          00001001
+         ALGOL &PUNCH=NODECK,&TYPERUN=LOAD,&SORCODE=EBCDIC,            C00002001
+               &SORLIST=SOURCE,                                        C00003001
+               &SIZE=45056,&PRECISN=SHORT                               00004001
+.*                                                                      00005001
+.*       COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00006001
+.*                                                                      00007001
+.*       SYSTEM GENERATION OPTIONS MACRO FOR THE COMPILER               00008001
+.*                                                                      00009001
+         GBLB  &SGALGOB(5)                                              00010001
+         GBLA  &SGALGOA(1)                                              00011001
+.*                                                                      00012001
+         AIF  ('&PUNCH' NE 'NODECK' AND '&PUNCH' NE 'DECK').E2          00013001
+         MNOTE *,'   PUNCH OPTION IS &PUNCH'                            00014001
+&SGALGOB(1)  SETB  ('&PUNCH' EQ 'NODECK')                               00015001
+.A2      ANOP                                                           00016001
+         AIF ('&TYPERUN' NE 'LOAD' AND '&TYPERUN' NE 'NOLOAD').E3       00017001
+         MNOTE *,'   TYPERUN OPTION IS &TYPERUN'                        00018001
+&SGALGOB(2)  SETB  ('&TYPERUN' EQ 'NOLOAD')                             00019001
+.A3      ANOP                                                           00020001
+         AIF ('&SORCODE' NE 'EBCDIC' AND '&SORCODE' NE 'ISO').E4        00021001
+         MNOTE *,'   SORCODE OPTION IS &SORCODE'                        00022001
+&SGALGOB(3)  SETB  ('&SORCODE' EQ 'ISO')                                00023001
+.A4      ANOP                                                           00024001
+         AIF ('&SORLIST' NE 'SOURCE' AND '&SORLIST' NE 'NOSOURCE').E5   00025001
+         MNOTE *,'   SORLIST OPTION IS &SORLIST'                        00026001
+&SGALGOB(4)  SETB  ('&SORLIST' EQ 'NOSOURCE')                           00027001
+.A5      ANOP                                                           00028001
+         AIF (&SIZE LT 45056 OR &SIZE GT 999999 OR T'&SIZE NE 'N').E6   00029001
+         MNOTE *,'   SIZE SPECIFIED IS &SIZE BYTES OF MAIN STORAGE'     00030001
+&SGALGOA(1)  SETA  &SIZE                                                00031001
+.A6      ANOP                                                           00032001
+         AIF ('&PRECISN' NE 'SHORT' AND '&PRECISN' NE 'LONG').E7        00033001
+         MNOTE *,'   PRECISN OPTION IS &PRECISN'                        00034001
+&SGALGOB(5)  SETB  ('&PRECISN' EQ 'LONG')                               00035001
+.A7      ANOP                                                           00036001
+         MEXIT                                                          00037001
+.E2      MNOTE 8,'* * * IEIALG102 PUNCH VALUE &PUNCH INVALID'           00038001
+.*                                                                      00039001
+         AGO   .A2                                                      00040001
+.E3      MNOTE 8,'* * * IEIALG103 TYPERUN VALUE &TYPERUN INVALID'       00041001
+.*                                                                      00042001
+         AGO   .A3                                                      00043001
+.E4      MNOTE 8,'* * * IEIALG104 SORCODE VALUE &SORCODE INVALID'       00044001
+.*                                                                      00045001
+         AGO   .A4                                                      00046001
+.E5      MNOTE 8,'* * * IEIALG105 SORLIST VALUE &SORLIST INVALID'       00047001
+.*                                                                      00048001
+         AGO   .A5                                                      00049001
+.E6      MNOTE 8,'* * * IEIALG106 SIZE VALUE &SIZE INVALID'             00050001
+.*                                                                      00051001
+         AGO   .A6                                                      00052001
+.E7      MNOTE 8,'* * * IEIALG107 PRECISN VALUE &PRECISN INVALID'       00053001
+.*                                                                      00054001
+         AGO   .A7                                                      00055001
+         MEND                                                           00056001

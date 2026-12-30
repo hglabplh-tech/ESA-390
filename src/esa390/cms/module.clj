@@ -198,3 +198,19 @@
         (check (= raw (d/encode ir)) "IR does not match object code")
         (check (= ir (decode/decode raw)) "Invalid IR opcode")))
     (assoc image :ir program)))
+
+
+(defn ^{:static true :edit "2026-12-30"} autolink
+  "Resolve a single SD deck with deferred length and symbolic END through the TEXT search path."
+  [sources lookup]
+  (let [s (first sources)]
+    (if-not (and (= 1 (count sources)) (s/starts-with? s "ESATEXT1 ")) sources
+      (let [b (unbinary (subs s 9)) n (- (count b) 80)]
+        (if-not (and (>= n 80) (= "ESD" (text (subvec b 1 4))) (zero? (b 24))
+                     (zero? (number b 29 3)) (= "END" (text (subvec b (inc n) (+ n 4))))
+                     (= 0x404040 (number b (+ n 5) 3))) sources
+          (let [entry (text (subvec b (+ n 16) (+ n 24)))
+                _ (check (re-matches #"[A-Z@#$][A-Z0-9@#$]{0,7}" entry) "Bad symbolic END")
+                lib (lookup entry)
+                deck (text-file (patch b 29 (subvec b (+ n 29) (+ n 32))))]
+            [lib deck]))))))

@@ -1,0 +1,42 @@
+/* REXX - Build both guest compiler commands and the runtime.
+   EXEC BUILD C B NEW     reads C, stages on B and publishes to C.
+   EXEC BUILD P B NEW     reads P, stages and publishes privately on B.
+   REPLACE explicitly authorizes overwriting the listed build targets. */
+parse upper arg src work policy extra
+if src = '' then src = 'C'
+if work = '' then work = 'B'
+if policy = '' then policy = 'NEW'
+if src <> 'C' & src <> 'P' then exit 16
+if length(work) <> 1 | work = src | work = 'P' | work = 'C' then exit 16
+if policy <> 'NEW' & policy <> 'REPLACE' then exit 16
+if extra <> '' then exit 16
+dest = work
+if src = 'C' then dest = 'C'
+address CMS
+units = 'OPTIONS IEX00 IEX10 IEX11 IEX20 IEX21 IEX21M IEX30 IEX31'
+units = units 'IEX31M IEX40 IEX50 IEX51 IEX51M ALGOL ALGMVS'
+do i = 1 to words(units)
+  unit = word(units,i)
+  libs = ''
+  if unit = 'OPTIONS' then libs = 'ALGOL SGIEX001'
+  if left(unit,3) = 'IEX' & right(unit,1) <> 'M' then do
+    libs = 'IEXENTRY IEXCGEN IEXCHAR DSTABLE'
+  end
+  say 'ASSEMBLE' unit
+  'ASSEMBLE' unit src '(LEGACY' unit work policy libs
+  if rc <> 0 then exit rc
+end
+say 'ASSEMBLE IHIFSA'
+'ASSEMBLE IHIFSA' src '(LEGACY IHIFSAIN' dest policy
+if rc <> 0 then exit rc
+do j = 1 to 2
+  driver = word('ALGMVS ALGOL',j)
+  say 'LOAD' driver
+  'LOAD' driver '(PHASES' src work
+  if rc <> 0 then exit rc
+  say 'GENMOD' driver dest
+  'GENMOD' driver dest '('policy
+  if rc <> 0 then exit rc
+end
+say 'BUILD COMPLETE ON' dest
+exit 0

@@ -1,0 +1,59 @@
+X01      TITLE 'ALGOL F COMPILER OPTIONS GENERATION'                    00001001
+*                                                                       00002001
+*        COMPILER OPTIONS FOR THE ALGOL F COMPILER ARE SPECIFIED        00003001
+*        IN THE STAGE 1 SYSGEN MACRO ALGOL                              00004001
+*                                                                       00005001
+*        THE OUTPUT FROM STAGE 1 SYSGEN IS AN ASSEMBLY STEP             00006001
+*        INVOKING MACRO SGIEX001 WITH THE APPROPRIATE MACRO             00007001
+*        PARAMETERS PASSED TO IT FROM THE GLOBAL VARIABLES SET BY       00008001
+*        THE STAGE 1 ALGOL MACRO                                        00009001
+*                                                                       00010001
+*        REFER TO THE MVT 21.8 SYSTEM GENERATION MANUAL FOR ALGOL       00011001
+*        MACRO SPECIFICATIONS                                           00012001
+*                                                                       00013001
+*        THE STAGE 2 PROCESS FOR ALGOL IS THE ASSEMBLY OF               00014001
+*        SGIEX001 TO GENERATE CSECT IEX00001 WHICH IS LATER LINK        00015001
+*        EDITED WITH IEX00000 TO PRODUCE THE LOAD MODULE ALGOL          00016001
+*        WHICH IS THE POINT OF INVOCATION FOR THE COMPILER              00017001
+*                                                                       00018001
+*        TO AVOID THE COMPLEXITY OF RUNNING A STAGE 1 SYSGEN AND        00019001
+*        EDITING OUT ONLY THE STAGE 2 STEPS TO GENERATE THE             00020001
+*        ALGOL COMPILER OPTIONS, THE 2 MACROS HAVE BEEN COMBINED        00021001
+*        INTO AN ASSEMBLY. A SEPARATE LINK EDIT JOB SUBSEQUENTLY        00022001
+*        BUILDS ALL THE COMPILER LOAD MODULES.                          00023001
+*                                                                       00024001
+**********************************************************************  00025001
+*                                                                    *  00026001
+*        SYSGEN GLOBAL FLAGS UTILIZED BY THE MACROS                  *  00027001
+*                                                                    *  00028001
+**********************************************************************  00029001
+*                                                                       00030001
+         GBLB &SGALGOB(5)                                               00031001
+         GBLA &SGALGOA(1)                                               00032001
+         GBLB &SGQUITB                                                  00033001
+*                                                                       00034001
+**********************************************************************  00035001
+*                                                                    *  00036001
+*        ALGOL - REFER TO MVT RELEASE 21.8 SYSGEN MANUAL             *  00037001
+*                                                                    *  00038001
+*        GC28-6554-13 OS SYSTEM GENERATION RELEASE 21.8              *  00039001
+*                                                                    *  00040001
+**********************************************************************  00041001
+*                                                                       00042001
+         ALGOL SIZE=262144,                                            X00043001
+               PUNCH=NODECK,                                           X00044001
+               TYPERUN=LOAD,                                           X00045001
+               SORCODE=EBCDIC,                                         X00046001
+               SORLIST=SOURCE,                                         X00047001
+               PRECISN=SHORT                                            00048001
+                                                                        00049001
+*                                                                       00050001
+**********************************************************************  00051001
+*                                                                    *  00052001
+*        SGIEX001 - STAGE 2 MACRO TO ASSEMBLE OPTIONS CSECT IEX00001 *  00053001
+*                                                                    *  00054001
+**********************************************************************  00055001
+*                                                                       00056001
+         SGIEX001 &SGALGOB(5),&SGALGOB(4),&SGALGOB(2),&SGALGOB(1),     X00057001
+               &SGALGOB(3),&SGALGOA(1)                                  00058001
+         END                                                            00059001

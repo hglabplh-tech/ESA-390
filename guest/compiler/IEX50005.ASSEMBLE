@@ -1,0 +1,1490 @@
+         TITLE 'IEX50 - COMPILATION PHASE - CP17'                       00001001
+*                                                                       00002001
+*        CP17, CP18, CP26, CP27, CP28, CP29, CP30, CP31, CP63,          00003001
+*        CP65, CP66, CP67, CP68, CP70, CP72, CP73, CP74, CP75,          00004001
+*        CP76, CP77, CP78, CP79, CP80, CP86, CP87                       00005001
+*                                                                       00006001
+*********************************************************************** 00007001
+*                                                                       00008001
+*        COMPILER PROGRAM - CP17                                        00009001
+*                                                                       00010001
+*********************************************************************** 00011001
+*                                                                       00012001
+*        IF STATEMENT WITH ALTERNATIVE                                  00013001
+*        CONTEXT              PROGRAM                                   00014001
+*        SOURCE OPERATOR      ELSE                                      00015001
+*        STACK OPERATOR       THENS                                     00016001
+*        OPERANDS             CASE I)   LABEL NUMBER                    00017001
+*                             CASE II)  PROCEDURE IDENTIFIER            00018001
+*                                       LABEL NUMBER                    00019001
+*                                                                       00020001
+         USING CP17,R12                                                 00021001
+CP17     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00022001
+         BZ    BCB2                    NO, BRANCH                       00023001
+         BAL   R4,PLPRST               BRANCH TO PLPRST HANDLE          00024001
+         LA    R9,5(,R9)               CLOPD                            00025001
+BCB2     MVI   0(R10),X'28'            STACK 'ELSES'                    00026001
+         MVI   GPBN+1,X'FF'            DESTROY GLOBAL PBN               00027001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00028001
+         BOR   R5                      YES, RETURN TO SUBSTART          00029001
+         BAL   R4,LATRES               RESERVE LABEL                    00030001
+         MVC   BCD2+2(2),LN            INTR LABEL NO AS DISPLACEMENT    00031001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 00032001
+BCD2     L     BRR,0(LAT,0)            *** GENERATED CODE ***           00033001
+         BR    BRR                     *** GENERATED CODE ***           00034001
+         L     R1,LATAB                LOAD ADDR OF LAT                 00035001
+         MVC   WORKPL(2),3(R9)         LOAD LABEL NUMBER                00036001
+         LH    R2,WORKPL                                                00037001
+         ST    R6,0(R1,R2)             STORE PRPOINTER INTO LAT         00038001
+         MVC   3(2,R9),LN              KEEP NEW LABEL                   00039001
+         BR    R5                      RETURN TO SUBSTART               00040001
+*                                                                       00041001
+*********************************************************************** 00042001
+*                                                                       00043001
+*        COMPILER PROGRAM - CP83                                        00044001
+*                                                                       00045001
+*********************************************************************** 00046001
+*                                                                       00047001
+*        CODE PROCEDURE DECLARATION (IN CALLING PROGRAM)                00048001
+*        CONTEXT              PROGRAM                                   00049001
+*        SOURCE OPERATOR      GAMMA                                     00050001
+*        STACK OPERATOR       PI, PHI, BETA                             00051001
+*        OPERANDS             LABEL NUMBER                              00052001
+*                             PROCEDURE IDENTIFIER                      00053001
+*                                                                       00054001
+         USING CP83,R12                                                 00055001
+CP83     BAL   R4,DECOMP               DECOMPOSE OPERAND                00056001
+         LH    R4,OPDLN                GET ADDR OF LAT ENTRY            00057001
+         L     R15,LATAB                                                00058001
+         ST    R6,0(R4,R15)            STORE PRPOINT IN LAT             00059001
+         MVC   KOC15,1(R8)             PROCEDURE NAME TO GENER CODE     00060001
+         LH    R15,SPBNST              GET CURRENT PBN                  00061001
+         SLL   R15,3                   DISP IN PBTAB TO GENER CODE      00062001
+         STH   R15,KOC16                                                00063001
+         LA    R2,KOC14                                                 00064001
+         BAL   R14,GENTXTS                                              00065001
+         DC    H'14'                   GENERATE 14 BYTES                00066001
+*                                                                       00067001
+         OI    IOTAB+16,X'01'          ALL DATASETS MAY BE NEEDED       00068001
+KOG1     LA    R8,8(,R8)               INCREASE SOURCE BY 8             00069001
+         BR    R5                      RETURN TO SUBSTART               00070001
+*                                                                       00071001
+KOC14    BAL   ADR,LOADPP(FSA)         *** GENERATED CODE ***           00072001
+KOC15    DC    CL8' '                  *** GENERATED CODE ***           00073001
+KOC16    DC    H'0'                    *** GENERATED CODE ***           00074001
+*                                                                       00075001
+*********************************************************************** 00076001
+*                                                                       00077001
+*        COMPILER PROGRAM - CP18                                        00078001
+*                                                                       00079001
+*********************************************************************** 00080001
+*                                                                       00081001
+*        END OF CONDITIONAL STATEMENT                                   00082001
+*        CONTEXT              PROGRAM                                   00083001
+*        SOURCE OPERATOR      SEMICOLON,EPSILON, ETA, END               00084001
+*        STACK  OPERATOR      ELSES                                     00085001
+*        OPERANDS             CASE I)   LABEL NUMBER                    00086001
+*                             CASE II)  PROCEDURE IDENTIFIER            00087001
+*                                       LABEL NUMBER                    00088001
+         USING CP18,R12                                                 00089001
+CP18     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00090001
+         BZ    BEB2                    NO, BRANCH                       00091001
+         BAL   R4,PLPRST               BRANCH TO PLPRST HANDLE          00092001
+         LA    R9,5(,R9)               CLOPD                            00093001
+         NI    COMPFLGS,255-OPERAND    RESET OPERAND                    00094001
+BEB2     TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00095001
+         BO    BEE2                    YES, BRANCH                      00096001
+         MVC   WORKPL(2),3(R9)         LOAD LABEL NUMBER                00097001
+         LH    R2,WORKPL                                                00098001
+         L     R1,LATAB                LOAD ADDR OF LATAB               00099001
+         ST    R6,0(R1,R2)             STORE PRPOINTER IN TO LAT        00100001
+BEE2     LA    R9,5(,R9)               CLOPD                            00101001
+         MVI   GPBN+1,X'FF'            DESTROY GLOBAL DSA               00102001
+         BCT   R10,COMP                CLOPT AND COMPARE                00103001
+*                                                                       00104001
+*********************************************************************** 00105001
+*                                                                       00106001
+*        COMPILER PROGRAM - CP26                                        00107001
+*                                                                       00108001
+*********************************************************************** 00109001
+*                                                                       00110001
+*        ERRONEOUS CASE                                                 00111001
+*        CONTEXT              PROGRAM                                   00112001
+*        SOURCE OPERATOR      ARRAY, SWITCH, PHI, PI                    00113001
+*        STACK OPERATOR       .=, SEMICOLON,THENS, ELSES                00114001
+*        OPERANDS                                                       00115001
+*                                                                       00116001
+         USING CP26,R12                                                 00117001
+CP26     BAL   R4,ERR166               OPDT AND ERR 166/7               00118001
+BUE2     BCTR  R10,0                   RELEASE ONE OPERATOR             00119001
+         CLI   1(R10),X'1C'            'DO' ?                           00120001
+         BE    BUE3                    YES, BRANCH                      00121001
+         BL    BUG3                    BRANCH IF '= OR '                00122001
+BUC3     LA    R9,5(,R9)               RELEASE ONE OPERAND              00123001
+BUG4     B     COMP                    BRANCH TO COMPARE                00124001
+*                                                                       00125001
+BUE3     SR    R0,R0                   CLEAR 4 OPERANDS +               00126001
+         TM    6(R9),X'02'                                              00127001
+         LA    R9,20(,R9)                                               00128001
+         BZ    COMP                                                     00129001
+         MVC   WORKPL(2),3(R9)                                          00130001
+         LH    R0,WORKPL                                                00131001
+         AR    R9,R0                                                    00132001
+         B     COMP                                                     00133001
+*                                                                       00134001
+BUG3     CLI   1(R10),XFSCOLON         SEMICOLON ?                      00135001
+         BE    COMP                    YES, BRANCH                      00136001
+         B     BUC3                    ASSIGMENT, BRANCH                00137001
+*                                                                       00138001
+*********************************************************************** 00139001
+*                                                                       00140001
+*        COMPILER PROGRAM - CP27                                        00141001
+*                                                                       00142001
+*********************************************************************** 00143001
+*                                                                       00144001
+*        ERRONEOUS CASE                                                 00145001
+*        CONTEXT              PROGRAM, STATEMENT                        00146001
+*        SOURCE OPERATOR      SEE MATRICES                              00147001
+*        STACK OPERATOR       SEE MATRICES                              00148001
+*        OPERANDS             VARIABLE NUMBER OF OPERANDS ACCORDING TO  00149001
+*                             THE OPERATOR                              00150001
+*                                                                       00151001
+         USING CP27,R12                                                 00152001
+CP27     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00153001
+         BZ    BWB2                    NO, BRANCH                       00154001
+         BAL   R4,SERR3                                                 00155001
+         DC    H'195'                  ERROR 195                        00156001
+*                                                                       00157001
+         LA    R9,5(,R9)               RELEASE ONE OPERAND              00158001
+         NI    COMPFLGS,255-OPERAND    RESET OPERAND                    00159001
+BNE2     BCTR  R10,0                   RELEASE ONE OPERATOR             00160001
+         SR    R1,R1                                                    00161001
+         IC    R1,1(,R10)              LOAD OPERATOR IN R1              00162001
+         SLL   R1,2                    MULTIPLY BY FOUR                 00163001
+         B     LISTE-24(R1)                                             00164001
+LISTE    B     COMP                    LEFT BRACKET                     00165001
+         B     BWF4C                   COLON                            00166001
+         B     BWH3                    BRACKET                          00167001
+         B     BWJ3                    ARRAY                            00168001
+         B     BWJ41                   SWITCH                           00169001
+         B     BWJ41                   SEMICOLON                        00170001
+         B     BWJ41                   BEGIN                            00171001
+         B     BWJ41                   BETHA                            00172001
+         B     BWJ41                   PHI                              00173001
+         B     BWJ41                                                    00174001
+         B     BWJ41                   EQUAL                            00175001
+         B     BWJ41                   LESS                             00176001
+         B     BWJ41                   GREATER                          00177001
+         B     BWJ41                   NOTEQUAL                         00178001
+         B     BWJ41                   NOTGREATER                       00179001
+         B     BWJ41                   NOLLESS                          00180001
+         B     BWF4                    ASSIGMENT                        00181001
+         B     COMP                    GOTO                             00182001
+         B     BWK7                    FOR                              00183001
+         B     BWK5                    STEP                             00184001
+         B     BWK4                    UNTIL                            00185001
+         B     BWK5                    WHILE                            00186001
+         B     BWJ41                   DO                               00187001
+         B     COMP                    IF                               00188001
+         B     BWF4                    THEN                             00189001
+         B     BWJ41                   ELSE                             00190001
+         B     BWJ41                   NOT                              00191001
+         B     BWJ41                   IMPLICATION                      00192001
+         B     BWJ41                   OR                               00193001
+         B     BWJ41                   AND                              00194001
+         B     BWJ41                   EQUIVALENT                       00195001
+         B     BWJ41                   ALPHA                            00196001
+         B     COMP                    IFS                              00197001
+         B     BWJ41                   THENS                            00198001
+         B     BWJ41                   ELSES                            00199001
+         B     BWG3                    PARENT IN PROCEDURE              00200001
+         B     BWG4                    PARENT IN STANDARD FUNCTION      00201001
+         B     BWJ41                   MONODIC MINUS                    00202001
+         B     BWF4B                   BRACKET  RECL                    00203001
+         B     BWK6                    FOR.=                            00204001
+         B     BWK3                    SWITCH.=                         00205001
+*                                                                       00206001
+BWK4     LA    R9,5(,R9)               CLOPT                            00207001
+BWK5     BCTR  R10,0                   CLOPT                            00208001
+BWK6     BCTR  R10,0                   CLOPT                            00209001
+BWK8     LA    R10,1(R10)              RESERVE ONE PLACE IN STACK       00210001
+         MVI   0(R10),X'1C'            STACK 'DO'                       00211001
+         B     COMP                    BRANCH TO COMPARE                00212001
+*                                                                       00213001
+BWK7     BAL   R4,STACKAPI             STACK API                        00214001
+         B     BWK8                                                     00215001
+*                                                                       00216001
+BWF4     LA    R9,5(,R9)               RELEASE ONE OPERAND              00217001
+         B     COMP                    BRANCH TO COMPARE                00218001
+*                                                                       00219001
+BWH3     LA    R9,15(0,R9)             RELEASE THREE OPERANDS           00220001
+         B     BWG31                   BRANCH                           00221001
+*                                                                       00222001
+BWJ4     CLI   0(R8),XFSCOLON          SEMICOLON IN SOURCE ?            00223001
+         BE    BWJ41                                                    00224001
+         B     COMP                                                     00225001
+*                                                                       00226001
+BWG4     LA    R9,20(,R9)              RELEASE FOUR OPERANDS            00227001
+         B     BWG31                   BRANCH                           00228001
+*                                                                       00229001
+BWG3     SR    R0,R0                   RELEASE                          00230001
+         IC    R0,0(R9)                        N                        00231001
+         SLL   R0,8                              +                      00232001
+         IC    R0,1(R9)                            2                    00233001
+         LA    R9,10(R0,R9)                          OPERANDS           00234001
+BWG31    TM    0(R10),X'30'            CHECK IF IN STACK CONT OPT       00235001
+         BNO   COMP                    NO, BRANCH                       00236001
+         BCTR  R10,0                   RELEASE ONE OPERATOR             00237001
+         L     R11,DECAADD             LOAD R11 WITH PROG CONT MA       00238001
+         CLI   1(R10),X'30'            CHECK IF PROG CONT OPT           00239001
+         BE    COMP                    BRANCH IF PCO TO COMPARE         00240001
+         L     R11,STC                 LOAD R11 WITH STAT CONT MA       00241001
+         CLI   1(R10),X'33'            CHECK IF STAT CONT OPT           00242001
+         BE    COMP                    BRANCH IF STC TO COMPARE         00243001
+         L     R11,EXC                 LOAD R11 WITH EXP CONT MAT       00244001
+         B     COMP                    BRANCH TO COMPARE                00245001
+*                                                                       00246001
+BWK3     SR    R1,R1                                                    00247001
+         IC    R1,1(R9)                NO OF SWITCH ELEMENT OPERANDS    00248001
+         LA    R9,20(R9,R1)            CLEAR OPERANDS                   00249001
+         B     COMP                    BRANCH TO COMPARE                00250001
+*                                                                       00251001
+BWF4C    BCTR  R10,0                   COLON                            00252001
+BWF4B    BCTR  R10,0                   ARRAY BRACKET                    00253001
+         LA    R9,15(R9)               RELEASE 3 OPERANDS               00254001
+BWJ3     AH    R9,GREGN                CLEAR NUMBER OF ARRAY IDENT      00255001
+         MVC   GREGN(2),ZEROHW         CLEAR COUNTER                    00256001
+         B     COMP                                                     00257001
+*                                                                       00258001
+BWB2     BAL   R4,SERR3                ERROR PATTERN ENTRY              00259001
+         DC    H'194'                  ERROR 194                        00260001
+*                                                                       00261001
+         B     BNE2                                                     00262001
+*                                                                       00263001
+BWJ41    L     R12,SCPTAB+4*84         R12 -> CP84                      00264001
+         BR    R12                     BRANCH TO CP84                   00265001
+*                                                                       00266001
+*********************************************************************** 00267001
+*                                                                       00268001
+*        COMPILER PROGRAM - CP28                                        00269001
+*                                                                       00270001
+*********************************************************************** 00271001
+*                                                                       00272001
+*   ERRONEOUS CASE - DECLARATION IN WRONG  POSITION                     00273001
+*        CONTEXT              PROGRAM                                   00274001
+*        SOURCE OPERATOR      S                                         00275001
+*        STACK OPERATOR       SEE PROGRAM CONTEXT  MATRIX               00276001
+*        OPERANDS             VARIABLE NUMBER OF OPERANDS ACCORDING TO  00277001
+*                             THE OPERATOR                              00278001
+*                                                                       00279001
+         USING CP28,R12                                                 00280001
+CP28     BAL   R4,ERR166                                                00281001
+         BAL   R4,SCHDL                SEMICOLON HANDLING               00282001
+         CLI   0(R10),XFCOLON          STACK OPERATOR COLON ?           00283001
+         BE    BYF1                    YES                              00284001
+         CLI   0(R10),X'2C'            ARRAY BRACKET IN STACK           00285001
+         BE    BYF1+2                  YES                              00286001
+         CLI   0(R10),X'0A'            SWITCH  IN STACK                 00287001
+         BE    BYF2                    YES                              00288001
+         BR    R5                      RETURN TO SUBSTART               00289001
+*                                                                       00290001
+BYF1     BCTR  R10,0                   RELEASE COLON                    00291001
+         SH    R10,KH2                 RELEASE BRACKET AND ARRAY        00292001
+         LA    R9,15(R9)               RELEASE 3 OPERANDS               00293001
+         AH    R9,GREGN                CLEAR NUMBER OF ARRAY IDENT      00294001
+         MVC   GREGN(2),ZEROHW         CLEAR COUNTER                    00295001
+         BR    R5                      RETURN TO SUBSTART               00296001
+*                                                                       00297001
+BYF2     LA    R9,10(R9)               CLEAR TWO OPERANDS               00298001
+         BCTR  R10,R5                  CLEAR SWITCH, SUBSTART           00299001
+*                                                                       00300001
+*********************************************************************** 00301001
+*                                                                       00302001
+*        COMPILER PROGRAM - CP29                                        00303001
+*                                                                       00304001
+*********************************************************************** 00305001
+*                                                                       00306001
+*        ERRONEOUS CASE  - BEGIN OF DECLARATION                         00307001
+*        CONTEXT              PROGRAM                                   00308001
+*        SOURCE OPERATOR      ARRAY,SWITCH,PI,PHI                       00309001
+*        STACK OPERATOR       BEGIN, DO                                 00310001
+*        OPERANDS             NONE OR ONE                               00311001
+*                                                                       00312001
+         USING CP29,R12                                                 00313001
+CP29     BAL   R4,ERR166                                                00314001
+CAF1     L     R12,SCPTAB+4*4          R12 -> CP4                       00315001
+         BR    R12                     BRANCH TO CP4                    00316001
+*                                                                       00317001
+*********************************************************************** 00318001
+*                                                                       00319001
+*        COMPILER PROGRAM - CP30                                        00320001
+*                                                                       00321001
+*********************************************************************** 00322001
+*                                                                       00323001
+*        ERRONEOUS CASE  - LABEL IN INCORRECT POSITION                  00324001
+*        CONTEXT              PROGRAM                                   00325001
+*        SOURCE OPERATOR      LABEL OPERATOR                            00326001
+*        STACK OPERATOR       SEE PROGRAM CONTEXT MATRIX                00327001
+*        OPERANDS             LABEL IDENTIFIER                          00328001
+*                                                                       00329001
+         USING CP30,R12                                                 00330001
+CP30     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00331001
+         BZ    BKQB1                   NO, BRANCH                       00332001
+         BAL   R4,SERR2                                                 00333001
+         DC    H'169'                  ERRO 169                         00334001
+*                                                                       00335001
+         LA    R9,5(,R9)               RELEASE ONE OPERAND              00336001
+         BR    R5                      BRANCH TO SUBSTART               00337001
+*                                                                       00338001
+BKQB1    L     R12,SCPTAB+4*84         R12 -> CP84                      00339001
+         BR    R12                     BRANCH TO CP84                   00340001
+*                                                                       00341001
+*********************************************************************** 00342001
+*                                                                       00343001
+*        COMPILER PROGRAM - CP31                                        00344001
+*                                                                       00345001
+*********************************************************************** 00346001
+*                                                                       00347001
+*        ERRONEOUS CASE  - INCORRECT CONBINATION OF OPERATORS IN        00348001
+*                          PROGRAM CONTEXT                              00349001
+*        SOURCE OPERATOR      SEE PROGRAM CONTEXT MATRIX                00350001
+*        STACK  OPERATOR      SEE PROGRAM CONTEXT MATRIX                00351001
+*        OPERANDS             NONE OR ONE                               00352001
+*                                                                       00353001
+         USING CP31,R12                                                 00354001
+CP31     LA    R11,614(,R11)           SWITCH TO EXPRESSION CONTEXT     00355001
+         TM    COMPFLGS,OPERAND        OPERAND ON ?                     00356001
+         BZ    CEB2                    NO, BRANCH                       00357001
+         BAL   R4,SERR4                                                 00358001
+         DC    H'161'                  ERROR 161                        00359001
+*                                                                       00360001
+         B     COMP                    BRANCH TO COMPARE                00361001
+*                                                                       00362001
+CEB2     BAL   R4,SERR4                                                 00363001
+         DC    H'160'                  ERROR 160                        00364001
+*                                                                       00365001
+         B     COMP                    BRANCH TO COMPARE                00366001
+*                                                                       00367001
+*********************************************************************** 00368001
+*                                                                       00369001
+*        COMPILER PROGRAM - CP63                                        00370001
+*                                                                       00371001
+*********************************************************************** 00372001
+*                                                                       00373001
+*        MONADIC MINUS SIGN                                             00374001
+*        CONTEXT              EXPRESSION                                00375001
+*        SOURCE OPERATOR      ALL EXCEPT 'NOT',C,1),'IF','POWER'        00376001
+*        STACK OPERATOR       MONADIC MINUS                             00377001
+*        OPERANDS             ARITHMETIC OPERAND                        00378001
+*                                                                       00379001
+         USING CP63,R12                                                 00380001
+CP63     LA    R4,GBD4                 LOAD RETURN ADD FOR ERROR        00381001
+         BAL   R3,OPDTEST              OPDT AND ERROR NUMBER 162        00382001
+         BAL   R4,ARRTEST1             ARRAY AND PROC TEST              00383001
+         TM    1(R9),X'03'             OPERAND ARITHMETIC ?             00384001
+         BM    GAD1                    YES, BRANCH                      00385001
+         TM    0(R9),APIMASK           OPERAND API ?                    00386001
+         BZ    GAC2                    NO, BRANCH                       00387001
+GBD4     BCT   R10,COMP                RELEASE 1 OPT AND COMPARE        00388001
+GAD1     TM    COMPFLGS,COMPMODE+SUBSCOPT  SYNTAX OR SUBSC OPTIMIZED ?  00389001
+         BNZ   GBD4                    NO, BRANCH                       00390001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER               00391001
+         TM    1(R9),X'02'             OPERAND REAL ?                   00392001
+         BZ    GBE1                    NO, INTEGER, BRANCH              00393001
+         TM    0(R9),X'20'             OPERAND A VALUE ?                00394001
+         BO    GAH3                    AN ADDR, BRANCH                  00395001
+         TM    0(R9),X'40'             OPERAND IN A REGISTER ?          00396001
+         BO    GAH2                    NO, IN STORAGE, BRANCH           00397001
+         IC    R14,3(R9)               INSERT                           00398001
+GBC5     STC   R14,GAJ1+1              REGISTER                         00399001
+         SRL   R14,4                   INTO                             00400001
+         STC   R14,WORKPL              GENERATED                        00401001
+         MVN   GAJ1+1(1),WORKPL                                         00402001
+         BAL   R2,GENTXTP2             GENERATE 2 BYTES                 00403001
+GAJ1     LCDR  0,0                     *** GENERATED CODE ***           00404001
+GAJ11    OI    0(R9),X'08'             INSERT NO ASSIGMENT BIT          00405001
+         BCT   R10,COMP                DELEASE OPERATOR AND COMP        00406001
+GAH2     TM    0(R9),X'80'             LO IN A REG BEFORE ?             00407001
+         BO    GAH3                    NO, BRANCH                       00408001
+         SH    R7,ONEENTRY             RELEASE 1 OBJ STACK ENTRY        00409001
+GAH3     BAL   R4,ROUTIN11             RESERVE A FLOATING POINT REG     00410001
+         SH    R9,KH5                  INCREASE OPERAND STACK           00411001
+         TM    5(R9),X'20'             LO A VALUE ?                     00412001
+         BZ    GBC2                    YES, BRANCH                      00413001
+         BAL   R4,ROUTINE2             CALL ROUTINE NUMBER 2            00414001
+GBC4     LA    R9,5(,R9)               DECREASE OPERAND STACK           00415001
+         SLL   R14,4                                                    00416001
+         B     GBC5                    BRANCH                           00417001
+*                                                                       00418001
+GBC2     BAL   R4,ROUTINE4             GENERATE LOADING INTO FPR        00419001
+         B     GBC4                    BRANCH                           00420001
+*                                                                       00421001
+GBE1     TM    0(R9),X'20'             OPERAND A VALUE ?                00422001
+         BO    GBF3                    ADDR, BRANCH                     00423001
+         TM    0(R9),X'40'             OPERAND IN A REGISTER ?          00424001
+         BO    GBF2                    IN STORAGE, BRANCH               00425001
+         IC    R14,3(R9)               INSERT                           00426001
+GBG11    STC   R14,GBG1+1              REGISTER                         00427001
+         SRL   R14,4                   INTO                             00428001
+         STC   R14,WORKPL              GENERATED                        00429001
+         MVN   GBG1+1(1),WORKPL        CODE                             00430001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 00431001
+GBG1     LCR   0,0                     *** GENERATED CODE ***           00432001
+         B     GAJ11                                                    00433001
+*                                                                       00434001
+GBF2     TM    0(R9),X'80'             LO IN A REG BEFORE ?             00435001
+         BO    GBF3                    DECREASE                         00436001
+         SH    R7,ONEENTRY             RELEASE 1 OBJ STACK ENTRY        00437001
+GBF3     BAL   R4,ROUTINE7             RESERVE GENERAL PURPOSE REG      00438001
+         SH    R9,KH5                  INCREASE OPERAND STACK           00439001
+         TM    5(R9),X'20'             LO A VALUE ?                     00440001
+         BO    GBH5                    AN ADDR, BRANCH                  00441001
+         BAL   R4,ROUTINE5             GENERATE LOADING INTO GPR        00442001
+GBK4     LA    R9,5(,R9)               DECREASE OPERAND STACK           00443001
+         SLL   R14,4                   SHIFT REGISTER NUMBER            00444001
+         B     GBG11                   BRANCH                           00445001
+*                                                                       00446001
+GBH5     BAL   R4,ROUTINE6             GENERATE LOADING INTO GPR        00447001
+         B     GBK4                    BRANCH                           00448001
+*                                                                       00449001
+GAC2     BAL   R4,SERR2                                                 00450001
+         DC    H'163'                  ERROR 163                        00451001
+*                                                                       00452001
+GAC4     MVC   0(5,R9),API             MOVE API                         00453001
+         BCT   R10,COMP                RELEASE OPERATOR AND COMP        00454001
+*                                                                       00455001
+*********************************************************************** 00456001
+*                                                                       00457001
+*        COMPILER PROGRAM - CP65                                        00458001
+*                                                                       00459001
+*********************************************************************** 00460001
+*                                                                       00461001
+*        HANDLING OF 'NOT' AND 'IF'                                     00462001
+*        CONTEXT              EXPRESSION                                00463001
+*        SOURCE OPERATOR      CASE I 'NOT'                              00464001
+*                             CASE II 'IF'                              00465001
+*                                                                       00466001
+*        STACK OPERATOR       CASE I  ALL EXCEPT  'NOT',ARITHMETICAL    00467001
+*                                     OPERATORS,RELATIONAL OPERATORS    00468001
+*        CASE II 'IF','IFS'                                             00469001
+*                                                                       00470001
+*        OPERANDS             NONE                                      00471001
+*                                                                       00472001
+         USING CP65,R12                                                 00473001
+CP65     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00474001
+         BZ    GFC2                    NO, BRANCH                       00475001
+         BAL   R4,SERR4                                                 00476001
+         DC    H'164'                  ERROR 164                        00477001
+*                                                                       00478001
+         LA    R9,5(,R9)               RELEASE ONE OPERAND              00479001
+GFC2     BAL   R4,MOVEOPTK             INCREASE OPT STACK POINTER       00480001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         00481001
+         BR    R5                      RETURN TO SUBSTART               00482001
+*                                                                       00483001
+*********************************************************************** 00484001
+*                                                                       00485001
+*        COMPILER PROGRAM - CP66                                        00486001
+*                                                                       00487001
+*********************************************************************** 00488001
+*                                                                       00489001
+*        HANDLING OF PLUS AND MINUS                                     00490001
+*        CONTEXT              EXPRESSION                                00491001
+*        SOURCE OPERATOR      +,-                                       00492001
+*        STACK  OPERATOR      ALL EXCEPT ARITHMETIC  OPERATORS          00493001
+*        OPERANDS             NONE OR ONE ARITHMETIC OPERAND.           00494001
+*                                                                       00495001
+         USING CP66,R12                                                 00496001
+CP66     BAL   R4,MOVEOPTK                   INCREASE OPT STACK POINTER 00497001
+         TM    COMPFLGS,OPERAND              OPDT                       00498001
+         BZ    GHC2                          BRANCH IF FALSE            00499001
+         MVC   0(1,R10),0(R8)                INSERT SOURCE INTO STACK   00500001
+         BR    R5                            BRANCH TO SNOT             00501001
+GHC2     CLI   0(R8),XFMINUS                 MINUS IN SOURCE ?          00502001
+         BNE   GHC3                          NO, BRANCH                 00503001
+         MVI   0(R10),X'2B'                  STACK MONADIC MINUS        00504001
+         BR    R5                            BRANCH TO SUBSTART         00505001
+*                                                                       00506001
+GHC3     MVI   SWVAL,X'FF'                   SET SWITCH TO ONE          00507001
+         BCTR  R10,0                         DECREASE OPT STACK POINTER 00508001
+GHC4     CLI   1(R8),XFZETA                  END OF SOURCE BUFFER ?     00509001
+         BL    GHC5                          BRANCH IF OPERATOR         00510001
+         BHR   R5                            OPERAND, BR TO SUBSTART    00511001
+         BAL   R4,JBUFFER                                               00512001
+         B     GHC4                                                     00513001
+*                                                                       00514001
+GHC5     CLI   1(R8),XFLBRAC                 LEFT BRACKET IN SOURCE ?   00515001
+         BER   R5                            YES, BRANCH TO SUBSTART    00516001
+         BAL   R4,SERR4                      ERROR PATTERN ENTRY        00517001
+         DC    H'160'                        ERROR 160                  00518001
+*                                                                       00519001
+         BR    R5                            BRANCH TO SUBSTART         00520001
+*                                                                       00521001
+*********************************************************************** 00522001
+*                                                                       00523001
+*        COMPILER PROGRAM - CP67                                        00524001
+*                                                                       00525001
+*********************************************************************** 00526001
+*                                                                       00527001
+*        STACKING OF ARITHMETIC, RELATIONAL OR BOOLEAN OPERATORS        00528001
+*        CONTEXT              EXPRESSION                                00529001
+*        SOURCE OPERATOR      SEE EXPRESSION CONTEXT  MATRIX            00530001
+*        STACK  OPERATOR      SEE EXPRESSION CONTEXT  MATRIX            00531001
+*        OPERANDS             ONE OPERAND                               00532001
+*                                                                       00533001
+         USING CP67,R12                                                 00534001
+CP67     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00535001
+         BZ    GJC2                    NO, BRANCH                       00536001
+         BAL   R4,MOVEOPTK             INCREASE OPT STACK POINTER       00537001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         00538001
+         CLI   0(R10),XFPOWER          OPT POWER ?                      00539001
+         BNER  R5                      NO, RETURN TO SUBSTART           00540001
+         MVI   SWVAL,0                 SET SWITCH TO ZERO               00541001
+         BR    R5                      RETURN TO SUBSTART               00542001
+*                                                                       00543001
+GJC2     BAL   R4,SERR4                ERROR PATTERN ENTRY              00544001
+         DC    H'162'                  ERROR 162                        00545001
+*                                                                       00546001
+         BR    R5                      RETURN TO SUBSTART               00547001
+*                                                                       00548001
+*********************************************************************** 00549001
+*                                                                       00550001
+*        COMPILER PROGRAM - CP68                                        00551001
+*                                                                       00552001
+*********************************************************************** 00553001
+*                                                                       00554001
+*        OPENING AND CLOSING PARENTHESIS                                00555001
+*        CONTEXT              EXPRESSION                                00556001
+*        SOURCE OPERATOR      )                                         00557001
+*        STACK OPERATOR       (                                         00558001
+*        OPERANDS             ONE                                       00559001
+*                                                                       00560001
+         USING CP68,R12                                                 00561001
+CP68     LA    R4,GLF2                 LOAD RETURN ADDR                 00562001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               00563001
+GLF2     BCT   R10,SPECTEST            RELEASE OPT AND SPECIAL TEST     00564001
+*                                                                       00565001
+*********************************************************************** 00566001
+*                                                                       00567001
+*        COMPILER PROGRAM - CP70                                        00568001
+*                                                                       00569001
+*********************************************************************** 00570001
+*                                                                       00571001
+*        CONTEXT SWITCH,EXPRESSION CONTEXT                              00572001
+*        CONTEXT              EXPRESSION                                00573001
+*        SOURCE OPERATOR      ),'ELSE' ALL OPERATORS NOT SPECIFIED IN   00574001
+*                             EXPRESSION CONTEXT                        00575001
+*        STACK OPERATOR       ALL OPERATORS NOT SPECIFIED IN            00576001
+*                             EXPRESSION CONTEXT                        00577001
+*        OPERANDS             NOT TREATED                               00578001
+*                                                                       00579001
+         USING CP70,R12                                                 00580001
+CP70     SH    R11,KH324               SWITCH TO STMT  CONTEXT          00581001
+         B     COMP                    BRANCH TO COMPARE                00582001
+*                                                                       00583001
+*********************************************************************** 00584001
+*                                                                       00585001
+*        COMPILER PROGRAM - CP72                                        00586001
+*                                                                       00587001
+*********************************************************************** 00588001
+*                                                                       00589001
+*        NESTED CONDITIONAL EXPRESSIONS                                 00590001
+*        CONTEXT              EXPRESSION                                00591001
+*        SOURCE OPERATOR      'ELSE'                                    00592001
+*        STACK OPERATOR       'ELSE'                                    00593001
+*        OPERANDS             NOT TR                                    00594001
+*                                                                       00595001
+         USING CP72,R12                                                 00596001
+CP72     BCTR  R10,0                   DECREASE OPT STACK POINTER       00597001
+         CLI   0(R10),XFASSIGN         OPT ASSIGMENT ?                  00598001
+         BE    JAF2                    YES, BRANCH                      00599001
+         CLI   0(R10),XFGOTO           OPT GOTO ?                       00600001
+JAF2     LA    R10,1(,R10)             INCR OPT STACK POINTER           00601001
+         L     R12,SCPTAB+4*75         R12 -> CP75                      00602001
+         BNE   0(R12)                  NOT ASSIGMENT, BRANCH            00603001
+         L     R12,SCPTAB+4*79         R12 -> CP79                      00604001
+         BR    R12                     BRANCH TO CP79                   00605001
+*                                                                       00606001
+*********************************************************************** 00607001
+*                                                                       00608001
+*        COMPILER PROGRAM - CP73                                        00609001
+*                                                                       00610001
+*********************************************************************** 00611001
+*                                                                       00612001
+*        ERRONEOUS CASE - THE OPENING PARENTHESIS IS MISSING IN         00613001
+*                         A CONDITIONAL EXPRESSION                      00614001
+*        CONTEXT              EXPRESSION                                00615001
+*        SOURCE OPERATOR      'IF'                                      00616001
+*        STACK OPERATOR       SEE EXPRESSION CONTEXT MATRIX             00617001
+*        OPERANDS             NONE OR ONE                               00618001
+*                                                                       00619001
+         USING CP73,R12                                                 00620001
+CP73     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00621001
+         BZ    JGB2                    NO, BRANCH                       00622001
+         BAL   R4,SERR4                ERROR PATTERN ENTRY              00623001
+         DC    H'161'                  ERROR 161                        00624001
+*                                                                       00625001
+         LA    R9,5(,R9)               RELEASE ONE OPERAND              00626001
+JGE1     BAL   R4,MOVEOPTK             INCR OPT POINTER                 00627001
+         MVI   0(R10),XFLBRAC          INSERT '(' INTO STACK            00628001
+         BAL   R4,MOVEOPTK             INCR OPT POINTER                 00629001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         00630001
+         BR    R5                      BRANCH TO SUBSTART               00631001
+*                                                                       00632001
+JGB2     BAL   R4,SERR4                ERROR PATTERN ENTRY              00633001
+         DC    H'160'                  ERROR 160                        00634001
+*                                                                       00635001
+         B     JGE1                                                     00636001
+*                                                                       00637001
+*********************************************************************** 00638001
+*                                                                       00639001
+*        COMPILER PROGRAM - CP74                                        00640001
+*                                                                       00641001
+*********************************************************************** 00642001
+*                                                                       00643001
+*        ERRONEOUS CASE - CONBINATION OF TWO RELATIONAL OPERATORS       00644001
+*        CONTEXT              EXPRESSION                                00645001
+*        SOURCE OPERATORS     RELATIONAL OPERATOR                       00646001
+*        STACK OPERATORS      RELATIONAL OPERATOR                       00647001
+*        OPERANDS             NONE OR ONE                               00648001
+*                                                                       00649001
+         USING CP74,R12                                                 00650001
+CP74     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00651001
+         BZ    JIB2                    NO, BRANCH                       00652001
+         BAL   R4,SERR4                ERROR PATTERN ENTRY              00653001
+         DC    H'161'                  ERROR 161                        00654001
+*                                                                       00655001
+JIF2     BAL   R4,MOVEOPTK             INCR OPT POINTER                 00656001
+         MVI   0(R10),XFASTER          INSERT * INTO STACK              00657001
+         BR    R5                      BRANCH TO SUBSTART               00658001
+*                                                                       00659001
+JIB2     BAL   R4,SERR4                ERROR PATTERN ENTRY              00660001
+         DC    H'160'                  ERROR 160                        00661001
+*                                                                       00662001
+         BAL   R4,STACKAPI             STACK ALL PURPOSE IDENT          00663001
+         B     JIF2                                                     00664001
+*                                                                       00665001
+*********************************************************************** 00666001
+*                                                                       00667001
+*        COMPILER PROGRAM - CP74                                        00668001
+*                                                                       00669001
+*********************************************************************** 00670001
+*                                                                       00671001
+*        ERRONEOUS CASE - NOT PERMITED OPERATOR PAIR WHERE THE STACK    00672001
+*                         OPERATOR IS ASSUMED TO BE THE CORRECT ONE     00673001
+*        CONTEXT              PROGRAM, STATEMENT, EXPRESSION            00674001
+*        SOURCE OPERATOR      SEE CONTEXT MATRICES                      00675001
+*        STACK OPERATOR       SEE CONTEXT MATRICES                      00676001
+*        OPERANDS             NONE OR ONE                               00677001
+*                                                                       00678001
+         USING CP75,R12                                                 00679001
+CP75     TM    COMPFLGS,OPERAND        OPERAND ON ?                     00680001
+         BZ    JKB2                    NO, BRANCH                       00681001
+         BAL   R4,SERR3                ERROR PATTERN ENTRY              00682001
+         DC    H'195'                  ERROR 195                        00683001
+*                                                                       00684001
+         LA    R9,5(,R9)               RELEASE ONE OPERAND              00685001
+         BR    R5                      BRANCH TO SUBSTART               00686001
+*                                                                       00687001
+JKB2     BAL   R4,SERR3                ERROR PATTERN ENTRY              00688001
+         DC    H'194'                  ERROR 194                        00689001
+*                                                                       00690001
+         BR    R5                      BRANCH TO SUBSTART               00691001
+*                                                                       00692001
+*********************************************************************** 00693001
+*                                                                       00694001
+*        COMPILER PROGRAM - CP76                                        00695001
+*                                                                       00696001
+*********************************************************************** 00697001
+*                                                                       00698001
+*        BOOLEAN OPERATIONS                                             00699001
+*        CONTEXT              EXPRESSION                                00700001
+*        SOURCE OPERATOR      SEE EXPRESSION CONTEXT MATRIX             00701001
+*        STACK  OPERATOR      SEE EXPRESSION CONTEXT MATRIX             00702001
+*        OPERAND              TWO OPERANDS                              00703001
+*                                                                       00704001
+         USING CP76,R12                                                 00705001
+CP76     LA    R4,JRF41                                                 00706001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               00707001
+         BAL   R4,ARRTEST2                                              00708001
+         TM    6(R9),X'03'             BLO BOOLEAN ?                    00709001
+         BNO   JMC2                    NO, BRANCH                       00710001
+         TM    1(R9),X'03'             LO BOOLEAN ?                     00711001
+         BNO   JMC3                    NO, BRANCH                       00712001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00713001
+         BO    JRF41                   YES, BRANCH                      00714001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER (LO)          00715001
+         LA    R9,5(,R9)               DECREASE OPERAND POINTER         00716001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER (BLO)         00717001
+         SH    R9,KH5                  INCREASE OPERAND POINTER         00718001
+         TM    5(R9),X'A0'             BLO A VALUE OR IN STACK ?        00719001
+         BNZ   JOB1                    NO, BRANCH                       00720001
+         MVC   YPLACE(2),8(R9)         Y = DISP(BLO)                    00721001
+         OI    YPLACE,X'A0'            X = CDSA                         00722001
+JNE1     TM    0(R9),X'20'             LO A VALUE ?                     00723001
+         BO    JNE5                    NO, BRANCH                       00724001
+         TM    0(R9),X'80'             LO IN STACK ?                    00725001
+         BO    JNF2                    NO, BRANCH                       00726001
+         MVC   WPLACE(2),3(R9)         W = DISP(LO)                     00727001
+         OI    WPLACE,X'A0'            V = CDSA                         00728001
+JRB3     MVC   JRC3+2(2),YPLACE        PREPARE INSTRUCTION              00729001
+         MVC   JRC3+4(2),WPLACE                                         00730001
+         TM    0(R10),X'02'            OPT 'IMPL' OR 'EQUIV' ?          00731001
+         BZ    JRC4                    YES, BRANCH                      00732001
+         TM    0(R10),X'01'            OPT AND ?                        00733001
+         BO    JRC2                    YES, BRANCH                      00734001
+JRC22    MVI   JRC3,X'D6'              PREPARE INSTRUCTION              00735001
+JRC21    BAL   R2,GENTXT6              GENERATE 6 BYTES                 00736001
+JRC3     OC    0(1,0),0(0)             *** GENERATED CODE ***           00737001
+JRF4     NI    YPLACE,X'0F'            CLEAR REGISTER NUMBER            00738001
+         LH    R7,YPLACE               LOAD VALUE OF OBJ ST POINT       00739001
+         OI    5(R9),X'08'             INSERT NO-ASSIGNMENT BIT         00740001
+JRF41    LA    R9,5(,R9)               CLOPD                            00741001
+JRG4     BCT   R10,COMP                CLOPT AND COMPARE                00742001
+JRC2     MVI   JRC3,X'D4'              INSERT OPER CODE INTO CODE       00743001
+         B     JRC21                                                    00744001
+*                                                                       00745001
+JRC4     MVC   JRC41+2(2),JRC3+2       PREPARE INSTRUCTION              00746001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00747001
+JRC41    XI    0(0),X'01'              *** GENERATED CODE ***           00748001
+         CLI   0(R10),X'21'            OPT EQUIV ?                      00749001
+         BE    JRC22                   YES, BRANCH                      00750001
+         MVI   JRC3,X'D7'              INSERT OPER-CODE INTO CODE       00751001
+         B     JRC21                                                    00752001
+*                                                                       00753001
+JNF2     TM    2(R9),X'FF'             LO A CONSTANT ?                  00754001
+         BNZ   JNF4                    NO, BRANCH                       00755001
+JSB3     MVC   JSE3+1(1),4(R9)         PREPARE INTRUCTION               00756001
+         NI    JSE3+1,X'01'                                             00757001
+         MVC   JSE3+2(2),YPLACE                                         00758001
+         TM    0(R10),X'02'            WHICH OPT                        00759001
+         BZ    JSE4                    EQU OR IMPL, BRANCH              00760001
+         TM    0(R10),X'01'            OPT AND ?                        00761001
+         BO    JSE2                    YES, BRANCH                      00762001
+JSE22    MVI   JSE3,X'96'              PREPARE INSTRUCTION              00763001
+JSE21    BAL   R2,GENTXT4              GENERATE 4 BYTES                 00764001
+JSE3     OI    0(0),X'00'              *** GENERATED CODE ***           00765001
+         B     JRF4                                                     00766001
+*                                                                       00767001
+JSE2     MVI   JSE3,X'94'              PREPARE INSTRUCTION              00768001
+         B     JSE21                                                    00769001
+*                                                                       00770001
+JSE4     MVC   JSE41+2(2),JSE3+2       PREPARE INSTRUCTION              00771001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00772001
+JSE41    XI    0(0),X'01'              *** GENERATED CODE ***           00773001
+         CLI   0(R10),X'21'            OPT EQUIV ?                      00774001
+         BE    JSE22                   YES, BRANCH                      00775001
+         MVI   JSE3,X'97'              PREPARE INSTRUCTION              00776001
+         B     JSE21                                                    00777001
+*                                                                       00778001
+JNF4     BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            00779001
+JNF41    MVZ   WPLACE(1),VPLACE        PREPARE W-V-PLACE                00780001
+         B     JRB3                                                     00781001
+*                                                                       00782001
+JNE5     BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            00783001
+         B     JNF41                                                    00784001
+*                                                                       00785001
+JOB1     TM    0(R9),X'A0'             LO A VALUE AND IN STACK ?        00786001
+         BNZ   JOC2                    NO, BRANCH                       00787001
+         MVC   YPLACE(2),3(R9)         Y= DISPL(LO)                     00788001
+         OI    YPLACE,X'A0'            X=CDSA                           00789001
+         CLI   0(R10),X'21'            OPT IMPL ?                       00790001
+         BNE   JOE2                    NO, BRANCH                       00791001
+         AH    R7,ONEENTRY             RESERVE OBJECT STACK ENTRY       00792001
+         STH   R7,WORKPL               CHECK MAX                        00793001
+         BAL   R4,MAXCH                                                 00794001
+         MVC   JOG1+4(2),YPLACE        PREPARE INSTRUCTION              00795001
+         MVC   JOG1+2(2),WORKPL                                         00796001
+         OI    JOG1+2,X'A0'                                             00797001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 00798001
+JOG1     MVC   0(1,CDSA),0(0)          *** GENERATED CODE ***           00799001
+         MVC   3(2,R9),WORKPL          ADJUST OPERAND                   00800001
+         B     JPB1                                                     00801001
+*                                                                       00802001
+JOE2     MVC   WORKPL(5),0(R9)         CHANGE LO AND BLO                00803001
+         MVC   0(5,R9),5(R9)                                            00804001
+         MVC   5(5,R9),WORKPL                                           00805001
+         B     JNE1                                                     00806001
+*                                                                       00807001
+JOC2     AH    R7,ONEENTRY             INCREASE P                       00808001
+         STH   R7,WORKPL               CHECK MAX                        00809001
+         BAL   R4,MAXCH                                                 00810001
+         STH   R7,YPLACE               Y = DISPL                        00811001
+         OI    YPLACE,X'A0'            X = CDSA                         00812001
+JPB1     TM    5(R9),X'20'             BLO A VALUE ?                    00813001
+         BO    JQB2                    AN ADDR, BRANCH                  00814001
+         TM    7(R9),X'FF'             BLO A CONSTANT ?                 00815001
+         BNZ   JQB2                    NO, BRANCH                       00816001
+         MVC   JQE1+1(1),9(R9)         PREPARE INSTRUCTION              00817001
+         NI    JQE1+1,X'01'                                             00818001
+         MVC   JQE1+2(2),YPLACE                                         00819001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00820001
+JQE1     MVI   0(CDSA),X'00'           *** GENERATED CODE ***           00821001
+         OI    6(R9),X'30'             ADJUST R9 ENTRY OF BLO           00822001
+JQE2     NI    5(R9),X'5F'                                              00823001
+         MVC   7(1,R9),SPBNST+1                                         00824001
+         MVC   8(2,R9),YPLACE                                           00825001
+         NI    8(R9),X'0F'                                              00826001
+         B     JNE1                                                     00827001
+*                                                                       00828001
+JMC2     BCTR  R10,0                   DECR OPT ST POINTER              00829001
+         BAL   R4,SERR2                ERROR PATTERN ENTRY              00830001
+         DC    H'182'                  ERROR 182                        00831001
+*                                                                       00832001
+         LA    R10,1(,R10)             INCR OPT ST POINT                00833001
+JMC31    MVC   5(5,R9),API             INSERT ALL PURPOSE IDENT         00834001
+         B     JRF41                                                    00835001
+*                                                                       00836001
+JMC3     BAL   R4,SERR2                ERROR PATTERN ENTRY              00837001
+         DC    H'182'                  ERROR 182                        00838001
+*                                                                       00839001
+         B     JMC31                                                    00840001
+*                                                                       00841001
+JQB2     LA    R9,5(,R9)               INCREASE R9                      00842001
+         TM    0(R9),X'20'             BLO A VALUE ?                    00843001
+         BO    JQB4                                                     00844001
+         BAL   R4,ROUTINE1             LOAD W-V-PLACE FOR VALUE         00845001
+JQD3     SH    R9,KH5                  INCREASE OPERAND ST POINTER      00846001
+         MVC   JQE3+2(2),YPLACE        PREPARE INSTRUCTION              00847001
+         MVC   JQE3+4(2),WPLACE                                         00848001
+         MVZ   JQE3+4(1),VPLACE                                         00849001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 00850001
+JQE3     MVC   0(1,0),0(0)             *** GENERATED CODE ***           00851001
+         B     JQE2                                                     00852001
+*                                                                       00853001
+JQB4     BAL   R4,ROUTINE3                                              00854001
+         OI    0(R9),X'40'             ADJUST OPERAND                   00855001
+         B     JQD3                                                     00856001
+*                                                                       00857001
+*********************************************************************** 00858001
+*                                                                       00859001
+*        COMPILER PROGRAM - CP77                                        00860001
+*                                                                       00861001
+*********************************************************************** 00862001
+*                                                                       00863001
+*        LOGICAL OPERATION NOT                                          00864001
+*        CONTEXT              EXPRESSION                                00865001
+*        SOURCE OPERATOR      ALL EXCEPT 'NOT',(,(/,'IF',ARITHMETIC     00866001
+*                             AND RELATIONAL OPERATORS                  00867001
+*        STACK OPERATOR       'NOT'                                     00868001
+*        OPERANDS             ONE BOOLEAN                               00869001
+*                                                                       00870001
+         USING CP77,R12                                                 00871001
+CP77     LA    R4,JWB2                 LOAD RETURN ADDR                 00872001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               00873001
+         BAL   R4,ARRTEST1             ARRAY AND PROC TEST              00874001
+         TM    1(R9),X'03'             OPERAND BOOLEAN ?                00875001
+         BO    JWD1                    YES, BRANCH                      00876001
+         BAL   R4,SERR2                ERROR PATTERN ENTRY              00877001
+         DC    H'182'                  ERROR 182                        00878001
+*                                                                       00879001
+JWC4     MVC   0(5,R9),API             INTRODUCE API                    00880001
+JWK3     BCT   R10,COMP                RELEASE OPERATOR AND COMP        00881001
+JWD1     TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00882001
+         BO    JWK3                    YES, BRANCH                      00883001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER               00884001
+         TM    0(R9),X'20'             OPERAND A VALUE ?                00885001
+         BO    JWF2                    AN ADDR, BRANCH                  00886001
+         TM    2(R9),X'FF'             OPERAND A VARIABLE ?             00887001
+         BZ    JWH1                    CONSTANT, BRANCH                 00888001
+         TM    0(R9),X'80'             OPERAND IN OBJ STACK ?           00889001
+         BO    JWG3                    NO, BRANCH                       00890001
+JWH21    MVC   JWH2+2(2),3(R9)         PREPARE INSTRUCTION              00891001
+         OI    JWH2+2,X'A0'            INTRODUCE CDSA                   00892001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00893001
+JWH2     XI    0(CDSA),X'01'           *** GENERATED CODE ***           00894001
+JWH3     OI    0(R9),X'08'             INSERT NO ASSIGMENT BIT          00895001
+JWB2     BCT   R10,COMP                RELEASE OPERATOR AND COMP        00896001
+JWG3     BAL   R4,ROUTINE1             LOAD W-V-PLACE FOR VALUE         00897001
+JWG31    AH    R7,ONEENTRY             RESERVE OBJECT STACK ENTRY       00898001
+         STH   R7,WORKPL               STORE P INTO WORKPL              00899001
+         BAL   R4,MAXCH                CHECK MAXIMUM                    00900001
+         NI    0(R9),X'5F'             ADJUST OPERAND                   00901001
+         MVC   3(2,R9),WORKPL          INSERT OBJ STACK DISPLACEMENT    00902001
+         MVC   2(1,R9),SPBNST+1        INSERT BLOCK NUMBER              00903001
+         MVC   JWJ3+2(2),WORKPL        PREPARE INSTRUCTION              00904001
+         OI    JWJ3+2,X'A0'            INSERT CDSA                      00905001
+         MVC   JWJ3+4(2),WPLACE        INSERT W-PLACE                   00906001
+         MVZ   JWJ3+4(1),VPLACE        INSERT V-PLACE                   00907001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 00908001
+JWJ3     MVC   0(1,CDSA),0(0)          *** GENERATED CODE ***           00909001
+         B     JWH21                                                    00910001
+*                                                                       00911001
+JWH1     AH    R7,ONEENTRY             INCREASE P                       00912001
+         STH   R7,WORKPL               STORE P INTO WORKPL              00913001
+         BAL   R4,MAXCH                CHECK MAXIMUM                    00914001
+         MVC   JWK1+2(2),WORKPL        PREPARE INSTRUCTION              00915001
+         OI    JWK1+2,X'A0'            INSERT CDSA                      00916001
+JWK11    MVI   JWK1+1,X'00'            INSERT FALSE                     00917001
+         TM    4(R9),X'01'             CONSTANT TRUE ?                  00918001
+         BO    JWK12                   YES, BRANCH                      00919001
+         MVI   JWK1+1,X'01'            INSERT TRUE                      00920001
+JWK12    BAL   R2,GENTXT4              GENERATE 4 BYTES                 00921001
+JWK1     MVI   0(CDSA),X'00'           *** GENERATED CODE ***           00922001
+         MVC   3(2,R9),WORKPL          INSERT OBJ DISPLACEMENT          00923001
+         NI    0(R9),X'5F'             ADJUST OPERAND                   00924001
+         OI    1(R9),X'30'             SET OPERAND AS VARIABLE          00925001
+         MVC   2(1,R9),SPBNST+1        INSERT BLOCK NUMBER              00926001
+         B     JWH3                                                     00927001
+*                                                                       00928001
+JWF2     BAL   R4,ROUTINE3             LOAD V-W-PLACE FOR ADDR          00929001
+         OI    0(R9),X'40'             ADJUST OPERAND                   00930001
+         B     JWG31                                                    00931001
+*                                                                       00932001
+*********************************************************************** 00933001
+*                                                                       00934001
+*        COMPILER PROGRAM - CP78                                        00935001
+*                                                                       00936001
+*********************************************************************** 00937001
+*                                                                       00938001
+*        IF CLAUSE                                                      00939001
+*        CONTEXT              EXPRESSION                                00940001
+*        SOURCE OPERATOR      'THEN'                                    00941001
+*        STACK OPERATOR       'IF','IFS'                                00942001
+*        OPERANDS             BOOLEAN OPERANDS                          00943001
+*                                                                       00944001
+         USING CP78,R12                                                 00945001
+CP78     LA    R4,JZB1                                                  00946001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               00947001
+         BAL   R4,ARRTEST1                                              00948001
+         TM    1(R9),X'03'             OPERAND BOOLEAN ?                00949001
+         BO    JYD1                    YES, BRANCH                      00950001
+         BAL   R4,SERR2                ERROR PATTERN ENTRY              00951001
+         DC    H'182'                  ERROR NR 182                     00952001
+*                                                                       00953001
+JZB1     CLI   0(R10),X'26'            OPERATOR IFS                     00954001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         00955001
+         BNER  R5                      NO, BRANCH TO SUBSTART           00956001
+         MVI   0(R10),X'27'            INSERT THENS INTO STACK          00957001
+         SH    R11,KH614               SWITCH TO PROGRAM CONTEXT        00958001
+         BR    R5                      BRANCH TO SUBSTART               00959001
+*                                                                       00960001
+JYD1     TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00961001
+         BO    JZB1                    YES, BRANCH                      00962001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER               00963001
+         TM    0(R9),X'20'             OPERAND A VALUE ?                00964001
+         BO    JYF2                    AN ADDR, BRANCH                  00965001
+         TM    0(R9),X'80'             OPERAND IN OBJECT STACK ?        00966001
+         BO    JYH12                   NO, BRANCH                       00967001
+         SH    R7,ONEENTRY             RELEASE OBJ STACK ENTRY          00968001
+JYH12    BAL   R4,ROUTINE1             LOAD V-W-PLACE FOR VALUE         00969001
+JYH11    MVC   JYH1+2(2),WPLACE        INTRODUCE DISPLACEMENT           00970001
+         MVZ   JYH1+2(1),VPLACE        INSERT V-PLACE INTO CODE         00971001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 00972001
+JYH1     TM    0(0),X'FF'              *** GENERATED CODE ***           00973001
+         BAL   R4,LATRES               RESERVE LABEL                    00974001
+         MVC   3(2,R9),LN              INSERT LABEL INTO OPERAND        00975001
+         MVC   JYJ3+2(2),LN            INSERT LABEL INTO CODE           00976001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 00977001
+JYJ3     L     BRR,0(LAT,0)            *** GENERATED CODE ***           00978001
+         BZR   BRR                     *** GENERATED CODE ***           00979001
+         B     JZB1                                                     00980001
+*                                                                       00981001
+JYF2     BAL   R4,ROUTINE3             LOAD W-V-PLACE FOR ADDR          00982001
+         B     JYH11                                                    00983001
+*                                                                       00984001
+*********************************************************************** 00985001
+*                                                                       00986001
+*        COMPILER PROGRAM - CP78                                        00987001
+*                                                                       00988001
+*********************************************************************** 00989001
+*                                                                       00990001
+*        END OF CONDITIONAL EXPRESSION                                  00991001
+*        CONTEXT              EXPRESSION                                00992001
+*        SOURCE OPERATOR      SEE EXPTESSION CONTEXT  MATRIX            00993001
+*        STACK OPERATOR       'ELSE'                                    00994001
+*        OPERANDS             TWO OPERANDS AND ONE LABEL                00995001
+*                                                                       00996001
+         USING CP79,R12                                                 00997001
+CP79     LA    R4,KBB2                 LOAD RETURN ADDR                 00998001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               00999001
+         BAL   R4,ARRTEST1                                              01000001
+         TM    1(R9),X'03'             LO BOOLEAN ?                     01001001
+         BO    KBD1                    YES, BRANCH                      01002001
+         BM    KCB11                                                    01003001
+         TM    1(R9),X'08'             LO A LABEL ?                     01004001
+         BZ    KFB2                    NO, BRANCH                       01005001
+         TM    6(R9),X'08'             BLD A LABEL ?                    01006001
+         BZ    KBD2                    NO, BRANCH                       01007001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01008001
+         BO    KBD31                   YES, BRANCH                      01009001
+         BAL   R4,OPDREC                                                01010001
+         TM    1(R9),X'40'                                              01011001
+         BO    KBD2                                                     01012001
+         TM    3(R9),X'80'                                              01013001
+         BO    KBH1                    YES, BRANCH                      01014001
+KFE1     MVC   KFE11+2(2),3(R9)        PREPARE INSTRUCTION              01015001
+         OI    RII,X'01'                                                01016001
+         SR    R15,R15                 PREPARE INSTRUCTION              01017001
+         IC    R15,2(R9)                                                01018001
+         SLL   R15,3                                                    01019001
+         STH   R15,WORKPL                                               01020001
+         MVC   KFE12+2(2),WORKPL                                        01021001
+         LA    R2,KFE11                                                 01022001
+         BAL   R14,GENTXTS                                              01023001
+         DC    H'8'                    GENERATE 8 BYTES                 01024001
+*                                                                       01025001
+         B     KBH1                                                     01026001
+*                                                                       01027001
+KFE11    L     ADR,0(LAT,0)            *** GENERATED CODE ***           01028001
+KFE12    L     GDSA,0(PBT,0)           *** GENERATED CODE ***           01029001
+*                                                                       01030001
+KFB2     BAL   R4,SERR1                                                 01031001
+         DC    H'178'                  ERROR 178                        01032001
+*                                                                       01033001
+         B     KBD3                                                     01034001
+*                                                                       01035001
+KBB2     LA    R9,10(,R9)              CLEAR TWO OPERANDS               01036001
+KBD4     MVC   0(5,R9),API             INTRODUCE API                    01037001
+KBJ4     BCT   R10,COMP                CLOPT AND COMPARE                01038001
+KBD1     TM    6(R9),X'03'             BLO BOOLEAN ?                    01039001
+         BO    KBE1                    YES, BRANCH                      01040001
+         TM    0(R9),APIMASK           LO AN API ?                      01041001
+         BO    KBD3                    YES, BRANCH                      01042001
+KBD2     BAL   R4,SERR1                                                 01043001
+         DC    H'165'                  ERROR 165                        01044001
+*                                                                       01045001
+KBD3     LA    R9,10(,R9)              CLEAR TWO OPERANDS               01046001
+         B     KBD4                                                     01047001
+*                                                                       01048001
+KBE1     TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01049001
+         BO    KBD31                   YES, BRANCH                      01050001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER               01051001
+         TM    0(R9),X'20'                                              01052001
+         BO    KBF4                                                     01053001
+         TM    0(R9),X'80'             LO IN STACK ?                    01054001
+         BO    KBF3                    NO, BRANCH                       01055001
+         CLC   3(2,R9),8(R9)           LO AND BLO IN=PLACE ?            01056001
+         BNE   KBG2                    NO, BRANCH                       01057001
+KBH1     MVC   WORKPL(2),8(R9)         LOAD LAST P                      01058001
+         NI    WORKPL,X'0F'                                             01059001
+         LH    R7,WORKPL                                                01060001
+KBH11    MVC   WORKPL(2),13(R9)        TRANSFER PRPOINT TO LAT          01061001
+         LH    R15,WORKPL              ENTRY INDICATED BY R9+13         01062001
+         L     R14,LATAB                                                01063001
+         ST    R6,0(R14,R15)                                            01064001
+KBD31    MVC   10(5,R9),5(R9)          C(R9+10)=C(R9+5)                 01065001
+         LA    R9,10(,R9)              CLEAR TWO OPERANDS               01066001
+         MVI   GPBN+1,X'FF'                                             01067001
+         OI    0(R9),X'08'                                              01068001
+         BCT   R10,COMP                CLOPT AND COMPARE                01069001
+KBG2     MVC   KBG21+4(2),3(R9)        PREPARE INSTRUCTION              01070001
+         OI    KBG21+4,X'A0'                                            01071001
+KBG22    MVC   KBG21+2(2),8(R9)                                         01072001
+         OI    KBG21+2,X'A0'                                            01073001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 01074001
+KBG21    MVC   0(1,CDSA),0(CDSA)       *** GENERATED CODE ***           01075001
+         B     KBH1                                                     01076001
+*                                                                       01077001
+KBF3     TM    2(R9),X'FF'             LO A CONSTANT ?                  01078001
+         BZ    KBG3                    YES, BRANCH                      01079001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            01080001
+KBH3     MVC   KBG21+4(2),WPLACE       PREPARE INSTRUCTION              01081001
+         MVZ   KBG21+4(1),VPLACE                                        01082001
+         B     KBG22                                                    01083001
+*                                                                       01084001
+KBF4     BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            01085001
+         B     KBH3                                                     01086001
+*                                                                       01087001
+KBG3     MVC   KBG31+1(1),4(R9)        PREPARE INSTRUCTION              01088001
+         NI    KBG31+1,X'01'                                            01089001
+         MVC   KBG31+2(2),8(R9)                                         01090001
+         OI    KBG31+2,X'A0'                                            01091001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 01092001
+KBG31    MVI   0(CDSA),X'00'           *** GENERATED CODE ***           01093001
+         B     KBH1                                                     01094001
+*                                                                       01095001
+KCB11    TM    5(R9),X'40'                                              01096001
+         BZ    KCB1                                                     01097001
+         MVZ   8(1,R9),10(R9)                                           01098001
+         SR    R14,R14                                                  01099001
+         LA    R15,1                                                    01100001
+         XI    5(R9),X'C0'                                              01101001
+         IC    R14,8(R9)                                                01102001
+         SRL   R14,4                                                    01103001
+         TM    6(R9),X'02'                                              01104001
+         BZ    KCB12                                                    01105001
+         STC   R14,CIR+1                                                01106001
+         SRL   R14,1                                                    01107001
+         SLL   R15,0(R14)                                               01108001
+         STC   R15,KCE112+1            SET OR MASK                      01109001
+KCE112   OI    RIR+1,X'00'                                              01110001
+         B     KCB1                                                     01111001
+*                                                                       01112001
+KCB12    SLL   R15,0(R14)                                               01113001
+         STC   R15,KCB13+1                                              01114001
+KCB13    OI    RII+1,X'00'                                              01115001
+         STC   R14,CII+1                                                01116001
+KCB1     TM    6(R9),X'03'             BLO REAL OR INTEGER ?            01117001
+         BNM   KBD21                   NO, BRANCH                       01118001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01119001
+         BO    KBD31                   YES, BRANCH                      01120001
+KCE1     BAL   R4,OPDREC               OPERAND RECOGNIZER               01121001
+         TM    1(R9),X'02'             LO REAL ?                        01122001
+         BZ    KEB1                    YES, BRANCH                      01123001
+         TM    6(R9),X'02'             BLO REAL ?                       01124001
+         BZ    KDB1                    INTEGER, BRANCH                  01125001
+         LA    R4,KCF4                                                  01126001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           01127001
+KCE11    MVC   WORKPL(2),ZEROHW                                         01128001
+         MVZ   WORKPL(1),8(R9)         CHECK IF LO AND BLO ARE          01129001
+         MVZ   WORKPL+1(1),3(R9)       LOADED IN THE SAME FPR           01130001
+         CLC   WORKPL(1),WORKPL+1                                       01131001
+         BNE   KCF2                    NO, BRANCH                       01132001
+         SR    R14,R14                 INTRODUCE R9 ADD IN RUTR         01133001
+         IC    R14,WORKPL                                               01134001
+         SRL   R14,3                                                    01135001
+KCG11    LA    R9,10(0,R9)                                              01136001
+         ST    R9,RUTR(R14)                                             01137001
+         SH    R9,KH10                                                  01138001
+         B     KBH1                                                     01139001
+*                                                                       01140001
+KCF2     SR    R14,R14                 LOAD FPR NUMBER OF LO            01141001
+         IC    R14,WORKPL+1                                             01142001
+         SRL   R14,5                   PREPARE MASK TO SET RIR          01143001
+         LA    R15,1                                                    01144001
+         SLL   R15,0(R14)                                               01145001
+         STC   R15,KCF21+1                                              01146001
+         XI    KCF21+1,X'FF'                                            01147001
+KCF21    NI    RIR+1,X'00'                                              01148001
+         SLL   R14,1                         PREPARE INSTRUCTION        01149001
+         STC   R14,KCG2+1                                               01150001
+         OC    KCG2+1(1),WORKPL                                         01151001
+         BAL   R2,GENTXTP2             GENERATE 2 BYTES                 01152001
+KCG2     LDR   0,0                     *** GENERATED CODE ***           01153001
+KCH21    SR    R14,R14                                                  01154001
+         IC    R14,8(R9)               SET TO ONE RIR                   01155001
+         SRL   R14,5                                                    01156001
+         LA    R15,1                                                    01157001
+         SLL   R15,0(R14)                                               01158001
+         STC   R15,KCH2+1                                               01159001
+KCH2     OI    RIR+1,X'00'                                              01160001
+         SLL   R14,1                   SET CIR                          01161001
+         STC   R14,CIR+1                                                01162001
+         SLL   R14,1                                                    01163001
+         B     KCG11                                                    01164001
+*                                                                       01165001
+KCE4     BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            01166001
+KCF4     MVZ   KCH4+1(1),8(R9)         PREPARE INSTRUCTION              01167001
+         MVN   KCH4+1(1),VPLACE                                         01168001
+         MVC   KCH4+2(2),WPLACE                                         01169001
+         BAL   R2,GENTXTP4             GENERATE 4 BYTES                 01170001
+KCH4     LD    0,0(0,0)                *** GENERATED CODE ***           01171001
+         B     KCH21                                                    01172001
+*                                                                       01173001
+KDB1     LA    R4,KDC41                                                 01174001
+         BAL   R3,ROUTIN15                                              01175001
+         TM    3(R9),X'F0'             LO IN FPR0 ?                     01176001
+         BNZ   KDE31                   NO, BRANCH                       01177001
+KDG11    BAL   R2,GENTXT6              GENERATE 6 BYTES                 01178001
+         BALR  BRR,0                   *** GENERATED CODE ***           01179001
+         B     10(,BRR)                *** GENERATED CODE ***           01180001
+         MVC   WORKPL(2),13(R9)                                         01181001
+         LH    R15,WORKPL                                               01182001
+         L     R14,LATAB                                                01183001
+         ST    R6,0(R14,R15)                                            01184001
+         LA    R9,5(,R9)                                                01185001
+         NI    RIR+1,X'FE'                                              01186001
+         BAL   R4,TRINRE                                                01187001
+         LA    R9,5(,R9)                                                01188001
+         ST    R9,RUTR                                                  01189001
+         SH    R9,KH10                                                  01190001
+         B     KBD31                                                    01191001
+*                                                                       01192001
+KDE31    SR    R14,R14                 PREPARE INSTRUCTION              01193001
+         IC    R14,3(R9)                                                01194001
+         SRL   R14,4                                                    01195001
+         STC   R14,KDF3+1                                               01196001
+         SRL   R14,1                                                    01197001
+         LA    R15,1                                                    01198001
+         SLL   R15,0(R14)                                               01199001
+         STC   R15,WORKPL                                               01200001
+         XI    WORKPL,X'FF'                                             01201001
+         NC    RIR+1(1),WORKPL                                          01202001
+         BAL   R2,GENTXTP2             GENERATE 2 BYTES                 01203001
+KDF3     LDR   0,0                     *** GENERATED CODE ***           01204001
+         B     KDG11                                                    01205001
+*                                                                       01206001
+KDC41    MVC   KDC4+2(2),WPLACE        PREPARE INSTRUCTION              01207001
+         MVN   KDC4+1(1),VPLACE                                         01208001
+         BAL   R2,GENTXTP4             GENERATE 4 BYTES                 01209001
+KDC4     LD    0,0(0,0)                *** GENERATED CODE ***           01210001
+         AH    R7,ONEENTRY                                              01211001
+         B     KDG11                                                    01212001
+*                                                                       01213001
+KEB1     TM    6(R9),X'01'             BLO INTEGER ?                    01214001
+         BZ    KEC2                    NO, BRANCH                       01215001
+         LA    R4,KEF31                                                 01216001
+         BAL   R3,ROUTIN15             CALL ROUTINE NUMBER 15           01217001
+         MVC   WORKPL(2),ZEROHW                                         01218001
+         MVZ   WORKPL(1),8(R9)                                          01219001
+         MVZ   WORKPL+1(1),3(R9)                                        01220001
+         CLC   WORKPL(1),WORKPL+1      LO AND BLO ARE IN THE SAME GPR ? 01221001
+         BNE   KEF2                    NO, BRANCH                       01222001
+         SR    R14,R14                 INTRODUCE R9 ADD IN RUTI         01223001
+         IC    R14,WORKPL                                               01224001
+         SRL   R14,2                                                    01225001
+KEG1     LA    R9,10(0,R9)                                              01226001
+         ST    R9,RUTI                                                  01227001
+         SH    R9,KH10                                                  01228001
+         B     KBH1                                                     01229001
+*                                                                       01230001
+KEF2     SR    R14,R14                 LOAD GPR NR OF LO                01231001
+         IC    R14,WORKPL+1                                             01232001
+         SRL   R14,4                   PREPARE MASK TO SET RII          01233001
+         LA    R15,1                   TO ZERO                          01234001
+         SLL   R15,0(R14)                                               01235001
+         STC   R15,KEF21+1                                              01236001
+         XI    KEF21+1,X'FF'                                            01237001
+KEF21    NI    RII+1,X'00'                                              01238001
+         STC   R14,KEG21+1                                              01239001
+         OC    KEG21+1(1),WORKPL                                        01240001
+         BAL   R2,GENTXT2              GENERATE 2 BYTES                 01241001
+KEG21    LR    0,0                     *** GENERATED CODE ***           01242001
+KEH21    SR    R14,R14                 SET TO ONE RII                   01243001
+         IC    R14,8(R9)                                                01244001
+         SRL   R14,4                                                    01245001
+         LA    R15,1                                                    01246001
+         SLL   R15,0(R14)                                               01247001
+         STC   R15,KEH2+1                                               01248001
+KEH2     OI    RII+1,X'00'                                              01249001
+         STC   R14,CII+1               SET CII                          01250001
+         SLL   R14,2                                                    01251001
+         B     KEG1                                                     01252001
+*                                                                       01253001
+KEF31    MVZ   KEG3+1(1),8(R9)         PREPARE INSTRUCTION              01254001
+         MVN   KEG3+1(1),VPLACE                                         01255001
+         MVC   KEG3+2(2),WPLACE                                         01256001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 01257001
+KEG3     L     0,0(0,0)                *** GENERATED CODE ***           01258001
+         B     KEH21                                                    01259001
+*                                                                       01260001
+KEC2     NI    RIR+1,X'FE'                                              01261001
+         BAL   R4,TRINRE                                                01262001
+         B     KCE11                                                    01263001
+*                                                                       01264001
+KBD21    TM    5(R9),APIMASK           BLO AN API ?                     01265001
+         BO    KBD2+6                  YES, BRANCH                      01266001
+         B     KBD2                                                     01267001
+*                                                                       01268001
+*********************************************************************** 01269001
+*                                                                       01270001
+*        COMPILER PROGRAM - CP80                                        01271001
+*                                                                       01272001
+*********************************************************************** 01273001
+*                                                                       01274001
+*        BEGIN OF CONDITIONAL EXPRESSION                                01275001
+*        CONTEXT              EXPRESSION                                01276001
+*        SOURCE OPERATOR      'IF'                                      01277001
+*        STACK OPERATOR       (                                         01278001
+*        OPERANDS             NONE                                      01279001
+*                                                                       01280001
+         USING CP80,R12                                                 01281001
+CP80     TM    COMPFLGS,OPERAND        OPERAND ON ?                     01282001
+         BZ    KIB2                    NO, BRANCH                       01283001
+         BAL   R4,SERR4                ERROR PATTERN ENTRY              01284001
+         DC    H'164'                  ERROR 164                        01285001
+*                                                                       01286001
+         LA    R9,5(,R9)               CLOPD                            01287001
+KIF2     BAL   R4,MOVEOPTK             RESERVE OPERATOR STACK FNT       01288001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         01289001
+         BR    R5                      BRANCH TO SUBSTART               01290001
+*                                                                       01291001
+KIB2     TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01292001
+         BO    KIF2                    YES, BRANCH                      01293001
+         BAL   R4,CLEARRG              CLEAR REGISTERS                  01294001
+         B     KIF2                    BRANCH                           01295001
+*                                                                       01296001
+*********************************************************************** 01297001
+*                                                                       01298001
+*        COMPILER PROGRAM - CP86                                        01299001
+*                                                                       01300001
+*********************************************************************** 01301001
+*                                                                       01302001
+*        ERRONEOUS CASE - WRONG CONDITIONAL EXPRESSION  OR STATEMENT    01303001
+*        CONTEXT              EXPRESSION                                01304001
+*        SOURCE OPERATOR      'ELSE'                                    01305001
+*        STACK OPERATOR       'IF','IFS'                                01306001
+*        OPERANDS             NONE OR ONE                               01307001
+*                                                                       01308001
+         USING CP86,R12                                                 01309001
+CP86     TM    COMPFLGS,OPERAND        OPERAND ON ?                     01310001
+         BZ    KUB2                    NO, BRANCH                       01311001
+         BAL   R4,SERR4                ERROR PATTERN ENTRY              01312001
+         DC    H'161'                  ERROR 161                        01313001
+*                                                                       01314001
+KUE1     CLI   0(R10),X'1D'            OPERATOR STACK 'IF' ?            01315001
+         BNE   KUE2                    NO, BRANCH                       01316001
+         MVC   0(1,R10),0(R8)          INSERT SOURCE INTO STACK         01317001
+         BAL   R4,STACKAPI                                              01318001
+         BR    R5                      BRANCH TO SUBSTART               01319001
+*                                                                       01320001
+KUB2     BAL   R4,SERR4                ERROR PATTERN ENTRY              01321001
+         DC    H'160'                  ERROR 160                        01322001
+*                                                                       01323001
+         SH    R9,KH5                  RESERVE OPERAND STACK ENT        01324001
+         B     KUE1                                                     01325001
+*                                                                       01326001
+KUE2     SH    R11,KH614               CSW(PC)                          01327001
+         MVI   0(R10),X'27'            INSERT THENS INTO STACK          01328001
+         BR    R5                      BRANCH TO SUBSTART               01329001
+*                                                                       01330001
+*********************************************************************** 01331001
+*                                                                       01332001
+*        COMPILER PROGRAM - CP87                                        01333001
+*                                                                       01334001
+*********************************************************************** 01335001
+*                                                                       01336001
+*        FIRST ALTERNATIVE IN CONDITIONAL  EXPRESSION                   01337001
+*        CONTEXT              EXPRESSION                                01338001
+*        SOURCE OPERATOR      'ELSE'                                    01339001
+*        STACK OPERATOR       'THEN'                                    01340001
+*        OPERANDS             ONE OPERAND AND ONE LABEL                 01341001
+*                                                                       01342001
+         USING CP87,R12                                                 01343001
+CP87     LA    R4,KWJ3                 LOAD RETURN ADDR                 01344001
+         BAL   R3,OPDTEST              OPDT AND ERROR 162               01345001
+         BAL   R4,ARRTEST1                                              01346001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01347001
+         BO    KWJ3                    YES, BRANCH                      01348001
+         BAL   R4,OPDREC               CALL OPERAND RECOGNITION         01349001
+         TM    1(R9),X'03'             LO BOOLEAN ?                     01350001
+         BO    KWE1                    YES, BRANCH                      01351001
+         BM    KXB1                                                     01352001
+         TM    1(R9),X'08'             LO LABEL ?                       01353001
+         BZ    KYB2                                                     01354001
+         TM    1(R9),X'04'                                              01355001
+         BO    KYB2                                                     01356001
+         TM    3(R9),X'80'                                              01357001
+         BO    KWG13                                                    01358001
+         TM    RII,X'01'               ADR OCCUPIED ?                   01359001
+         BZ    KYF1                    NO, BRANCH                       01360001
+         BAL   R4,ROUTIN10             STADR                            01361001
+KYF1     MVC   KYF11+2(2),3(R9)        PREPARE INSTRUCTION              01362001
+         SR    R15,R15                 PREPARE INSTRUCTION              01363001
+         IC    R15,2(,R9)                                               01364001
+         SLL   R15,3                                                    01365001
+         STH   R15,WORKPL                                               01366001
+         MVC   KYF12+2(2),WORKPL                                        01367001
+         LA    R2,KYF11                                                 01368001
+         BAL   R14,GENTXTS                                              01369001
+         DC    H'8'                    GENERATE 8 BYTES                 01370001
+*                                                                       01371001
+         AH    R7,ONEENTRY                                              01372001
+         STH   R7,WORKPL                                                01373001
+         MVC   3(2,R9),WORKPL                                           01374001
+         OI    3(R9),X'80'                                              01375001
+         NI    0(R9),X'0F'                                              01376001
+         OI    0(R9),X'A0'                                              01377001
+KWG13    MVI   RII,X'00'                                                01378001
+         B     KWG12                                                    01379001
+*                                                                       01380001
+KYF11    L     ADR,0(LAT,0)            *** GENERATED CODE ***           01381001
+KYF12    L     GDSA,0(PBT,0)           *** GENERATED CODE ***           01382001
+*                                                                       01383001
+KYB2     BAL   R4,SERR1                                                 01384001
+         DC    H'178'                  ERROR 178                        01385001
+*                                                                       01386001
+         MVC   0(5,R9),API                                              01387001
+         B     KWJ3                                                     01388001
+*                                                                       01389001
+KWJ3     MVC   0(1,R10),0(R8)          C(R10)=C(R8)                     01390001
+         MVI   GPBN+1,X'FF'                                             01391001
+         BR    R5                      RETURN TO SUBSTART               01392001
+*                                                                       01393001
+KWE1     TM    0(R9),X'20'             LO A VALUE ?                     01394001
+         BO    KWE3                    NO, BRANCH                       01395001
+         TM    0(R9),X'80'             LO IN OBJECT STACK ?             01396001
+         BO    KWF2                    NO, BRANCH                       01397001
+KWG12    SH    R7,ONEENTRY                                              01398001
+KWG1     BAL   R4,LATRES                                                01399001
+         MVC   KWH1+2(2),LN            PREPARE INSTRUCTION              01400001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 01401001
+KWH1     L     BRR,0(LAT,0)            *** GENERATED CODE ***           01402001
+         BR    BRR                     *** GENERATED CODE ***           01403001
+         MVC   WORKPL(2),8(R9)         TRANSFER PRPOINT TO LAT ENTRY    01404001
+         LH    R15,WORKPL              INDICATED BY R9+8                01405001
+         L     R14,LATAB                                                01406001
+         ST    R6,0(R15,R14)                                            01407001
+         MVC   8(2,R9),LN              TRANSFER LNR TO R9+5 ENTRY       01408001
+         B     KWJ3                                                     01409001
+*                                                                       01410001
+KWF2     TM    2(R9),X'FF'             LO A CONSTANT?                   01411001
+         BZ    KWF21                   YES, BRANCH                      01412001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            01413001
+KWG2     AH    R7,ONEENTRY             INCREASE P                       01414001
+         STH   R7,WORKPL                                                01415001
+         BAL   R4,MAXCH                CHECK MAXIMUM                    01416001
+         MVC   KWH2+2(2),WORKPL        PREPARE INSTRUCTION              01417001
+         OI    KWH2+2,X'A0'                                             01418001
+         MVC   KWH2+4(2),WPLACE                                         01419001
+         MVZ   KWH2+4(1),VPLACE                                         01420001
+         BAL   R2,GENTXT6              GENERATE 6 BYTES                 01421001
+KWH2     MVC   0(1,CDSA),0(0)          *** GENERATED CODE ***           01422001
+KWF23    MVC   3(2,R9),WORKPL          ADJUST R9 ENTRY                  01423001
+         NI    0(R9),X'5F'                                              01424001
+         MVC   2(1,R9),SPBNST+1                                         01425001
+         B     KWG12                                                    01426001
+*                                                                       01427001
+KWF21    AH    R7,ONEENTRY             INCREASE P                       01428001
+         STH   R7,WORKPL                                                01429001
+         BAL   R4,MAXCH                CHECK MAX                        01430001
+         NI    4(R9),X'01'                                              01431001
+         MVC   KWF22+2(2),WORKPL       PREPARE INSTRUCTION              01432001
+         OI    KWF22+2,X'A0'                                            01433001
+         MVC   KWF22+1(1),4(R9)                                         01434001
+         BAL   R2,GENTXT4              GENERATE 4 BYTES                 01435001
+KWF22    MVI   0(CDSA),X'00'           *** GENERATED CODE ***           01436001
+         OI    1(R9),X'30'             ADJUST R9 ENTRY                  01437001
+         B     KWF23                                                    01438001
+*                                                                       01439001
+KWE3     BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            01440001
+         XI    0(R9),X'60'                                              01441001
+         B     KWG2                                                     01442001
+*                                                                       01443001
+KXB1     TM    1(R9),X'02'             LO REAL ?                        01444001
+         BZ    KXB3                    INTEGER, BRANCH                  01445001
+         TM    0(R9),X'20'             LO A VALUE ?                     01446001
+         BO    KXC2                    NO, BRANCH                       01447001
+         TM    0(R9),X'40'             LO IN A FPR ?                    01448001
+         BZ    KXH22                                                    01449001
+         TM    0(R9),X'80'             LO IN A FPR BEFORE ?             01450001
+         BO    KXC2                    NO, BRANCH                       01451001
+         SH    R7,ONEENTRY             REDUCE O                         01452001
+KXC2     BAL   R4,ROUTIN11             BRANCH TO ROUTINE 11             01453001
+         SH    R9,KH5                  REDUCE R9                        01454001
+         TM    5(R9),X'20'             LO A VALUE ?                     01455001
+         BZ    KXG2                    YES, BRANCH                      01456001
+         BAL   R4,ROUTINE2             LOAD LO INTO A FPR               01457001
+KXH2     LA    R9,5(,R9)               INCREACE R9                      01458001
+KXH22    BAL   R4,ROUTIN12             CALL ROUTINE NUMBER 12           01459001
+KWG11    MVC   5(1,R9),3(R9)                                            01460001
+         B     KWG1                                                     01461001
+*                                                                       01462001
+KXG2     BAL   R4,ROUTINE4             LOAD FOR                         01463001
+         B     KXH2                                                     01464001
+*                                                                       01465001
+KXB3     TM    0(R9),X'20'             LO A VALUE ?                     01466001
+         BO    KXC4                    NO, BRANCH                       01467001
+         TM    0(R9),X'40'             LO IN A GPR ?                    01468001
+         BZ    KXH21                                                    01469001
+         TM    0(R9),X'80'             LO IN A GPR ?                    01470001
+         BO    KXC4                    NO, BRANCH                       01471001
+         SH    R7,ONEENTRY             REDUCE P                         01472001
+KXC4     BAL   R4,ROUTINE7             BRANCH TO ROUTINE 11             01473001
+         SH    R9,KH5                  REDUCE R9                        01474001
+         TM    5(R9),X'20'             LO A VALUE ?                     01475001
+         BZ    KXG4                    YES, BRANCH                      01476001
+         BAL   R4,ROUTINE6             LOAD LO INTO GPR                 01477001
+KXH23    LA    R9,5(,R9)                                                01478001
+KXH21    BAL   R4,ROUTINE8                                              01479001
+         B     KWG11                                                    01480001
+*                                                                       01481001
+KXG4     BAL   R4,ROUTINE5             LOAD LO IN GPR                   01482001
+         B     KXH23                                                    01483001
+*                                                                       01484001
+*********************************************************************** 01485001
+*                                                                       01486001
+*        END OF IEX50005                                                01487001
+*                                                                       01488001
+*********************************************************************** 01489001
+*                                                                       01490001

@@ -1,0 +1,13 @@
+* MVS entry. The job supplies SYSIN, SYSLIN and SYSPRINT.
+ALGMVS   CSECT
+         USING ALGMVS,12
+         LR    12,15
+         ST    14,BACK
+         LA    13,SAVEA
+         SR    1,1
+         LINK  EP=IEX00000
+         L     14,BACK
+         BR    14
+BACK     DS    F
+SAVEA    DS    18F
+         END   ALGMVS

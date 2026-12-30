@@ -1,4 +1,16 @@
-# ESA/390 0.82.9 command reference
+# ESA/390 0.83.1 command reference
+
+[0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
+
+## CMS compiler builds
+
+- `ASSEMBLE name mode (LEGACY target work NEW|REPLACE [macro ...]` assembles fixed cards with a macro prelude.
+- `LOAD name (PHASES mode work` binds the groups declared in name BIND.
+- `GENMOD name dest (NEW|REPLACE` writes the matching binary module.
+
+See the [build procedure](CMS-BUILD.md) before invoking BUILD. Pin its source disk with EXECLOAD first.
+
+[Guest system programming](GUEST-830.md) · [CMS and MVS ALGOL](ALGOL-830.md) · [Install 0.83.0](README-0.83.0.md)
 
 [OS macros and the ALGOL F compiler](OS-829.md) · [Conditional assembly](MACRO-828.md)
 
@@ -911,3 +923,19 @@ These are job steps. Retain the JOB card, input definitions and termination reco
 
 MAIN may relay these through CP MSG OPERATOR. DEFINE preserves grants when
 correcting a mapping. Review recipients before sharing or changing a path.
+
+## 0.83.0 machine and guest commands
+
+| Environment | Format | Operation |
+|---|---|---|
+| CP | `CP IPL vdev` | Read a private ESABOOT1 image from a mapped three-hex-digit FBA address. Starts the program in the current virtual machine. |
+| CMS | `EXEC ALGINST alias` | Upload the shared files as MAIN, stopping at an existing target. |
+| CMS | `ALGOL fn` | Run ALGOL MODULE. Read fn ALGOL A and create fn LISTING A and, on success, fn TEXT A. |
+| CMS | `LOAD fn` | Resolve a deferred-length object with symbolic END via the TEXT search path. |
+| CMS | `START` | Start the loaded program. |
+| CMS | `RUN fn` | Load and start. An EXEC or MODULE with the same name takes precedence over TEXT. |
+| CMS | `SUBMIT fn JCL fm TO userid` | Send a job to the authorized MVS user. |
+| MVS JCL | `EXEC PGM=ALGMVS` | Execute a supplied STEPLIB module with SYSIN and SYSPRINT. |
+| MVS JCL | `EXEC PGM=LOADER` | Bind the previous successful SYSLIN with the supplied runtime DD and execute. |
+
+See [Guest programming](GUEST-830.md) and [ALGOL](ALGOL-830.md) for return codes, register use and examples.

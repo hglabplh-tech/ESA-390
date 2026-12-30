@@ -1,5 +1,7 @@
 # ESA/390 release READMEs
 
+[0.83.1 installation](README-0.83.1.md) · [Rebuild ALGOL F under CMS](CMS-BUILD.md)
+
 Historical summaries use archived patches and the retained build and screen guides. Links lead to the current manuals. The checks are suggested exercises. No separate 0.80.9 package was found.
 
 - [0.80.1 and earlier](RELEASE-0.80.1.md)
@@ -32,3 +34,4 @@ Historical summaries use archived patches and the retained build and screen guid
 - [0.82.8](RELEASE-0.82.8.md) — Assembler macros and CMS library search
 
 - [0.82.9](RELEASE-0.82.9.md) — OS services and ALGOL F compiler execution
+- [0.83.0](RELEASE-0.83.0.md) — Guest ALGOL, boot disks, SVC vectors and virtual devices

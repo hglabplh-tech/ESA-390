@@ -35,16 +35,26 @@
           :else
           (let [[_ dest expr] (match #"(?:(\S+) = )?(.+);")
                 rex (and expr (re-matches #"rexx \(\"([A-Za-z0-9@$# ]+)\"\)" expr))
-                svc (and expr (re-matches #"svc \((\d+), (\S+), (\S+)\)" expr))]
+                machine (and expr (re-matches #"(gpr|peek32|poke32) \((\S+?)(?:, (\S+))?\)" expr))
+                svc (and expr (re-matches #"svc \((\d+), (.+)\)" expr))]
             (cond
               rex (let [k (str "P" (count @params)) words (s/split (s/upper-case (second rex)) #" +")]
                     (when-not (every? #(<= 1 (count %) 8) words) (throw (ex-info "CMS tokens must fit CL8" {})))
                     (emit (str "LA 1," k)) (emit (if (= target :cms) "SVC 202" "SVC 203"))
                     (swap! params into (concat [(str k " DC CL8'REXX'")] (map #(str "         DC CL8'" % "'") words)
                                                ["         DC X'FFFFFFFFFFFFFFFF'"])))
-              svc (let [[_ n a b] svc]
+              machine (let [[_ op a b] machine]
+                        (case op
+                          "gpr" (do (when-not (<= 0 (or (parse-long a) -1) 15)
+                                      (throw (ex-info "Register number must be a literal from 0 to 15" {})))
+                                    (emit (str "LR 15," a)))
+                          "peek32" (do (load! 2 a) (emit "L 15,0(2)"))
+                          "poke32" (do (load! 2 a) (load! 15 b) (emit "ST 15,0(2)"))))
+              svc (let [[_ n operands] svc regs (s/split operands #", ")]
                     (when-not (<= 0 (parse-long n) 255) (throw (ex-info "SVC out of range" {})))
-                    (load! 0 a) (load! 1 b) (emit (str "SVC " n)))
+                    (when-not (<= 2 (count regs) 12) (throw (ex-info "Expected R0 through at most R11" {})))
+                    (doseq [[idx value] (map-indexed vector regs)] (load! idx value))
+                    (emit (str "SVC " n)))
               dest (let [[_ a op b] (re-matches #"(\S+)(?: ([-+*&|^]) (\S+))?" expr)]
                      (when-not a (throw (ex-info (str "Unsupported expression " expr) {})))
                      (load! 15 a)

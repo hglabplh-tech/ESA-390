@@ -1,0 +1,30 @@
+* RDR peek, PUN and PRT output. Virtual addresses are hexadecimal.
+DEVICES  CSECT
+         USING DEVICES,12
+         LR    12,15
+         LA    0,80
+         LA    1,CARD
+         LA    2,12
+         SR    3,3
+         SR    4,4
+         SVC   233
+         LTR   15,15
+         BNZ   EXIT
+         LR    6,0
+         LA    2,13
+WRITE    LR    0,6
+         SR    3,3
+         SVC   233
+         LTR   15,15
+         BNZ   EXIT
+         LA    3,1
+         SVC   233
+         LTR   15,15
+         BNZ   EXIT
+         LA    2,1(2)
+         C     2,LIMIT
+         BL    WRITE
+EXIT     SVC   246
+LIMIT    DC    F'15'
+CARD     DS    CL80
+         END   DEVICES

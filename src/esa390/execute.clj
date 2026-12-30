@@ -540,7 +540,7 @@
                    :SS (assoc-in ir [3 1] (inc b))
                    :SS2 (-> ir (assoc-in [3 1] (inc (quot b 16))) (assoc-in [4 1] (inc (mod b 16))))
                    :SI (assoc ir 4 b)
-                   :RR (assoc ir 3 (quot b 16) 4 (mod b 16))
+                   (:RR :RR-mask) (assoc ir 3 (quot b 16) 4 (mod b 16))
                    :RX (-> ir (assoc 3 (quot b 16)) (assoc-in [4 1] (mod b 16)))
                    (throw (ex-info "Unsupported EX modifier" {:ir ir}))))]
     ((requiring-resolve (symbol "esa390.handlers" (str "op-" (.toLowerCase (name op))))) cpu target)))

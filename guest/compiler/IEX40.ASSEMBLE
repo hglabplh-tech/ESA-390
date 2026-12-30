@@ -1,0 +1,832 @@
+X40 TITLE 'IEX40 - SUBSCRIPT HANDLING AND INITIALIZATION OF COMPILATIONX00001001
+                PHASE, ALGOL F'                                         00002001
+*                                                                       00003001
+*        COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00004001
+*                                                                       00005001
+*        FUNCTION/OPERATION -                                           00006001
+*        IEX40000 BUILDS THE OPTIMIZATION TABLE (OPTAB) USING           00007001
+*        THE SUBSCRIPT TABLE, THE LEFT VARIABLE TABLE AND THE FOR       00008001
+*        STATEMENT TABLE. AN OPTAB ENTRY CORRESPOND TO AN               00009001
+*        OPTIMIZABLE SUBSCRIPT EXPRESSION INSIDE A FOR STATEMENT.       00010001
+*        IF NO OPTAB IS PRODUCED THIS IS INDICATED IN THE               00011001
+*        COMPILER STATUS BYTES IN COMPFLGS                              00012001
+*        IEX40001 IS THE INITIALIZATION OF NEXT MODULE, IEX50,          00013001
+*        AND PERFORMS THE FOLLOWING FUNCTIONS -                         00014001
+*        CALCULATION AND RESERVATION OF STORAGE AREAS NEEDED            00015001
+*        LOADING REGISTERS WITH START ADDRESSES                         00016001
+*        READING THE FIRST RECORDS OF SOURCE PROGRAM AND OPTAB          00017001
+*        SETTING INITIAL VALUES IN THE PRIVATE PART OF COMMON           00018001
+*        WORKAREA                                                       00019001
+*                                                                       00020001
+*        ENTRY POINT - IEX40000                                         00021001
+*                                                                       00022001
+*        INPUT -                                                        00023001
+*        IEX40000 READS TWO TABLES CONSTRUCTED IN IEX30                 00024001
+*        FROM SYSUT3. THE SUBSCRIPT TABLE (SUTAB) CONTAINS              00025001
+*        ENTRIES FOR LINEAR SUBSCRIPT EXPRESSIONS IN FOR                00026001
+*        STATEMENTS THAT ARE OPTIMIZABLE IN REGARD TO                   00027001
+*        SUBSCRIPTS.                                                    00028001
+*        THE LEFT VARIABLE TABLE (LVTAB) CONTAINS ENTRIES FOR           00029001
+*        INTEGER LEFT VARIABLES IN FOR STATEMENTS THAT ARE              00030001
+*        OPTIMIZABLE IN REGARD TO SUBSCRIPTS.                           00031001
+*        IEX40001 READS THE FIRST TWO RECORDS OF THE                    00032001
+*        SOURCE PROGRAM FROM SYSUT2 INTO TWO SOURCE BUFFERS.            00033001
+*        THE FIRST TWO RECORDS OF OPTAB ARE READ IN FROM SYSUT3         00034001
+*        TO TWO OPTAB BUFFERS                                           00035001
+*                                                                       00036001
+*        OUTPUT -                                                       00037001
+*        THE OPTIMIZATION TABLE (UPTAB)IS WRITTEN OUT ON SYSUT3.        00038001
+*        OPTAB CONTAINS ONE ENTRY FOR EVERY OPTIMIZABLE                 00039001
+*        SUBSCRIPT EXPRESSION IN A FOR STATEMENT                        00040001
+*                                                                       00041001
+*        EXTERNAL ROUTINES -                                            00042001
+*        THE INTERRUPT ROUTINES OF IEX00 ARE USED                       00043001
+*                                                                       00044001
+*        EXIT - NORMAL - CONTROL IS GIVEN TO THE NEXT LOAD              00045001
+*        MODULE BY MEANS OF XCTL EP=IEX50                               00046001
+*                                                                       00047001
+*        EXITS - ERROR -                                                00048001
+*        INPUT/OUTPUT ERRORS AND PROGRAM INTERRUPTS ARE HANDLED         00049001
+*        BY A DIRECTORY ROUTINE WHICH RETURNS CONTROL TO THE            00050001
+*        INTERRUPTED MODULE. IF THE ERROR OCCURED BEFORE THE            00051001
+*        GETMAIN IN IEX40001 CONTROL IS GIVEN TO THE TERMINATING        00052001
+*        MODULE BY MEANS OF XCTL EP=IEX51ER2                            00053001
+*        IF THE ERROR OCCURED AFTER THE GETMAIN CONTROL IS GIVEN        00054001
+*        TO THE TERMINATING MODULE BY MEANS OF                          00055001
+*        XCTL EP=IEX51ER1                                               00056001
+*                                                                       00057001
+*        TABLES/WORKAREAS -                                             00058001
+*        THE FOR STATEMENT TABLE (FSTAB) CONSTRUCTED IN IEX30           00059001
+*        AND POSSIBLY REVISED BY IEX40000 CONTAINS                      00060001
+*        CLASSIFICATIONS OF THE FOR STATEMENTS                          00061001
+*                                                                       00062001
+*        ATTRIBUTES - NONE                                              00063001
+*                                                                       00064001
+*        NOTES -                                                        00065001
+*        THE OPERATION OF THIS MODULE DOES NOT DEPEND UPON ANY          00066001
+*        SPECIAL REPRESENTATION OF THE EXTERNAL CHARACTER SET.          00067001
+*        THIS MODULE IS ONLY INTENDED TO BE EXECUTED IN                 00068001
+*        CONNECTION WITH THE OTHER MODULES OF THE ALGOL COMPILER.       00069001
+*        IN PARTICULAR IT REQUIRES THE COMMON WORKAREA                  00070001
+*                                                                       00071001
+*                                                                       00072001
+IEX40000 CSECT                                                          00073001
+*                                                                       00074001
+*        BIT PATTERNS                                                   00075001
+*                                                                       00076001
+FIRSTM   EQU   X'20'                   FIRST ENTRY IN SUTAB CHAIN       00077001
+SUCM     EQU   X'10'                   SUCCEDING ENTRY IN SUTAB CHAIN   00078001
+LASTM    EQU   X'30'                   LAST ENTRY IN SUTAB CHAIN        00079001
+OFFM     EQU   X'CF'                   TURN OFF SUTAB CHAIN BITS        00080001
+SUOP     EQU   X'40'                   SUBSCRIPT OPTIMIZATION BIT       00081001
+*                                                                       00082001
+         IEXENTRY 'IEX40000 LEVEL 2.1 &SYSDATE &SYSTIME'                00083001
+*                                                                       00084001
+         USING IEX40000,R12                                             00085001
+         LR    R12,R15                                                  00086001
+*                                                                       00087001
+         USING WORKAREA,R13                                             00088001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00089001
+         BO    NOSUTAB                 YES                              00090001
+*                                                                       00091001
+*        INITIALIZE SUTAB                                               00092001
+*                                                                       00093001
+         CLC   ZSUTEN(4),KF0           SUTAB EMPTY ?                    00094001
+         BE    NOSUTAB                 YES                              00095001
+*                                                                       00096001
+*        ANY NESTED FOR LOOPS ?                                         00097001
+*                                                                       00098001
+         SR    R2,R2                                                    00099001
+         ST    R2,FOR1                                                  00100001
+         MVC   FOR1+4(255),FOR1+3      SET FOR STMT COUNT               00101001
+         MVC   FOR2+2(255),FOR2+1      AREAS TO ZERO                    00102001
+         LH    R0,FSNMAX                                                00103001
+         AH    R0,KH1                  NO OF FOR STMT                   00104001
+         LA    R1,GPTAB                                                 00105001
+GP1      LA    R1,3(,R1)               PTR TO NEXT GPTAB RECORD         00106001
+         CLC   KF0(1),2(R1)            FOR STATEMENT ?                  00107001
+         BE    GP1                     NO                               00108001
+         SH    R0,KH1                  ALL FOR STMT CHECKED ?           00109001
+         BM    GP10                    YES                              00110001
+         MVC   FOR4(3),0(R1)           MOVE GPTAB RECORD                00111001
+         LH    R3,FOR4                 MULTIPLY GPTAB PTR BY 3          00112001
+         AR    R3,R3                   GIVES CORRECT ADDR               00113001
+         AH    R3,FOR4                 IN GPTAB                         00114001
+         LA    R3,GPTAB(R3)                                             00115001
+         CLC   KF0(1),2(R3)            NESTED ?                         00116001
+         BE    GP1                     NO                               00117001
+         IC    R2,FOR4+2               FOR STMT NO+1                    00118001
+         LA    R4,FOR2-1(R2)                                            00119001
+         MVC   0(1,R4),2(R3)           STORE ENCLOSING FSN              00120001
+         B     GP1                                                      00121001
+*                                                                       00122001
+GP10     LA    R2,TERMIN2              TERMINATION ADDR                 00123001
+         ST    R2,ERET                                                  00124001
+         L     R0,SUTAB40S             RESERVE TABLE AREA               00125001
+         A     R0,OPTABS                                                00126001
+         AR    R0,R0                                                    00127001
+         AH    R0,KH8                                                   00128001
+         ST    R0,TABSIZE              SAVE LENGTH OF TABLE AREA        00129001
+*                                                                       00130001
+         GETMAIN R,LV=(0)              ALLOCATE STORAGE TO SUTAB        00131001
+*                                                                       00132001
+         LA    R2,TERM1                ERROR RETURN ADDR                00133001
+         ST    R2,ERET                                                  00134001
+         ST    R1,TSTART               SUTAB START ADDR                 00135001
+*                                                                       00136001
+*        READ SUTAB                                                     00137001
+*                                                                       00138001
+         LH    R10,SUCOUNT             NUMBER OF SUTAB RECORDS - 1      00139001
+         L     R9,SUTYPE               SUTAB RECORD IDENTIFICATION      00140001
+         L     R8,SUTAB30S             LENGTH OF WRITTEN SUTAB RECORDS  00141001
+         L     R11,TSTART              TABLE START ADDR                 00142001
+         BAL   R7,READ                 READ FULL SUTAB                  00143001
+*                                                                       00144001
+*        R11                           END ADDR OF UNSORTED SUTAB       00145001
+*        R10                           FOR STATEMENT NUMBER             00146001
+*        R9                            CURRENT PTR IN UNSORTED SUTAB    00147001
+*        R8                            PTR FOR CHAINING CHECK           00148001
+*        R7                            FULL LENGTH OF DELETED ENTRIES   00149001
+*                                                                       00150001
+*        SCAN SUTAB FOR ENTRY CHAINING AND ENTRY DELETION               00151001
+*                                                                       00152001
+         L     R9,TSTART               TABLE START ADDR WITH KEY        00153001
+         LA    R9,4(,R9)               DELETE KEY                       00154001
+         LR    R11,R9                  CLACULATE END ADDR               00155001
+         A     R11,ZSUTEN                                               00156001
+         SR    R10,R10                                                  00157001
+         SR    R7,R7                                                    00158001
+*                                                                       00159001
+SUTABS   IC    R10,0(,R9)              ISOLATE ACTUAL FOR STATE NUMBER  00160001
+         LA    R2,FSTAB(R10)           ADDR ACRUAL FOR ENTRY            00161001
+         TM    0(R2),SUOP              SUBSCRIPT OPTIMIZATION POSSIBLE? 00162001
+         BZ    SUTABS2                 YES                              00163001
+         LA    R7,14(,R7)              LENGTH OF DELETED ENTRIES        00164001
+         MVI   0(R9),X'FF'             NOT OPTIMIZABLE ENTRY            00165001
+         LA    R9,14(,R9)              GET NEXT ENTRY                   00166001
+         CR    R9,R11                  SUTAB END ?                      00167001
+         BE    SORTSU                  YES                              00168001
+         B     SUTABS                                                   00169001
+*                                                                       00170001
+SUTABS2  LR    R8,R9                   CHECK ENTRY CHAINING             00171001
+SUTABS3  LA    R8,14(,R8)              SCAN SUTAB FOWORD FOR CHAINING   00172001
+         CR    R8,R11                  SUTAB END ?                      00173001
+         BE    SORTSU                  YES                              00174001
+         CLC   10(4,R9),10(R8)         CHAIN ?                          00175001
+         BE    SUTABS4                 YES                              00176001
+         LR    R9,R8                   PROCESS NEW ENTRY AS FIRST       00177001
+         B     SUTABS                                                   00178001
+*                                                                       00179001
+SUTABS4  IC    R10,0(,R8)              ISOLATE FSN OF NEW ENTRY         00180001
+         LA    R2,FSTAB(R10)           ADDR FSTAB ENTRY                 00181001
+         TM    0(R2),SUOP              SUBSCRIPT OPTIMIZABLE ?          00182001
+         BZ    SUTABS5                 YES                              00183001
+         MVI   0(R8),X'FF'             NO, DELETE ENTRY                 00184001
+         LA    R7,14(,R7)              COUNT LENGTH OF DELETED ENTRIES  00185001
+         B     SUTABS3                 CHECK NEXT ENTRY                 00186001
+*                                                                       00187001
+SUTABS5  OI    10(R9),FIRSTM           INDICATE FIRST ENTRY IN CHAIN    00188001
+SUTABS6  LR    R9,R8                   ADDR CURRENT LAST CHAIN ENTRY    00189001
+SUTABS7  LA    R8,14(,R8)              CHECK NEXT SUTAB ENTRY           00190001
+         CR    R8,R11                  SUTAB END ?                      00191001
+         BE    SUTABS9                 YES                              00192001
+         CLC   10(4,R9),10(R8)         ANOTHER CHAINED ENTRY ?          00193001
+         BE    SUTABS8                 YES                              00194001
+         OI    10(R9),LASTM            INDICATE ENTRY IN CHAIN          00195001
+         LR    R9,R8                   PROCESS NEW ENTRY AS FIRST       00196001
+         B     SUTABS                                                   00197001
+*                                                                       00198001
+SUTABS8  IC    R10,0(,R8)              NEW FOR STATEMENT NUMBER         00199001
+         LA    R2,FSTAB(R10)           ADDR FSTAB ENTRY                 00200001
+         TM    0(R2),SUOP              SUBSCRIPT OPTIMIZATION POSSIBLE? 00201001
+         BZ    SUTABS10                YES, CHAIN                       00202001
+         MVI   0(R8),X'FF'             DELETE ENTRY                     00203001
+         LA    R7,14(,R7)              CALCULATE DELETED LENGTH         00204001
+         B     SUTABS7                                                  00205001
+*                                                                       00206001
+SUTABS9  OI    10(R9),LASTM            INDICATE LAST ENTRY IN CHAIN     00207001
+         B     SORTSU                                                   00208001
+*                                                                       00209001
+SUTABS10 OI    10(R9),SUCM             INDICATE BETWEEN ENTRY           00210001
+         B     SUTABS6                                                  00211001
+*                                                                       00212001
+SORTSU   L     R3,TSTART                                                00213001
+         LA    R2,4(,R3)               START ADDR OF UNSORTED SUTAB     00214001
+         ST    R2,ZSTAD                START OF UNSORTED TABLE          00215001
+         L     R9,ZSUTEN               GET END OF UNSORTED SUTAB        00216001
+         AR    R9,R2                                                    00217001
+         A     R3,TABSIZE              END ADDR OF SORTED SUTAB         00218001
+         ST    R3,ZSUDEN                                                00219001
+         S     R3,ZSUTEN                                                00220001
+         AR    R3,R7                   START OF SORTED SUTAB            00221001
+         C     R3,ZSUDEN               WHOLE SUTAB DELETED ?            00222001
+         BE    NOSUTAB1                YES                              00223001
+         ST    R3,ZSUDAD                                                00224001
+         ST    R3,ZSORTSTA                                              00225001
+         LA    R11,14                  ENTRY LENGTH                     00226001
+         BAL   R15,SORT                SORT SUTAB                       00227001
+*                                                                       00228001
+*        INITIALIZE OPTAB BUFFERS                                       00229001
+*                                                                       00230001
+         L     R2,TSTART                                                00231001
+         ST    R2,ZOTAWRI              SECOND OPTAB BUFFER              00232001
+         A     R2,OPTABS                                                00233001
+         ST    R2,ZOTAFILL             FIRST OPTAB BUFFER               00234001
+         A     R2,OPTABS                                                00235001
+         ST    R2,ZOTMAX               ACTUAL BUFFER END                00236001
+         CLC   ZLEVEN(4),KF0           LVTAB EMPTY ?                    00237001
+         BNE   SORTLE                  NO                               00238001
+         MVC   ZLESTA(4),ZOTMAX        SET DUMMY START ADDR             00239001
+         B     SORTLE1                                                  00240001
+*                                                                       00241001
+SORTLE   LH    R10,LVCOUNT             NUMBER OF LVTAB RECORDS - 7      00242001
+         L     R9,LVTYPE               LVTAB RECORD IDENTIFICATION      00243001
+         L     R8,LVTAB30S             LENGTH OF LVTAB RECORD           00244001
+         L     R11,TSTART              START ADDR OF TABLE AREA         00245001
+         BAL   R7,READ                 READ LVTAB INTO CORE             00246001
+         L     R2,TSTART                                                00247001
+         LA    R2,4(,R2)                                                00248001
+         ST    R2,ZSTAD                START ADDR OF UNSORTED TABLE     00249001
+         A     R2,ZLEVEN                                                00250001
+         LR    R9,R2                   END OF UNSORTED TABLE            00251001
+         C     R2,ZOTMAX               LVTAB LONGER THAN OPTAB BUFFER ? 00252001
+         BH    *+8                     YES                              00253001
+         L     R2,ZOTMAX               NO, START SORTED TAB AFTER OPTAB 00254001
+         ST    R2,ZSORTSTA             START ADDR OF SORTED TABLE       00255001
+         ST    R2,ZLESTA                                                00256001
+         LA    R11,4                   ENTRY LENGTH                     00257001
+         BAL   R15,SORT                SORT LVTAB                       00258001
+*                                                                       00259001
+SORTLE1  L     R2,ZLESTA                                                00260001
+         A     R2,ZLEVEN                                                00261001
+         MVI   0(R2),X'FF'             SET LVTAB END                    00262001
+         L     R2,AUT3DCB              R2 -> SYSUT3 DCB                 00263001
+*                                                                       00264001
+         CLOSE ((R2),REREAD),TYPE=T    POINT TO BEGINNING OF DATASET    00265001
+*                                                                       00266001
+*        R4                            PTR TO START OF LVTAB GROUP      00267001
+*        R5                            CURRENT PTR IN LVTAB GROUP       00268001
+*        R6                            CURRENT SUTAB PTR                00269001
+*        R7                            SUTAB CHAIN SEARCHING PTR        00270001
+*        R8                            CURRENT OPTAB BUFFER PTR         00271001
+*        R9                                                             00272001
+*                                                                       00273001
+OPTAB    L     R4,ZLESTA               START OF LVTAB                   00274001
+         L     R6,ZSUDAD               START OF SUTAB                   00275001
+         L     R8,ZOTAFILL             START OF FIRST OPT AB BUFFER     00276001
+*                                                                       00277001
+*        DOES LVTAB GROUP CORRESPOND TO THIS SUTAB ENTRY                00278001
+*                                                                       00279001
+OPT1     CLC   0(1,R6),0(R4)                                            00280001
+         BL    OPT3                    NO LVTAB ENTRIES TO THIS FOR ST  00281001
+         LR    R5,R4                   INITIALIZE CURRENT GROUP PTR     00282001
+         BH    OPT6                    SCAN FOR NEXT LVTAB GROUP        00283001
+OPT2     CLC   1(3,R5),4(R6)           CHECK FACTOR                     00284001
+         BE    OPT71                   NO OPTIMIZATION                  00285001
+         CLC   1(3,R5),7(R6)           CHECK ADDEND                     00286001
+         BE    OPT7                    NO OPTIMIZATION                  00287001
+         LA    R5,4(0,R5)              ADDR NEXT LVTAB ENTRY            00288001
+         CLC   0(1,R5),0(R4)           NEW ENTRY OF SAME GROUP ?        00289001
+         BE    OPT2                    YES, PROCEED CHECK               00290001
+OPT3     C     R8,ZOTMAX               END OF OPTAB BUFFER ?            00291001
+         BNL   OPT10                   YES                              00292001
+OPT4     MVC   0(14,R8),0(R6)          MOVE SUTAB ENTRY TO OPTAB        00293001
+         SR    R2,R2                                                    00294001
+         IC    R2,0(0,R8)              FOR STATEMENT NO                 00295001
+         SR    R0,R0                                                    00296001
+OPT42    IC    R0,FOR1(R2)             FOR STATEMENT COUNT              00297001
+         AH    R0,KH1                  INCREASE FS COUNT                00298001
+         CL    R0,KF86                 > 85 ENTRIES IN OPTAB ?          00299001
+         BL    OPT44                   NO                               00300001
+         LA    R1,FSTAB(R2)                                             00301001
+         OI    0(R1),X'80'             SET ELEMENTARY LOOP              00302001
+OPT44    STC   R0,FOR1(R2)             RESTORE FSN COUNT                00303001
+         IC    R2,FOR2(R2)                                              00304001
+         CL    R2,KF0                  ANY ENCLOSING FOR STMT ?         00305001
+         BE    OPT46                   NO                               00306001
+         SH    R2,KH1                  GIVES CORRECT FSN                00307001
+         B     OPT42                   ADD UP ENCLOSING LOOP            00308001
+*                                                                       00309001
+OPT46    LA    R8,14(,R8)              UPDATE OPTAB PTR                 00310001
+OPT5     LA    R6,14(,R6)              GET NEXT SUTAB ENTRY             00311001
+         C     R6,ZSUDEN               SUTAB END ?                      00312001
+         BE    TERMIN                  YES                              00313001
+         TM    10(R6),SUCM             ACTIVE ENTRY ?                   00314001
+         BZ    OPT1                    YES                              00315001
+         B     OPT5                    NO, GET NEXT ENTRY               00316001
+*                                                                       00317001
+*        SCAN FOR NEXT LVTAB GROUP                                      00318001
+*                                                                       00319001
+OPT6     LA    R5,4(,R5)               GET NEXT LVTAB ENTRY             00320001
+         CLC   0(1,R5),0(R4)           SAME GROUP ?                     00321001
+         BE    OPT6                    YES                              00322001
+         LR    R4,R5                   NO, SET LVTAB GROUP PTR          00323001
+         B     OPT1                                                     00324001
+*                                                                       00325001
+OPT7     CLC   4(3,R6),KF0             FACTOR ZERO ?                    00326001
+         BE    OPT72                   YES                              00327001
+OPT71    SR    R2,R2                   ADDR FSTAB ENTRY                 00328001
+         IC    R2,0(,R6)                                                00329001
+         LA    R2,FSTAB(R2)                                             00330001
+         OI    0(R2),X'80'             SET ELEMENTARY LOOP              00331001
+*                                                                       00332001
+*        HANDLE SUTAB CHAINING                                          00333001
+*                                                                       00334001
+OPT72    TM    10(R6),FIRSTM           ANY CHAINING ?                   00335001
+         BZ    OPT5                                                     00336001
+         LR    R7,R6                   INITIALIZE CHAIN SEARCH          00337001
+OPT8     LA    R7,14(,R7)              NEXT SUTAB ENTRY                 00338001
+         CLC   11(3,R7),11(R6)         ENTRY IN CHAIN ?                 00339001
+         BNE   OPT8                    NO                               00340001
+         MVN   SUPOS(1),10(R7)         SUBSCRIPT NUMBER                 00341001
+         MVN   *+7(1),10(R6)           SUBSCRIPT NUMBER                 00342001
+         CLI   SUPOS,0                 SUBSCRIPT NUMBER EQUAL ?         00343001
+         BNE   OPT8                    NO                               00344001
+         TM    10(R7),LASTM            LAST ENTRY IN CHAIN ?            00345001
+         BO    OPT9                    YES                              00346001
+         NI    10(R7),OFFM             TURN OFF CHAIN BITS              00347001
+         OI    10(R7),FIRSTM           SET FIRST ENTRY BIT              00348001
+         B     OPT5                                                     00349001
+*                                                                       00350001
+OPT9     NI    10(R7),OFFM             TURN OFF CHAIN BITS              00351001
+         B     OPT5                                                     00352001
+*                                                                       00353001
+OPT10    BAL   R9,OTACHA               CHANGE OPTAB BUFFER              00354001
+         B     OPT4                                                     00355001
+*                                                                       00356001
+TERMIN   C     R8,ZOTAFILL             ANY OPTAB ?                      00357001
+         BNE   TERMINNO                YES                              00358001
+         OI    COMPFLGS+2,NOPT         NO OPTAB PRESENT                 00359001
+         B     TERM1                                                    00360001
+*                                                                       00361001
+TERMINNO C     R8,ZOTMAX               END OF OPTAB BUFFER ?            00362001
+         BNE   TERMIN1                 NO                               00363001
+         BAL   R9,OTACHA               CHANGE OUTPUT BUFFER             00364001
+TERMIN1  MVI   0(R8),X'FF'             INDICATE END OF SUTAB            00365001
+         BAL   R9,OTACHA               WRITE LAST OPTAB RECORD          00366001
+*                                                                       00367001
+         CHECK OWRITE                  CHECK LAST OPTAB RECORD          00368001
+*                                                                       00369001
+         L     R0,AUT3DCB              R0 -> SYSUT3 DCB                 00370001
+*                                                                       00371001
+         CLOSE ((R0),REREAD),TYPE=T    POINT TO BEGINNING OF DATASET    00372001
+*                                                                       00373001
+TERM1    LH    R4,FSNMAX                                                00374001
+         SR    R3,R3                                                    00375001
+         SR    R1,R1                                                    00376001
+TERM12   LA    R1,1(,R1)                                                00377001
+         CLR   R1,R4                   ALL FOR STMT CHECKED ?           00378001
+         BH    TERM15                  YES                              00379001
+         LA    R2,FOR2(R1)                                              00380001
+         CLC   KF0(1),0(R2)            ANY ENCLOSING LOOP ?             00381001
+         BE    TERM12                  NO                               00382001
+         IC    R3,0(R2)                GET NO OF OPTAB ENTRIES          00383001
+         SR    R2,R2                                                    00384001
+         IC    R2,FOR1-1(R3)           IN ENCLOSING LOOP                00385001
+         CL    R2,KF86                 > 85 ?                           00386001
+         BL    TERM12                  NO                               00387001
+         LA    R2,255                  MARK FOR SUCCEDING FS            00388001
+         STC   R2,FOR1(R1)             THAT THIS FS IS ELEMENT          00389001
+         LA    R2,FSTAB(R1)                                             00390001
+         OI    0(R2),X'80'             SET ELEMENTARY LOOP              00391001
+         B     TERM12                                                   00392001
+*                                                                       00393001
+TERM15   L     R0,TABSIZE              LENGTH OF TABLE AREA             00394001
+         L     R1,TSTART                                                00395001
+*                                                                       00396001
+         FREEMAIN R,LV=(0),A=(1)                                        00397001
+*                                                                       00398001
+TERMIN2  TM    COMPFLGS,ERR            ERROR CONDITION ?                00399001
+         BO    TERMERR                 YES                              00400001
+         B     IEX40001                SETUP INITIALIZATION FOR IEX50   00401001
+*                                                                       00402001
+TERMERR  XCTL  EP=IEX51ER2                                              00403001
+*                                                                       00404001
+NOSUTAB  OI    COMPFLGS+2,NOPT         SET NO SUBSCRIPT OPTIMIZATION    00405001
+         B     TERMIN2                                                  00406001
+*                                                                       00407001
+NOSUTAB1 OI    COMPFLGS+2,NOPT         SET NO SUBSCRIPT OPTIMIZATION    00408001
+         B     TERM1                                                    00409001
+*                                                                       00410001
+OTACHA   B     OTACHA2                 FIRST TIME SWITCH                00411001
+*                                                                       00412001
+         CHECK OWRITE                                                   00413001
+*                                                                       00414001
+OTACHA1  L     R0,AUT3DCB              R0 -> SYSUT3 DCB                 00415001
+         L     R2,ZOTAFILL             ADDR OF BUFFER TO WRITE          00416001
+         L     R3,OPTABS               SIZE OF OPTAB BUFFER             00417001
+*                                                                       00418001
+         WRITE OWRITE,SF,(R0),(R2),(R3)                                 00419001
+*                                                                       00420001
+         L     R8,ZOTAWRI              CHANGE OPTAB BUFFERS             00421001
+         MVC   ZOTAWRI(4),ZOTAFILL                                      00422001
+         ST    R8,ZOTAFILL                                              00423001
+         LR    R2,R8                                                    00424001
+         A     R2,OPTABS               BUFFER END ADDR                  00425001
+         ST    R2,ZOTMAX                                                00426001
+         BR    R9                                                       00427001
+*                                                                       00428001
+OTACHA2  MVI   OTACHA+1,X'00'          SET OFF FIRST TIME SWITCH        00429001
+         B     OTACHA1                                                  00430001
+*                                                                       00431001
+*        R11                           START ADDR OF INPUT AREA         00432001
+*        R10                           RECORD COUNT                     00433001
+*        R9                            RECORD IDENTIFICATION            00434001
+*        R8                            RECORD LENGTH                    00435001
+*        R7                            RETURN REGISTER                  00436001
+*                                                                       00437001
+READ     L     R1,AUT3DCB              R1 -> SYSUT3 DCB                 00438001
+         MVI   SULTSTRT+3,X'01'        ADDR FIRST INPUT RECORD          00439001
+*                                                                       00440001
+         POINT (1),SULTSTRT                                             00441001
+*                                                                       00442001
+READ1    L     R2,AUT3DCB              R2 -> SYSUT3 DCB                 00443001
+*                                                                       00444001
+         READ  READR,SF,(R2),(R11),'S'                                  00445001
+*                                                                       00446001
+         CHECK READR                                                    00447001
+*                                                                       00448001
+         C     R9,0(,R11)                                               00449001
+         BNE   READ1                                                    00450001
+         MVC   0(4,R11),SAVETAB        RESTORE OVERLAYED PART           00451001
+         BCT   R10,READ2               MORE RECORDS TO READ ?           00452001
+         BR    R7                      NO                               00453001
+*                                                                       00454001
+READ2    AR    R11,R8                  UPDATE CURRENT PT2               00455001
+         MVC   SAVETAB(4),0(R11)                                        00456001
+         B     READ1                                                    00457001
+*                                                                       00458001
+*        R11                           LENGTH OF TABLE ENTRY            00459001
+*        R10                           CURRENT PTR IN UNSORTED TABLE    00460001
+*        R9                            END OF UNSORTED TABLE            00461001
+*        R15                           RETURN REGISTER                  00462001
+*        R10                           RELATIVE ADDR IN SORTED TAB      00463001
+*        R8                            PTR TO ACTUAL ADDR TAB ENTRY     00464001
+*                                      START ADDR OF SORTED TABLE       00465001
+*        R7                            PTR TO ACTUAL COUNT TAB ENTRY    00466001
+*        R3                            ADDR OF LAST COUNT TAB ENTRY     00467001
+*                                                                       00468001
+SORT     MVC   ZCOSTA(1),KF0           ZERO TABLES                      00469001
+         MVC   ZCOSTA+1(254),ZCOSTA                                     00470001
+         MVC   ZCOSTA+255(255),ZCOSTA                                   00471001
+         MVC   ZADSTA(255),ZCOSTA                                       00472001
+         MVC   ZADSTA+255(255),ZCOSTA                                   00473001
+         L     R10,ZSTAD               CURRENT PTR                      00474001
+*                                                                       00475001
+SORT1    CLI   0(R10),X'FF'            DELETED ENTRY ?                  00476001
+         BE    SORT2                   YES                              00477001
+         SR    R2,R2                   ISOLATE ACTUAL FSN               00478001
+         IC    R2,0(,R10)                                               00479001
+         AR    R2,R2                   FSN * 2                          00480001
+         LH    R3,ZCOSTA(R2)           GET OLD COUNTER                  00481001
+         LA    R3,1(,R3)               INCR                             00482001
+         STH   R3,ZCOSTA(R2)           STORE NEW COUNTER                00483001
+*                                                                       00484001
+SORT2    AR    R10,R11                 ADDR NEXT ENTRY                  00485001
+         CR    R10,R9                  END OF TABLE ?                   00486001
+         BL    SORT1                   NO                               00487001
+*                                                                       00488001
+*        BUILD ADDRESS TABLE                                            00489001
+*                                                                       00490001
+         LH    R2,FSNMAX               GET ADDR OF LAST COUNT ENTRY     00491001
+         AR    R2,R2                                                    00492001
+         LA    R3,ZCOSTA(R2)           LAST ENTRY                       00493001
+         SR    R10,R10                 RELATIVE ADDR IN NEW TABLE       00494001
+         LA    R7,ZCOSTA               CURRENT COUNT TABLE PTR          00495001
+         LA    R8,ZADSTA+2             CURRENT ADDR TABLE PTR           00496001
+SORT3    CR    R7,R3                   LAST ENTRY ?                     00497001
+         BH    SORT4                   YES                              00498001
+         LH    R1,0(,R7)               NUMBER OF ENTRIES                00499001
+         MR    R0,R11                  COMPUTE TABLE LENGTH             00500001
+         AR    R10,R1                  RELATIVE TABLE ADDR              00501001
+         STH   R10,0(,R8)              MAKE ENTRY IN ADDR TABLE         00502001
+         LA    R7,2(,R7)               ADDR NEXT ENTRY                  00503001
+         LA    R8,2(,R8)               ADDR NEXT ENTRY                  00504001
+         B     SORT3                                                    00505001
+*                                                                       00506001
+*        BUILD SORTED TABLE                                             00507001
+*                                                                       00508001
+SORT4    L     R10,ZSTAD               START OF UNSORTED TABLE          00509001
+         L     R8,ZSORTSTA             START OF SORTED TABLE            00510001
+         LR    R2,R11                  INITIALIZE MOVE OF ENTRY         00511001
+         BCTR  R2,0                                                     00512001
+         STC   R2,SORTM+1              STORE LEN IN MVC INSTRUCTION     00513001
+SORT5    CLI   0(R10),X'FF'            DELETED ENTRY ?                  00514001
+         BE    SORT6                   YES                              00515001
+         SR    R2,R2                   ISOLATE FSN                      00516001
+         IC    R2,0(,R10)                                               00517001
+         AR    R2,R2                   FSN * 2                          00518001
+         LH    R3,ZADSTA(R2)           GET RELATIVE ADDR                00519001
+         LR    R0,R3                   UPDATE RELATIVE ADDR             00520001
+         AR    R0,R11                                                   00521001
+         STH   R0,ZADSTA(R2)                                            00522001
+         AR    R3,R8                   GET ADDR IN SORTED TABLE         00523001
+SORTM    MVC   0(0,R3),0(R10)          MOVE ENTRY                       00524001
+SORT6    AR    R10,R11                 GET NEXT ENTRY                   00525001
+         CR    R10,R9                  END OF TABLE ?                   00526001
+         BNE   SORT5                   NO                               00527001
+         BR    R15                                                      00528001
+*                                                                       00529001
+         DC    0F'0'                                                    00530001
+SUTYPE   DC    C'SUTB'                 SUTAB IDENTIFICATION             00531001
+LVTYPE   DC    C'LVTB'                 LVTAB IDENTIFICATION             00532001
+KF0      DC    F'0'                                                     00533001
+KH8      DC    H'8'                                                     00534001
+SUPOS    DC    X'00'                                                    00535001
+         DC    0F'0'                                                    00536001
+FOR1     DC    XL256'00'               FOR STMT COUNT AREA              00537001
+FOR2     DC    XL256'00'               ENCLOSING FS MARK AREA           00538001
+KF86     DC    F'86'                   MAX ENTRIES IN OPTAB             00539001
+FOR4     DC    3H'0'                   WORK AREA FOR GPTAB REC          00540001
+KH1      DC    H'1'                                                     00541001
+*                                                                       00542001
+        TITLE 'IEX40001 - INITIALIZATION OF COMPILATION PHASE, ALGOL F' 00543001
+*                                                                       00544001
+*        CALCULATE AND RESERVE SPACE NEEDED                             00545001
+*                                                                       00546001
+IEX40001 LA    R2,INERR1                                                00547001
+         ST    R2,ERET                 PROVIDE DIRECTORY RETURN ADDR    00548001
+         SR    R2,R2                   INIT LENGTH OF RES AREA          00549001
+         L     R3,SRCE1S               GET LENGTH OF 1ST SOURCE BUFFER  00550001
+         TM    COMPFLGS+2,SPIC         SOURCE PROGRAM IN STORAGE ?      00551001
+         BO    IN16                    YES                              00552001
+         LR    R2,R3                   NO, OBTAIN A SECOND BUFFER       00553001
+IN16     TM    COMPFLGS+2,NOPT         ANY OPTAB ?                      00554001
+         BO    IN17                    NO                               00555001
+         L     R4,OPTABS               OBTAIN LENGTH OF OPTAB BUFFER    00556001
+         AR    R2,R4                   ADD TO TOTAL LENGTH              00557001
+         AR    R2,R4                   ADD LENGTH OF 2ND OPTAB BUFFER   00558001
+IN17     L     R6,OOSTACKS             OBTAIN LENGTH OF OPERATOR STACK  00559001
+         AR    R2,R6                   ADD TO TOTAL LENGTH              00560001
+         LH    R7,LLAT                 OBTAIN LENGTH OF LAT             00561001
+         AR    R2,R7                   ADD TO TOTAL LENGTH              00562001
+         ST    R2,FREEMSIZ             STORE LENGTH OF RESERVED AREA    00563001
+*                                                                       00564001
+         GETMAIN R,LV=(R2)             RESERVE AREA                     00565001
+*                                                                       00566001
+         LA    R5,INERR2                                                00567001
+         ST    R5,ERET                 PROVIDE NEW DIR RETURN ADDR      00568001
+         ST    R1,FREEMADR             STORE ADDR OF RESERVED AREA      00569001
+*                                                                       00570001
+*        LOAD REGISTERS FOR REST OF PHASE                               00571001
+*                                                                       00572001
+         L     R8,IBUF1                                                 00573001
+         ST    R8,SOURCEB              SET FIRST BUFFER AS CURRENT      00574001
+         LR    R10,R1                  GET CORRECT REG FOR OPT ST ADDR  00575001
+         TM    COMPFLGS+2,SPIC         SOURCE PROGRAM IN STORAGE ?      00576001
+         BO    IN18                    YES                              00577001
+         ST    R10,IBUF2               NO, STORE ADDR OF 2ND INPUT BUF  00578001
+         ST    R10,RSRCB               SECOND BUFFER = READ BUFFER      00579001
+         LA    R10,0(R3,R10)           GET ADDR OF NEXT RESERVED AREA   00580001
+IN18     TM    COMPFLGS+2,NOPT         ANY OPTAB ?                      00581001
+         BO    IN19                    NO                               00582001
+         ST    R10,OPBUF1              YES, STORE ADDR OF FIRST OPTBUF  00583001
+         ST    R10,AOPTABE             ADDR FIRST OPTAB ENTRY           00584001
+         ST    R10,OPBUFB              FIRST OPTBUF = CURRENT           00585001
+         LA    R10,0(R4,R10)           GET ADDR OF SECOND OPTAB BUFFER  00586001
+         ST    R10,OPBUF2              STORE        -''-                00587001
+         ST    R10,ROPTB               2ND OPTBUF = READ BUFFER         00588001
+         LA    R10,0(R4,R10)           GET ADDR OF OPERATOR STACK       00589001
+IN19     LA    R9,0(R6,R10)            GET ADDR OF LAT                  00590001
+         ST    R9,LATAB                STORE IT                         00591001
+         BCTR  R9,0                    GET ADDR OF OPERAND STACK        00592001
+         L     R6,PRPT                 PRPOINTER                        00593001
+*                                                                       00594001
+*        INITIALIZE WORKAREA FOR REST OF PHASE                          00595001
+*                                                                       00596001
+         TM    COMPFLGS+2,NOPT         ANY OPTAB ?                      00597001
+         BZ    IN3A                    YES                              00598001
+         LA    R4,MAXFSN                                                00599001
+         ST    R4,AOPTABE              NO, STORE ADDR OF MAX FS NUMBER  00600001
+IN3A     LA    R4,SUTABC-9                                              00601001
+         ST    R4,SUTABCA              INIT LAST USED SUTAB ENTRY       00602001
+         LA    R4,IOTAB                                                 00603001
+         LA    R3,GPBN                 COMPUTE LENGTH OF AREA WITH 0    00604001
+         SR    R3,R4                                                    00605001
+         STC   R3,IN3B+1               STORE IN MOVE INSTRUCTION        00606001
+         MVI   0(R4),0                                                  00607001
+IN3B     MVC   1(0,R4),0(R4)           MOVE ZEROES                      00608001
+         MVI   MAXFSN,X'FF'            INSERT MAX FS NUMBER             00609001
+         MVI   CII+1,X'07'                                              00610001
+         MVI   CIR+1,X'06'                                              00611001
+         MVI   CLEARDIS,X'F0'                                           00612001
+         MVI   ONEENTRY+1,X'08'        INSERT VALUES FOR LONG PREC      00613001
+         MVC   MAXOVERF(2),LONG                                         00614001
+         TM    COMPFLGS,LNG            LONG PRECISION ?                 00615001
+         BO    IN3                     YES, BRANCH                      00616001
+         MVI   ONEENTRY+1,X'04'        SHORT, CHANGE VALUES             00617001
+         MVI   PRECMASK,X'10'                                           00618001
+         MVC   MAXOVERF(2),SHORT                                        00619001
+IN3      MVI   GPBN+1,X'FF'                                             00620001
+         MVC   SEMCNT,KH0              ZERO SEMICOLON COUNTER           00621001
+*                                                                       00622001
+*        INITIALIZE OPERATOR STACK                                      00623001
+*                                                                       00624001
+         MVI   0(R10),X'25'            INSERT OPERATOR ALPHA            00625001
+*                                                                       00626001
+*        INITIALIZATION OF LABEL ADDRESS TAB                            00627001
+*                                                                       00628001
+         L     R2,LATAB                                                 00629001
+         MVI   0(R2),0                 ZERO BEGINNING OF LAT            00630001
+         MVC   1(LATBEG-1,R2),0(R2)                                     00631001
+         LA    1,15                    ZERO                             00632001
+         LA    11,79(,R2)                   REST                        00633001
+TSTZER   MVC   1(256,11),0(11)                   OF                     00634001
+         LA    11,256(,11)                            LAT               00635001
+         BCT   1,TSTZER                                   FOR           00636001
+         MVC   1(176,11),0(11)                                 TEST     00637001
+         LA    R3,LATNR                                                 00638001
+IN4      MVI   0(R2),X'80'             TURN ON FIRST BIT IN LAT ENTRY   00639001
+         LA    R2,4(,R2)               STEP ADDR                        00640001
+         BCT   R3,IN4                  HANDLE NEXT ENTRY IF ANY         00641001
+*                                                                       00642001
+*        START READ IN OF SOURCE PROGRAM, IF NECESSARY                  00643001
+*                                                                       00644001
+         TM    COMPFLGS+2,SPIC         SOURCE PROGRAM IN STORAGE ?      00645001
+         BZ    IN6                     NO, NO BRANCHES WILL BE TAKEN    00646001
+         OI    IN6+1,X'F0'             YES, ALL BRANCHES WILL BE TAKEN  00647001
+         OI    IN9+1,X'F0'                                              00648001
+         OI    IN14+1,X'F0'                                             00649001
+*                                                                       00650001
+IN6      NOP   IN22                    BRANCH IF SOURCE PROG IN CORE    00651001
+         L     R3,AUT2DCB              R3 -> SYSUT2 DCB                 00652001
+*                                                                       00653001
+         READ  SRC1,SF,(3),(8)         READ FIRST SOURCE RECORD         00654001
+*                                                                       00655001
+IN22     BCTR  R8,0                    INIT SOURCE POINTER              00656001
+*                                                                       00657001
+*        CONSTRUCT PBTAB3                                               00658001
+*                                                                       00659001
+         LA    R2,PBTAB2               START ADDR OF PBTAB2 IN WORKAREA 00660001
+         LA    R5,PBTAB3               START ADDR OF PBTAB3 IN WORKAR   00661001
+         LH    R4,PBN                  GET NUMBER OF PRG BLOCKS         00662001
+         LA    R4,1(,R4)                                                00663001
+IN8      MVC   0(2,R5),0(R2)           MOVE ONE PBTAB2 ENTRY            00664001
+         MVC   2(2,R5),KH0             ZERO REST OF ENTRY               00665001
+         LA    R2,2(,R2)               STEP ADDRS                       00666001
+         LA    R5,4(,R5)                                                00667001
+         BCT   R4,IN8                  MOVE NEXT IF NOT ALL MOVED       00668001
+*                                                                       00669001
+*        CHECK READ OF FIRST SOURCE RECORD IF NECESSARY                 00670001
+*                                                                       00671001
+IN9      NOP   IN10                    BRANCH IF SOURCE PROG IN CORE    00672001
+*                                                                       00673001
+         CHECK SRC1                                                     00674001
+*                                                                       00675001
+IN10     LA    R2,1                    INIT RECORD COUNT                00676001
+         STC   R2,NUMBBL               STORE IT                         00677001
+*                                                                       00678001
+*        START READING OF OPTAB                                         00679001
+*                                                                       00680001
+         TM    COMPFLGS+2,NOPT         OPTAB EMPTY ?                    00681001
+         BO    IN14                    YES, BYPASS READING              00682001
+         LA    R2,IN14                                                  00683001
+         ST    R2,EODUT3               GIVE ADDR OF EOD RTN TO DIR      00684001
+         L     R2,OPBUF1               GET ADDR OF FIRST BUFFER         00685001
+         L     R4,AUT3DCB              R4 -> SYSUT3 DCB                 00686001
+*                                                                       00687001
+IN12     READ  OPTB1,SF,(4),(2),'S'    READ FIRST RECORD                00688001
+*                                                                       00689001
+         CHECK OPTB1                                                    00690001
+*                                                                       00691001
+IN13     NOP   IN14                    BRANCH AFTER SECOND CHECK        00692001
+         L     R2,OPBUF2               GET ADDR OF SECOND BUFFER        00693001
+         OI    IN13+1,X'F0'                                             00694001
+         B     IN12                    READ SECOND RECORD               00695001
+*                                                                       00696001
+*        READ SECOND SOURCE RECORD IF ANY                               00697001
+*                                                                       00698001
+IN14     NOP   IN15                    BRANCH IF SOURCE PROGRAM IN CORE 00699001
+         LA    R2,IN15                                                  00700001
+         ST    R2,EODUT2               GIVE ADDR OF EOD RTN TO DIR      00701001
+         L     R2,IBUF2                GET ADDR OF 2ND BUFFER           00702001
+*                                                                       00703001
+         READ  SRC2,SF,(3),(2)         READ 2ND RECORD                  00704001
+*                                                                       00705001
+         CHECK SRC2                                                     00706001
+*                                                                       00707001
+IN15     NI    COMPFLGS+2,255-NOSC     SET SEMICOLON COUNTER VALID FLAG 00708001
+*                                                                       00709001
+*        XCTL TO NEXT LOAD MODULE                                       00710001
+*                                                                       00711001
+         XCTL  EP=IEX50000                                              00712001
+*                                                                       00713001
+*        DIRECTORY RETURN BEFORE GETMAIN                                00714001
+*                                                                       00715001
+INERR1   XCTL  EP=IEX51ER2                                              00716001
+*                                                                       00717001
+*        DIRECTORY RETURN AFTER GETMAIN                                 00718001
+*                                                                       00719001
+INERR2   XCTL  EP=IEX51ER1                                              00720001
+*                                                                       00721001
+*        CONSTANTS                                                      00722001
+*                                                                       00723001
+LLAT     DC    H'4096'                 LENGTH OF LABEL ADDR TABLE       00724001
+SHORT    DC    H'4092'                 TO CHECK OBJ TIME STACK OVFLOW   00725001
+LONG     DC    H'4088'                              -''-                00726001
+*                                                                       00727001
+         LTORG                                                          00728001
+*                                                                       00729001
+WORKAREA DSECT                                                          00730001
+*                                                                       00731001
+         COPY  WORKAREA                                                 00732001
+*                                                                       00733001
+         ORG   SYSUT1                                                   00734001
+*                                                                       00735001
+FSNMAX   DS    H                                                        00736001
+LVCOUNT  DS    H                                                        00737001
+SUCOUNT  DS    H                                                        00738001
+ZLEVEN   DS    F                                                        00739001
+ZSUTEN   DS    F                                                        00740001
+ZCOSTA   DS    255H                    SORT COUNT TABLE                 00741001
+ZADSTA   DS    255H                    SORT ADDR TABLE                  00742001
+TSTART   DS    F                       START OF TABLE AREA              00743001
+SAVETAB  DS    F                       AREA TO SAVE TABLE END           00744001
+ZSTAD    DS    F                       START ADDR OF UNSORTED TABLE     00745001
+ZSORTSTA DS    F                       START ADDR OF SORTED TABLE       00746001
+ZSUDAD   DS    F                       START OF SORTED SUTAB            00747001
+ZSUDEN   DS    F                       END ADDR OF SORTED SUTAB         00748001
+ZLESTA   DS    F                       START ADDR OF SORTED LUTAB       00749001
+ZOTAFILL DS    F                       OPTAB WORK BUFFER ADDR           00750001
+ZOTAWRI  DS    F                       OPTAB WRITE BUFFER ADDR          00751001
+ZOTMAX   DS    F                       END OF OUTPUT BUFFER IN USE      00752001
+TABSIZE  DS    F                       SIZE OF TABLE AREA               00753001
+*                                                                       00754001
+*        AREA USED BY COMPILATION PHASE                                 00755001
+*                                                                       00756001
+         ORG   SYSUT1                                                   00757001
+*                                                                       00758001
+RETADR   DS    17F                     SAVE AREA                        00759001
+PLACE14  DS    F                          -''-                          00760001
+RUTI     DS    9F                      GPR CONTROL                      00761001
+RUTR     DS    4F                      FLREG CONTROL                    00762001
+GPROLN   DS    H                       LABEL NR OF OBJ PRG ENTRY POINT  00763001
+KONSUM   DS    H                       WORKPLACE                        00764001
+WORKPL   DS    F                       WORKPLACE                        00765001
+IBUF1    EQU   SRCE1ADD                ADDR OF FIRST SOURCE BUFFER      00766001
+IBUF2    DS    A                         -''  SECOND    -''-            00767001
+SOURCEB  DS    A                         -''  CURRENT   -''-            00768001
+RSRCB    DS    A                         -''  READ      -''-            00769001
+OPBUF1   DS    A                       ADDR OF FIRST OPTAB BUFFER       00770001
+OPBUF2   DS    A                         -''-  SECOND    -''-           00771001
+OPBUFB   DS    A                         -''-  CURRENT   -''-           00772001
+ROPTB    DS    A                         -''-  READ      -''-           00773001
+AOPTABE  DS    A                       ADDR OF CURRENT OPTAB ENTRY      00774001
+LATAB    DS    A                       ADDR OF LABEL ADDR TABLE         00775001
+APBTAB4  EQU   LATAB                   ADDR OF PBTAB4                   00776001
+SUTABCA  DS    A                       ADDR OF LAST USED SUTAB ENTRY    00777001
+STRETURN DS    F                       RETURN ADDR                      00778001
+FREEMADR DS    A                       ADDR FOR FREEMAIN IN 50000       00779001
+FREEMSIZ DS    F                       SIZE          -''-               00780001
+*                                                                       00781001
+PBTAB3   DS    1024C                   PROGRAM BLOCK TABLE, 3RD VERS    00782001
+*                                                                       00783001
+IOTAB    DC    18X'00'                 LIST OF DATA SETS                00784001
+CII      DC    H'0'                    REGISTER CONTROL                 00785001
+CIR      DC    H'0'                          -''-                       00786001
+RII      DC    H'0'                          -''-                       00787001
+RIR      DC    H'0'                          -''-                       00788001
+OPDPBN   DC    H'0'                    PROGRAM BLOCK NR (BYTE 2 OF OPD  00789001
+OPDADR   DC    H'0'                    BYTES 3 AND 4 OF OPERAND         00790001
+OPDLN    DC    H'0'                    LABEL NUMBER TIMES FOUR          00791001
+KH0      DC    H'0'                    ZEROES                           00792001
+CFSN     DC    X'00'                   CURRENT FS NUMBER                00793001
+MAXFSN   DC    X'FF'                   MAX FS NUMBER                    00794001
+CLEARDIS DC    X'F000'                 FOR CLEARING OF DISPLACEM PART   00795001
+ONEENTRY DC    H'4'                    SHORT, FOR INCR OF OT STACK PTR  00796001
+         ORG   ONEENTRY                                                 00797001
+         DC    H'8'                    LONG            -''-             00798001
+PRECMASK DC    X'10'                   SHORT, TO MODIFY INSTRUCTIONS    00799001
+         ORG   PRECMASK                                                 00800001
+         DC    X'00'                   LONG            -''-             00801001
+NUMBBL   DC    X'00'                   RECORD COUNTER                   00802001
+         DS    H                                                        00803001
+SPBNST   DC    H'0'                    CURRENT PBN                      00804001
+         DS    H                                   AND DISPLACEMENT     00805001
+GPBN     DC    H'255'                  GLOBAL DSA CONTROL               00806001
+MAXOVERF DC    H'4092'                 SHORT, TO CHECK OT STACK OVERFL  00807001
+         ORG   MAXOVERF                                                 00808001
+         DC    H'4088'                 LONG            -''-             00809001
+HALFW    DS    H                       WORKPLACE                        00810001
+USPEI2   DS    H                       FOR ARRAY DECLA-                 00811001
+USPEI4   DS    H                                       RATION HANDLING  00812001
+WPLACE   DS    H                       FOR INSTRUCTION GENERATION       00813001
+XPLACE   DS    H                                                        00814001
+YPLACE   DS    H                                                        00815001
+UPLACE   DS    H                                                        00816001
+VPLACE   DS    C                                   -''-                 00817001
+STRDNAME DS    5C                      TO STORE OPERAND                 00818001
+CBVTAB   DS    48C                     CALLED-BY-VALUE TABLE            00819001
+SUTABC   DS    768C                    FOR SUBSCRIPT OPTIMIZATION       00820001
+         ORG   SUTABC                                                   00821001
+DSTAB    DS    608C                    DATA SET TABLE                   00822001
+*                                                                       00823001
+*        CHARACTER EQUATES                                              00824001
+*                                                                       00825001
+         IEXCHAR                                                        00826001
+*                                                                       00827001
+*        REGISTER EQUATES                                               00828001
+*                                                                       00829001
+         IEZREGS                                                        00830001
+*                                                                       00831001
+         END   IEX40000                                                 00832001

@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 export MODE_LAB="$temp/Test State"
-jar=ESA390-0.82.9.jar
-test "$(sh cli.sh RELEASE)" = 0.82.9
+jar=ESA390-0.83.1.jar
+test "$(sh cli.sh RELEASE)" = 0.83.1
 java -cp "$jar" clojure.main -e '
 (require (quote [esa390.lab :as lab]) (quote [esa390.cp :as cp]))
 (with-open [h (cp/open! (lab/create! (System/getenv "MODE_LAB")))]

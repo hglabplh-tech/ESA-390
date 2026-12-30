@@ -1,0 +1,134 @@
+*                                                                       00001001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
+*                                                                       00003001
+*        STATUS - LEVEL 2.1                                             00004001
+*                                                                       00005001
+*********************************************************************** 00006001
+*                                                                       00007001
+*        COMMON DATA AREA                                               00008001
+*                                                                       00009001
+*        FSAREA                                                         00010001
+*                                                                       00011001
+*********************************************************************** 00012001
+*                                                                       00013001
+*        DATA THAT IS IMMEDIATELY ACCESSIBLE TO ALL                     00014001
+*        MODULES DURING THE EXECUTION                                   00015001
+*                                                                       00016001
+*        ADDRESSED BY MEANS OF R13 OR (FOR THE LIBRARY                  00017001
+*        SUBROUTINES) BY R12                                            00018001
+*                                                                       00019001
+FSAREA   EQU   *                                                        00020001
+*                                                                       00021001
+*        SAVE AREAS                                                     00022001
+*                                                                       00023001
+         DS    18F                     STANDARD SAVE AREA               00024001
+ASAVE    EQU   *-FSAREA                ALTERNATE SAVE AREA USED BY      00025001
+         DS    18F                     CERTAIN SUBROUTINES              00026001
+*                                                                       00027001
+*        MISCELLANEOUS WORK AREAS AND CONSTANTS                         00028001
+*                                                                       00029001
+FCTVALST EQU   *-FSAREA                TEMPORARY STORAGE FOR            00030001
+         DS    D                       FUNCTION VALUES                  00031001
+ASTLOC   EQU   *-FSAREA                DISPL FOR ADDR OF STAND LOCTN    00032001
+         DC    A(FSAREA+FCTVALST)                                       00033001
+BRRST    EQU   *-FSAREA                TEMPORARY SAVE REG BRR           00034001
+HW       EQU   BRRST                   TEMPORARY HALFWORD STORAGE       00035001
+         DS    F                                                        00036001
+PROLREG  EQU   *-FSAREA                STORAGE FOR PBT AND LAT WHEN     00037001
+         DS    2A                      A PROCEDURE IS FORMAL PARAM      00038001
+*                                                                       00039001
+*        HALFWORD CONTAINING PBN OF CALLED BLOCK IN SECOND BYTE         00040001
+*                                                                       00041001
+         DS    0H                                                       00042001
+         DC    X'00'                                                    00043001
+PROLPBN  EQU   *-FSAREA                STORAGE FOR CALLED PBN           00044001
+         DC    X'00'                                                    00045001
+EIGHT    EQU   *-FSAREA                CONST FOR REDUCING RAS           00046001
+         DC    H'8'                                                     00047001
+*                                                                       00048001
+         DS    0F                                                       00049001
+ADSTAB   EQU   *-FSAREA                ADDR OF DSTABLE                  00050001
+         DS    A                       IN THE OBJECT PROGRAM            00051001
+ANOTTAB  EQU   *-FSAREA                ADDR OF NOTE TABLE               00052001
+         DS    A                       (INSERTED BY THE OPEN ROUTINE)   00053001
+*                                                                       00054001
+IHIFSAST EQU   *                                                        00055001
+PGOPSW   EQU   *-FSAREA                PROGRAM CHECK OLD PSW            00056001
+         DS    2F                                                       00057001
+FSAPICA  EQU   *-FSAREA                OLD PICA ADDR                    00058001
+         DC    F'0'                                                     00059001
+SCRCS    EQU   *-FSAREA                SEMICOLON NUMBER                 00060001
+         DS    H                                                        00061001
+DTSW     EQU   *-FSAREA                OPTION SWITCHES                  00062001
+OPTSW    EQU   DTSW                                                     00063001
+         DC    X'00'                   DUMP-80, TRACE-40, SHORT-20      00064001
+FSAERCOD EQU   *-FSAREA                ERROR CODE FOR ERROR ROUTINE     00065001
+         DS    C                                                        00066001
+*                                                                       00067001
+*        RETURN ADDRESS STACK POINTERS DO NOT CHANGE ORDER              00068001
+*                                                                       00069001
+         DS    0F                                                       00070001
+IHIFSARS EQU   *                                                        00071001
+RASSTART EQU   *-FSAREA                ADDR OF FIRST ENTRY IN RAS-8     00072001
+         DS    F                                                        00073001
+RASPT    EQU   *-FSAREA                RAS POINTER FROM TOP             00074001
+         DS    F                                                        00075001
+RASEND   EQU   *-FSAREA                ADDR OF LAST  ENTRY IN RAS+8     00076001
+         DS    F                                                        00077001
+RASPB    EQU   *-FSAREA                RAS POINTER FROM BOTTOM          00078001
+         DS    F                                                        00079001
+*                                                                       00080001
+*        LIST OF BRANCH INSTRUCTIONS TO COMMONLY USED SUBROUTINES       00081001
+*                                                                       00082001
+BRLIST   DS    0F                                                       00083001
+CAP1     EQU   *-FSAREA                FIRST PART CAPS                  00084001
+         NOP   0                                                        00085001
+CAP2     EQU   *-FSAREA                SECOND PART CAPS                 00086001
+         NOP   0                                                        00087001
+PROLOGP  EQU   *-FSAREA                PROLOGUE FORMAL PARAMETER ENTRY  00088001
+PROLOGFP EQU   PROLOGP                                                  00089001
+         NOP   0                                                        00090001
+PROLOG   EQU   *-FSAREA                PROLOGUE PROGRAM USUAL ENTRY     00091001
+         NOP   0                                                        00092001
+RETPROG  EQU   *-FSAREA                DISPLACEMENT RETURN PROGRAM      00093001
+         NOP   0                                                        00094001
+EPILOGP  EQU   *-FSAREA                EPILOGUE PROGRAM,PROCEDURE ENTRY 00095001
+         NOP   0                                                        00096001
+EPILOGB  EQU   *-FSAREA                EPILOGE PROGRAM,BETA-BLOCK ENTRY 00097001
+         NOP   0                                                        00098001
+EPILPR3  EQU   *-FSAREA                EPILOGUE PROGRAM ENTRY 3         00099001
+         NOP   0                                                        00100001
+CSWE1    EQU   *-FSAREA                FIRST PART CSWES                 00101001
+         NOP   0                                                        00102001
+CSWE2    EQU   *-FSAREA                SECOND PART CSWES                00103001
+         NOP   0                                                        00104001
+LOADPP   EQU   *-FSAREA                LOAD PRECOMPILED PROC ROUTINE    00105001
+         NOP   0                                                        00106001
+TRACE    EQU   *-FSAREA                                                 00107001
+         MVC   0(0),0                                                   00108001
+         NOP   0                                                        00109001
+         NOP   0                                                        00110001
+TERMNTE  EQU   *-FSAREA                NORMAL TERMINATION EXIT          00111001
+         NOP   0                                                        00112001
+BCR      EQU   *-FSAREA                                                 00113001
+         BCR   0,0                     VARIABLE CONDITIONAL BRANCH      00114001
+GETMSTO  EQU   *-FSAREA                                                 00115001
+         NOP   0                                                        00116001
+*                                                                       00117001
+VALUCALL EQU   *-FSAREA                                                 00118001
+         NOP   0                                                        00119001
+IORLST   EQU   *-FSAREA                                                 00120001
+         NOP   0                                                        00121001
+*                                                                       00122001
+FSAERR   EQU   X'1CC'                  DISPL  FOR ERROR LIST            00123001
+*                                                                       00124001
+*        DISPLACEMENTS FOR CERTAIN ERROR EXITS IN FSA                   00125001
+*                                                                       00126001
+OUTOFB   EQU   FSAERR+4*16                                              00127001
+NUMBIND  EQU   FSAERR+4*19                                              00128001
+ARRAYBD  EQU   FSAERR+4*15                                              00129001
+ERROR40  EQU   FSAERR+4*40                                              00130001
+OERR22   EQU   FSAERR+4*22                                              00131001
+ENDLESL  EQU   FSAERR+4*17                                              00132001
+OERR21   EQU   FSAERR+4*21                                              00133001
+*                                                                       00134001

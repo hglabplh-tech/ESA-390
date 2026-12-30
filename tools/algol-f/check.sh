@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: sh check.sh /path/ESA390-0.82.9.jar "/path/New Archive.zip" NEW_WORK_DIR
+# Usage: sh check.sh /path/ESA390-0.83.1.jar "/path/New Archive.zip" NEW_WORK_DIR
 # This is a dependency and assembly probe. Runs the guest compiler under the ESA monitor.
 set -eu
 umask 077
@@ -26,6 +26,7 @@ for m in FSAREA DSTABLE; do cp "$3/src/$m.mac" "$3/syslib/$m"; done
 cd "$3"
 mkdir expanded
 python3 "$here/inventory.py" src
+python3 "$here/fix_for.py" src/IEX50002.asm
 java -Xmx1g -cp "$jar" clojure.main "$here/probe.clj" src objects expanded >probe.txt
 cat probe.txt
 python3 "$here/verify.py" .

@@ -1,0 +1,1946 @@
+X50      TITLE 'IEX50 - COMPILATION PHASE, ALGOL F'                     00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00003001
+*                                                                       00004001
+*        FUNCTION/OPERATION -                                           00005001
+*        THIS MODULE PERFORMS THE REAL TRANSLATION OF THE SOURCE        00006001
+*        PROGRAM INTO SYSTEM/360 INSTRUCTIONS. THE SOURCE               00007001
+*        PROGRAM IS AT MODIFICATION LEVEL 2 AND CONSISTS OF A           00008001
+*        SEQUENCE OF ONE BYTE OPERATORS AND FIVE BYTE OPERANDS,         00009001
+*        WHICH IS SCANNED SEQUENTIALLY. THE STATUS OF RECOGNITION       00010001
+*        OF THE SOURCE PROGRAM IS DESCRIBED BY -                        00011001
+*        1. A SEQUENCE OF CONTEXTS (SEE BELOW)                          00012001
+*        2. A SEQUENCE OF STACKED OPERATORS (THE OPERATOR STACK)        00013001
+*                                                                       00014001
+*        THE ACTION OF THE COMPILER IS DETERMINED BY THE                00015001
+*        OPERATOR PAIR STACK-SOURCE OPERATOR AND THE CURRENT            00016001
+*        CONTEXT. THE OPERATOR PAIR DETERMINES AN ELEMENT IN A          00017001
+*        DECISION MATRIX, WHICH IS DETERMINED BY THE CONTEXT. THE       00018001
+*        MATRIX ELEMENTS REPRESENT ADDRESSES OF THE COMPILER            00019001
+*        PROGRAMS, WHICH PERFORM THE ACTIONS REQUESTED BY ALL           00020001
+*        POSSIBLE OPERATOR PAIRS.                                       00021001
+*                                                                       00022001
+*        THERE ARE THREE CONTEXTS, PROGRAM, STATEMENT, AND              00023001
+*        EXPRESSION CONTEXT, AND THE CURRENT CONTEXT IS INDICATED       00024001
+*        BY A REGISTER. SWITCHING ING FROM ONE CONTEXT TO               00025001
+*        ANOTHER IS IN MOST CASES DETERMINED BY THE STACK-SOURCE        00026001
+*        OPERATOR PAIR, IE THE COMPILER PROGRAM ACTIVATED JUST          00027001
+*        PERFORMS THE CHANGE OF CONTEXT, BUT IN A FEW CASES THE         00028001
+*        SOURCE OPERATOR ALONE DETERMINES THE NEW CONTEXT. IN           00029001
+*        THIS LATTER CASE THE OPERATOR IS STACKED TOGETHER WITH A       00030001
+*        CONTEXT OPERATOR, INDICATING THE PRECEDING CONTEXT.            00031001
+*                                                                       00032001
+*        BESIDES THE COMPILER PROGRAMS THERE ARE OTHER ROUTINES         00033001
+*        PROVIDING DIFFERENT SERVICES. THE MOST IMPORTANT ARE           00034001
+*        (THOSE MARKED WITH * ARE USED AS SUBROUTINES BY THE            00035001
+*        COMPILER PROGRAMS) -                                           00036001
+*                                                                       00037001
+*        SUBSTART - SCAN TO NEXT OPERATOR IN SOURCE PROGRAM             00038001
+*        COMP     - CHOOSE COMPILER PROGRAM AND BRANCH                  00039001
+*        JBUFFER  - READ A NEW SOURCE PROGRAM RECORD                    00040001
+*       *NXTOPT   - GET NEXT ENTRY OF OPTAB                             00041001
+*       *SERR     - GENERATE AN ERROR PATTERN                           00042001
+*        CPEND    - NORMAL TERMINATION                                  00043001
+*        CPERRI   - ABNORMAL TERMINATION                                00044001
+*       *GENERATE - GENERATE TXT AND RLD RECORDS                        00045001
+*                                                                       00046001
+*        A COMPILER PROGRAM IS ALWAYS FOLLOWED BY SUBSTART OR COMP      00047001
+*        OR A BRANCH TO ANOTHER COMPILER PROGRAM                        00048001
+*                                                                       00049001
+*        THE MODULE CONSISTS OF SEVEN CONTROL SECTIONS                  00050001
+*        IEX50000 - INITIALIZATION AND SUBROUTINES                      00051001
+*        IEX50001 - DECISION MATRIXES                                   00052001
+*        IEX50002 - COMPILER PROGRAMS HANDLING FOR STATEMENTS           00053001
+*                   AND SUBSCRIPT OPTIMIZATION                          00054001
+*        IEX50003 - COMPILER PROGRAMS HANDLING BEGIN AND END OF         00055001
+*                   COMPOUND STATEMENTS AND BLOCKS, PROCEDURE           00056001
+*                   DECLARATIONS, ARRAY DECLARATIONS, SWITCH            00057001
+*                   DECLARATIONS, GOTO STATEMENTS, SUBSCRIPTED          00058001
+*                   VARIABLES AND SWITCH DESIGNATORS, SEMICOLON         00059001
+*                   COUNTER                                             00060001
+*        IEX50004 - COMPILER PROGRAMS HANDLING ASSIGNMENTS,             00061001
+*                   PROCEDURE CALLS, STANDARD PROCEDURE CALLS           00062001
+*        IEX50005 - COMPILER PROGRAMS HANDLING ERRONEOUS CASES,         00063001
+*                   BOOLEAN OPERATIONS, ARITHMETIC MINUS, IF,           00064001
+*                   THEN, ELSE                                          00065001
+*        IEX50006 - COMPILER PROGRAM HANDLING ARITHMETICAL              00066001
+*                   OPERATIONS                                          00067001
+*                                                                       00068001
+*        ENTRY POINT -                                                  00069001
+*        IEX50000 - COMPILATION PHASE XCTL EP=IEX50                     00070001
+*        THE MODULE IS ENTERED FROM IEX40                               00071001
+*                                                                       00072001
+*        INPUT -                                                        00073001
+*        THE SOURCE PROGRAM IS READ FROM SYSUT2                         00074001
+*        OPTAB IS READ FROM SYSUT3                                      00075001
+*                                                                       00076001
+*        OUTPUT -                                                       00077001
+*                                                                       00078001
+*        THE MAIN PART OF THE OBJECT MODULE IS OUTPUT TO SYSLIN         00079001
+*        AND/ OR SYSPUNCH IF THE OPTIONS 'LOAD' AND/OR 'DECK' ARE       00080001
+*        SPECIFIED                                                      00081001
+*                                                                       00082001
+*        EXTERNAL ROUTINES - N/A                                        00083001
+*                                                                       00084001
+*        EXIT - NORMAL -                                                00085001
+*        IF NO TERMINATING ERROR HAS OCCURRED, CONTROL IS GIVEN         00086001
+*        TO THE TERMINATING MODULE BY MEANS OF XCTL EP=IEX51000         00087001
+*                                                                       00088001
+*        EXIT - ERROR -                                                 00089001
+*        IF A TERMINATING ERROR HAS OCCURED, CONTROL IS GIVEN TO        00090001
+*        THE TERMINATING MODULE BY MEANS OF XCTL EP=IEX51ER1            00091001
+*                                                                       00092001
+*        TABLES/WORKAREAS -                                             00093001
+*        SCPTAB  - COMPILER PROGRAM ADDR TABLE USED BY ROUTINE          00094001
+*                  COMP                                                 00095001
+*        TXTT    - INFORMATION FOR TXT RECORDS USED BY ROUTINE          00096001
+*                  GENERATE                                             00097001
+*        RLDT    - INFORMATION FOR RLD RECORDS USED BY ROUTINE          00098001
+*                  GENERATE                                             00099001
+*        DECAREA - DECISION MATRIXES USED BY ROUTINE COMP               00100001
+*                                                                       00101001
+*        THE PART OF COMMON WORKAREA STARTING AT SYSUT1 IS              00102001
+*        INITIALIZED BY THE PRECEDING LOAD MODULE AND USED BY           00103001
+*        THIS AND THE NEXT LOAD MODULE                                  00104001
+*                                                                       00105001
+*        THIS MODULE IS ONLY INTENDED TO BE EXECUTED IN                 00106001
+*        CONNECTION WITH THE OTHER MODULES OF THE ALGOL COMPILER        00107001
+*        IN PARTICULAR IT REQUIRES THE COMMON WORKAREA                  00108001
+*                                                                       00109001
+IEX50000 CSECT                                                          00110001
+*                                                                       00111001
+*        R6                            REL ADDR IN OBJ PROGRAM          00112001
+*        R7                            DISP IN OBJECT TIME STACK        00113001
+*        R8                            SOURCE PROGRAM POINTER           00114001
+*        R9                            OPERAND STACK POINTER            00115001
+*        R10                           OPERATOR STACK POINTER           00116001
+*        R11                           INDICATES CURRENT CONTEXT        00117001
+*        R12                           BASE ADDR OF COMP PROGRAMS       00118001
+*                                                                       00119001
+*        OBJECT TIME REGISTER DEFINITIONS                               00120001
+*                                                                       00121001
+FPR0     EQU   0                       *                                00122001
+FPR2     EQU   2                       *                                00123001
+GPRA     EQU   3                       *   VARIABLE USE                 00124001
+GPRB     EQU   5                       *                                00125001
+GPRC     EQU   6                       *                                00126001
+ADR      EQU   8                       FOR TRANSFER OF ADDRS            00127001
+CDSA     EQU   10                      ADDRS CURRENT DSA                00128001
+GDSA     EQU   9                       ADDRS GLOBAL DSA                 00129001
+PBT      EQU   11                      ADDRS PROGRAM BLOCK TABLE        00130001
+LAT      EQU   12                      ADDRS LABEL ADDR TABLE (LAT)     00131001
+FSA      EQU   13                      ADDRS FIXED STORAGE AREA         00132001
+ENTRY    EQU   15                      ENTRY PT OF LIBRARY SUBRTNS      00133001
+BRR      EQU   15                      LINK REGISTER                    00134001
+*                                                                       00135001
+*        INITIALIZATION                                                 00136001
+*                                                                       00137001
+*        THIS ROUTINE PERFORMS THE REMAINING INITIALIZATION             00138001
+*        THE MAIN PART IS MADE IN IEX40001                              00139001
+*                                                                       00140001
+         IEXENTRY 'IEX50000 LEVEL 2.1 &SYSDATE &SYSTIME'                00141001
+*                                                                       00142001
+         USING IEX50000,R15            USE ENTRY POINT REG AS BASE      00143001
+         USING WORKAREA,R13                                             00144001
+         LA    R5,SUBSTART             LOAD BASE REG FOR SUBSTART       00145001
+         DROP  R15                                                      00146001
+         USING SUBSTART,R5                                              00147001
+         LA    R4,CPERR1               PROVIDE DIRECTORY                00148001
+         ST    R4,ERET                 RETURN ADDR                      00149001
+         L     R11,DECAADD             LOAD ADDR OF CCT                 00150001
+         LA    R4,JB3                  PROVIDE                          00151001
+         ST    R4,EODUT2               EOD ADDR                         00152001
+         LA    R4,NX4                  FOR UT2                          00153001
+         ST    R4,EODUT3               AND UT3                          00154001
+         CNOP  0,8                                                      00155001
+*                                                                       00156001
+*        START OF SUBROUTINE POOL                                       00157001
+*                                                                       00158001
+*        SCAN SOURCE INPUT TO NEXT OPERATOR                             00159001
+*                                                                       00160001
+SUBSTART NI    COMPFLGS,255-OPERAND    OPERAND FLAG OFF                 00161001
+ABC1     CLI   1(R8),XFZETA            TEST SOURCE                      00162001
+         BL    ABD3                    OPERATOR                         00163001
+         BH    ABD1                    OPERAND                          00164001
+         BAL   R4,JBUFFER              BUFFER CHANGE                    00165001
+         B     ABC1                    CONTINUE                         00166001
+*                                                                       00167001
+ABD3     LA    R8,1(,R8)               INCR SOURCE PTR                  00168001
+         B     COMP                    CHOOSE CP                        00169001
+*                                                                       00170001
+ABD1     OI    COMPFLGS,OPERAND        OPERAND FLAG ON                  00171001
+         SH    R9,KH5                  SOURCE OPERAND                   00172001
+         CR    R10,R9                  TO                               00173001
+         BNL   STACKOFL                STACK                            00174001
+         MVC   0(5,R9),1(R8)                                            00175001
+         LA    R8,5(,R8)               SOURCE REG INCREASE              00176001
+         B     ABC1                    CONTINUE                         00177001
+*                                                                       00178001
+*        AN OPERAND IS NOT ALLOWED IN SOURCE                            00179001
+*                                                                       00180001
+SPECTEST CLI   1(R8),XFZETA            SPECIAL TEST                     00181001
+         BL    ABD3                    OPERATOR                         00182001
+         BH    ABD5                    OPERAND                          00183001
+         BAL   R4,JBUFFER              BUFFER CHANGE                    00184001
+         B     SPECTEST                                                 00185001
+*                                                                       00186001
+ABD5     LA    R8,6(R8)                SOURCE REG INCREASE              00187001
+         BAL   R4,SERR3                                                 00188001
+ERROR    DC    H'191'                                                   00189001
+*                                                                       00190001
+         BCTR  R8,0                    SOURCE PTR MINUS ONE             00191001
+         B     SPECTEST                                                 00192001
+*                                                                       00193001
+*        CHOOSE CP PROGRAM                                              00194001
+*                                                                       00195001
+COMP     SR    R1,R1                                                    00196001
+         LR    R2,R1                                                    00197001
+         IC    R1,0(,R8)               FETCH SOURCE OPERATOR            00198001
+         IC    R1,0(R1,R11)            COLUMN VECTOR                    00199001
+         IC    R2,0(,R10)              FETCH STACK OPERATOR             00200001
+         IC    R2,50(R2,R11)           ROW VECTOR                       00201001
+         AR    R1,R2                                                    00202001
+         IC    R1,100(R1,R11)                                           00203001
+         SLL   R1,2(0)                 COMPILER PROGRAM FROM MATRIX     00204001
+         L     R12,SCPTAB(R1)          FIND BASE ADDR                   00205001
+         BR    R12                     BRANCH TO COMPILER PROGRAM       00206001
+*                                                                       00207001
+*********************************************************************** 00208001
+*                                                                       00209001
+*        JBUFFER - READ INPUT BUFFER                                    00210001
+*                                                                       00211001
+*********************************************************************** 00212001
+*                                                                       00213001
+* CALL   BAL   R4,JBUFFER              (FROM SUBSTART)                  00214001
+*        BAL   R4,JBUFFER              (FROM COMPILER PROGRAMS)         00215001
+*                                                                       00216001
+*        REGISTER DEFINITIONS                                           00217001
+*                                                                       00218001
+*        R3                            SYSUT2 DCB                       00219001
+*        R2                            ADDR OF CURRENT BUFFER           00220001
+*        R8                            ADDR OF CURRENT INPUT BUFFER     00221001
+*                                                                       00222001
+JBUFFER  L     R3,AUT2DCB              R2 -> SYSUT2 DCB                 00223001
+         L     R2,SOURCEB              GET ADDR OF CURRENT BUFFER       00224001
+JB1      B     JB2                     NO CHECK FIRST TIME              00225001
+*                                                                       00226001
+         CHECK SRCECO                  CHECK PREVIOUS READ              00227001
+*                                                                       00228001
+JB2      READ  SRCECO,SF,(R3),(R2)                                      00229001
+*                                                                       00230001
+JB3      L     R8,RSRCB                GET ADDR OF OLD READ BUFFER      00231001
+         ST    R2,RSRCB                CHANGE ADDRS                     00232001
+         ST    R8,SOURCEB                                               00233001
+         BCTR  R8,0                    GET START ADDR - 1               00234001
+         IC    R3,NUMBBL               STEP                             00235001
+         LA    R3,1(,R3)                    RECORD                      00236001
+         STC   R3,NUMBBL                           COUNTER              00237001
+         MVI   JB1+1,X'00'             CHANGE BRANCH CONDITION          00238001
+         BR    R4                      RETURN                           00239001
+*                                                                       00240001
+*********************************************************************** 00241001
+*                                                                       00242001
+*        NXTOPT - ACQUIRES NEXT ENTRY OF OPTAB                          00243001
+*                                                                       00244001
+*********************************************************************** 00245001
+*                                                                       00246001
+* CALL   BAL   R4,NXTOPT                                                00247001
+*                                                                       00248001
+NXTOPT   L     R2,OPBUFB               GET ADDR OF CURRENT BUFFER       00249001
+         L     R3,OPREL                GET REL ADDR OF NEW ENTRY        00250001
+         LA    R3,14(,R3)                                               00251001
+         C     R3,OPTABS               A NEW BUFFER REQUIRED ?          00252001
+         BNL   NX1                     YES                              00253001
+         AR    R2,R3                   NO, STORE                        00254001
+         ST    R2,AOPTABE              ADDR OF NEW ENTRY                00255001
+         B     NX3                                                      00256001
+*                                                                       00257001
+NX1      B     NX2                     NO CHECK FIRST TIME              00258001
+*                                                                       00259001
+         CHECK OPTCO                   CHECK PREVIOUS READ              00260001
+*                                                                       00261001
+NX2      L     R3,AUT3DCB              R3 -> SYSUT3 DCB                 00262001
+*                                                                       00263001
+         READ  OPTCO,SF,(R3),(R2),'S'  READ OPTAB RECORD                00264001
+*                                                                       00265001
+         MVI   NX1+1,X'00'             CHANGE BRANCH CONDITION          00266001
+NX4      L     R1,ROPTB                GET ADDR OF OLD READ BUFFER      00267001
+         ST    R1,OPBUFB               CHANGE                           00268001
+         ST    R2,ROPTB                       ADDRS                     00269001
+         ST    R1,AOPTABE              STORE                            00270001
+         SR    R3,R3                         ADDRS OF                   00271001
+NX3      ST    R3,OPREL                                   NEW ENTRY     00272001
+         BR    R4                      RETURN                           00273001
+*                                                                       00274001
+OPREL    DC    F'0'                    REL ADDR IN CURRENT BUFFER       00275001
+*                                                                       00276001
+*        CONSTANTS LOCATED IN SUBROUTINE POOL                           00277001
+*                                                                       00278001
+KH2      DC    H'2'                                                     00279001
+KH4      DC    H'4'                                                     00280001
+KH5      DC    H'5'                                                     00281001
+KH8      DC    H'8'                                                     00282001
+KH9      DC    H'9'                                                     00283001
+KH10     DC    H'10'                                                    00284001
+KH15     DC    H'15'                                                    00285001
+KH20     DC    H'20'                                                    00286001
+KH290    DC    H'290'                                                   00287001
+KH324    DC    H'324'                                                   00288001
+KH614    DC    H'614'                                                   00289001
+API      DC    X'91FF01000000'                                          00290001
+*                                                                       00291001
+TYPETEST DC    F'3'                                                     00292001
+SWVAL    DC    H'0'                                                     00293001
+SWREL    DC    H'0'                                                     00294001
+GREGN    DC    H'0'                                                     00295001
+         DC    0F'0'                                                    00296001
+DECAADD  DC    A(DECAREA)               ADDR OF DECISION AREA           00297001
+*                                       ADDR OF PROG CONTEXT COL VECTOR 00298001
+HEXFFF   DC    X'00000FFF'                                              00299001
+STC      DC    A(ADRSTC)                ADDR OF STMT CONTEXT COL VECTOR 00300001
+EXC      DC    A(ADREXC)                ADDR OF EXPR CONTEXT COL VECTOR 00301001
+*                                                                       00302001
+*********************************************************************** 00303001
+*                                                                       00304001
+*        COMPILER PROGRAM ADDR TABLE                                    00305001
+*                                                                       00306001
+*********************************************************************** 00307001
+*                                                                       00308001
+         DC    0F'0'                                                    00309001
+SCPTAB   DC    A(CP0,CP1,CP84,CP3)                                      00310001
+         DC    A(CP4,CP84,CP6,CP7)                                      00311001
+         DC    A(CP8,CP84,CP84,CP84)                                    00312001
+         DC    A(CP12,CP84,CP84,CP84)                                   00313001
+         DC    A(CP16,CP17,CP18,CP19)                                   00314001
+         DC    A(CP20,CP21,CP22,CP23)                                   00315001
+         DC    A(CP24,CP25,CP26,CP27)                                   00316001
+         DC    A(CP28,CP29,CP30,CP31)                                   00317001
+         DC    A(CP84,CP33,CP34,CP84)                                   00318001
+         DC    A(CP36,CP84,CP38,CP84)                                   00319001
+         DC    A(CP40,CP41,CP84,CP43)                                   00320001
+         DC    A(CP84,CP45,CP84,CP47)                                   00321001
+         DC    A(CP84,CP49,CP84,CP51)                                   00322001
+         DC    A(CP52,CP84,CP54,CP84)                                   00323001
+         DC    A(CP56,CP57,CP84,CP59)                                   00324001
+         DC    A(CP84,CP61,CP62,CP63)                                   00325001
+         DC    A(CP64,CP65,CP66,CP67)                                   00326001
+         DC    A(CP68,CP69,CP70,CP71)                                   00327001
+         DC    A(CP72,CP73,CP74,CP75)                                   00328001
+         DC    A(CP76,CP77,CP78,CP79)                                   00329001
+         DC    A(CP80,CP81,CP84,CP83)                                   00330001
+         DC    A(CP84,CP85,CP86,CP87)                                   00331001
+*                                                                       00332001
+*        NON EXISTANT COMPILER PROGRAMS                                 00333001
+*                                                                       00334001
+*        CP2,  CP5,  CP9,  CP10, CP11, CP13, CP14, CP15, CP32,          00335001
+*        CP35, CP37, CP39, CP42, CP44, CP46, CP48, CP50, CP53,          00336001
+*        CP55, CP58, CP60, CP82                                         00337001
+*                                                                       00338001
+*********************************************************************** 00339001
+*                                                                       00340001
+*        ERROR PATTERN GENERATION                                       00341001
+*                                                                       00342001
+*********************************************************************** 00343001
+*                                                                       00344001
+* CALL   BAL   R4,SERRX                X=1, 2, 3, 4, SP                 00345001
+*        DC    H'N'                    N=MSG NUMBER                     00346001
+*                                                                       00347001
+*        ENTRY BOTH OPERATORS                                           00348001
+*                                                                       00349001
+SERR4    LA    R3,2                                                     00350001
+         LA    R2,6                     GET LENGTH OF ENTRY             00351001
+         B     ER2                                                      00352001
+*                                                                       00353001
+*        ENTRY STACK OPERATOR                                           00354001
+*                                                                       00355001
+SERR2    LA    R3,3                                                     00356001
+         B     ER1                                                      00357001
+*                                                                       00358001
+*        ENTRY SOURCE OPERATOR                                          00359001
+*                                                                       00360001
+SERR3    LA    R3,1                                                     00361001
+ER1      LA    R2,5                    GET LENGTH OF ENTRY              00362001
+ER2      L     R15,NEXTERR             GET ADDR OF POOL ENTRY           00363001
+         STC   R2,0(,R15)              INSERT LENGTH OF ENTRY           00364001
+         LA    R2,4                    SET POINTER FOR OPERATOR INSERT  00365001
+         BCT   R3,ER4                  BRANCH IF STACK OR BOTH          00366001
+*                                                                       00367001
+ER3      MVC   EP212+3(1),0(R8)        GET SOURCE OP                    00368001
+         OI    EP212+3,X'80'           PUT A TAG                        00369001
+         IC    R1,EP212+3              INSERT SOURCE OPERATOR           00370001
+         B     ER5                                                      00371001
+*                                                                       00372001
+ER4      IC    R1,0(,R10)              FETCH STACK OPERATOR             00373001
+ER5      STC   R1,0(R2,R15)            INSERT OPERATOR                  00374001
+         LA    R2,1(,R2)               INCREASE POINTER                 00375001
+         BCT   R3,ER6                  STACK OR SOURCE, BRANCH          00376001
+         B     ER3                     BOTH                             00377001
+*                                                                       00378001
+*        SPECIAL ENTRY FOR MSG 214                                      00379001
+*                                                                       00380001
+SERRSP   L     R15,NEXTERR             GET ADDR OF POOL ENTRY           00381001
+         LH    R3,SPBNST               GET CURRENT PBN                  00382001
+         CVD   R3,ERDOUBLE             BINARY                           00383001
+         UNPK  ERDOUBLE(3),ERDOUBLE+6(2)       TO                       00384001
+         MVZ   ERDOUBLE+2(1),ERDOUBLE              CHARACTER            00385001
+         MVC   4(3,R15),ERDOUBLE       MOVE TO ERROR PATTERN            00386001
+         LA    R2,7                    SET LENGTH OF ENTRY              00387001
+         STC   R2,0(,R15)                                               00388001
+         B     ER6                                                      00389001
+*                                                                       00390001
+*        ENTRY NO OPERATOR                                              00391001
+*                                                                       00392001
+SERR1    L     R15,NEXTERR                                              00393001
+         LA    R2,4                    INSERT LENGTH OF ENTRY           00394001
+         STC   R2,0(,R15)                                               00395001
+ER6      MVC   2(2,R15),SEMCNT         INSERT SEMICOLON COUNTER         00396001
+         IC    R3,1(,R4)               INSERT ERROR NUMBER              00397001
+         STC   R3,1(,R15)                                               00398001
+         LA    R15,0(R2,R15)           UPDATE PTR TO NEXT ENTRY         00399001
+         ST    R15,NEXTERR                                              00400001
+         C     R15,ENDPOOL             POOL FULL ?                      00401001
+         BNH   ER7                     NO                               00402001
+         MVC   EP212+2(2),SEMCNT       YES, MOVE PATTERN FOR M212       00403001
+         MVC   0(4,R15),EP212                                           00404001
+         LA    R15,4(0,R15)            UPDATE PTR TO NEXT ENTRY         00405001
+         ST    R15,NEXTERR                                              00406001
+         B     CPERR1                  GOTO TERMINATION                 00407001
+*                                                                       00408001
+ER7      OI    COMPFLGS,COMPMODE       SET SYNTAX CHECK MODE            00409001
+         LA    R3,2                    STEP RETURN ADDR                 00410001
+         AR    R4,R3                                                    00411001
+         BR    R4                      R4 TO CALLER                     00412001
+*                                                                       00413001
+EP212    DC    X'04D40000'             ERROR PATTERN FOR MSG 212        00414001
+ERDOUBLE DC    D'0'                                                     00415001
+*                                                                       00416001
+*        OPERAND/OPERATOR STACK OVERFLOW                                00417001
+*                                                                       00418001
+* CALL   B STACKOFL                                                     00419001
+*                                                                       00420001
+STACKOFL BAL   R4,SERR1                                                 00421001
+         DC    H'186'                                                   00422001
+*                                                                       00423001
+         B     CPERR1                                                   00424001
+*                                                                       00425001
+*        NORMAL TERMINATION                                             00426001
+*                                                                       00427001
+CPEND    TM    COMPFLGS+2,SPIC         SOURCE IN STORE ?                00428001
+         BO    CPEND1                  YES                              00429001
+         BAL   R4,JBUFFER              NO, CHECK LAST READ              00430001
+CPEND1   TM    NX1+1,X'F0'             OPTAB READ IN IEX50 ?            00431001
+         BO    CPEND2                  NO                               00432001
+         BAL   R4,NXTOPT               NO, CHECK LAST READ              00433001
+*                                                                       00434001
+CPEND2   XCTL  EP=IEX51000             XCTL TO NEXT MODULE              00435001
+*                                                                       00436001
+*        DIRECTORY RETURN ADDR                                          00437001
+*                                                                       00438001
+CPERR1   TM    JB1+1,X'F0'             READ TO INPUT BUFFERS            00439001
+         BO    CPERR10                 NO                               00440001
+*                                                                       00441001
+         CHECK SRCECO                  CHECK LAST READ                  00442001
+*                                                                       00443001
+CPERR10  TM    NX1+1,X'F0'             OPTAB READ                       00444001
+         BO    CPERR11                 NO                               00445001
+*                                                                       00446001
+         CHECK OPTCO                   CHECK LAST READ                  00447001
+*                                                                       00448001
+CPERR11  XCTL  EP=IEX51ER1             ERROR MSG EDITING AND TERM       00449001
+*                                                                       00450001
+         DC    0H'0'                                                    00451001
+*                                                                       00452001
+*********************************************************************** 00453001
+*                                                                       00454001
+*        CONVERSION - INTEGER TO REAL                                   00455001
+*                                                                       00456001
+*********************************************************************** 00457001
+*                                                                       00458001
+*        GENERATES CALL OF CONVERSION ROUTINE FROM INTEGER TO           00459001
+*        REAL AFTER LOCATING THE OPERAND                                00460001
+*        RESERVES ONE OBJECT STACK TIME ENTRY                           00461001
+*        SETS RIR                                                       00462001
+*        INTRODUCES OPERAND ADDRS INTO RUTR                             00463001
+*        ADJUSTS OPERAND                                                00464001
+*                                                                       00465001
+* CALL   BAL   R4,TRINRE                                                00466001
+*                                                                       00467001
+TRINRE   ST    R4,RETADR               STORE RETURN ADDR                00468001
+         LA    R4,HQF21                                                 00469001
+         BAL   R3,ROUTIN15                                              00470001
+         SR    R1,R1                                                    00471001
+         IC    R1,3(R9)                PREPARE INSTRUCTION              00472001
+         SRL   R1,4                                                     00473001
+         LA    R2,1                                                     00474001
+         SLL   R2,0(R1)                                                 00475001
+         STC   R2,HQD2+1                                                00476001
+         XI    HQD2+1,X'FF'                                             00477001
+HQD2     NI    RII+1,X'00'                                              00478001
+         BAL   R4,ROUTINE8             RELILO                           00479001
+         MVN   HQG1+1(1),VPLACE                                         00480001
+         BAL   R2,GENTXT2                                               00481001
+HQG1     LR    R14,0                   ***GENERATE***                   00482001
+HQH1     TM    RIR+1,X'01'             FPRO FREE ?                      00483001
+         BZ    HQJ1                    YES, BRANCH                      00484001
+         BAL   R4,ROUTIN14             STFPR0                           00485001
+HQJ1     TM    RII,X'01'               ADR FREE ?                       00486001
+         BZ    HQJ11                                                    00487001
+         BAL   R4,ROUTIN10                                              00488001
+HQJ11    BAL   R2,GENTXT4              CALL CONVERSION ROUTINE          00489001
+*        BAL   ADR,CNVIRD(0,FSA)       ***GENERATE***                   00490001
+         BAL   R8,X'120'(,13)          ***NEW GENERATED ***             00491001
+         OI    0(R9),X'80'             ADJUST R9 ENTRY                  00492001
+         NI    0(R9),X'9F'                                              00493001
+         OI    1(R9),X'32'                                              00494001
+         NI    1(R9),X'FE'                                              00495001
+         MVC   2(1,R9),SPBNST+1                                         00496001
+         AH    R7,ONEENTRY             INCR OF 4(SHORT) OR 8(LONG)      00497001
+         STH   R7,WORKPL                                                00498001
+         MVC   3(2,R9),WORKPL          INTRODUCE STACK ADDR             00499001
+         ST    R9,RUTR                 INTRODUCE R9 ADDR IN RUTR        00500001
+         OI    RIR+1,X'01'             SET RIR TO ONE                   00501001
+         MVI   CIR+1,0                 CIR=0                            00502001
+         L     R4,RETADR               LOAD RETURN ADDR                 00503001
+         BR    R4                                                       00504001
+*                                                                       00505001
+HQF21    MVN   HQG2+1(1),VPLACE        PREPARE INSTRUCTION              00506001
+         MVC   HQG2+2(2),WPLACE                                         00507001
+         BAL   R2,GENTXT4                                               00508001
+HQG2     L     R14,0(0,0)              ***GENERATE***                   00509001
+         B     HQH1                                                     00510001
+*                                                                       00511001
+*********************************************************************** 00512001
+*                                                                       00513001
+*        CONVERSION - REAL TO INTEGER                                   00514001
+*                                                                       00515001
+*********************************************************************** 00516001
+*                                                                       00517001
+*        SUBROUTINE TO GENERATE CODE TO CALL REAL TO INTEGER            00518001
+*        CONVERSION ROUTINE                                             00519001
+*                                                                       00520001
+* CALL   BAL   R4,TRREIN                                                00521001
+*                                                                       00522001
+*        AT OBJECT TIME THE INTEGER VALUE IS IN R14 AFTER CONVERSION    00523001
+*                                                                       00524001
+*        BIT PATTERNS                                                   00525001
+*                                                                       00526001
+OBJSTM   EQU   X'C0'                   OBJECT STACK MASK                00527001
+RADRFREM EQU   X'01'                   REG ADDR FREE MASK               00528001
+FPROOCM  EQU   X'01'                   FPR0 MASK                        00529001
+OPDVALUM EQU   X'20'                   VALUE MASK                       00530001
+OPDREGM  EQU   X'40'                   REGISTER MASK                    00531001
+*                                                                       00532001
+TRREIN   ST    R4,SAVTRREI             SAVE RETURN ADDR                 00533001
+         TM    RIR+1,FPROOCM           FPR0 OCCUPIED ?                  00534001
+         BZ    TRREIN1                 NO                               00535001
+         C     R9,RUTR                 OPERAND IN FPR0                  00536001
+         BE    TRREIN8                 YES, RELEASE FPR0                00537001
+         BAL   R4,ROUTIN14             STORE FPR0                       00538001
+         NI    RIR+1,255-FPROOCM       MARK FPR0 FREE                   00539001
+TRREIN1  LA    R3,TRREIN4              ADDR IF VALUE IN REG             00540001
+         BAL   R4,ROUTIN15             FIND DISPL AND REG               00541001
+TRREIN2  MVN   TRREIN3+1(1),VPLACE     INSERT REGISTER AND              00542001
+         MVC   TRREIN3+2(2),WPLACE     DISPLACEMENT IN LOAD INSTRUCTION 00543001
+         BAL   R2,GENTXTP4             GENERATE A LOAD FPR0             00544001
+TRREIN3  LD    FPR0,0(0,0)             *INSTRUCTION, FLOATING POINT *   00545001
+TRREIN6  TM    RII,RADRFREM            REG ADDR FREE                    00546001
+         BZ    TRREIN9                 YES                              00547001
+         BAL   R4,ROUTIN10             STORE ADDR AND RETURN            00548001
+         NI    RII,255-RADRFREM                                         00549001
+TRREIN9  BAL   R2,GENTXT4              GENERATE A CALL TO THE REAL-     00550001
+*        BAL   ADR,CNVRDI(FSA,0)       *INTEGER CONVERSION ROUTINE      00551001
+         BAL   8,X'14C'(13)            ***NEW GENERATED CODE***         00552001
+         L     R4,SAVTRREI                                              00553001
+         BR    R4                                                       00554001
+*                                                                       00555001
+TRREIN4  MVN   TRREIN5+1(1),VPLACE                                      00556001
+         BAL   R2,GENTXTP2             GENERATE A LOAD  FPR0            00557001
+TRREIN5  LDR   FPR0,0                  *INSTRUCTION FLOATING POINT *    00558001
+TRREIN8  BAL   R4,ROUTIN12             RELEASE REG CONTAINING OPD       00559001
+         B     TRREIN6                                                  00560001
+*                                                                       00561001
+SAVTRREI DC    F'0'                    SAVE AREA FOR RETURN             00562001
+*                                                                       00563001
+*********************************************************************** 00564001
+*                                                                       00565001
+*        S U B R O U T I N E   G E N E R A T E                          00566001
+*                                                                       00567001
+*********************************************************************** 00568001
+*                                                                       00569001
+*        GENERATE RLD RECORDS                                           00570001
+*                                                                       00571001
+* CALL   L     R2,                     VALUE OF PROGRAM POINTER         00572001
+*        BAL   R14,GENRLD                                               00573001
+*        DC    H' '                    LENGTH OF ADDR TABLE             00574001
+*        DC    H'  '                   ESID OF RELOCATION FACTOR R      00575001
+*        DC    H'  '                   ESID OF POSITION IDENTIFIER P    00576001
+*        ---                           RETURN AFTER CALL GENERATE       00577001
+*                                                                       00578001
+*        GENERATE TXT RECORDS SIX DIFFERENT CALLS                       00579001
+*                                                                       00580001
+*        BAL   R2,GENTXT2                                               00581001
+*        RR FORMAT INSTRUCTION OR DATA 2 BYTES LONG                     00582001
+*        ---                           RETURN AFTER CALL GENERATE       00583001
+*                                                                       00584001
+*        BAL   R2,GENTXTP2                                              00585001
+*        RR FORMAT FLOATING POINT LONG FORM INSTRUCTION                 00586001
+*        ---                           RETURN AFTER CALL GENERATE       00587001
+*                                                                       00588001
+*        BAL   R2,GENTXT4                                               00589001
+*        INSTRUCTION(S) OR DATA 4 BYTES LONG                            00590001
+*        ---                           RETURN AFTER CALL GENERATE       00591001
+*                                                                       00592001
+*        BAL   R2,GENTXTP4                                              00593001
+*        RX  FORMAT FLOATING POINT LONG FORM INSTRUCTION                00594001
+*        ---                           RETURN AFTER CALL GENERATE       00595001
+*                                                                       00596001
+*        BAL   R2,GENTXT6                                               00597001
+*        INSTRUCTIONS OR DATA 6 BYTES LONG                              00598001
+*        ---                           RETURN AFTER CALL GENERATE       00599001
+*                                                                       00600001
+*        LA    R2,                     ADDR OF CODE TO BE GENERATED     00601001
+*        BAL   R14,GENTXT8                                              00602001
+*        DC    H'  '                   LENGTH OF CODE IN BYTES          00603001
+*        ---                           RETURN AFTER CALL GENERATE       00604001
+*                                                                       00605001
+*        REGISTER DEFINITIONS                                           00606001
+*                                                                       00607001
+*        R1                            OUTPUT RECORD POINTER            00608001
+*        R2                            ADDR OF DATA                     00609001
+*        R3                            TYPE OF RECORD TO BE GENERATED   00610001
+*        R4                            RETURN REGISTER                  00611001
+*        R14                           LENGTH OF DATA FROM CALL         00612001
+*        R15                           LENGTH WITHIN RECORD             00613001
+*                                                                       00614001
+*        BIT PATTERNS                                                   00615001
+*                                                                       00616001
+SDENTRY  EQU   X'00'                   SD ENTRY IDENTIFICATION          00617001
+LDENTRY  EQU   X'01'                   LD ENTRY IDENTIFICATION          00618001
+RLDFLAG  EQU   B'00001100'             FLAG USED IN RLD ENTRY           00619001
+*                                                                       00620001
+*        GENERATE RLD RECORDS                                           00621001
+*                                                                       00622001
+GENRLD   LA    R4,6(,R14)              COMPUTE RETURN ADDR              00623001
+         LA    R3,RLDT                 INDICATE RLD CALL                00624001
+         LH    R14,0(,R14)             LOAD LENGTH GIVEN IN CALL        00625001
+         SLL   R14,1                   DOUBLE LENGTH                    00626001
+         B     GEN1                    CONTINUE COMMON PART             00627001
+*                                                                       00628001
+*        GENERATE TXT RECORDS                                           00629001
+*                                                                       00630001
+GENTXTS  LA    R4,2(,R14)              COMPUTE RETURN ADDR              00631001
+         LH    R14,0(,R14)             LOAD LENGTH GIVEN IN CALL        00632001
+         B     GEN2                    CONTINUE TXT ENTRY               00633001
+*                                                                       00634001
+*        GENERATE RX OR RS INSTRUCTION, CHANGE PRECISION                00635001
+*                                                                       00636001
+GENTXTP4 XI    GENTXT6+7,X'06'         MODIFY LENGTH INSTRUCTION        00637001
+*                                                                       00638001
+*        GENERATE RR INSTRUCTION, CHANGE PRECISION                      00639001
+*                                                                       00640001
+GENTXTP2 OC    0(1,R2),PRECMASK        MODIFY INSTRUCTION, L OR S       00641001
+*                                                                       00642001
+*        GENERATE TXT RECORD,2                                          00643001
+*                                                                       00644001
+GENTXT2  XI    GENTXT6+7,X'06'         MODIFY LENGTH INSTRUCTION        00645001
+*                                                                       00646001
+*        GENERATE TXT RECORD,4                                          00647001
+*                                                                       00648001
+GENTXT4  XI    GENTXT6+7,X'02'         MODIFY LENGTH INSTRUCTION        00649001
+*                                                                       00650001
+*        GENERATE TXT RECORD,6                                          00651001
+*                                                                       00652001
+GENTXT6  ST    R14,PLACE14             SAVE LENGTH REGISTER             00653001
+         LA    R14,6                   LENGTH = 2, 4 OR 6               00654001
+         MVI   GENTXT6+7,X'06'         RESTORE MODIFIED INSTRUCTION     00655001
+         LA    R4,0(R2,R14)            COMPUTE RETURN ADDR              00656001
+GEN2     LA    R3,TXTT                 INDICATE TXT CALL                00657001
+GEN1     L     R1,SAVOUTA              FETCH OLD OUTPUT RECORD ADDR     00658001
+         TM    COMPFLGS+1,NLOAD+NDECK  LOAD OR DECK SPECIFIED ?         00659001
+         BO    GEN4A                   NO, OUT OF GENERATE              00660001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00661001
+         BO    GEN4A                                                    00662001
+         CLC   1(3,R1),1(R3)           RECORD RIGHT TYPE ?              00663001
+         BNE   GEN3                    NO, CALL FOR NEW                 00664001
+         CLC   10(2,R1),12(R3)         RECORD FILLED ?                  00665001
+         BNL   GEN3                    YES, CALL FOR NEW                00666001
+GEN6     LA    R15,56                                                   00667001
+         LH    R0,10(,R1)              R0 = LENGTH OF DATA IN REC       00668001
+         SR    R15,R0                  R15 = EMPTY POS LEFT IN RECORD   00669001
+         CR    R15,R14                 ENOUGH SPACE LEFT ?              00670001
+         BL    *+6                     NO                               00671001
+         LR    R15,R14                 YES, R15 = R14 FROM CALL         00672001
+         AR    R15,R0                                                   00673001
+         STH   R15,10(,R1)             INSERT NEW LENGTH INTO RECORD    00674001
+         SR    R15,R0                                                   00675001
+         AR    R1,R0                   START ADDR WITHIN RECORD         00676001
+         SR    R14,R15                 REMAINING LENGTH                 00677001
+         B     14(,R3)                 TO DIFFERENT MOVE ROUTINES       00678001
+*                                                                       00679001
+GEN4     LTR   R14,R14                 MORE INFORMATION MUST BE MOVED ? 00680001
+         BH    GEN3                    YES                              00681001
+GEN4A    L     R14,PLACE14             NO, RESTORE R14                  00682001
+         BR    R4                      RETURN                           00683001
+*                                                                       00684001
+*        NEW OUTPUT RECORD                                              00685001
+*                                                                       00686001
+GEN3     ST    R14,SAVELT              SAVE LENGTH                      00687001
+         TM    COMPFLGS+1,NLOAD+NDECK  BOTH LOAD AND DECK SPECIFIED ?   00688001
+         BZ    BOTH                    YES                              00689001
+         TM    COMPFLGS+1,NDECK        DECK ONLY ?                      00690001
+         L     R1,APCHDCB              R1 -> SYSPUNCH DCB               00691001
+         BZ    PUT1                    YES                              00692001
+PUT$1    L     R1,ALINDCB              R1 -> SYSLIN DCB                 00693001
+*                                                                       00694001
+PUT1     PUT   (R1)                    PUT FOR SYSLIN AND SYSPUNCH      00695001
+*                                                                       00696001
+         ST    R1,SAVOUTA              SYSPUNCH OR SYSLIN ADDR          00697001
+         L     R14,SAVELT              RESTORE LENGTH                   00698001
+         B     PUNCHOUT                OUT OF ROUTINE PUNCH             00699001
+*                                                                       00700001
+BOTH     L     R14,OUTAREA2            COPY SYSLIN DATA TO SYSPUNCH     00701001
+         L     R1,SAVOUTA                                               00702001
+         MVC   0(80,R14),0(R1)         BUFFER                           00703001
+PUT2     L     R1,APCHDCB              R1 -> SYSPUNCH DCB               00704001
+*                                                                       00705001
+         PUT   (R1)                    PUT FOR SYSPUNCH WHEN BOTH HAS   00706001
+*                                                                       00707001
+         ST    R1,OUTAREA2             BEEN SPECIFIED                   00708001
+         B     PUT$1                   GOTO PUT SYSLIN                  00709001
+*                                                                       00710001
+PUNCHOUT MVC   0(4,R1),0(R3)           INSERT FIRST 4 BYTES             00711001
+         MVI   4(R1),C' '              INSERT ONE BLANK                 00712001
+         MVC   5(67,R1),4(R1)          BLANK OUTPUT RECORD              00713001
+         MVC   72(4,R1),PIDENT         INSERT PROGRAM IDENT             00714001
+         AP    CARDCNT,KP1             STEP SEQUENCE NUMBER             00715001
+         UNPK  76(4,R1),CARDCNT        UNPACK INTO RECORD               00716001
+         OI    79(R1),X'F0'            MAKE PRINTABLE                   00717001
+         MVC   10(2,R1),4(R3)          INSERT INITIAL LENGTH            00718001
+         MVC   14(6,R1),6(R3)          INSERT ESID+R AND P              00719001
+         CLC   TXTT+1(3),1(R3)         TXT RECORD PROCESSED ?           00720001
+         BNE   GEN6                    NO                               00721001
+         ST    R6,4(R1)                YES INSERT R6                    00722001
+         MVI   4(R1),C' '                                               00723001
+         B     GEN6                                                     00724001
+*                                                                       00725001
+*        TXT RECORD                                                     00726001
+*                                                                       00727001
+         DC    0H'0'                                                    00728001
+TXTT     DC    X'02'                   RECORD CODE                      00729001
+         DC    C'TXT'                  IDENTIFICATION                   00730001
+         DC    H'0'                    INITIAL LENGTH 0                 00731001
+         DC    H'1'                    ESID                             00732001
+         DC    C'    '                                                  00733001
+         DC    H'56'                   MAXIMUM LENGTH                   00734001
+*                                                                       00735001
+*        MOVE TXT INFORMATION TO OUTAREA                                00736001
+*                                                                       00737001
+GEN8     BCTR  R15,0                   DECR LENGTH                      00738001
+         STC   R15,*+5                 INSERT PROPER LENGTH TO MOVE     00739001
+         MVC   16(0,R1),0(R2)          MOVE DATA TO OUTAREA             00740001
+         LA    R6,1(R15,R6)            INCREASE PROGRAM POINTER         00741001
+         LA    R2,1(R15,R2)            MODIFY DATA ADDR                 00742001
+         B     GEN4                    OUT OF MOVE TXT ROUTINE          00743001
+*                                                                       00744001
+*        RLD RECORD                                                     00745001
+*                                                                       00746001
+         DC    0H'0'                                                    00747001
+RLDT     DC    X'02'                   RECORD CODE                      00748001
+         DC    C'RLD'                  IDENTIFICATION                   00749001
+         DC    H'0'                    INITIAL LENGTH 0                 00750001
+         DC    C'  '                                                    00751001
+RANDP    DC    H'1',H'1'               R AND P ESID ARE 1 AT START      00752001
+         DC    H'56'                   MAXIMUM LENGTH IN RECORD         00753001
+*                                                                       00754001
+*        MOVE RLD INFORMATION TO OUTAREA                                00755001
+*                                                                       00756001
+GEN9     AR    R15,R1                  INDICATE LAST ENTRY              00757001
+GEN5     MVC   16(4,R1),RANDP                                           00758001
+         ST    R2,20(,R1)              MOVE PROGRAM POINTER VALUE AND   00759001
+         MVI   20(R1),RLDFLAG          FLAG TO OUTAREA                  00760001
+         LA    R1,8(,R1)               NEXT ENTRY                       00761001
+         LA    R2,4(,R2)               NEXT PROGRAM POINTER VALUE       00762001
+         CR    R1,R15                  LAST COLUMN FILLED               00763001
+         BL    GEN5                    NO, CONTINUE                     00764001
+         B     GEN4                    OUT OF MOVE RLD ROUTINE          00765001
+*                                                                       00766001
+*        VARIABLES AND CONSTANTS                                        00767001
+*                                                                       00768001
+SAVELT   DC    F'0'                    SAVE AREA FOR LENGTH             00769001
+KP1      DC    PL2'1'                  FOR INCREMENTING CARD COUNT      00770001
+*                                                                       00771001
+*********************************************************************** 00772001
+*                                                                       00773001
+*        SUBROUTINE CLEAR REGISTERS                                     00774001
+*                                                                       00775001
+*********************************************************************** 00776001
+*                                                                       00777001
+* CALL   BAL   R4,CLEARRG                                               00778001
+*                                                                       00779001
+*        GENERATES STORE INSTRUCTIONS FOR ALL REGISTERS THAT            00780001
+*        CONTAIN VALID INFORMATION - SET CII, CIR, RII, RIR             00781001
+*                                                                       00782001
+CLEARRG  MVI   GPBN+1,X'FF'            DESTROY GDSA                     00783001
+         ST    R4,RETADR               STORE RETURN ADDR                00784001
+         SR    R14,R14                                                  00785001
+         BCTR  R14,0                                                    00786001
+         BCTR  R14,0                                                    00787001
+         LH    R2,RIR                                                   00788001
+KIF22    LA    R14,2(,R14)                                              00789001
+         LTR   R2,R2                                                    00790001
+         BZ    KIF21                   YES, BRANCH                      00791001
+         SRDL  R2,1                                                     00792001
+         LTR   R3,R3                                                    00793001
+         BNM   KIF22                   NO, BRANCH                       00794001
+         ST    R2,RETADR+64                                             00795001
+         BAL   R4,ROUTIN13                                              00796001
+         L     R2,RETADR+64                                             00797001
+         B     KIF22                                                    00798001
+*                                                                       00799001
+KIF21    MVI   CIR,0                                                    00800001
+         MVI   CIR+1,X'06'                                              00801001
+         MVC   RIR(2),ZEROHW           CLEAR RIR                        00802001
+         SR    R14,R14                                                  00803001
+         BCTR  R14,0                                                    00804001
+         LH    R2,RII                                                   00805001
+KIF25    LA    R14,1(,R14)                                              00806001
+         LTR   R2,R2                                                    00807001
+         BZ    KIF24                   BRANCH IF YES                    00808001
+         SRDL  R2,1                                                     00809001
+         LTR   R3,R3                                                    00810001
+         BNM   KIF25                   BRANCH IF NO                     00811001
+         ST    R2,RETADR+64                                             00812001
+         BAL   R4,ROUTINE9                                              00813001
+         L     R2,RETADR+64                                             00814001
+         B     KIF25                                                    00815001
+*                                                                       00816001
+KIF24    MVI   CII,0                                                    00817001
+         MVI   CII+1,X'07'                                              00818001
+         MVC   RII(2),ZEROHW           CLEAR RII                        00819001
+         L     R4,RETADR               LOAD RETURN ADDR                 00820001
+         BR    R4                                                       00821001
+*                                                                       00822001
+*********************************************************************** 00823001
+*                                                                       00824001
+*        O P E R A N D   R E C O G N I Z E R                            00825001
+*                                                                       00826001
+*********************************************************************** 00827001
+*                                                                       00828001
+* CALL   BAL   R4,OPDREC                                                00829001
+*                                                                       00830001
+*        CHECK IF OPERAND IN STACK IS A FORMAL PARAMETER OR A           00831001
+*        PROCEDURE WITHOUT PARAMETERS                                   00832001
+*        OPDREC GENERATES AN ACTUAL PARAMETER OR A PROCEDURE CALL       00833001
+*                                                                       00834001
+*        IF OPERAND IS A FORMAL PARAMETER CALLED BY VALUE LABEL         00835001
+*        OR ARRAY OPDREC GENERATES LOAD OF REGISTERS GDSA AND/OR ADR    00836001
+*                                                                       00837001
+*        ADDR DISPLACEMENTS                                             00838001
+*                                                                       00839001
+TYPS     EQU   1                       SECOND BYTE TYPE IN IDENTIFIER   00840001
+NUMP     EQU   3                       NO OF PARAMETERS IN IDENTIFIER   00841001
+PBNP     EQU   2                       DISP OF PBN IN IDENTIFIER        00842001
+TYPF     EQU   0                       FIRST BYTE TYPE IN IDENTIFIER    00843001
+RUTIADR  EQU   4*8                     ENTRY IN RUTI TABLE FOR ADR      00844001
+*                                                                       00845001
+*        BIT PATTERNS                                                   00846001
+*                                                                       00847001
+VARIAM   EQU   X'30'                   MASK FOR VARIABLE                00848001
+INTRVM   EQU   X'7F'                   INTERMIDIATE VALUE IN STACK      00849001
+INTRRM   EQU   X'60'                   INTERMIDIATE VALUE ADDR IN REG   00850001
+DESTROY  EQU   X'FF'                   INDICATE THAT GDSA IS NOT VALID  00851001
+ARRAYM   EQU   X'04'                   ARRAY IDENTIFIER MASK            00852001
+LABARRM  EQU   X'0C'                   LABEL OR ARRAY IDENTIFIER MASK   00853001
+RIIADRM  EQU   X'01'                   RII MASK FOR RESERVATION OF ADR  00854001
+FORMPM   EQU   X'30'                   FORMAL PARAMETER MASK            00855001
+PROCM    EQU   X'C0'                   PROCEDURE MASK                   00856001
+STPROCM  EQU   X'40'                   STANDARD PROCEDURE MASK          00857001
+PARAM    EQU   X'F0'                   NUMBER OF PARAMETER MASK         00858001
+FUNCPM   EQU   X'03'                   FUNCTION PROCEDURE MASK          00859001
+VALUEM   EQU   X'20'                   VALUE PARAMETER SPEC             00860001
+REGADRM  EQU   ADR*16                  REGISTER ADR MASK                00861001
+*                                                                       00862001
+OPDREC   TM    0(R9),X'C0'             IDENTIFIER FROM ITAB ?           00863001
+         BNOR  R4                      NO, RETURN                       00864001
+         TM    TYPS(R9),FORMPM         OPERAND FORMAL PARAMETER ?       00865001
+         ST    R4,SAVRT                SAVE RETURN ADDR                 00866001
+         BM    OPDREC1                 YES, FORMAL                      00867001
+         TM    TYPS(R9),PROCM          PROCEDURE IDENTIFIER ?           00868001
+         BZR   R4                      NO, RETURN                       00869001
+         TM    TYPS(R9),STPROCM        STANDARD PROCEDURE ?             00870001
+         BZR   R4                      YES, RETURN                      00871001
+         TM    NUMP(R9),PARAM          PARAMETERLESS PROCEDURE ?        00872001
+         BNZR  R4                      NO, RETURN                       00873001
+*                                                                       00874001
+*        PARAMETERLESS PROCEDURE FOUND                                  00875001
+*                                                                       00876001
+         BAL   R4,CLEARRG              CLEAR ALL OBJ TIME REGISTERS     00877001
+         MVC   PPCODE+2(2),NUMP(R9)    INSERT DISPLACEMENT OF LABEL     00878001
+         MVC   PPCODE+5(1),PBNP(R9)    INSERT PROGRAM BLOCK NUMBER      00879001
+         LA    R2,PPCODE               GENERATE A PARAMETERLESS         00880001
+         BAL   R14,GENTXTS             PROCEDURE                        00881001
+         DC    H'12'                   CALL                             00882001
+         TM    TYPS(R9),FUNCPM         FUNCTION PROCEDURE               00883001
+         L     R4,SAVRT                                                 00884001
+         BZR   R4                      NO, RETURN                       00885001
+*                                      PARAMETERLESS FUNCTION           00886001
+*                                      PROC FOUND                       00887001
+         B     OPDREC4                                                  00888001
+*                                                                       00889001
+*        FORMAL PARAMETER FOUND                                         00890001
+*                                                                       00891001
+OPDREC1  TM    TYPS(R9),VALUEM         CALLED BY NAME ?                 00892001
+         BO    OPDREC3                 NO                               00893001
+*                                      FORMAL PARAMETER CALLED BY NAME  00894001
+         BAL   R4,CLEARRG              CLEAR ALL OBJ TIME REGISTERS     00895001
+         SR    R3,R3                                                    00896001
+         IC    R3,PBNP(,R9)            PROCEDURE PBN FROM IDENTIFIER    00897001
+         SLL   R3,3                    DISPLACEMENT IN PBT              00898001
+         STH   R3,CAP+4                INSERTED IN CAP CODE             00899001
+         LH    R3,SPBNST               CURRENT PBN                      00900001
+         SLL   R3,3                    DISPLACEMENT IN PBT              00901001
+         STH   R3,CAP+6                INSERTED IN CAP CODE             00902001
+         MVC   CAP+10(2),NUMP(R9)      INSERT FORMAL PARAM DISPL        00903001
+         LA    R2,CAP                  GENERATE CALL ACTUAL PARAMETER   00904001
+         BAL   R14,GENTXTS             CODE                             00905001
+         DC    H'12'                                                    00906001
+*                                                                       00907001
+         TM    TYPS(R9),PROCM          PROCEDURE                        00908001
+         BZ    OPDREC4                 NO                               00909001
+         TM    PROCWPS,X'80'                                            00910001
+         BO    OPDREC4                 NOT PARAMETERLESS, SET IN CP57   00911001
+         LA    R2,OPDREC6              GENERATE                         00912001
+         BAL   R14,GENTXTS             CHECK FOR PARAMETERLESS          00913001
+         DC    H'10'                   PROCEDURE                        00914001
+*                                                                       00915001
+OPDREC4  AH    R7,ONEENTRY             RESERVE ONE ENTRY IN OBJ STACK   00916001
+         STH   R7,SPBNST+2             INSERT NEW DISPL AND             00917001
+         MVC   PBNP(3,R9),SPBNST+1     PBN IN INTERNAL NAME             00918001
+         XI    TYPF(R9),INTRRM         ADDR OF OPERAND IN REGISTER      00919001
+         OI    NUMP(R9),REGADRM        INDICATE REGISTER ADR            00920001
+         ST    R9,RUTI+RUTIADR         GPR CONTROL ENTRY RUTI           00921001
+         OI    RII,RIIADRM             GPR CONTROL ENTRY RII            00922001
+         L     R4,SAVRT                                                 00923001
+         TM    TYPS(R9),ARRAYM                                          00924001
+         BOR   R4                                                       00925001
+         TM    TYPS(R9),X'03'                                           00926001
+         BZR   R4                                                       00927001
+         MVI   PBNP(R9),X'00'          INDICATE SPECIAL ADDR ADR        00928001
+*                                      MAY POINT TO FCTVALST IN FSA     00929001
+*                                      ROUTINE 9 CHECK THIS             00930001
+         BR    R4                      RETURN                           00931001
+*                                                                       00932001
+*        FORMAL PARAMETER CALLED BY VALUE                               00933001
+*                                                                       00934001
+OPDREC3  TM    TYPS(R9),LABARRM        LABEL OR ARRAY IDENTIFIER        00935001
+         BNMR  R4                      NO, RETURN                       00936001
+         BAL   R4,ROUTINE3             GENERATE LOAD ADR                00937001
+         AH    R7,ONEENTRY             OBJECT TIME STACK NOT RELEASED   00938001
+         TM    TYPS(R9),ARRAYM         ARRAY IDENTIFIER                 00939001
+         BO    OPDREC4                 YES, INTERNAL NAME AND REG CONTR 00940001
+         LA    R3,4                                                     00941001
+         AH    R3,GRD3+2               ADD 4 TO DISP, GRD3 IN ROUTINE3  00942001
+         STH   R3,OPDREC5+2            INSERT DISP+4 (CDSA OR GDSA)     00943001
+         MVN   OPDREC5+1(1),GRD3+1     IN LOAD GDSA INSTRUCTION         00944001
+         BAL   R2,GENTXT4              GENERATE A LOAD GDSA             00945001
+OPDREC5  L     GDSA,4(0,0)             INSTRUCTION                      00946001
+         MVI   GPBN+1,DESTROY          NOTE THAT GDSA IS DESTROYED      00947001
+         B     OPDREC4                 INTERNAL NAME AND REG CONTROL    00948001
+*                                                                       00949001
+*        CONSTANTS AND VARIABLES                                        00950001
+*                                                                       00951001
+PPCODE   L     ADR,0(LAT,0)            PARAMETERLESS PROCEDURE CALL     00952001
+         MVI   PROLPBN(FSA),0          CODE, DISP INSERTED              00953001
+         BAL   BRR,PROLOG(,FSA)        CODE IS 12 BYTES                 00954001
+*                                                                       00955001
+*        CALL ACTUAL PARAMETER, GENERATED CODE                          00956001
+*        DISPL, PBNP AND PBNC INSERTED                                  00957001
+*                                                                       00958001
+CAP      BAL   BRR,CAP1(,FSA)          TO CAP SUBROUTINE FIRST PART     00959001
+         DC    H'0'                    PBNP, PBN DISP OF PROCEDURE      00960001
+         DC    H'0'                    PBNC, PBN DISP OF CURRENT BLOCK  00961001
+         L     ADR,0(CDSA,0)           THUNK ADDR FROM PROCEDURE DSA    00962001
+OPDREC6  LA    R14,FCTVALST(FSA)       CHECK THAT ACTUAL                00963001
+         CR    R14,ADR                 PARAMETER PROCEDURE              00964001
+         BNE   OERR21(FSA)             IS PARAMETERLESS                 00965001
+*                                                                       00966001
+SAVRT    DC    F'0'                    SAVE AREA FOR RETURN             00967001
+PROCWPS  DC    X'00'                   SWITCH TO AVOID PARAMETERLESS    00968001
+*                                      PROCEDURE CHECK                  00969001
+*                                                                       00970001
+*********************************************************************** 00971001
+*                                                                       00972001
+*        S U B R O U T I N E   M A X C H E C K                          00973001
+*                                                                       00974001
+*********************************************************************** 00975001
+*                                                                       00976001
+*        SUBROUTINE TO CHECK THAT OBJECT TIME STACK POINTER             00977001
+*        VALUE IS LESS THAN MAX VALUE PLACED IN WORKPL BY CALLING       00978001
+*        ROUTINE                                                        00979001
+*                                                                       00980001
+* CALL   BAL   R4,MAXCH                                                 00981001
+*                                                                       00982001
+MAXCH    STM   R15,R4,MCHSAV           SAVE REGISTERS                   00983001
+         LH    R4,WORKPL               FETCH CHECKVALUE FROM WORKAREA   00984001
+         LH    R3,SPBNST               CURRENT PBN FROM WORKAREA        00985001
+         SLL   R3,2                    PBT DISPLACEMENT                 00986001
+         CH    R4,PBTAB3(R3)           R4 < MAX IN PBTAB3 ?             00987001
+         BNH   MAXCH1                  YES, RETURN                      00988001
+         STH   R4,PBTAB3(R3)           INSERT R4 AS NEW MAX             00989001
+         CH    R4,MAXOVERF             OVERFLOW OF OBJECT TIME STACK ?  00990001
+         BNH   MAXCH1                  NO, RETURN                       00991001
+         CR    R7,R4                   R7 ALREADY BEEN RESET ?          00992001
+         BL    MAXCH1                  YES, NO ERROR MSG                00993001
+         SR    R7,R7                   NO, RESET R7 TO ZERO             00994001
+         BAL   R4,SERRSP               ERROR PATTERN GENERATION         00995001
+         DC    H'214'                  ERROR 214                        00996001
+*                                                                       00997001
+MAXCH1   LM    R15,R4,MCHSAV           RESTORE REGISTERS                00998001
+         BR    R4                      RETURN                           00999001
+*                                                                       01000001
+*        VARIABLES AND CONSTANTS                                        01001001
+*                                                                       01002001
+MCHSAV   DC   6F'0'                    SAVE AREA FOR REGISTERS          01003001
+*                                                                       01004001
+*********************************************************************** 01005001
+*                                                                       01006001
+*        SEMICOLON COUNTER HANDLING                                     01007001
+*                                                                       01008001
+*********************************************************************** 01009001
+*                                                                       01010001
+* CALL   BAL R4,SCHDL                                                   01011001
+*                                                                       01012001
+*        SET SEMICOLON COUNTER AND MOVE SOURCE POINTER IN SOURCE        01013001
+*        STRING                                                         01014001
+*                                                                       01015001
+*        GENERATES SEMICOLON TRACE IF OPTION SPECIFIED                  01016001
+*                                                                       01017001
+SCHDL    ST    R4,SCHDLR               SAVE RETURN ADDR                 01018001
+         MVC   SEMCNT,1(R8)            STORE SEMICOLON NUMBER           01019001
+         LA    R8,2(R8)                STEP SOURCE POINTER              01020001
+*                                                                       01021001
+*        GENERATE BRANCH TO TRACE ROUTINE                               01022001
+*                                                                       01023001
+         MVC   SCHDL1(2),SEMCNT        SEMICOLON NUM TO GENERATED CODE  01024001
+         TM    COMPFLGS+2,NOTEST                                        01025001
+         BO    SCHDL1+2                NO SEMICOLON TRACE GEN           01026001
+         BAL   R2,GENTXT6                                               01027001
+         BAL   BRR,TRACE(FSA)          **GENERATED CODE**               01028001
+SCHDL1   DC    H'0'                    **GENERATED CODE**               01029001
+*                                                                       01030001
+         L     R4,SCHDLR                                                01031001
+         BR    R4                                                       01032001
+*                                                                       01033001
+SCHDLR   DC    F'0'                    SAVE RETURN ADDR                 01034001
+*                                                                       01035001
+*********************************************************************** 01036001
+*                                                                       01037001
+*        ROUTINE NUMBER 1                                               01038001
+*                                                                       01039001
+*********************************************************************** 01040001
+*                                                                       01041001
+* CALL   BAL   R4,ROUTINE1                                              01042001
+*                                                                       01043001
+*        LOAD IN W-PLACE THE DISPLACEMENT OF AN OPERAND THAT IS         01044001
+*        NOT AN ADDR                                                    01045001
+*        LOAD IN V-PLACE AA OR 99 DEPENDING ON WHERE THE                01046001
+*        VARIABLE, CONSTANT OR INTERMEDIATE RESULT IS AND               01047001
+*        GENERATES A LOADING OF GDSA IF NECESSARY                       01048001
+*                                                                       01049001
+ROUTINE1 MVC   WPLACE(2),3(R9)         MOVE DISPLACEMENT OF LO TO W     01050001
+GPE2     MVI   VPLACE,X'AA'            MOVE CDSA REG TO V               01051001
+         CLC   2(1,R9),SPBNST+1        PBN OF LO CDSA ?                 01052001
+         BER   R4                      YES, RETURN IF CURRENT DSA       01053001
+GPE3     MVI   VPLACE,X'99'            MOVE GLOBAL DSA REG TO V         01054001
+         CLI   GPBN+1,X'FF'            C(GDSA) DESTROYED ?              01055001
+         BE    GPC3                    YES, BRANCH IF DESTROYED         01056001
+         CLC   GPBN(1),2(R9)           GDSA = PBN OF LO                 01057001
+         BER   R4                      EQUAL, RETURN                    01058001
+GPC31    SR    R1,R1                   CLEAR R1                         01059001
+         ST    R4,RETADR+4             STORE RETURN ADDR                01060001
+         MVC   GPBN(1),2(R9)           KEEP NEW LOADED GDSA             01061001
+         IC    R1,2(,R9)               LOAD IN R1 PBN OF LO             01062001
+         SLA   R1,3                    MULTIPLY BY 8                    01063001
+         STH   R1,WORKPL               PREPARE INSTRUCTION              01064001
+         MVC   GPC4+2(2),WORKPL                                         01065001
+         BAL   R2,GENTXT4              GENERATE                         01066001
+GPC4     L     GDSA,0(PBT,0)                                            01067001
+         L     R4,RETADR+4             LOAD RETURN ADDR                 01068001
+         BR    R4                      RETURN                           01069001
+*                                                                       01070001
+GPC3     MVI   GPBN+1,0                RECONSTRUCT GDSA                 01071001
+         B     GPC31                                                    01072001
+*                                                                       01073001
+*********************************************************************** 01074001
+*                                                                       01075001
+*        ROUTINE NUMBER 2                                               01076001
+*                                                                       01077001
+*********************************************************************** 01078001
+*                                                                       01079001
+* CALL   BAL   R4,ROUTINE2                                              01080001
+*                                                                       01081001
+*        GENERATES A LOAD INSTRUCTION INTO THE FLOATING POINT           01082001
+*        REGISTER SPECIFIED BY R14 OF AN OPERAND THAT IS AN ADDR        01083001
+*        ADJUSTS THE OPERAND                                            01084001
+*        STORES OPERAND STACK ADDR INTO RUTR                            01085001
+*                                                                       01086001
+ROUTINE2 ST    R4,RETADR+8             STORE RETURN ADDR                01087001
+         LA    R9,5(,R9)               INCREASE R9                      01088001
+         BAL   R4,ROUTINE3             BRANCH TO ROUTINE NUMBER 3       01089001
+GQE3     SLL   R14,1                   INTRODUCE R9 ADDR IN RUTR        01090001
+         ST    R9,RUTR(R14)                                             01091001
+         SLL   R14,3                   PREPARE INSTRUCTION              01092001
+         STC   R14,GQD3+1                                               01093001
+         MVN   GQD3+1(1),VPLACE                                         01094001
+         MVC   GQD3+2(2),WPLACE                                         01095001
+         BAL   R2,GENTXTP4                                              01096001
+GQD3     LD    0,0(0,0)                ***GENERATE***                   01097001
+GQF3     SRL   R14,4                                                    01098001
+         SH    R9,KH5                  REDUCE R9                        01099001
+         STH   R7,WORKPL               INTROD R7 INTO R9 ENTRY          01100001
+         MVC   8(2,R9),WORKPL                                           01101001
+         MVZ   8(1,R9),GQD3+1          INTROD REG NUMBER                01102001
+         MVC   7(1,R9),SPBNST+1        INTROD PBN                       01103001
+         OI    5(R9),X'80'             ADJUST R9 ENTRY                  01104001
+         NI    5(R9),X'9F'                                              01105001
+         L     R4,RETADR+8             LOAD RETURN ADDR                 01106001
+         BR    R4                                                       01107001
+*                                                                       01108001
+*********************************************************************** 01109001
+*                                                                       01110001
+*        ROUTINE NUMBER 3                                               01111001
+*                                                                       01112001
+*********************************************************************** 01113001
+*                                                                       01114001
+* CALL   BAL   R4,ROUTINE3                                              01115001
+*                                                                       01116001
+*        LOAD IN W-PLACE ZERO                                           01117001
+*        LOAD IN V-PLACE 88                                             01118001
+*        GENERATE A LOADING OF ADR IF NECCESSARY, IN THIS CASE          01119001
+*        THE OPERAND IS AN ADDR                                         01120001
+*                                                                       01121001
+ROUTINE3 ST    R4,RETADR+12            STORE RETURN ADDR                01122001
+         TM    0(R9),X'40'             ADDR OF LO IN ADR ?              01123001
+         BO    GRC3                    NO, NOT                          01124001
+         MVI   RII,0                   CLEAR RIT OF ADR                 01125001
+GRE3     SH    R7,ONEENTRY             REDUCE R7 BY 8                   01126001
+GRG2     MVI   VPLACE,X'88'            V EQUAL ADR                      01127001
+         MVC   WPLACE(2),ZEROHW        W EQUAL ZERO                     01128001
+         L     R4,RETADR+12            LOAD RETURN ADDR                 01129001
+         BR    R4                      RET                              01130001
+*                                                                       01131001
+GRC3     TM    RII,X'01'               ADR FREE ?                       01132001
+         BZ    GRD31                   YES, BRANCH                      01133001
+GRC4     ST    R14,RETADR3                                              01134001
+         BAL   R4,ROUTIN10                                              01135001
+         L     R14,RETADR3                                              01136001
+GRD31    BAL   R4,ROUTINE1             CALL ROUTINE1                    01137001
+         MVC   GRD3+2(2),WPLACE        MOVE DISPLACEMENT                01138001
+         MVN   GRD3+1(1),VPLACE        MOVE BASE REG                    01139001
+         BAL   R2,GENTXT4              GENERATE                         01140001
+GRD3     L     ADR,0(0,0)              ***GENERATE***                   01141001
+         ST    R9,RUTI+32                                               01142001
+         B     GRE3                                                     01143001
+*                                                                       01144001
+RETADR3  DC    F'0'                                                     01145001
+*                                                                       01146001
+*********************************************************************** 01147001
+*                                                                       01148001
+*        ROUTINE NUMBER 4                                               01149001
+*                                                                       01150001
+*********************************************************************** 01151001
+*                                                                       01152001
+* CALL   BAL   R4,ROUTINE4                                              01153001
+*                                                                       01154001
+*        GENERATES A LOAD INSTRUCTION INTO THE FLOATING POINT           01155001
+*        REGISTER SPECIFIED BY R14 OF AN OPERAND THAT IS NOT AN ADDR    01156001
+*        ADJUSTS THE OPERAND AND STORES THE OPERAND STACK ADDR          01157001
+*        INTO RUTR                                                      01158001
+*                                                                       01159001
+ROUTINE4 ST    R4,RETADR+8             STORE RETURN ADDR                01160001
+         LA    R9,5(,R9)               INCREASE R9                      01161001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            01162001
+         OI    1(R9),X'30'             SET TO VARIABLE                  01163001
+         B     GQE3                    BRANCH TO ENTRY PT IN RTN NO 2   01164001
+*                                                                       01165001
+*********************************************************************** 01166001
+*                                                                       01167001
+*        ROUTINE NUMBER 5                                               01168001
+*                                                                       01169001
+*********************************************************************** 01170001
+*                                                                       01171001
+* CALL   BAL   R4,ROUTINE5                                              01172001
+*                                                                       01173001
+*        GENERATES A LOAD INSTRUCTION INTO A GENERAL PURPOSE            01174001
+*        REGISTER SPECIFIED BY R14 OF AN OPERAND THAT IS NOT AN ADDR    01175001
+*        ADJUSTS THE OPERAND AND STORES THE OPERAND STACK ADDR          01176001
+*        INTO RUTI                                                      01177001
+*                                                                       01178001
+ROUTINE5 ST    R4,RETADR+8             STORE RETURN ADDR                01179001
+         LA    R9,5(,R9)               INCREASE R9                      01180001
+         BAL   R4,ROUTINE1             CALL ROUTINE NUMBER 1            01181001
+         OI    1(R9),X'30'             SET TO VARIABLE                  01182001
+GTE3     SLL   R14,2                   INTRODUCE R9 ADDR IN RUTI        01183001
+         ST    R9,RUTI(R14)                                             01184001
+         SLL   R14,2                   PREPARE INSTRUCTION              01185001
+         STC   R14,GTD3+1                                               01186001
+         STC   R14,GQD3+1                                               01187001
+         MVN   GTD3+1(1),VPLACE                                         01188001
+         MVC   GTD3+2(2),WPLACE                                         01189001
+         BAL   R2,GENTXT4                                               01190001
+GTD3     L     0,0(0,0)                ***GENERATE***                   01191001
+         B     GQF3                    BRANCH TO ENTRY PT IN RTN NO 2   01192001
+*                                                                       01193001
+*********************************************************************** 01194001
+*                                                                       01195001
+*        ROUTINE NUMBER 6                                               01196001
+*                                                                       01197001
+*********************************************************************** 01198001
+*                                                                       01199001
+* CALL   BAL   R4,ROUTINE6                                              01200001
+*                                                                       01201001
+*        GENERATES A LOAD INSTRUCTION INTO A GENRAL PURPOSE             01202001
+*        REGISTER SPECIFIED BY R14 OF AN OPERAND THAT IS AN ADDR        01203001
+*        ADJUSTS THE OPERAND AND STORES THE OPERAND STACK ADDR          01204001
+*        INTO RUTI                                                      01205001
+*                                                                       01206001
+ROUTINE6 ST    R4,RETADR+8             STORE RETURN ADDR                01207001
+         LA    R9,5(,R9)               INCREASE R9                      01208001
+         BAL   R4,ROUTINE3             CALL ROUTINE NUMBER 3            01209001
+         B     GTE3                    BRANCH TO ENTRY PT IN RTN NO 5   01210001
+*                                                                       01211001
+*********************************************************************** 01212001
+*                                                                       01213001
+*        ROUTINE NUMBER 7                                               01214001
+*                                                                       01215001
+*********************************************************************** 01216001
+*                                                                       01217001
+* CALL   BAL   R4,ROUTINE7                                              01218001
+*                                                                       01219001
+*        LOADS INTO R14 THE NUMBER OF THE NEXT GENERAL PURPOSE          01220001
+*        REGISTER TO BE USED ACCORDING TO CII                           01221001
+*        IF IT IS OCCUPIED IT BRANCHES TO ROUTINE NUMBER 9 THAT         01222001
+*        GENERATES A STORE INSTRUCTION                                  01223001
+*        CII AND RII ARE SET                                            01224001
+*        RESERVES ONE OBJECT TIME STACK ENTRY                           01225001
+*                                                                       01226001
+ROUTINE7 SR    R14,R14                                                  01227001
+         CLI   CII+1,X'07'             CII IS 7 ?                       01228001
+         BE    GVC2                    YES, BRANCH                      01229001
+         IC    R14,CII+1(0)            INCREASE CII BY ONE              01230001
+         LA    R14,1(,R14)                                              01231001
+GVC2     STC   R14,CII+1                                                01232001
+         LA    R15,1                   LOAD ONE INTO R15                01233001
+         SLL   R15,0(R14)              GENERATE MASK                    01234001
+         STC   R15,GVC21+1                                              01235001
+GVC21    TM    RII+1,0                 GPR OCCUPIED ?                   01236001
+         BZ    GVE2                    NO, BRANCH                       01237001
+         ST    R4,RETADR+28            STORE RETURN ADDR                01238001
+         BAL   R4,ROUTINE9             CALL ROUTINE9                    01239001
+         L     R4,RETADR+28            LOAD RETURN ADDR                 01240001
+GVE2     OC    RII+1(1),GVC21+1        SET TO ONE RII                   01241001
+GVF2     AH    R7,ONEENTRY             INCREASE R7 BY 4 OR 8            01242001
+         BR    R4                                                       01243001
+*                                                                       01244001
+*********************************************************************** 01245001
+*                                                                       01246001
+*        ROUTINE NUMBER 8                                               01247001
+*                                                                       01248001
+*********************************************************************** 01249001
+*                                                                       01250001
+* CALL   BAL   R4,ROUTINE8                                              01251001
+*                                                                       01252001
+*        THE LAST GENERAL PURPOSE REGISTER RESERVED IS RELEASED         01253001
+*        CII AND RII ARE SET                                            01254001
+*        ONE OBJECT STACK ENTRY IS RELEASED                             01255001
+*                                                                       01256001
+ROUTINE8 SR    R14,R14                 CLEAR R14                        01257001
+         IC    R14,CII+1               LOAD CII INTO R14                01258001
+         LA    R15,1                   CLEAR RII OF LO                  01259001
+         SLL   R15,0(R14)                                               01260001
+         STC   R15,GWD51+1                                              01261001
+         XI    GWD51+1,X'FF'                                            01262001
+GWD51    NI    RII+1,0                                                  01263001
+         SH    R7,ONEENTRY             REDUCE R7                        01264001
+GWD5     CLI   CII+1,0                 CII = ZERO                       01265001
+         BE    GWD3                    YES, BRANCH                      01266001
+         BCTR  R14,0                   REDUCE BY ONE                    01267001
+         STC   R14,CII+1               STORE NEW CII                    01268001
+         SRL   R15,1                   GPR INDICATED BY                 01269001
+GWD6     STC   R15,GWD4+1              CII FREE                         01270001
+GWD4     TM    RII+1,0                                                  01271001
+         BZ    GWD5                    FREE, BRANCH                     01272001
+         BR    R4                      RETURN                           01273001
+*                                                                       01274001
+GWD3     MVI   CII+1,X'07'             MAKE CII = 7                     01275001
+         LA    R14,7                                                    01276001
+         CLI   RII+1,0                 ALL GPR FREE ?                   01277001
+         BER   R4                      YES, RETURN                      01278001
+         LA    R15,128                 LOAD MASK                        01279001
+         B     GWD6                                                     01280001
+*                                                                       01281001
+*********************************************************************** 01282001
+*                                                                       01283001
+*        ROUTINE NUMBER 10                                              01284001
+*                                                                       01285001
+*********************************************************************** 01286001
+*                                                                       01287001
+* CALL   BAL   R4,ROUTIN10                                              01288001
+*                                                                       01289001
+*        CLEARS RII OF ADR                                              01290001
+*        LOADS 8 INTO R14                                               01291001
+*        FALLS THROUGH TO ROUTINE NUMBER 9                              01292001
+*                                                                       01293001
+ROUTIN10 MVI   RII,X'00'                                                01294001
+         LH    R14,KH8                                                  01295001
+*                                                                       01296001
+*********************************************************************** 01297001
+*                                                                       01298001
+*        ROUTINE NUMBER 9                                               01299001
+*                                                                       01300001
+*********************************************************************** 01301001
+*                                                                       01302001
+* CALL   BAL   R4,ROUTINE9                                              01303001
+*                                                                       01304001
+*        GENERATE CODE TO STORE GENERAL PURPOSE REGISTER                01305001
+*        SPECIFIED BY R14 IF THE PBN IS NOT ZERO                        01306001
+*        IF THE PBN IS ZERO IT GENERATES A MOVE INSTRUCTION             01307001
+*        THE OPERAND IS ADJUSTED                                        01308001
+*                                                                       01309001
+ROUTINE9 ST    R4,RETADR+36            STORE RETURN ADDR                01310001
+         SLL   R14,2                   MULTIPLY BY 4                    01311001
+         LA    R15,RUTI                LOAD ADDR OF RUTI                01312001
+         L     R15,0(R14,R15)          LOAD ADDR OF OPD TO STORE        01313001
+         SLL   R14,2                   PREPARE INSTRUCTION              01314001
+         NI    3(R15),X'0F'                                             01315001
+         ST    R15,RETADR+48                                            01316001
+         TM    2(R15),X'FF'                                             01317001
+         BZ    GXC4                                                     01318001
+         LA    R14,10(,R14)                                             01319001
+         STC   R14,GXC3+1                                               01320001
+         MVC   GXC3+2(2),3(R15)        PREPARE INSTRUCTION              01321001
+         BAL   R2,GENTXT4                                               01322001
+GXC3     ST    0,0(CDSA,0)             ***GENERATE***                   01323001
+         B     HBC2                                                     01324001
+*                                                                       01325001
+GXC4     MVC   GXC5+2(2),3(R15)                                         01326001
+         OI    GXC5+2,X'A0'                                             01327001
+         MVI   GXC5+1,X'07'                                             01328001
+         TM    COMPFLGS,LNG                                             01329001
+         BO    GXC6                                                     01330001
+         MVI   GXC5+1,X'03'                                             01331001
+GXC6     NI    0(R15),X'DF'                                             01332001
+         MVC   2(1,R15),SPBNST+1                                        01333001
+         BAL   R2,GENTXT6                                               01334001
+GXC5     MVC   0(4,CDSA),0(ADR)        *** GENERATE ***                 01335001
+         B     HBC2                                                     01336001
+*                                                                       01337001
+*********************************************************************** 01338001
+*                                                                       01339001
+*        ROUTINE NUMBER 11                                              01340001
+*                                                                       01341001
+*********************************************************************** 01342001
+*                                                                       01343001
+* CALL   BAL   R4,ROUTIN11                                              01344001
+*                                                                       01345001
+*        LOADS INTO R14 THE NUMBER OF THE NEXT FLOATING POINT           01346001
+*        REGISTER TO BE USED ACCORDING TO CIR                           01347001
+*        IF IT IS OCCUPIED IT CALLS ROUTINE NUMBER 13 THAT              01348001
+*        GENERATES A STORE INSTRUCTION                                  01349001
+*        CIR AND RIR ARE SET                                            01350001
+*        ONE OBJECT TIME ENTRY IS RESERVED                              01351001
+*                                                                       01352001
+ROUTIN11 SR    R14,R14                 CLEAR R14                        01353001
+         CLI   CIR+1,X'06'             CIR = 6 ?                        01354001
+         BE    GZC2                    YES, BRANCH                      01355001
+         IC    R14,CIR+1               LOAD CIR INTO R14                01356001
+         LA    R14,2(,R14)             INCR CIR BY 2                    01357001
+GZC2     STH   R14,CIR                 STORE NEW CIR                    01358001
+         SRL   R14,1                   DIVIDE R14 BY 2                  01359001
+         LA    R15,1                   LOAD ONE INTO R15                01360001
+         SLL   R15,0(R14)              GENERATE MASK                    01361001
+         SLL   R14,1                                                    01362001
+         STC   R15,GZC21+1                                              01363001
+GZC21    TM    RIR+1,0                 FPR OCCUPIED ?                   01364001
+         BZ    GZE2                    FREE, BRANCH                     01365001
+         ST    R4,RETADR+44            STORE RETURN ADDR                01366001
+         BAL   R4,ROUTIN13             CALL ROUTIN13                    01367001
+         L     R4,RETADR+44            LOAD RETURN ADDR                 01368001
+GZE2     OC    RIR+1(1),GZC21+1                                         01369001
+GZF2     AH    R7,ONEENTRY             INCREASE R7 BY 4 OR 8            01370001
+         BR    R4                                                       01371001
+*                                                                       01372001
+*********************************************************************** 01373001
+*                                                                       01374001
+*        ROUTINE NUMBER 12                                              01375001
+*                                                                       01376001
+*********************************************************************** 01377001
+*                                                                       01378001
+* CALL   BAL   R4,ROUTIN12                                              01379001
+*                                                                       01380001
+*        THE LAST FLOATING POINT REGISTER RESERVED IS RELEASED          01381001
+*        CIR AND RIR ARE SET                                            01382001
+*        ONE OBJECT STACK ENTRY IS RELEASED                             01383001
+*                                                                       01384001
+ROUTIN12 LH    R14,CIR                 LOAD INTO R14 CIR                01385001
+         LA    R15,1                   CLEAR RIR OF BLO                 01386001
+         SRL   R14,1                                                    01387001
+         SLL   R15,0(R14)                                               01388001
+         STC   R15,HAD4+1                                               01389001
+         XI    HAD4+1,X'FF'                                             01390001
+HAD4     NI    RIR+1,0                                                  01391001
+         SH    R7,ONEENTRY             REDUCE R7                        01392001
+         SLL   R14,1                                                    01393001
+HAD1     CLI   CIR+1,0                 ZERO ?                           01394001
+         BE    HAD3                    YES, BRANCH                      01395001
+         SH    R14,KH2                                                  01396001
+         STC   R14,CIR+1                                                01397001
+         SRL   R15,1                                                    01398001
+HAD0     STC   R15,HAD2+1                                               01399001
+HAD2     TM    RIR+1,0                                                  01400001
+         BZ    HAD1                                                     01401001
+         BR    R4                                                       01402001
+*                                                                       01403001
+HAD3     MVI   CIR+1,X'06'             SET CIR = 6                      01404001
+         LH    R14,CIR                                                  01405001
+         CLI   RIR+1,0                 ZERO ?                           01406001
+         BER   R4                      YES, BRANCH                      01407001
+         LA    R15,8                                                    01408001
+         B     HAD0                                                     01409001
+*                                                                       01410001
+*********************************************************************** 01411001
+*                                                                       01412001
+*        ROUTINE NUMBER 14                                              01413001
+*                                                                       01414001
+*********************************************************************** 01415001
+*                                                                       01416001
+* CALL   BAL   R4,ROUTIN14                                              01417001
+*                                                                       01418001
+*        LOAD ZERO INTO R14                                             01419001
+*        FALL THROUGH TO ROUTINE NUMBER 13                              01420001
+*                                                                       01421001
+ROUTIN14 SR    R14,R14                                                  01422001
+*                                                                       01423001
+*********************************************************************** 01424001
+*                                                                       01425001
+*        ROUTINE NUMBER 13                                              01426001
+*                                                                       01427001
+*********************************************************************** 01428001
+*                                                                       01429001
+*        GENERATE CODE TO STORE FLOATING POINT REGISTER                 01430001
+*        SPECIFIED BY R14                                               01431001
+*        THE OPERAND IS ADJUSTED                                        01432001
+*                                                                       01433001
+ROUTIN13 ST    R4,RETADR+36            STORE RETURN ADDR                01434001
+         SLL   R14,1                   MULTIPLY R14 BY 2                01435001
+         LA    R15,RUTR                LOAD ADDR OF RUTR                01436001
+         L     R15,0(R14,R15)          LOAD R9 ADDR OF OPERAND          01437001
+         SLL   R14,3                   SHIFT REG NO TO OREOARE INSTRUC  01438001
+         LA    R14,10(,R14)            INTRODUCE CDSA                   01439001
+         STC   R14,HBC3+1                                               01440001
+         NI    3(R15),X'0F'                                             01441001
+         MVC   HBC3+2(2),3(R15)                                         01442001
+         ST    R15,RETADR+48                                            01443001
+         BAL   R2,GENTXTP4                                              01444001
+HBC3     STD   0,0(CDSA,0)             *** GENERATE ***                 01445001
+HBC2     L     R15,RETADR+48                                            01446001
+         XI    0(R15),X'C0'                                             01447001
+         MVC   WORKPL(2),3(R15)                                         01448001
+         BAL   R4,MAXCH                                                 01449001
+         SRL   R14,4                                                    01450001
+         L     R4,RETADR+36            LOAD RETURN ADDR                 01451001
+         BR    R4                      RETURN                           01452001
+*                                                                       01453001
+*********************************************************************** 01454001
+*                                                                       01455001
+*        ROUTINE NUMBER 15                                              01456001
+*                                                                       01457001
+*********************************************************************** 01458001
+*                                                                       01459001
+* CALL   BAL   R4,ROUTIN15                                              01460001
+*                                                                       01461001
+*        IF THE OPERAND IS AN ADDR BRANCH TO ROUTINE NUMBER 3           01462001
+*        IF THE OPERAND IS NOT AN ADDR AND IS IN A REGISTER GET         01463001
+*        THE REGISTER NUMBER TO V-PLACE, ELSE IT BRANCHES TO            01464001
+*        ROUTINE NUMBER 1                                               01465001
+*                                                                       01466001
+ROUTIN15 TM    0(R9),X'20'                                              01467001
+         BO    ROUTINE3                                                 01468001
+         TM    0(R9),X'40'                                              01469001
+         BZ    ROUT151                                                  01470001
+         TM    0(R9),X'80'                                              01471001
+         BO    ROUTINE1                                                 01472001
+         SH    R7,ONEENTRY                                              01473001
+         B     ROUTINE1                                                 01474001
+*                                                                       01475001
+ROUT151  IC    R15,3(,R9)              GET                              01476001
+         SRL   R15,4                       REG                          01477001
+         STC   R15,VPLACE                      NUMBER                   01478001
+         MVZ   VPLACE(1),3(R9)                  TO VPLACE               01479001
+         BR    R3                      RETURN                           01480001
+*                                                                       01481001
+*********************************************************************** 01482001
+*                                                                       01483001
+*        DECOMP                                                         01484001
+*                                                                       01485001
+*********************************************************************** 01486001
+*                                                                       01487001
+* CALL   BAL   R4,DECOMP                                                01488001
+*                                                                       01489001
+*        DECOMPOSE OPERAND BY MOVING ITS PARTS INTO LOW ENDS OF         01490001
+*        HALFWORDS                                                      01491001
+*                                                                       01492001
+DECOMP   MVC   OPDPBN+1(1),2(R9)       MOVE PBN                         01493001
+         MVC   OPDADR(2),3(R9)         MOVE ADDR                        01494001
+         LH    R1,OPDADR                                                01495001
+         N     R1,HEXFFF                                                01496001
+         STH   R1,OPDLN                LABEL NUMBER                     01497001
+         BR    R4                                                       01498001
+*                                                                       01499001
+*********************************************************************** 01500001
+*                                                                       01501001
+*        STACKAPI                                                       01502001
+*                                                                       01503001
+*********************************************************************** 01504001
+*                                                                       01505001
+* CALL   BAL   R4,STACKAPI                                              01506001
+*                                                                       01507001
+*        STACK ALL PURPOSE IDENTIFIER (API)                             01508001
+*                                                                       01509001
+STACKAPI SH    R9,KH5                                                   01510001
+         CR    R10,R9                                                   01511001
+         BNL   STACKOFL                                                 01512001
+         MVC   0(5,R9),API                                              01513001
+         BR    R4                                                       01514001
+*                                                                       01515001
+*********************************************************************** 01516001
+*                                                                     * 01517001
+*        PROGRAM BLOCK NUMBER HANDLING                                * 01518001
+*                                                                     * 01519001
+*********************************************************************** 01520001
+*                                                                       01521001
+* CALL   BAL   R4,PBNHDL                                                01522001
+*                                                                       01523001
+*        PROGRAM BLOCK NUMBER HANDLING INSERTS NEW PBN IN               01524001
+*        WORKAREA, SPBNST                                               01525001
+*        SAVE R7 IN PBTAB2                                              01526001
+*        INSERT NEW OBJECT TIME STACK POINTER VALUE TO R7               01527001
+*                                                                       01528001
+PBNHDL   SR    R2,R2                                                    01529001
+         IC    R2,3(,R8)                                                01530001
+         CLI   0(R8),X'0D'             SOURCE OPERATOR BETA ?           01531001
+         BE    PBNHDL1                 YES                              01532001
+         CLI   0(R8),X'2A'             SOURCE OPERATOR EPSILON ?        01533001
+         BNE   PBNHDL2                 NO                               01534001
+*                                      (=BRANCH IF OPTR IS PI OR PHI)   01535001
+*                                                                       01536001
+*        OPERATOR IS BETA OR EPSILON                                    01537001
+*                                                                       01538001
+PBNHDL1  IC    R2,1(,R8)                                                01539001
+         LA    R8,1(,R8)                                                01540001
+PBNHDL2  LH    R1,SPBNST               STORE                            01541001
+         SLL   R1,1                    OLD                              01542001
+         STH   R7,PBTAB2(R1)           P-VALUE                          01543001
+         STC   R2,SPBNST+1             INSERT NEW PBN                   01544001
+         SLL   R2,1                    GET DISP IN PBTAB2               01545001
+         LH    R7,PBTAB2(R2)           LOAD NEW P VALUE                 01546001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01547001
+         BOR   R4                      YES, RETURN                      01548001
+         B     CLEARRG                 CLEAR REGISTERS RETURN DIRECT    01549001
+*                                                                       01550001
+*********************************************************************** 01551001
+*                                                                       01552001
+*        PLPRST - PARAMETERLESS PROCEDURE STATEMENT HANDLING            01553001
+*                                                                       01554001
+*********************************************************************** 01555001
+*                                                                       01556001
+* CALL   BAL   R4,PLPRST                                                01557001
+*                                                                       01558001
+*        CHECKS THAT OPERAND IS A PARAMETERLESS PROCEDURE               01559001
+*                                                                       01560001
+PLPRST   ST    R4,STRETURN             SAVE RETURN ADDR                 01561001
+         BAL   R4,DECOMP               DECOMPOSE OPERAND                01562001
+         TM    1(R9),X'C0'             PROCEDURE IDENTIFIER ?           01563001
+         BZ    PLPRST4                 NO, ERROR                        01564001
+         LH    R4,OPDADR                                                01565001
+         SRL   R4,12                   GET NUMBER OF PARAMETERS         01566001
+         LTR   R4,R4                   NUMBER ZERO ?                    01567001
+         BZ    PLPRST1                 YES, BRANCH                      01568001
+PLPRST0  BAL   R4,SERR1                ERROR                            01569001
+         DC    H'187'                                                   01570001
+*                                                                       01571001
+         B     PLPRST3                                                  01572001
+*                                                                       01573001
+PLPRST4  BAL   R4,SERR3                ERROR                            01574001
+         DC    H'183'                                                   01575001
+*                                                                       01576001
+         B     PLPRST3                                                  01577001
+*                                                                       01578001
+PLPRST1  TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              01579001
+         BO    PLPRST3                 YES, BRANCH                      01580001
+         BAL   R4,OPDREC               OPERAND RECOGNIZER               01581001
+         TM    3(R9),REGADRM           OPERAND IN ADR                   01582001
+         BZ    PLPRST3                 NO                               01583001
+         SH    R7,ONEENTRY             RELEASE STACK                    01584001
+         XI    RII,RIIADRM             ADR NOT OCCUPIED                 01585001
+PLPRST3  L     R4,STRETURN             LOAD RETURN ADDR                 01586001
+         BR    R4                                                       01587001
+*                                                                       01588001
+*********************************************************************** 01589001
+*                                                                       01590001
+*        SUBROUTINE - LOAD VPLACE, WPLACE                               01591001
+*                                                                       01592001
+*********************************************************************** 01593001
+*                                                                       01594001
+* CALL   BAL   R4,LDVWPLC                                               01595001
+*                                                                       01596001
+LDVWPLC  ST    R4,LDRET                                                 01597001
+         BAL   R4,OPDREC               ERAND RECOGNIZER                 01598001
+         TM    0(R9),X'20'             ADDR OR VALUE ?                  01599001
+         BO    LDVW1                   ADDR                             01600001
+         TM    0(R9),X'40'             VALUE IN REG ?                   01601001
+         BO    LDVW3                   NO                               01602001
+         SR    R4,R4                                                    01603001
+         IC    R4,3(,R9)               GET REG NUMBER                   01604001
+         SRL   R4,4                                                     01605001
+         SLL   R4,1                    DOUBLE IT                        01606001
+         TM    1(R9),X'01'             VALUE INTEGER ?                  01607001
+         BZ    LDVW4                   NO                               01608001
+         SLL   R4,1                    YES, 4 TIMES REG NUMBER          01609001
+         ST    R9,RUTI(R4)             INTRODUCE CORRECT R9 ADDR        01610001
+         B     LDVW3                                                    01611001
+*                                                                       01612001
+LDVW4    ST    R9,RUTR(R4)             INTRODUCE CORRECT R9 ADDR        01613001
+LDVW3    BAL   R4,CLEARRG              CLEAR REGISTERS                  01614001
+         BAL   R4,ROUTINE1             USE ROUTINE 1 TO LOAD VW-PLACE   01615001
+         B     LDVWR                                                    01616001
+*                                                                       01617001
+LDVW1    CLI   2(R9),X'00'             FUNCTION VALUE IN FSA            01618001
+         BNE   LDVW1A                                                   01619001
+         ST    R9,RUTI+32              INTRODUCE CORRECT R9 ADDR        01620001
+         CLI   0(R8),XFCOMMA           SOURCE OPERATOR COMMA            01621001
+         BE    LDVW3                   YES                              01622001
+LDVW1A   TM    0(R9),X'40'             ADDR IN STACK ?                  01623001
+         BO    LDVW2                   YES                              01624001
+         MVI   VPLACE,X'88'            ADDR IN REG ADDR                 01625001
+         MVC   WPLACE(2),ZEROHW                                         01626001
+         B     LDVWR                                                    01627001
+*                                                                       01628001
+LDVW2    MVI   VPLACE,X'AA'            ADDR                             01629001
+         MVC   WPLACE(2),3(R9)         IN STACK                         01630001
+LDVWR    L     R4,LDRET                                                 01631001
+         BR    R4                                                       01632001
+*                                                                       01633001
+LDRET    DC    F'0'                                                     01634001
+*                                                                       01635001
+*********************************************************************** 01636001
+*                                                                       01637001
+*        SUBROUTINES FOR MOVING STACK POINTERS                          01638001
+*                                                                       01639001
+*********************************************************************** 01640001
+*                                                                       01641001
+*        ENTRY FOR MOVING OPERATOR STACK PTR                            01642001
+*                                                                       01643001
+MOVEOPTK LA    R10,1(R10)                                               01644001
+         B     MOVERET                                                  01645001
+*                                                                       01646001
+*        ENTRY FOR MOVING OPDSTACK POINTER                              01647001
+*                                                                       01648001
+MOVEOPDK SH    R9,KH5                                                   01649001
+MOVERET  CR    R10,R9                                                   01650001
+         BNL   STACKOFL                                                 01651001
+         BR    R4                                                       01652001
+*                                                                       01653001
+*********************************************************************** 01654001
+*                                                                       01655001
+*        TARITHM                                                        01656001
+*                                                                       01657001
+*********************************************************************** 01658001
+*                                                                       01659001
+* CALL   BAL   R4,TARITHM                                               01660001
+*                                                                       01661001
+*        RETURN TO RETURN IF OPERAND INTEGER OR REAL                    01662001
+*        ELSE RETURN TO RETURN+4 AFTER ERROR MESSAGE 163 IS             01663001
+*        GIVEN                                                          01664001
+*        CHECK FOR ARRAY OR PROCEDURE IDENTIFIER                        01665001
+*                                                                       01666001
+APIMASK  EQU   X'10'                                                    01667001
+*                                                                       01668001
+*        TEST IF OPERAND IS ARITHMETIC                                  01669001
+*                                                                       01670001
+TARITHM  TM    0(R9),APIMASK           API IN STACK                     01671001
+         BOR   R4                      YES, RETURN NO ERROR             01672001
+         TM    1(R9),X'03'             OPERAND ARITHMETIC               01673001
+         BM    PROGARR                 YES, CONTINUE CHECK              01674001
+         ST    R4,SAVTRREI             SAVE RETURN                      01675001
+         BAL   R4,SERR2                                                 01676001
+         DC    H'163'                  ERROR 163                        01677001
+*                                                                       01678001
+         L     R4,SAVTRREI                                              01679001
+         B     4(R4)                   RETURN ERROR MESSAGE 163 GIVEN   01680001
+*                                                                       01681001
+PROGARR  LA    R1,4(R4)                                                 01682001
+         ST    R1,SAVTRREI             ERROR RETURN FROM ARRTEST        01683001
+         B     ARRTESTA                CHECK FOR PROCEDURE OR ARRAY     01684001
+*                                                                       01685001
+*********************************************************************** 01686001
+*                                                                       01687001
+*        LATRES                                                         01688001
+*                                                                       01689001
+*********************************************************************** 01690001
+*                                                                       01691001
+* CALL   BAL   R4,LATRES                                                01692001
+*                                                                       01693001
+*        RESERVE ONE ENTRY IN LABEL ADDR TABLE (LAT)                    01694001
+*        CHECK IF OVERFLOW                                              01695001
+*                                                                       01696001
+LATRES   LH    R1,LN                   GET CURRENT LN                   01697001
+         LA    R1,4(,R1)               ADD ONE ENTRY                    01698001
+         STH   R1,LN                   STORE NEW LN                     01699001
+*                                                                       01700001
+*        CHECK IF LAT OVERFLOW                                          01701001
+*                                                                       01702001
+LATOVFLO TM    LN,X'F0'                LAT FULL ?                       01703001
+         BZR   R4                      NO                               01704001
+         ST    R4,LDRET                SAVE RETURN ADDR                 01705001
+         BAL   R4,SERR1                GENERATE ERROR PATTERN           01706001
+         DC    H'216'                                                   01707001
+*                                                                       01708001
+         LA    R1,LATBEG               RESET POINTER                    01709001
+         STH   R1,LN                   TO FIRST ENTRY                   01710001
+         L     R4,LDRET                                                 01711001
+         BR    R4                                                       01712001
+*                                                                       01713001
+*********************************************************************** 01714001
+*                                                                       01715001
+*        ARRAY AND PROCEDURE TEST                                       01716001
+*                                                                       01717001
+*********************************************************************** 01718001
+*                                                                       01719001
+* CALL   BAL   R4,ARRTEST1                                              01720001
+*                                                                       01721001
+ARRTEST1 ST    R4,SAVTRREI             SAVE RETURN                      01722001
+*                                                                       01723001
+*        ENTRY POINT FROM TARITHM                                       01724001
+*                                                                       01725001
+ARRTESTA TM    0(R9),APIMASK           OPERAND API ?                    01726001
+         BOR   R4                      YES, RETURN                      01727001
+         TM    1(R9),X'C0'             PROCEDURE ?                      01728001
+         BNM   ARRTESTT                                                 01729001
+         TM    1(R9),X'40'             STANDARD PROCEDURE               01730001
+         BZ    PROCTES1                YES, ERROR                       01731001
+ARRTESTT TM    0(R9),X'C0'             IDENTIFIER FROM ITAB ?           01732001
+         BNOR  R4                      NO, RETURN                       01733001
+         TM    1(R9),X'04'                                              01734001
+         BZ    PROCTEST                NO, ARRAY CONTINUE TEST          01735001
+         BAL   R4,SERR3                                                 01736001
+         DC    H'196'                                                   01737001
+*                                                                       01738001
+ARRTEST3 L     R4,SAVTRREI             RESTORE RETURN                   01739001
+         BR    R4                                                       01740001
+*                                                                       01741001
+PROCTEST TM    1(R9),X'C0'             PROCEDURE ?                      01742001
+         BZR   R4                      NO, RETURN                       01743001
+         TM    3(R9),X'F0'             PARAMETERLESS ?                  01744001
+         BZR   R4                      YES, RETURN                      01745001
+PROCTES1 BAL   R4,SERR1                ERROR 187                        01746001
+         DC    H'187'                                                   01747001
+*                                                                       01748001
+         B     ARRTEST3                                                 01749001
+*                                                                       01750001
+ARRTEST2 ST    R4,RETARR2                                               01751001
+         LA    R9,5(,R9)                                                01752001
+         BCTR  R10,0                                                    01753001
+         BAL   R4,ARRTEST1                                              01754001
+         LA    R10,1(,R10)                                              01755001
+         SH    R9,KH5                                                   01756001
+         L     R4,RETARR2                                               01757001
+         B     ARRTEST1                                                 01758001
+*                                                                       01759001
+RETARR2  DC    F'0'                                                     01760001
+*                                                                       01761001
+*********************************************************************** 01762001
+*                                                                       01763001
+*        OPERAND TEST                                                   01764001
+*                                                                       01765001
+*********************************************************************** 01766001
+*                                                                       01767001
+* CALL   BAL   R4,OPDTEST                                               01768001
+*                                                                       01769001
+*        GIVE ERROR MESSAGE 162 IF OPERAND IS MISSING                   01770001
+*        STACK ALL PURPOSE IDENTIFIER                                   01771001
+*        RETURN VIA R4 IF NO ERROR RETURN VIA R3                        01772001
+*                                                                       01773001
+OPDTEST  TM    COMPFLGS,OPERAND        OPERAND PRESENT ?                01774001
+         BOR   R3                      YES, RETURN                      01775001
+         ST    R4,STRETURN                                              01776001
+         BAL   R4,SERR4                ERROR 162                        01777001
+         DC    H'162'                                                   01778001
+*                                                                       01779001
+         L     R4,STRETURN                                              01780001
+         OI    COMPFLGS,OPERAND        OPERAND SWITCH ON                01781001
+         B     STACKAPI                STACK API RETURN DIRECT          01782001
+*                                                                       01783001
+ERR166   ST    R4,RETADR               STORE RETURN ADDR                01784001
+         TM    COMPFLGS,OPERAND        OPDT ?                           01785001
+         BZ    BYB2                    NO, BRANCH                       01786001
+         LA    R9,5(,R9)               CLOPD                            01787001
+         NI    COMPFLGS,255-OPERAND    OPDFL=FALSE                      01788001
+BYB2     BAL   R4,SERR1                ERROR 166                        01789001
+         DC    H'166'                                                   01790001
+*                                                                       01791001
+         L     R4,RETADR               LOAD RETURN ADDR                 01792001
+         BR    R4                      RETURN                           01793001
+*                                                                       01794001
+         TITLE 'IEX50 - COMPILATION PHASE, DECISION MATRIXES'           01795001
+*                                                                       01796001
+*        DECISION MATRICIES                                             01797001
+*                                                                       01798001
+*        START OF DECISION AREA                                         01799001
+*                                                                       01800001
+*********************************************************************** 01801001
+*                                                                       01802001
+*        PROGRAM CONTEXT COLUMN VECTOR                                  01803001
+*                                                                       01804001
+*********************************************************************** 01805001
+*                                                                       01806001
+DECAREA  DC    X'0A0A0A0A0A0A09120703030B000002020A0A0A0A0A0A080404'    01807001
+         DC    X'121212120512060A0A0A0A0A121201120C0D0E0F1110000000'    01808001
+*                                                                       01809001
+*********************************************************************** 01810001
+*                                                                       01811001
+*        PROGRAM CONTEXT ROW VECTOR                                     01812001
+*                                                                       01813001
+*********************************************************************** 01814001
+*                                                                       01815001
+         DC    X'ABABABABABABABABABAB853926131313ABABABABABAB72ABAB'    01816001
+         DC    X'ABABAB98ABABABABABABABAB00AB4C5FABABABABABAB000030'    01817001
+*                                                                       01818001
+*********************************************************************** 01819001
+*                                                                       01820001
+*        PROGRAM CONTEXT MATRIX                                         01821001
+*                                                                       01822001
+*********************************************************************** 01823001
+*                                                                       01824001
+         DC    X'00010454545454545454545454545454540354'                01825001
+         DC    X'0001040407074B0707074B191810545453544B'                01826001
+         DC    X'00011D1D06084B290C404B191C54541054544B'                01827001
+         DC    X'00011A1A06084B290C404B171C17171754544B'                01828001
+         DC    X'00011A1A064B11290C404B121C12121254544B'                01829001
+         DC    X'00011A1A06084B290C404B121C12121254544B'                01830001
+         DC    X'1B1E1A1A1B131429151616141C14141454544B'                01831001
+         DC    X'5454545454545454555454541C545454545454'                01832001
+         DC    X'00011D1D06084B290C404B1A1C54515454544B'                01833001
+         DC    X'1F1E1F1F1F1F1F1F1F1F1F1F1C1F1F1F545416'                01834001
+*                                                                       01835001
+*********************************************************************** 01836001
+*                                                                       01837001
+*        STATEMENT CONTEXT COLUMN VECTOR                                01838001
+*                                                                       01839001
+*********************************************************************** 01840001
+*                                                                       01841001
+ADRSTC   DC    X'090909090909010D030F0F0C0F0F0F0F0A0A0A0A0A0A060F0F'    01842001
+         DC    X'0708070B000F0C0A0A0A0A0A05020F040E0C0C0C0F0F000000'    01843001
+*                                                                       01844001
+*********************************************************************** 01845001
+*                                                                       01846001
+*        STATEMENT CONTEXT ROW VECTOR                                   01847001
+*                                                                       01848001
+*********************************************************************** 01849001
+*                                                                       01850001
+         DC    X'D0D0D0D0D0D0D0B03040D0D0D0D0D0D0D0D0D0D0D0D0D00060'    01851001
+         DC    X'8090A0D0D0D0D0D0D0D0D0D0D0D0D0D02050D0C07010000033'    01852001
+*                                                                       01853001
+*********************************************************************** 01854001
+*                                                                       01855001
+*        STATEMENT CONTEXT MATRIX                                       01856001
+*                                                                       01857001
+*********************************************************************** 01858001
+*                                                                       01859001
+         DC    X'22384B294B4B4B4B4B4B4B4B3E4B1C1B'                      01860001
+         DC    X'22384B294B3B544B4B4B4B4B1B543B1B'                      01861001
+         DC    X'224039294B394B4B4B21214B1B4B1C1B'                      01862001
+         DC    X'22404B2926264B4B4B214B4B1B4B1C1B'                      01863001
+         DC    X'5454543454345454545454541B543654'                      01864001
+         DC    X'22403D294B3D4B4B4B21214B1B4B1C1B'                      01865001
+         DC    X'4B4B4B294B4B284B4B4B4B1B1B4B1C1B'                      01866001
+         DC    X'22404B294B2B4B2B4B214B2B1B4B1C1B'                      01867001
+         DC    X'22404B294B4B4B4B2D214B1B1B4B1C1B'                      01868001
+         DC    X'22404B294B2F4B4B4B214B2F1B4B1C1B'                      01869001
+         DC    X'22404B294B314B4B4B2121311B4B1C1B'                      01870001
+         DC    X'22404B2933334B4B4B214B4B1B4B1C1B'                      01871001
+         DC    X'22404B294B4B544B4B214B4B1B241C1B'                      01872001
+         DC    X'224B4B4B4B4B4B4B4B4B4B4B474B1C47'                      01873001
+*                                                                       01874001
+*********************************************************************** 01875001
+*                                                                       01876001
+*        EXPRESSION CONTEXT COLUMN VECTOR                               01877001
+*                                                                       01878001
+*********************************************************************** 01879001
+*                                                                       01880001
+ADREXC   DC    X'0B0B0C0C0C0D050F070F0F0F0F0F0F0F0E0E0E0E0E0E0F0F0F'    01881001
+         DC    X'0F0F0F0F08090A00020304010F060F0F0F0F0F0F0F0F000000'    01882001
+*                                                                       01883001
+*********************************************************************** 01884001
+*                                                                       01885001
+*        EXPRESSION CONTEXT ROW VECTOR                                  01886001
+*                                                                       01887001
+*********************************************************************** 01888001
+*                                                                       01889001
+         DC    X'A0A0B0B0B0C050E0E0E0E0E0E0E0E0E0D0D0D0D0D0D0E0E0E0'    01890001
+         DC    X'E0E0E0E06070800020304010E060E0E0E0E090E0E0E000003F'    01891001
+*                                                                       01892001
+*********************************************************************** 01893001
+*                                                                       01894001
+*        EXPRESSION CONTEXT MATRIX                                      01895001
+*                                                                       01896001
+*********************************************************************** 01897001
+*                                                                       01898001
+         DC    X'4B4D4D4D4D404D29494D4D424343434D'                      01899001
+         DC    X'414C434343404C29494C4C424343434C'                      01900001
+         DC    X'414C4C4343404C29494C4C424343434C'                      01901001
+         DC    X'414C4C4C43404C29494C4C424343434C'                      01902001
+         DC    X'414C4C4C4C404C29494C4C424343434C'                      01903001
+         DC    X'4143434343404429501B1B424343431B'                      01904001
+         DC    X'4143434343404B29414E56424343431B'                      01905001
+         DC    X'4143434343404B29494B57424343431B'                      01906001
+         DC    X'4143434343404F29414F48424343434F'                      01907001
+         DC    X'4B3F3F3F3F403F29493F3F3F3F433F3F'                      01908001
+         DC    X'4B454545454045294945454543434545'                      01909001
+         DC    X'4B454545454045294945454545434545'                      01910001
+         DC    X'4B454545454045294945454545454545'                      01911001
+         DC    X'4B454545454045294945454243434A45'                      01912001
+         DC    X'4143434343404629464B464243434346'                      01913001
+*                                                                       01914001
+         TITLE 'IEX50 - COMPILATION PHASE, WORKAREA DSECT'              01915001
+*                                                                       01916001
+*        THIS MODULE HAD ITS OWN INLINE VERSION OF THE WORKAREA         01917001
+*        WHICH HAD ITS OWN VARIABLES APPENDED ONTO THE END LIKE         01918001
+*        IEX40. THE INLINE VERSION HAS BEEN DELETED AND HAVE            01919001
+*        INSTEAD INSERTED A COPY WORKAREA. THIS WILL NEED TO HAVE       01920001
+*        ADDITIONAL VARIABLES APPENDED AS THEY ARE DISCOVERED BY        01921001
+*        DISASSEMBLY AND PICKED UP FROM IEX40                           01922001
+*                                                                       01923001
+WORKAREA DSECT                                                          01924001
+*                                                                       01925001
+         COPY  WORKAREA                                                 01926001
+         COPY  WAEXT                                                    01927001
+         ORG   SAVEAREA                                                 01928001
+         COPY  FSAREA                  COPY RUNTIME DSECT               01929001
+*                                      FOR OP CODE GENERATION OFFSETS   01930001
+         COPY  IEX50002                IEX50002 (RECOVERED)             01931001
+         COPY  IEX5000C                IEX50003 (RECOVERED) INIT        01932001
+         COPY  IEX50003                IEX50003 CONTINUATION            01933001
+         COPY  IEX50004                IEX50004                         01934001
+         COPY  IEX50005                IEX50005                         01935001
+         COPY  IEX50006                IEX50006                         01936001
+*                                                                       01937001
+*        CHARACTER EQUATES                                              01938001
+*                                                                       01939001
+         IEXCHAR                                                        01940001
+*                                                                       01941001
+*        REGISTER EQUATES                                               01942001
+*                                                                       01943001
+         IEZREGS                                                        01944001
+*                                                                       01945001
+         END                                                            01946001

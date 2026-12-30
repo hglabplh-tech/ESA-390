@@ -1,0 +1,126 @@
+         MACRO                                                          00001001
+&LABEL   IEXCHAR                                                        00002001
+.*                                                                      00003001
+.*       COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00004001
+.*                                                                      00005001
+.*       LEVEL 2.1 -                                                    00006001
+.*       THIS IS A NEW MACRO REQUIRED AS PART OF THE                    00007001
+.*       REFURBISHMENT OF THE LAST IBM RELEASE OF                       00008001
+.*       THE ALGOL F COMPILER                                           00009001
+.*                                                                      00010001
+.*       FUNCTION -                                                     00011001
+.*       IEXCHAR GENERATES EQUATES FOR ALL THE CHARACTERS USED          00012001
+.*       IN THE TEXT SCANNING ROUTINES AFTER THE TEXT HAS BEEN          00013001
+.*       TRANSLATED TO ALGOL INTERNAL CODE                              00014001
+.*                                                                      00015001
+.*       NOTES -                                                        00016001
+.*       1. THIS MACRO WAS DESIGNED TO EXECUTE IN THE                   00017001
+.*          OS/360 ASSEMBLER IEUASM ENVIRONMENT SO THAT THE             00018001
+.*          ALGOL F SOURCE CODE CAN BE BUILT TO MATCH                   00019001
+.*          THE OS/360 GENERATED ALGOL F OBJECT MODULES                 00020001
+.*          USE OF THE VARIOUS ENHANCEMENTS PROVIDED BY                 00021001
+.*          HLASM WAS THEREFORE PRECLUDED                               00022001
+.*                                                                      00023001
+.*       DECLARE LCLS                                                   00024001
+.*                                                                      00025001
+         LCLC  &XF                     PREFIX TO ASSIGNED NAME          00026001
+&XF      SETC  'XF'                                                     00027001
+.*                                                                      00028001
+.*       GENERATE EQUATES FOR THE INTERNAL CHARACTER SET AND            00029001
+.*       CONTROL CODES                                                  00030001
+.*                                                                      00031001
+*                                                                       00032001
+*        CHARACTER A - Z                                                00033001
+*                                                                       00034001
+&XF.A    IEXCGEN EQU,'A'                                                00035001
+&XF.B    IEXCGEN EQU,'B'                                                00036001
+&XF.C    IEXCGEN EQU,'C'                                                00037001
+&XF.D    IEXCGEN EQU,'D'                                                00038001
+&XF.E    IEXCGEN EQU,'E'                                                00039001
+&XF.F    IEXCGEN EQU,'F'                                                00040001
+&XF.G    IEXCGEN EQU,'G'                                                00041001
+&XF.H    IEXCGEN EQU,'H'                                                00042001
+&XF.I    IEXCGEN EQU,'I'                                                00043001
+&XF.J    IEXCGEN EQU,'J'                                                00044001
+&XF.K    IEXCGEN EQU,'K'                                                00045001
+&XF.L    IEXCGEN EQU,'L'                                                00046001
+&XF.M    IEXCGEN EQU,'M'                                                00047001
+&XF.N    IEXCGEN EQU,'N'                                                00048001
+&XF.O    IEXCGEN EQU,'O'                                                00049001
+&XF.P    IEXCGEN EQU,'P'                                                00050001
+&XF.Q    IEXCGEN EQU,'Q'                                                00051001
+&XF.R    IEXCGEN EQU,'R'                                                00052001
+&XF.S    IEXCGEN EQU,'S'                                                00053001
+&XF.T    IEXCGEN EQU,'T'                                                00054001
+&XF.U    IEXCGEN EQU,'U'                                                00055001
+&XF.V    IEXCGEN EQU,'V'                                                00056001
+&XF.W    IEXCGEN EQU,'W'                                                00057001
+&XF.X    IEXCGEN EQU,'X'                                                00058001
+&XF.Y    IEXCGEN EQU,'Y'                                                00059001
+&XF.Z    IEXCGEN EQU,'Z'                                                00060001
+*                                                                       00061001
+*        NATIONAL CHARACTERS                                            00062001
+*                                                                       00063001
+&XF.DOLLAR IEXCGEN EQU,'$'                                              00064001
+&XF.UNDER  IEXCGEN EQU,'_'                                              00065001
+&XF.HASH   IEXCGEN EQU,'#'                                              00066001
+&XF.AT     IEXCGEN EQU,'@'                                              00067001
+*                                                                       00068001
+*        NUMERIC 0 - 9                                                  00069001
+*                                                                       00070001
+&XF.0    IEXCGEN EQU,'0'                                                00071001
+&XF.1    IEXCGEN EQU,'1'                                                00072001
+&XF.2    IEXCGEN EQU,'2'                                                00073001
+&XF.3    IEXCGEN EQU,'3'                                                00074001
+&XF.4    IEXCGEN EQU,'4'                                                00075001
+&XF.5    IEXCGEN EQU,'5'                                                00076001
+&XF.6    IEXCGEN EQU,'6'                                                00077001
+&XF.7    IEXCGEN EQU,'7'                                                00078001
+&XF.8    IEXCGEN EQU,'8'                                                00079001
+&XF.9    IEXCGEN EQU,'9'                                                00080001
+*                                                                       00081001
+*        SPECIAL CHARS                                                  00082001
+*                                                                       00083001
+&XF.PLUS   IEXCGEN EQU,'+'                                              00084001
+&XF.MINUS  IEXCGEN EQU,'-'                                              00085001
+&XF.ASTER  IEXCGEN EQU,'*'                                              00086001
+&XF.SLASH  IEXCGEN EQU,'/'                                              00087001
+&XF.LBRAC  IEXCGEN EQU,'('                                              00088001
+&XF.COLON  IEXCGEN EQU,':'                                              00089001
+&XF.LSQBR  IEXCGEN EQU,'Ý'                                              00090001
+&XF.SCOLON IEXCGEN EQU,';'                                              00091001
+&XF.EQUAL  IEXCGEN EQU,'='                                              00092001
+&XF.LT     IEXCGEN EQU,'<'                                              00093001
+&XF.GT     IEXCGEN EQU,'>'                                              00094001
+&XF.NOT    IEXCGEN EQU,'¬'                                              00095001
+&XF.OR     IEXCGEN EQU,'|'                                              00096001
+&XF.AMPER  IEXCGEN EQU,'&&'                                             00097001
+&XF.COMMA  IEXCGEN EQU,','                                              00098001
+&XF.RBRAC  IEXCGEN EQU,')'                                              00099001
+&XF.RSQBR  IEXCGEN EQU,'¨'                                              00100001
+&XF.BLANK  IEXCGEN EQU,' '                                              00101001
+&XF.PERIOD IEXCGEN EQU,'.'                                              00102001
+&XF.QUOTE  IEXCGEN EQU,''''                                             00103001
+*                                                                       00104001
+&XF.DQUOTE IEXCGEN EQU,'"'                                              00105001
+*                                                                       00106001
+&XF.EXCLM  IEXCGEN EQU,'!'                                              00107001
+&XF.PERCT  IEXCGEN EQU,'%'                                              00108001
+*                                                                       00109001
+*        INTERNAL CONTROL CODES                                         00110001
+*                                                                       00111001
+&XF.POWER  EQU   X'05'                                                  00112001
+&XF.ASSIGN EQU   X'16'                                                  00113001
+&XF.GOTO   EQU   X'17'                                                  00114001
+&XF.FOR    EQU   X'18'                                                  00115001
+&XF.IF     EQU   X'1D'                                                  00116001
+&XF.LABEL  EQU   X'27'                                                  00117001
+&XF.DELTA  EQU   X'29'                                                  00118001
+&XF.END    EQU   X'2C'                                                  00119001
+&XF.ZETA   EQU   X'2F'                                                  00120001
+&XF.DECPT  EQU   X'3E'                                                  00121001
+.*                                                                      00122001
+.*       EXIT MACRO                                                     00123001
+.*                                                                      00124001
+.EXIT    ANOP                                                           00125001
+         MEND                                                           00126001

@@ -1,0 +1,1113 @@
+X51      TITLE 'IEX51 - TERMINATION OF COMPILATION, ALGOL F'            00001001
+*                                                                       00002001
+*        FUNCTION/OPERATION -                                           00003001
+*        THE TABLES NEEDED AT OBJECT TIME ARE PREPARED AND              00004001
+*        INCLUDED IN THE OBJECT MODULE. THEY ARE PROGRAM BLOCK          00005001
+*        TABLE, LABEL ADDRESS TABLE, AND DATASET TABLE. ESD             00006001
+*        RECORDS FOR THE REQUIRED LIBRARY ROUTINES ARE GENERATED.       00007001
+*        THE INFORMATION REQUIRED TO START THE EXECUTION,               00008001
+*        INCLUDING THE END STMT, IS GENERATED. A TABLE CONTAINING       00009001
+*        THE DSA SIZES FOR THE PROGRAM BLOCKS IS PREPARED AND           00010001
+*        TOGETHER WITH THE OBJECT MODULE SIZE OUTPUT TO                 00011001
+*        SYSPRINT                                                       00012001
+*                                                                       00013001
+*        CSECT IEX60000 -                                               00014001
+*        THE ERROR PATTERNS GENERATED DURING COMPILATION PHASE          00015001
+*        ARE HANDLED AND THE CORRESPONDING DIAGNOSTIC MESSAGES          00016001
+*        ARE GENERATED                                                  00017001
+*                                                                       00018001
+*        CSECT IEX51002 -                                               00019001
+*        ALL AREAS RESERVED ARE RELEASED AND THE DCBS                   00020001
+*        NOT CLOSED EARLIER ARE CLOSED, THE ORIGINAL PICA IS            00021001
+*        RESTORED, THE RETURN CODE IS FOUND. CONTROL IS                 00022001
+*        RETURNED TO COMPILER DIRECTORY IEX00                           00023001
+*                                                                       00024001
+*        ENTRY POINTS -                                                 00025001
+*        IEX51000 - NORMAL END OF COMPILATION                           00026001
+*                   XCTL EP=IEX51000 THE MODULE IS                      00027001
+*                   NORMALLY ENTERED FROM IEX40                         00028001
+*        IEX51ER1 - ABNORMAL END OF COMPILATION                         00029001
+*                   XCTL EP=IEX51ER1 IS USED BY IEX40                   00030001
+*                   AND IEX50                                           00031001
+*        IEX51ER2 - ABNORMAL END OF COMPILATION                         00032001
+*                   XCTL EP=IEX51ER2 IS USED BY IEX40                   00033001
+*        IEX51002 - ABNORMAL END OF COMPILATION                         00034001
+*                   XCTL EP=IEX51002 IS USED BY IEX00,                  00035001
+*                   IEX21, AND IEX31                                    00036001
+*                                                                       00037001
+*        INPUT - N/A                                                    00038001
+*                                                                       00039001
+*        OUTPUT -                                                       00040001
+*        PART OF THE OBJECT MODULE IS GENERATED AND OUTPUT ON           00041001
+*        SYSLIN AND/OR SYSPUNCH                                         00042001
+*        STORAGE REQUIREMENTS AND DIAGNOSTIC MESSAGES ARE               00043001
+*        OUTPUT ON SYSPRINT                                             00044001
+*                                                                       00045001
+*        EXTERNAL ROUTINES -                                            00046001
+*        THE PRINT ROUTINE IN IEX00 IS USED                             00047001
+*                                                                       00048001
+*        EXIT - NORMAL-                                                 00049001
+*        CONTROL IS GIVEN TO COMPILER DIRECTORY, IEX00, BY MEANS        00050001
+*        OF THE RETURN MACRO INSTRUCTION                                00051001
+*                                                                       00052001
+*        EXIT - ERROR -                                                 00053001
+*        AFTER PROGRAM INTERRUPTS AND I/O ERRORS THE MODULE GETS        00054001
+*        CONTROL BACK AND EXITS NORMALLY                                00055001
+*                                                                       00056001
+*        TABLES/WORKAREAS -                                             00057001
+*        THE MESSAGE TEXTS WITH CORRESPONDING ADDRESS TABLE ARE         00058001
+*        IN THE LOAD MODULE IEX51M                                      00059001
+*        THE ERROR MESSAGE EDITING ROUTINE, CSECT IEX60000, ALSO        00060001
+*        USES THE FOLLOWING TABLES -                                    00061001
+*        WINTEBC  - TRANSLATION OF INTERNAL CHARACTERS TO EBCDIC        00062001
+*        WSYMBSRC - TRANSLATION OF SOURCE OPERATORS                     00063001
+*        WSYMBSTK - TRANSLATION OF INTERNAL SYMBOLS TO EBCDIC           00064001
+*        WORDSEBC - TRANSLATION OF COMPOUND SYMBOLS IF SOURCE IN        00065001
+*                   EBCDIC                                              00066001
+*        WORDSISO - TRANSLATION OF COMPOUND SYMBOLS IF SOURCE IN        00067001
+*                   ISOCODE                                             00068001
+*        WEBCDIC  - TRANSLATION EBCDIC-EBCDIC                           00069001
+*        A WORKAREA OF 270 BYTES, WAREA, IS USED FOR BUILDING           00070001
+*        THE MESSAGES                                                   00071001
+*                                                                       00072001
+*        FOR THE EXTERNAL REFERENCES TO THE LIBRARY ROUTINES ONE        00073001
+*        OF THE TABLES SHRTAB AND LNGTAB, CONTAINING THE MODULE         00074001
+*        NAMES, IS USED. THE GENERATE ROUTINE USES THREE TABLES,        00075001
+*        ESDT, TXTT, AND RLDT, FOR GENERATION OF THE DIFFERENT          00076001
+*        TYPES OF OBJECT RECORDS.                                       00077001
+*                                                                       00078001
+*        THE PART OF COMMON WORKAREA STARTING AT SYSUT1 IS              00079001
+*        INITIALIZED BY THE LOAD MODULE IEX40 AND IS USED BY THIS       00080001
+*        AND THE PRECEDING LOAD MODULE                                  00081001
+*                                                                       00082001
+*        ATTRIBUTES - NONE                                              00083001
+*                                                                       00084001
+*        NOTES -                                                        00085001
+*        CHARACTER CODE DEPENDENCE -                                    00086001
+*                                                                       00087001
+*        CSECT IEX51000 -                                               00088001
+*        THE OPERATION OF THE ROUTINES GENERATE AND PRINT               00089001
+*        STORAGE REQUIREMENTS DEPENDS UPON AN INTERNAL                  00090001
+*        REPRESENTATION OF THE EXTERNAL CHARACTER SET WHICH IS          00091001
+*        EQUIVALENT TO THE ONE USED AT ASSEMBLY TIME.                   00092001
+*                                                                       00093001
+*        CSECT IEX60000 -                                               00094001
+*        FOR THE BUILDING OF A MESSAGE (CODE PART BETWEEN COT03         00095001
+*        AND COT12) THE FOLLOWING APPLIES -                             00096001
+*        IN CASE NO SOURCE INFORMATION IS TO BE INSERTED                00097001
+*        (COT31), OR IF THE INFORMATION IS EBCDIC-CHARACTERS            00098001
+*        (COT07), THE OPERATION OF CSECT IEX60000 DEPENDS UPON AN       00099001
+*        INTERNAL REPRESENTATION OF THE EXTERNAL CHARACTER SET          00100001
+*        WHICH IS EQUIVALENT TO THE ONE USED AT ASSEMBLY TIME.          00101001
+*        IF THE SOURCE INFORMATION TO BE INSERTED IS INTERNAL           00102001
+*        CHARACTERS (COT33) THE OPERATION OF CSECT IEX60000             00103001
+*        DEPENDS UPON A TRANSLATION FROM THE INTERNAL                   00104001
+*        REPRESENTATION TO THE EBCDIC CHARACTER SET BY MEANS OF         00105001
+*        THE TABLE 'WINTEBC'.                                           00106001
+*        IF THE SOURCE INFORMATION TO BE INSERTED IS INTERNAL           00107001
+*        ALGOL SYMBOLS (COT10) THE OPERATION OF CSECT IEX60000          00108001
+*        DEPENDS UPON A TRANSLATION FROM THE INTERNAL                   00109001
+*        REPRESENTATION TO THE EBCDIC CHARACTER SET BY MEANS OF         00110001
+*        THE TABLES 'WSYMBSTK'/'WSYMBSRC' AND 'WORDSISO'/               00111001
+*        'WORDSEBC'.                                                    00112001
+*                                                                       00113001
+*        FOR THE OUTPUT OF A MESSAGE (CODE PART BETWEEN COT12           00114001
+*        AND COT21) THE FOLLOWING APPLIES -                             00115001
+*        WHEN A MESSAGE HAS BEEN BUILT IN EBCDIC, AN EBCDIC-            00116001
+*        EBCDIC TRANSLATION IS PERFORMED BEFORE OUTPUT BY MEANS         00117001
+*        OF THE TABLE 'WEBCDIC'. THUS THE OUTPUT MAY BE MODIFIED        00118001
+*        BY MAKING CHANGES IN THIS TABLE.                               00119001
+*                                                                       00120001
+*        THE OPERATION OF THE OTHER PARTS DOES NOT DEPEND UPON A        00121001
+*        PARTICULAR INTERNAL REPRESENTATION OF THE EXTERNAL             00122001
+*        CHARACTER SET.                                                 00123001
+*                                                                       00124001
+*        THIS MODULE WILL BE LINKED TOGETHER WITH THE MODULE            00125001
+*        IEX51M TO FORM THE MODULE IEX51                                00126001
+*                                                                       00127001
+*        THIS MODULE IS ONLY INTENDED TO BE EXECUTED IN                 00128001
+*        CONNECTION WITH THE OTHER MODULES OF THE ALGOL COMPILER        00129001
+*        IN PARTICULAR IT REQUIRES THE COMMON WORKAREA                  00130001
+*                                                                       00131001
+IEX51000 CSECT                                                          00132001
+*                                                                       00133001
+*        DEFINITIONS                                                    00134001
+*                                                                       00135001
+RASLGT   EQU   2048                    LENGTH OF RETURN ADDR STACK      00136001
+LPGCF    EQU   28                      LENGTH OF PUT/GET CONTROL FIELD  00137001
+*                                                                       00138001
+*        ENTRY POINTS                                                   00139001
+*                                                                       00140001
+         ENTRY IEX51ER1                                                 00141001
+         ENTRY IEX51ER2                                                 00142001
+*                                                                       00143001
+         IEXENTRY 'IEX51000 LEVEL 2.1 &SYSDATE &SYSTIME'                00144001
+*                                                                       00145001
+         USING IEX51000,R10                                             00146001
+         USING WORKAREA,R13                                             00147001
+*                                                                       00148001
+         LR    R10,R15                                                  00149001
+         SR    R8,R8                                                    00150001
+*                                                                       00151001
+*        TEST MODE                                                      00152001
+*                                                                       00153001
+TRM1     LA    R2,IEX51ER1             GIVE DIRECTORY                   00154001
+         ST    R2,ERET                 RETURN ADDR                      00155001
+         OI    COMPFLGS+2,NOSC         INDICATE NO SC AVAILABLE         00156001
+         TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00157001
+         BO    TRM10                   YES, BYPASS ALL CODE GENERATION  00158001
+         TM    COMPFLGS+1,NLOAD+NDECK  NOLOAD AND NODECK SPECIFIED ?    00159001
+         BO    TRM10                   YES, NO CODE GENERATION          00160001
+*                                                                       00161001
+*        GENERATE LAT, TXT RECORDS                                      00162001
+*                                                                       00163001
+TRM8     ST    R6,PRPTAR               SET                              00164001
+         TM    PRPTAR+3,X'02'          PRPOINTER                        00165001
+         BZ    TRM4                    TO                               00166001
+         LA    R2,ZEROHW               FULL WORD BOUNDARY               00167001
+         BAL   R14,GENTXTS                                              00168001
+         DC    H'2'                    GENERATE 2 BYTES                 00169001
+*                                                                       00170001
+TRM4     ST    R6,ALAT                 SAVE PRPOINTER AT LAT-BEGIN      00171001
+         L     R2,LATAB                GET ADDR OF LAT                  00172001
+         LH    R3,LN                   GET DISPLACEMENT OF LAST LABEL   00173001
+         LA    R3,4(,R3)               LENGTH OF LAT                    00174001
+         STH   R3,TRM39                STORE LENGTH IN TRM39            00175001
+         BAL   R14,GENTXTS             GENERATE TXT RECORDS             00176001
+TRM39    DC    H'0'                    LENGTH OF LAT                    00177001
+*                                                                       00178001
+*        RLD RECORDS FOR LAT                                            00179001
+*                                                                       00180001
+TRM40    LH    R3,TRM39                GET LENGTH OF LAT                00181001
+         LA    R4,LATBEG+4             GET LENGTH OF 1ST PART           00182001
+         SR    R3,R4                   GET LENGTH OF LAST PART          00183001
+         BNP   TRM42                   ¬> ZERO, BRANCH                  00184001
+         STH   R3,TRM41                STORE LENGTH OF LAST PART        00185001
+         L     R2,ALAT                 GET PRPOINTER AT LAT BEGIN       00186001
+         LA    R2,LATBEG+4(,R2)        PRPOINTER AT LAST PART           00187001
+         BAL   R14,GENRLD              GENERATE RLD RECORD              00188001
+TRM41    DC    H'0'                    LENGTH OF LAST PART              00189001
+         DC    H'1'                                                     00190001
+         DC    H'1'                                                     00191001
+*                                                                       00192001
+*        ESD RECORDS FOR LAT                                            00193001
+*                                                                       00194001
+TRM42    L     R5,LATAB                GET ADDR OF LAT                  00195001
+         LA    R7,LATNR                GET NO OF ENTRIES FOR ST FUNCTS  00196001
+         LA    R9,SHRTAB               ADDR TABLE FOR SHORT PREC        00197001
+         TM    COMPFLGS,LNG            LONG PRECISION  ?                00198001
+         BZ    TRM44                   NO, BRANCH                       00199001
+         LA    R9,LNGTAB               LONG, CHANGE ADDR                00200001
+TRM44    CLI   0(R5),0                 ROUTINE USED ?                   00201001
+         BNE   TRM45                   NO                               00202001
+         MVC   TRM43+3(5),0(R9)        YES, MOVE NAME TO ESD CALL       00203001
+         BAL   R2,GENESD               GENERATE ESD RECORD              00204001
+TRM43    DC    CL8'IHI     '                                            00205001
+         DC    X'02'                                                    00206001
+*                                                                       00207001
+TRM45    LA    R5,4(,R5)               STEP                             00208001
+         LA    R9,5(,R9)               ADDRS                            00209001
+         BCT   R7,TRM44                HANDLE NEXT ENTRY IF ANY         00210001
+*                                                                       00211001
+*        RLD RECORDS FOR ESD ENTRIES IN LAT                             00212001
+*                                                                       00213001
+TRM46    L     R11,ALAT                GET PRPOINTER AT LAT BEGIN       00214001
+         L     R5,LATAB                GET ADDR OF LAT                  00215001
+         LA    R7,LATNR                GET NO OF ENTRIES FOR ST FUNCS   00216001
+         LA    R9,1                    INIT REG FOR R ESID FOR RLDCALL  00217001
+*                                                                       00218001
+TRM49    CLI   0(R5),0                 ROUTINE USED ?                   00219001
+         BNE   TRM48                   NO                               00220001
+         LA    R9,1(,R9)               YES, GET ESID FOR R              00221001
+         STH   R9,TRM47                GIVE TO RLD-CALL                 00222001
+         LR    R2,R11                                                   00223001
+         BAL   R14,GENRLD              GENERATE RLD RECORD              00224001
+         DC    H'4'                    LENGTH OF ADDR TABLE             00225001
+TRM47    DC    H'0'                    ESID OF RELOC FACTOR R           00226001
+         DC    H'1'                    ESID OF POSITION IDENTIFIER P    00227001
+*                                                                       00228001
+TRM48    LA    R11,4(,R11)             STEP                             00229001
+         LA    R5,4(,R5)               ADDRS                            00230001
+         BCT   R7,TRM49                HANDLE NEXT ENTRY IF ANY         00231001
+*                                                                       00232001
+*        GENERATE PBTAB, 4TH VERSION, TXT RECORDS                       00233001
+*                                                                       00234001
+TRM2     ST    R6,APBT                 STORE PRPOINTER                  00235001
+         LA    R3,PBTAB3+4             GET START                        00236001
+         L     R4,APBTAB4              ADDRS                            00237001
+         ST    R8,0(,R4)               SET ZEROES                       00238001
+         LH    R2,PBN                  GET NUMBER OF PROGRAM BLOCKS     00239001
+         LA    R4,4(,R4)               STEP ADDR                        00240001
+         MVC   0(4,R4),PIDENT          INSERT PROGRAM IDENTIFICATION    00241001
+TRM5     ST    R8,4(,R4)               INSERT ZEROES                    00242001
+         LA    R4,8(,R4)               STEP ADDR                        00243001
+         L     R11,0(,R3)              TAKE PBTAB3 ENTRY                00244001
+         LH    R5,ONEENTRY             ADD                              00245001
+         SLL   R5,16                   SIZE OF                          00246001
+         AR    R11,R5                  ONE ENTRY                        00247001
+         ST    R11,0(,R4)              IN DSA                           00248001
+         LA    R3,4(,R3)               STEP ADDR                        00249001
+         BCT   R2,TRM5                 MOVE NEXT IF ANY                 00250001
+         LA    R4,4(,R4)                                                00251001
+         LH    R2,KBN                  GET NUMBER                       00252001
+         LTR   R2,R2                   OF LAST CONST BLOCK              00253001
+         BZ    TRM7                    NO MORE BLOCK THAN NR ZERO       00254001
+         SH    R2,PBN                  GET NO OF CONST BLKS EXCEPT 0    00255001
+         LH    R3,KH4096               GET LENGTH OF CONST BLOCK        00256001
+         LR    R5,R3                                                    00257001
+         ST    R8,4(,R4)               INSERT ZEROES                    00258001
+TRM6     ST    R3,0(,R4)               STORE DISP OF CONST BLOCK        00259001
+         LA    R4,8(,R4)               STEP ADDR                        00260001
+         AR    R3,R5                   INCREASE DISPLACEMENT            00261001
+         BCT   R2,TRM6                 STORE NEXT IF ANY                00262001
+*                                                                       00263001
+TRM7     L     R2,APBTAB4              GET ADDR OF PBTAB4               00264001
+         LR    R5,R4                   COMPUTE                          00265001
+         SR    R5,R2                   LENGTH OF                        00266001
+         STH   R5,TRM7AA               PBTAB4                           00267001
+         BAL   R14,GENTXTS             GENERATE TXT RECORDS             00268001
+TRM7AA   DC    H'0'                    LENGTH OF PBTAB4                 00269001
+*                                                                       00270001
+*        RLD RECODS FOR PBTAB4                                          00271001
+*                                                                       00272001
+TRM52    L     R7,APBT                 GET PRPOINTER AT PBTAB4 BEGIN    00273001
+         B     TRM53                   GENERATE RLD RECORD              00274001
+*                                                                       00275001
+TRM70    NI    TRM71+1,X'0F'           CHANGE BRANCH CONDITION          00276001
+         LH    R5,KBN                  GET NUMBER OF LAST CONST BLOCK   00277001
+         CR    R8,R5                   ZERO ?                           00278001
+         BE    TRM10                   YES                              00279001
+         LH    R2,PBN                  NO, GET NUMBER OF                00280001
+         SR    R5,R2                   CONST BLKS EXC 0                 00281001
+         SLL   R2,3                    GET PRPOINTER                    00282001
+         LA    R7,8(R2,R7)             AT SECOND CONST BLK              00283001
+TRM53    LR    R2,R7                                                    00284001
+         BAL   R14,GENRLD                                               00285001
+         DC    H'4'                                                     00286001
+         DC    H'1'                                                     00287001
+         DC    H'1'                                                     00288001
+*                                                                       00289001
+TRM71    B     TRM70                   BRANCH AFTER FIRST RECORD        00290001
+         LA    R7,8(,R7)               STEP ADDR                        00291001
+         BCT   R5,TRM53                HANDLE NEXT ENTRY IF ANY         00292001
+*                                                                       00293001
+*        CONSTRUCT DATASET TABLE                                        00294001
+*                                                                       00295001
+TRM10    LA    R2,DSTAB                GET ADDR OF DSTAB                00296001
+         ST    R6,DSTABPRP             STORE PRPOINTER                  00297001
+         LA    R7,IOTAB                GET ADDR OF IOTAB                00298001
+         LA    R5,15                   LOAD MAX DS NUMBER               00299001
+         TM    16(R7),X'FF'            UNDET DS NO OCCURRED ?           00300001
+         BNZ   TRM12A                  YES, MDSN=15                     00301001
+         LA    R3,15                   DETERMINE                        00302001
+         LA    R11,1                                                    00303001
+TRM11    LA    R4,0(R3,R7)                                              00304001
+         CLI   0(R4),0                                                  00305001
+         BNE   TRM11A                  MAX                              00306001
+         BCTR  R3,0                    DS                               00307001
+         CR    R3,R11                                                   00308001
+         BNE   TRM11                                                    00309001
+TRM11A   LR    R5,R3                   NUMBER USED                      00310001
+         STH   R3,MDSN                 USED                             00311001
+TRM12A   BCTR  R5,0                    GET MAX DS NUMBER MINUS ONE      00312001
+TRM12    LA    R3,36                   CALC                             00313001
+         MH    R3,MDSN                 LGT OF DSTAB                     00314001
+         LA    R3,40(,R3)              WITHOUT PGCF                     00315001
+         STH   R3,DSTABLGT                                              00316001
+         LA    R3,0(R3,R6)             STORE                            00317001
+         ST    R3,0(,R2)               PGCF-POINTER                     00318001
+         SR    R11,R11                 LOAD DS NO FOR ERROR PATTERN     00319001
+         TM    0(R7),X'70'             CORRECT SPEC FOR SYSIN           00320001
+         LA    R14,TRM19               GET RETURN ADDR FOR ERROR RTN    00321001
+         BNZ   ERR188                  NO, GENERATE ERROR PATTERN       00322001
+         MVC   4(DSTABLEL,R2),DSTABLE  YES, INSERT STANDARD DSTABLE     00323001
+         LA    R11,1                   LOAD DS NR FOR ERROR PATTERN     00324001
+         TM    1(R7),X'A0'             CORRECT SPEC FOR SYSPRINT        00325001
+         BNZ   ERR188                  NO, GENERATE ERROR PATTERN       00326001
+         MVC   40(DSTABLEL,R2),DSTABLE YES, INSERT STANDARD DSTABLE     00327001
+         MVI   66(R2),X'02'            CHANGE DS FIELD                  00328001
+         MVI   74(R2),X'02'                                             00329001
+TRM19    LR    R3,R5                   GET MAX DS NUMBER MINUS ONE      00330001
+         LTR   R3,R3                   ZERO ?                           00331001
+         BZ    TRM22                   YES, BYPASS MANIP ON BYTES 2-15  00332001
+         NI    16(R7),X'EF'            RESET SYSACT8 BIT                00333001
+         TM    16(R7),X'01'            PRE COMP PROCEDURE ?             00334001
+         BZ    TRM192                  NO                               00335001
+         LA    R4,76(,R2)              GET ADDR OF DS2 IN DSTAB         00336001
+TRM191   MVC   0(DSTABLEL,R4),DSTABLE  MOVE STANDARD DSTABLE            00337001
+         MVI   26(R4),X'42'            CHANGE DS FIELD                  00338001
+         MVI   34(R4),X'42'                                             00339001
+         LA    R4,DSTABLEL(,R4)        NEXT DS NUMBER IN DSTAB          00340001
+         BCT   R3,TRM191                                                00341001
+         B     TRM22                                                    00342001
+*                                                                       00343001
+TRM192   TM    16(R7),X'FF'            BYTE 16 ZERO ?                   00344001
+         BZ    TRM15                   YES                              00345001
+TRM14    LA    R4,1(R3,R7)             NO, OR                           00346001
+         TM    0(R4),X'10'                    BYTE 16                   00347001
+         BO    TRM14A                                 INTO BYTES NOT    00348001
+         OC    0(1,R4),16(R7)          CONTAINING                       00349001
+TRM14A   BCT   R3,TRM14                           SYSACT8 INDICATION    00350001
+TRM15    LR    R3,R5                   GET MAX DS NUMBER MINUS ONE      00351001
+TRM16    LA    R4,1(R3,R7)             INDICATE                         00352001
+         TM    0(R4),X'C0'                      SYSACT4/13              00353001
+         BNO   TRM16A                                   IN BYTES        00354001
+         OI    0(R4),X'20'             WITH INPUT AND OUTPUT INDIC      00355001
+TRM16A   BCT   R3,TRM16                                                 00356001
+         LR    R3,R5                   GET MAX DS NR MINUS ONE          00357001
+TRM17    LA    R4,1(R3,R7)                                              00358001
+         LA    R11,1(,R3)              LOAD DS NUMBER FOR ERROR PATTERN 00359001
+         TM    0(R4),X'10'             SYSACT8 INDICATED ?              00360001
+         BZ    TRM18                   NO                               00361001
+         TM    0(R4),X'A0'             YES, INPUT OR SYSACT4/13 IND ?   00362001
+         BZ    TRM17A                  NO                               00363001
+         LA    R14,TRM18               YES, GENERATE ERROR PATTERN      00364001
+         B     ERR188                                                   00365001
+*                                                                       00366001
+TRM17A   NI    0(R4),X'F7'             RESET UNDET SYSACT BIT           00367001
+TRM18    BCT   R3,TRM17                EXAMINE NEXT BYTE IF ANY         00368001
+         LR    R3,R5                   GET MAX DS NR MINUS ONE          00369001
+         LA    R4,76(,R2)              GET ADDR OF DS2 IN DSTAB         00370001
+         LA    R1,2(,R7)               GET ADDR OF 2ND BYTE IN IOTAB    00371001
+TRM20    MVC   0(DSTABLEL,R4),DSTABLE  MOVE STANDARD MASK               00372001
+         TM    0(R1),X'28'             SYSACT4/13 OR UND SA IND ?       00373001
+         BNZ   TRM21                   YES                              00374001
+         TM    0(R1),X'40'             NO, OUTPUT INDICATED ?           00375001
+         BZ    TRM211                                                   00376001
+         MVI   26(R4),X'02'            YES, CHANGE DS FIELD             00377001
+         MVI   34(R4),X'02'                                             00378001
+         B     TRM211                                                   00379001
+*                                                                       00380001
+TRM21    TM    0(R1),X'40'             OUTPUT INDICATED ?               00381001
+         BO    TRM21A                  YES                              00382001
+         MVI   26(R4),X'40'            NO, CHANGE DS FIELD              00383001
+         MVI   34(R4),X'40'                                             00384001
+         B     TRM211                                                   00385001
+*                                                                       00386001
+TRM21A   MVI   26(R4),X'42'            CHANGE DS FIELD                  00387001
+         MVI   34(R4),X'42'                                             00388001
+TRM211   LA    R4,36(,R4)              NEXT DS NUMBER IN DSTAB          00389001
+         LA    R1,1(,R1)               NEXT BYTE IN IOTAB               00390001
+         BCT   R3,TRM20                                                 00391001
+TRM22    TM    17(R7),X'FF'            BYTE 17 ZERO ?                   00392001
+         BZ    TRM27                   YES                              00393001
+         LH    R3,DSTABLGT             NO, GET ADDR OF PGCFIELD         00394001
+         LA    R3,0(R3,R2)                                              00395001
+         MVI   0(R3),0                 INSERT ZEROES IN PGCF            00396001
+         MVC   1(27,R3),0(R3)                                           00397001
+         LA    R4,2048                 INITIATE BE-FIELD                00398001
+         ST    R4,16(,R3)                                               00399001
+         B     TRM23                                                    00400001
+*                                                                       00401001
+TRM27    MVI   0(R2),X'80'             INDICATE NO PUT/GET              00402001
+*                                                                       00403001
+*        GENERATE DSTABLE, TXT RECORDS                                  00404001
+*                                                                       00405001
+TRM23    TM    COMPFLGS,COMPMODE       SYNTAX CHECK MODE ?              00406001
+         BO    TRM37                   YES, BYPASS CODE GENERATION      00407001
+         TM    COMPFLGS+1,NLOAD+NDECK  NOLOAD AND NODECK SPECIFIED ?    00408001
+         BO    TRM37                   YES, NO CODE GENERATION          00409001
+         TM    COMPFLGS,PROC           PROCEDURE COMPILATION ?          00410001
+         BO    TRM24                   YES                              00411001
+         LH    R3,DSTABLGT             GET LEN OF DSTAB WITHOUT PGCF    00412001
+         CLI   0(R2),X'80'             THERE A PGCF ?                   00413001
+         BE    TRM23A                  NO                               00414001
+         LA    R3,LPGCF(,R3)           YES, ADD PGCF LENGTH             00415001
+TRM23A   STH   R3,TRM23B               STORE LENGTH IN CALLING SEQ      00416001
+         BAL   R14,GENTXTS             GENERATE TXT RECORDS             00417001
+TRM23B   DC    H'0'                    LENGTH OF DSTAB                  00418001
+*                                                                       00419001
+*        RLD RECORD FOR PGCF ADDR IN DSTAB                              00420001
+*                                                                       00421001
+TRM32    L     R2,DSTABPRP             GET PRPOINTER AT DSTAB BEGIN     00422001
+         BAL   R14,GENRLD              GENERATE RLD RECORD              00423001
+         DC    H'4'                    LENGTH OF ADDR                   00424001
+TRM32ID  DC    H'1'                    ESD ID                           00425001
+         DC    H'1'                                                     00426001
+*                                                                       00427001
+*        GENERATE TXT RECORDS ADDR TABLE                                00428001
+*                                                                       00429001
+TRM24    MVC   ASTART(3),PRPT+1        GET PRPOINTER AT FIRST INSTR     00430001
+         TM    COMPFLGS,LNG            LONG PRECISION ?                 00431001
+         BZ    TRM24A                  NO, SHORT, BRANCH                00432001
+         MVI   SW,0                    LONG, CHANGE MASK                00433001
+TRM24A   ST    R6,ADRPRP               STORE PRPOINTER AT ADR TABLE     00434001
+         LA    R2,APBT                 GET ADDR OF TEXT                 00435001
+         BAL   R14,GENTXTS                                              00436001
+         DC    H'12'                   LENGTH OF TEXT                   00437001
+*                                                                       00438001
+*        ESD RECORD FOR FSA ADDR                                        00439001
+*                                                                       00440001
+TRM28    TM    COMPFLGS,PROC           PROCEDURE COMPILATION ?          00441001
+         BO    TRM54                   YES                              00442001
+         BAL   R2,GENESD               GENERATE ESD RECORD              00443001
+TRM29    DC    C'IHIFSAIN'                                              00444001
+         DC    X'0200'                                                  00445001
+*                                                                       00446001
+*        RLD RECORDS FOR ADDR TABLE                                     00447001
+*                                                                       00448001
+TRM54    L     R2,ADRPRP               GET PRPOINTER AT ADDR TABLE      00449001
+         BAL   R14,GENRLD              GENERATE RLD RECORDS             00450001
+         DC    H'12'                                                    00451001
+         DC    H'1'                                                     00452001
+         DC    H'1'                                                     00453001
+*                                                                       00454001
+*        ESD RECORD, LD ENTRY, FOR ENTRY INFO                           00455001
+*                                                                       00456001
+TRM25    TM    COMPFLGS,PROC           PROCEDURE COMPILATION ?          00457001
+         BO    TRM35                   YES, BYPASS NEXT TWO RECORDS     00458001
+         MVC   TRM26(3),ADRPRP+1       MOVE PRPOINTER TO CALL           00459001
+         BAL   R2,GENESD                                                00460001
+         DC    CL8'IHIENTIF'           NAME                             00461001
+         DC    X'01'                                                    00462001
+TRM26    DC    X'000000'               PRPOINTER                        00463001
+         DC    C' '                                                     00464001
+         DC    X'000001'                                                00465001
+*                                                                       00466001
+*        ESD RECORD, LD ENTRY, FOR DSTAB                                00467001
+*                                                                       00468001
+TRM56    MVC   TRM57(3),DSTABPRP+1     MOVE PRPOINTER TO CALL           00469001
+         BAL   R2,GENESD                                                00470001
+         DC    CL8'IHIDSTAB'           NAME                             00471001
+         DC    X'01'                                                    00472001
+TRM57    DC    X'000000'               PRPOINTER                        00473001
+         DC    C' '                                                     00474001
+         DC    X'000001'                                                00475001
+*                                                                       00476001
+*        GENERATE END RECORD                                            00477001
+*                                                                       00478001
+TRM35    TIME                                                           00479001
+*                                                                       00480001
+         ST    R1,SV                   USE A SAVEAREA AS A WORKAREA     00481001
+         UNPK  ENDRECD,SV+1(3)         DATE OF COMPILE                  00482001
+         ST    R6,ENDRECL              STORE LENGTH OF CSECT IN ENDREC  00483001
+         TM    COMPFLGS,PROC           PROCEDURE COMPILATION ?          00484001
+         BO    TRM34                   YES, BRANCH                      00485001
+         MVC   ENDRECN,TRM29           MOVE IN ENTRY POINT ESD NAME     00486001
+         B     TRM33                                                    00487001
+*                                                                       00488001
+TRM34    MVC   ENDRECA,ADRPRP+1        ADDR TABLE IS ENTRY POINT        00489001
+         MVC   ENDRECID,TRM32ID        GET ESD ID FOR ENTRY POINT       00490001
+TRM33    MVC   ENDRECK,PIDENT          INSERT PROGRAM IDENT             00491001
+         AP    CARDCNT,KP1             INCR SEQUENCE NUMBER             00492001
+         UNPK  ENDRECC,CARDCNT         CONVERT TO CHARACTER             00493001
+         OI    ENDRECC+3,X'F0'         MAKE PRINTABLE                   00494001
+         TM    COMPFLGS+1,NLOAD        NOLOAD ?                         00495001
+         BO    TRM50A                  YES, BRANCH                      00496001
+         L     R1,ALINDCB              R1 -> SYSLIN DCB                 00497001
+                                                                        00498001
+         PUT   (R1)                    PUT FOR SYSLIN                   00499001
+                                                                        00500001
+         MVC   0(L'ENDREC,R1),ENDREC                                    00501001
+TRM50A   TM    COMPFLGS+1,NDECK        NODECK ?                         00502001
+         BO    TRM51                   YES, BRANCH                      00503001
+         L     R1,APCHDCB              R1 -> SYSPUNCH DCB               00504001
+                                                                        00505001
+         PUT   (R1)                    PUT FOR SYSPUNCH                 00506001
+                                                                        00507001
+         MVC   0(L'ENDREC,R1),ENDREC                                    00508001
+*                                                                       00509001
+*        PRINT STORAGE REQUIREMENTS                                     00510001
+*                                                                       00511001
+TRM51    MVI   LINCNT+1,255            FORCE HEADINGS TO BE PRINTED     00512001
+         MVI   PAGEHD1C+1,C' '         BLANK FIRST HEADING LINE         00513001
+         MVC   PAGEHD1C+2(109),PAGEHD1C+1                               00514001
+         MVC   PAGEHD2D(L'PAGEHD2D),PAGEHD1D  BLANK SEC HEADING LINE    00515001
+         MVC   PAGEHD3D(L'PAGEHD3D),PAGEHD1D  BLANK 3RD HEADING LINE    00516001
+         MVC   PAGEHD1D+35(L'HEAD1),HEAD1                               00517001
+         CVD   R6,DEC                  CONVERT LENGTH OF OBJECT MODULE  00518001
+         BAL   R14,EDNR                EDIT TO PRINTABLE FORMAT         00519001
+         MVC   KOBJSZB,EDAREA+2        MOVE OBJ SIZE INTO MSG           00520001
+         BAL   R14,PRINTT              OBTAIN OUTPUT BUFFER             00521001
+         MVC   0(KOBJSZL,R1),KOBJSZ    MOVE MSG INTO BUFFER             00522001
+         BAL   R14,PRINTT              OBTAIN OUTPUT BUFFER             00523001
+         MVC   0(L'KDSA,R1),KDSA       SECOND PRINT LINE                00524001
+         BAL   R14,PRINTT              OBTAIN OUTPUT BUFFER             00525001
+         LA    R2,5                    GET NO OF ENTRIES IN ONE LINE    00526001
+TRM60    MVC   0(L'KPBN,R1),KPBN       BUILD THIRD PRINT LINE           00527001
+         LA    R1,L'KPBN+7(,R1)        BUMP BUFFER POINTER              00528001
+         BCT   R2,TRM60                LOOP 5 TIMES                     00529001
+         BAL   R14,PRINTT                                               00530001
+         L     R3,APBTAB4              INITIATE                         00531001
+         LH    R8,PBN                           REGISTERS               00532001
+         SR    R4,R4                                      FOR TABLE     00533001
+TRM62    LA    R2,5                    INITIATE FOR EACH PRINT LINE     00534001
+TRM61    LA    R4,1(,R4)                                 ENTRY          00535001
+         CVD   R4,DEC                  CONVERT                          00536001
+         UNPK  BLNR,DEC+6(2)                   AND MOVE                 00537001
+         OI    BLNR+2,X'F0'                             BLOCK           00538001
+         MVC   0(L'BLNR,R1),BLNR                              NUMBER    00539001
+         LA    R3,8(,R3)               GET PBTAB ENTRY                  00540001
+         LH    R11,4(,R3)              GET DSA SIZE                     00541001
+         CVD   R11,DEC                 CONVERT TO DECIMAL               00542001
+         BAL   R14,EDNR                EDIT                             00543001
+         MVC   6(5,R1),EDAREA+3        MOVE IN VALUE                    00544001
+TRM65    BCTR  R8,0                                                     00545001
+         LTR   R8,R8                   ALL PBTAB ENTRIES HANDLED ?      00546001
+         BZ    TRM37                   YES                              00547001
+         LA    R1,18(,R1)              MAKE NEXT ENTRY                  00548001
+         BCT   R2,TRM61                IF LINE NOT FULL                 00549001
+         BAL   R14,PRINTT              OBTAIN PRINT BUFFER              00550001
+         B     TRM62                                                    00551001
+*                                                                       00552001
+*        OBTAIN OUTPUT BUFFER                                           00553001
+*                                                                       00554001
+*        ON RETURN R1 -> BUFFER                                         00555001
+*                                                                       00556001
+PRINTT   STM   R14,R15,SV              SAVE R14 AND R15                 00557001
+         L     R15,PRTRTADD                                             00558001
+         BALR  R14,R15                 CALL PRINT ROUTINE               00559001
+         LM    R14,R15,SV              RESTORE REGS                     00560001
+         BR    R14                                                      00561001
+*                                                                       00562001
+*        EDIT DECIMAL NUMBER                                            00563001
+*                                                                       00564001
+EDNR     MVC   EDAREA,EDPTRN           MOVE PATTERN                     00565001
+         ED    EDAREA,DEC+4            EDIT                             00566001
+         BR    R14                                                      00567001
+*                                                                       00568001
+*        DIRECTORY RETURN BEFORE FREEMAIN                               00569001
+*                                                                       00570001
+IEX51ER1 EQU   *                                                        00571001
+TRM37    L     R2,FREEMSIZ             GET INFO FOR AREA RELEASE        00572001
+         L     R1,FREEMADR                                              00573001
+*                                                                       00574001
+         FREEMAIN R,LV=(2),A=(1)       RELEASE AREA                     00575001
+*                                                                       00576001
+         BALR  R15,0                   LOAD NEW BASE REGISTER           00577001
+*                                                                       00578001
+IEX51ER2 EQU   *                       TERMINATION                      00579001
+         USING *,R15                                                    00580001
+*                                                                       00581001
+TRM38    L     R2,=A(IEX60000)         R2 -> IEX60000                   00582001
+         L     R14,=A(IEX51002)        LOAD RETURN ADDR                 00583001
+         LA    R1,ERRINFO              ADDR INFO FOR ERROR ED ROUT      00584001
+         BR    R2                      GOTO ERROR MESSAGE EDITING       00585001
+*                                                                       00586001
+*        LTORG                                                          00587001
+*                                                                       00588001
+         LTORG                                                          00589001
+*                                                                       00590001
+         DROP  R15                                                      00591001
+*                                                                       00592001
+*        GENERATE A PATTERN FOR ERROR MSG 188                           00593001
+*                                                                       00594001
+ERR188   SR    R9,R9                                                    00595001
+         LA    R9,10                                                    00596001
+         CR    R11,R9                  DS NUMBER 9 OR LOWER             00597001
+         BL    ER1                     YES                              00598001
+         SR    R11,R9                  NO, SUBTRACT 10                  00599001
+         STC   R11,EP188+11            STORE                            00600001
+         TR    EP188+11(1),NRTRA       CONVERT TO CHARACTER             00601001
+         MVI   EP188+10,C'1'           INSERT FIRST DIGIT               00602001
+         LA    R9,13                   GET L'ENTRY                      00603001
+         B     ER2                                                      00604001
+*                                                                       00605001
+ER1      STC   R11,EP188+10            STORE NUMBER                     00606001
+         TR    EP188+10(1),NRTRA       CONVERT IT                       00607001
+         MVI   EP188+11,C'.'           INSERT PERIOD                    00608001
+         LA    R9,12                   GET LENGTH OF ENTRY              00609001
+ER2      STC   R9,EP188                INSERT LENGTH OF ENTRY           00610001
+         OI    EP188,X'80'             PUT A TAG FOR BLANK SC           00611001
+         BCTR  R9,0                    DECREASE BY ONE                  00612001
+         STC   R9,ER3+1                STORE LENGTH IN MOVE INSTR       00613001
+         L     R11,NEXTERR             GET NEXT ENTRY IN POOL           00614001
+ER3      MVC   0(0,R11),EP188          MOVE PATTERN                     00615001
+         LA    R11,1(R9,R11)           UPDATE PTR TO NEXT FREE ENTRY    00616001
+         ST    R11,NEXTERR                                              00617001
+         C     R11,ENDPOOL             POOL FULL ?                      00618001
+         BH    ER4                     YES                              00619001
+         OI    COMPFLGS,COMPMODE       SET SYNTAX CHECK MODE            00620001
+         BR    R14                     RETURN                           00621001
+*                                                                       00622001
+ER4      MVC   0(4,R11),EP0            MOVE PATTERN EP0                 00623001
+         LA    R11,4(,R11)             UPDATE PTR                       00624001
+         ST    R11,NEXTERR             STORE IT                         00625001
+         B     TRM37                   TERMINATE COMPILATION            00626001
+*                                                                       00627001
+*        CONSTANTS AND AREAS                                            00628001
+*                                                                       00629001
+PRPTAR   DC    A(0)                    AREA TO HANDLE PRPOINTER         00630001
+DSTABPRP DC    A(0)                    PRPOINTER AT DSTAB BEGIN         00631001
+AFSAPRP  DC    A(0)                    PRPOINTER AT AFSA                00632001
+ADRPRP   DC    A(0)                    PRPOINTER AT APBT                00633001
+MDSN     DC    H'15'                   MAX DS NUMBER                    00634001
+KH4096   DC    H'4096'                 LENGTH OF CONSTANT BLOCK         00635001
+*                                                                       00636001
+*        GENERATE MODEL DATASET TABLE ENTRY                             00637001
+*                                                                       00638001
+         DSTABLE  DSECT=NO                                              00639001
+*                                                                       00640001
+DSTABLGT DC    H'0'                    LENGTH OF DSTAB WITHOUT PGCF     00641001
+*                                                                       00642001
+*        END RECORD                                                     00643001
+*                                                                       00644001
+         DC    0F'0'                                                    00645001
+ENDREC   DC    CL80' '             *   IMAGE FOR END RECORD             00646001
+         ORG   ENDREC              |   COLS                             00647001
+         DC    X'02'               |   1                                00648001
+         DC    C'END'              |   2-4                              00649001
+         DC    C' '                |   5                                00650001
+ENDRECA  DC    C'   '              |   6-8   ENTRY ADDR                 00651001
+         DC    C'      '           |   9-14                             00652001
+ENDRECID DC    C'  '               |   15-16 ESDID OF ENTRY POINT       00653001
+ENDRECN  DC    C'        '         |   17-24                            00654001
+         DC    C'    '             |   25-28                            00655001
+ENDRECL  DC    C'    '             |   29-32 CSECT LENGTH               00656001
+         DC    C'1'                |   33    NUMBER OF IDR ITEMS        00657001
+         DC    C'360SAL531 '       |   34-43 TRANSLATOR PRODUCT IDR     00658001
+         DC    C'0201'             |   44-47 VERSION AND RELEASE NUMBER 00659001
+ENDRECD  DC    C'99999'            |   48-52 PROCESSING DATE            00660001
+         ORG   ENDREC+72           |                                    00661001
+ENDRECK  DC    CL4' '              |   73-76 DECK ID                    00662001
+ENDRECC  DC    CL4' '              V   77-80 RECORD COUNT               00663001
+         ORG   ,                                                        00664001
+*                                                                       00665001
+APBT     DC    A(0)                    ADDR OF PBT                      00666001
+ALAT     DC    A(0)                    ADDR OF LAT                      00667001
+SW       DC    X'20'                   SWITCH FOR LONG/SHORT PREC       00668001
+ASTART   DC    AL3(0)                  ADDR OF FIRST INSTRUCTION        00669001
+*                                                                       00670001
+HEAD1    DC    C'STORAGE REQUIREMENTS (DECIMAL)'                        00671001
+*                                                                       00672001
+KOBJSZ   DC    C'OBJECT MODULE SIZE'                                    00673001
+KOBJSZB  DC    CL6' '                                                   00674001
+         DC    C' BYTES'                                                00675001
+KOBJSZL  EQU   *-KOBJSZ                L'OBJECT SIZE MESSAGE            00676001
+*                                                                       00677001
+KDSA     DC    C'DATA STORAGE AREA SIZES'                               00678001
+KPBN     DC    C'PBN   BYTES'                                           00679001
+DEC      DC    D'0'                    FOR CONVERSION OF NUMBERS        00680001
+EDPTRN   DC    X'4020202020202020'     PATTERN FOR EDITING              00681001
+EDAREA   DC    CL8' '                  EDITING OF NUMBERS               00682001
+BLNR     DC    CL3' '                  FOR CONVERSION OF BLOCK NUMBER   00683001
+SV       DC    2F'0'                   SAVE AREA                        00684001
+*                                                                       00685001
+EP188    DC    X'00BC0000'             ERROR PATTERN FOR MESSAGE 188    00686001
+         DC    C'DSN = 00.'                                             00687001
+*                                                                       00688001
+EP0      DC    X'04000000'             ERROR PATTERN FOR MESSAGE 0      00689001
+*                                                                       00690001
+NRTRA    DC    C'0123456789'           TRANSLATION OF DS NUMBER         00691001
+*                                                                       00692001
+ERRINFO  DC    V(IEX51M00)             ADDR OF MESSAGE TEXTS            00693001
+         DC    V(IEX51M01)             ADDR OF ADDR TABLE               00694001
+         DC    H'12'                   MODIFICATION NUMBER              00695001
+*                                                                       00696001
+         DC    0F'0'                                                    00697001
+*                                                                       00698001
+*        LIBRARY ROUTINES - SHORT                                       00699001
+*                                                                       00700001
+SHRTAB   DC    C'SYSCT'                                                 00701001
+         DC    C'SSQ  '                                                 00702001
+         DC    C'SSCS '                                                 00703001
+         DC    C'SSCC '                                                 00704001
+         DC    C'SAT  '                                                 00705001
+         DC    C'SLO  '                                                 00706001
+         DC    C'SEX  '                                                 00707001
+         DC    C'ISYMB'                                                 00708001
+         DC    C'IDEIR'                                                 00709001
+         DC    C'IDEII'                                                 00710001
+         DC    C'IBOOL'                                                 00711001
+         DC    C'IARRY'                                                 00712001
+         DC    C'IARRT'                                                 00713001
+         DC    C'IBARR'                                                 00714001
+         DC    C'OSYMB'                                                 00715001
+         DC    C'SOREL'                                                 00716001
+         DC    C'OINTG'                                                 00717001
+         DC    C'OBOOL'                                                 00718001
+         DC    C'OARRY'                                                 00719001
+         DC    C'OTARR'                                                 00720001
+         DC    C'OBARR'                                                 00721001
+         DC    C'OSTRG'                                                 00722001
+         DC    C'GPRPT'                                                 00723001
+         DC    C'GPRGT'                                                 00724001
+         DC    C'FII  '                                                 00725001
+         DC    C'FRI  '                                                 00726001
+         DC    C'FRR  '                                                 00727001
+*                                                                       00728001
+*        LIBRARY ROUTINES - LONG                                        00729001
+*                                                                       00730001
+LNGTAB   DC    C'SYSCT'                                                 00731001
+         DC    C'LSQ  '                                                 00732001
+         DC    C'LSCS '                                                 00733001
+         DC    C'LSCC '                                                 00734001
+         DC    C'LAT  '                                                 00735001
+         DC    C'LLO  '                                                 00736001
+         DC    C'LEX  '                                                 00737001
+         DC    C'ISYMB'                                                 00738001
+         DC    C'IDEIR'                                                 00739001
+         DC    C'IDEII'                                                 00740001
+         DC    C'IBOOL'                                                 00741001
+         DC    C'IARRY'                                                 00742001
+         DC    C'IARRT'                                                 00743001
+         DC    C'IBARR'                                                 00744001
+         DC    C'OSYMB'                                                 00745001
+         DC    C'LOREL'                                                 00746001
+         DC    C'OINTG'                                                 00747001
+         DC    C'OBOOL'                                                 00748001
+         DC    C'OARRY'                                                 00749001
+         DC    C'OTARR'                                                 00750001
+         DC    C'OBARR'                                                 00751001
+         DC    C'OSTRG'                                                 00752001
+         DC    C'GPRPT'                                                 00753001
+         DC    C'GPRGT'                                                 00754001
+         DC    C'FII  '                                                 00755001
+         DC    C'FDI  '                                                 00756001
+         DC    C'FDD  '                                                 00757001
+*                                                                       00758001
+*********************************************************************** 00759001
+*                                                                       00760001
+*        S U B R O U T I N E   G E N E R A T E                          00761001
+*                                                                       00762001
+*********************************************************************** 00763001
+*                                                                       00764001
+*        REGISTER DEFINITIONS                                           00765001
+*                                                                       00766001
+*        R1                            OUTPUT RECORD POINTER            00767001
+*        R2                            ADDR OF DATA                     00768001
+*        R3                            TYPE OF RECORD TO BE GENERATED   00769001
+*        R4                            RETURN REGISTER                  00770001
+*        R14                           LENGTH OF DATA FROM CALL         00771001
+*        R15                           LENGTH WITHIN RECORD             00772001
+*                                                                       00773001
+*        BIT PATTERNS                                                   00774001
+*                                                                       00775001
+SDENTRY  EQU   X'00'                   SD ENTRY IDENTIFICATION          00776001
+LDENTRY  EQU   X'01'                   LD ENTRY IDENTIFICATION          00777001
+RLDFLAG  EQU   B'00001100'             FLAG USED IN RLD ENTRY           00778001
+*                                                                       00779001
+*        GENERATE ESD RECORDS                                           00780001
+*                                                                       00781001
+GENESD   LA    R14,16                  LENGTH ALWAYS 16                 00782001
+         LA    R3,ESDT                 INDICATE ESD CALL                00783001
+         B     GEN1                                                     00784001
+*                                                                       00785001
+*        GENERATE TXT RECORDS                                           00786001
+*                                                                       00787001
+GENTXTS  LA    R4,2(,R14)              COMPUTE RETURN ADDR              00788001
+         LH    R14,0(,R14)             LOAD LENGTH GIVEN IN CALL        00789001
+GEN2     LA    R3,TXTT                 INDICATE TXT CALL                00790001
+         B     GEN1                    CONTINUE COMMON PART             00791001
+*                                                                       00792001
+*        GENERATE RLD RECORDS                                           00793001
+*                                                                       00794001
+GENRLD   LA    R4,6(,R14)              COMPUTE RETURN ADDR              00795001
+         LA    R3,RLDT                 INDICATE RLD CALL                00796001
+         MVC   RANDP(4),2(R14)         INSERT NEW R AND P               00797001
+         LH    R14,0(,R14)             LOAD LENGTH GIVEN IN CALL        00798001
+         SLL   R14,1                   DOUBLE LENGTH                    00799001
+GEN1     L     R1,SAVOUTA              LOAD ADDR OF OUT RECORD          00800001
+         CLC   1(3,R1),1(R3)           RECORD RIGHT TYPE ?              00801001
+         BNE   GEN3                    NO, CALL FOR NEW                 00802001
+         CLC   10(2,R1),12(R3)         RECORD FILLED ?                  00803001
+         BNL   GEN3                    YES, CALL FOR NEW                00804001
+GEN6     LA    R15,56                                                   00805001
+         LH    R0,10(,R1)              R0=LENGTH OF DATA IN REC         00806001
+         SR    R15,R0                  R15=EMPTY POS LEFT IN RECORD     00807001
+         CR    R15,R14                 ENOUGH SPACE LEFT ?              00808001
+         BL    *+6                     NO                               00809001
+         LR    R15,R14                 YES, R15=LENGTH FROM CALL        00810001
+         AR    R15,R0                                                   00811001
+         STH   R15,10(,R1)             INSERT NEW LENGTH INTO RECORD    00812001
+         SR    R15,R0                                                   00813001
+         AR    R1,R0                   START ADDR WITHIN RECORD         00814001
+         SR    R14,R15                 REMAINING LENGTH                 00815001
+         B     14(,R3)                 TO DIFFERENT MOVE ROUTINES       00816001
+*                                                                       00817001
+GEN4     LTR   R14,R14                 MORE INFORMATION MUST BE MOVED ? 00818001
+         BH    GEN3                    YES                              00819001
+         BR    R4                      NO, RETURN                       00820001
+*                                                                       00821001
+*        CALL FOR NEW OUTPUT RECORD                                     00822001
+*                                                                       00823001
+GEN3     ST    R14,SAVELT              SAVE LENGTH                      00824001
+         TM    COMPFLGS+1,NLOAD+NDECK  DECK AND LOAD SPECIFIED ?        00825001
+         BZ    BOTH                    YES                              00826001
+         TM    COMPFLGS+1,NDECK        ONLY DECK ?                      00827001
+         L     R1,APCHDCB              R1 -> SYSPUNCH DCB               00828001
+         BZ    PUT1                    YES                              00829001
+PUT1A    L     R1,ALINDCB              R1 -> SYSLIN DCB                 00830001
+*                                                                       00831001
+PUT1     PUT   (R1)                    PUT FOR SYSLIN AND SYSPUNCH IF   00832001
+*                                                                       00833001
+         ST    R1,SAVOUTA              ONLY SYSPUNCH SPECIFIED          00834001
+         L     R14,SAVELT              RESTORE LENGTH                   00835001
+         B     PUNCHOUT                                                 00836001
+*                                                                       00837001
+BOTH     L     R14,OUTAREA2            COPY SYSLIN BUFFER TO SYSPUNCH   00838001
+         L     R1,SAVOUTA                                               00839001
+         MVC   0(80,R14),0(R1)         BUFFER                           00840001
+PUT2     L     R1,APCHDCB              R1 -> SYSPUNCH DCB               00841001
+*                                                                       00842001
+         PUT   (R1)                    PUT FOR SYSPUNCH WHEN BOTH HAS   00843001
+*                                                                       00844001
+         ST    R1,OUTAREA2             BEEN SPECIFIED                   00845001
+         B     PUT1A                   GOTO PUT SYSLIN                  00846001
+*                                                                       00847001
+PUNCHOUT MVC   0(4,R1),0(R3)           INSERT FIRST 4 BYTES             00848001
+         MVI   4(R1),C' '              INSERT ONE BLANK                 00849001
+         MVC   5(67,R1),4(R1)          BLANK OUTPUT RECORD              00850001
+         MVC   72(4,R1),PIDENT         INSERT PROGRAM IDENT             00851001
+         AP    CARDCNT,KP1             INCR SEQUENCE NUMBER             00852001
+         UNPK  76(4,R1),CARDCNT        CONVERT TO CHARACTER             00853001
+         OI    79(R1),X'F0'            MAKE PRINTABLE                   00854001
+         MVC   10(2,R1),4(R3)          INSERT INITIAL LENGTH            00855001
+         MVC   14(6,R1),6(R3)          INSERT ESID + R AND P            00856001
+         CLC   TXTT+1(3),1(R3)         TXT RECORD PROCESSED ?           00857001
+         BNE   GEN6                    NO                               00858001
+         ST    R6,4(R1)                YES, INSERT R6                   00859001
+         MVI   4(R1),C' '                                               00860001
+         B     GEN6                                                     00861001
+*                                                                       00862001
+*        ESD RECORD                                                     00863001
+*                                                                       00864001
+         DC    0H'0'                                                    00865001
+ESDT     DC    X'02'                   RECORD CODE                      00866001
+         DC    C'ESD'                  IDENTIFICATION                   00867001
+         DC    H'0'                    INITIAL LENGTH 0                 00868001
+         DC    C'      '                                                00869001
+         DC    H'48'                   MAXIMUM LENTH IN RECORD          00870001
+*                                                                       00871001
+*        MOVE ESD INFORMATION TO OUTAREA                                00872001
+*                                                                       00873001
+GEN7     MVC   16(16,R1),0(R2)         MOVE DATA TO OUTAREA             00874001
+         CLI   8(R2),LDENTRY           LD ENTRY MOVED ?                 00875001
+         BE    16(R2)                  YES, RETURN TO CALLING ROUTINE   00876001
+         MVC   25(L'ESDCON,R1),ESDCON  CHANGE LAST PART OF ENTRY        00877001
+         LH    R3,ESID                                                  00878001
+         LA    R3,1(,R3)               INCR ESD ID                      00879001
+         STH   R3,ESID                 STORE NEW ESID NUMBER            00880001
+         SR    R1,R0                                                    00881001
+         CLI   14(R1),C' '             FIRST SD OR ER ENTRY ?           00882001
+         BNE   10(R2)                  NO, RETURN TO CALLING ROUTINE    00883001
+         STH   R3,14(R1)               YES, INSERT ESID NUMBER          00884001
+         B     10(R2)                  RETURN TO CALLING ROUTINE        00885001
+*                                                                       00886001
+*        TXT RECORD                                                     00887001
+*                                                                       00888001
+         DC    0H'0'                                                    00889001
+TXTT     DC    X'02'                   RECORD CODE                      00890001
+         DC    C'TXT'                  IDENTIFICATION                   00891001
+         DC    H'0'                    INITIAL LENGTH 0                 00892001
+         DC    H'1'                    ESID                             00893001
+         DC    C'    '                                                  00894001
+         DC    H'56'                   MAXIMUM LENGTH                   00895001
+*                                                                       00896001
+*        MOVE TXT INFORMATION OUTAREA                                   00897001
+*                                                                       00898001
+GEN8     BCTR  R15,0                   DECR LENGTH                      00899001
+         STC   R15,*+5                 INSERT PROPER LENGTH TO MOVE     00900001
+         MVC   16(0,R1),0(R2)          MOVE DATA TO OUTAREA             00901001
+         LA    R6,1(R15,R6)            INCREASE PROGRAM POINTER         00902001
+         LA    R2,1(R15,R2)            MODIFY DATA ADDR                 00903001
+         B     GEN4                    OUT OF MOVE TXT ROUTINE          00904001
+*                                                                       00905001
+*        RLD RECORD                                                     00906001
+*                                                                       00907001
+         DC    0H'0'                                                    00908001
+RLDT     DC    X'02'                   RECORD CODE                      00909001
+         DC    C'RLD'                  IDENTIFICATION                   00910001
+         DC    H'0'                                                     00911001
+         DC    C'  '                                                    00912001
+RANDP    DC    C'    '                 R AND P                          00913001
+         DC    H'56'                   MAXIMUM LENGTH IN RECORD         00914001
+*                                                                       00915001
+*        MOVE RLD INFORMATION TO OUTAREA                                00916001
+*                                                                       00917001
+GEN9     AR    R15,R1                  INDICATE LAST ENTRY              00918001
+GEN5     MVC   16(4,R1),RANDP          INSERT R AND P                   00919001
+         ST    R2,20(,R1)              MOVE PROGRAM POINTER VALUE       00920001
+         MVI   20(R1),RLDFLAG          FLAG TO OUTAREA                  00921001
+         LA    R1,8(,R1)               NEXT ENTRY                       00922001
+         LA    R2,4(,R2)               NEXT PROGRAM POINTER VALUE       00923001
+         CR    R1,R15                  LAST COLUMN FILLED ?             00924001
+         BL    GEN5                    NO, CONTINUE                     00925001
+         B     GEN4                    OUT OF MOVE RLD ROUTINE          00926001
+*                                                                       00927001
+*        VARIABLES AND CONSTANTS                                        00928001
+*                                                                       00929001
+SAVELT   DC    F'0'                    SAVE AREA FOR LENGTH             00930001
+ESID     DC    H'1'                    ESID VARIABLE 1 AT START         00931001
+ESDCON   DC    X'00000040404040'       ESD CONSTANT 7 BYTES             00932001
+KP1      DC    PL1'1'                  INCREMENT CARD COUNTER           00933001
+*                                                                       00934001
+         TITLE 'IEX51 - TERMINATION OF COMPILATION, ERROR MSG EDITING'  00935001
+*                                                                       00936001
+         COPY  IEX60000                                                 00937001
+*                                                                       00938001
+         TITLE 'IEX51 - TERMINATION OF COMPILATION'                     00939001
+*                                                                       00940001
+IEX51002 CSECT                                                          00941001
+*                                                                       00942001
+         BALR  R2,0                                                     00943001
+         USING *,R2                                                     00944001
+*                                                                       00945001
+         OI    COMPFLGS+1,TERM         INDICATE THIS ROUTINE IS ENTERED 00946001
+         LA    R0,CLOSEDCB             PROVIDE DIRECTORY                00947001
+         ST    R0,ERET                 RETURN ADDR                      00948001
+*                                                                       00949001
+*        FREE THE STORAGE OF THE ERROR POOL AND SOURCE PROG             00950001
+*        BUFFER 1                                                       00951001
+*                                                                       00952001
+         TM    COMPFLGS+1,NOBUF        GETMAIN FOR BUFFERS ISSUED ?     00953001
+         BO    CLOSEDCB                NO, BRANCH                       00954001
+         L     R0,POOLS                SIZE OF ERROR POOL               00955001
+         A     R0,SRCE1S               SIZE OF SOURCE PROG BUFFER 1     00956001
+         L     R1,ERRPOOL              ADDR OF ERROR POOL               00957001
+*                                                                       00958001
+         FREEMAIN R,LV=(0),A=(1)                                        00959001
+*                                                                       00960001
+*        CLOSE THE DCBS AND FREE THE BUFFER POOLS                       00961001
+*                                                                       00962001
+CLOSEDCB BALR  R2,0                                                     00963001
+         USING *,R2                                                     00964001
+         LA    R0,SPIE                 PROVIDE NEW DIR RETURN ADDR      00965001
+         ST    R0,ERET                                                  00966001
+         LM    R3,R12,DCBTABLE         LOAD DCB ADDRS                   00967001
+         USING IHADCB,R8               R8 -> SYSPRINT DCB               00968001
+         TM    DCBOFLGS,DCBOFOPN       SYSPRINT OPEN ?                  00969001
+         DROP  R8                                                       00970001
+         BO    CLOSEB                  YES, BRANCH                      00971001
+         OI    SWITCH+1,X'F0'                                           00972001
+*                                                                       00973001
+CLOSEB   CLOSE ((3),,(8),,(9),,(11),,(12))                              00974001
+*                                                                       00975001
+         TM    COMPFLGS+1,NLOAD                                         00976001
+         BO    FRPPCH                  IF NOLOAD OPTION                 00977001
+         LR    R1,R3                   R1 -> SYSLIN DCB                 00978001
+*                                                                       00979001
+         FREEPOOL (1)                  FREE SYSLIN BUFFERS              00980001
+*                                                                       00981001
+FRPPCH   TM    COMPFLGS+1,NDECK                                         00982001
+         BO    FRPPRT                  IF NODECK OPTION                 00983001
+         LR    R1,R9                   R1 -> SYSPUNCH DCB               00984001
+*                                                                       00985001
+         FREEPOOL (1)                  FREE SYSPUNCH BUFFERS            00986001
+*                                                                       00987001
+FRPPRT   LR    R1,R8                   R1 -> SYSIN DCB                  00988001
+SWITCH   NOP   SPIE                                                     00989001
+*                                                                       00990001
+         FREEPOOL (1)                  FREE SYSIN BUFFERS               00991001
+*                                                                       00992001
+*        EXECUTE SPIE MACRO                                             00993001
+*                                                                       00994001
+SPIE     BALR  R2,0                                                     00995001
+         USING *,R2                                                     00996001
+         L     R4,PICAADD                                               00997001
+*                                                                       00998001
+         SPIE  MF=(E,(R4))                                              00999001
+*                                                                       01000001
+*                                                                       01001001
+*        FIND THE RETURN CODE AND RETURN TO IEX00                       01002001
+*                                                                       01003001
+RTNCODE  TM    COMPFLGS,TERR                                            01004001
+         BZ    NOTERM                  IF NO TERMINAL ERROR             01005001
+         LA    R15,16                                                   01006001
+         B     RETURNN                                                  01007001
+*                                                                       01008001
+NOTERM   TM    COMPFLGS,SERR                                            01009001
+         BZ    NOSER                   IF NO SERIOUS ERROR              01010001
+         LA    R15,8                                                    01011001
+         B     RETURNN                                                  01012001
+*                                                                       01013001
+NOSER    SR    R15,R15                                                  01014001
+         TM    COMPFLGS,WERR                                            01015001
+         BZ    RETURNN                                                  01016001
+         LA    R15,4                                                    01017001
+RETURNN  L     R13,SAVEAREA+4                                           01018001
+*                                                                       01019001
+         RETURN (14,12),RC=(15)                                         01020001
+*                                                                       01021001
+         LTORG                                                          01022001
+*                                                                       01023001
+*        DCB                                                            01024001
+*                                                                       01025001
+         PRINT NOGEN                                                    01026001
+*                                                                       01027001
+         DCBD  DSORG=(PS),DEVD=(DA)                                     01028001
+*                                                                       01029001
+         PRINT GEN                                                      01030001
+*                                                                       01031001
+WORKAREA DSECT                                                          01032001
+*                                                                       01033001
+         COPY  WORKAREA                                                 01034001
+*                                                                       01035001
+*        AREA USED BY COMPILATION PHASE                                 01036001
+*                                                                       01037001
+         ORG   SYSUT1                                                   01038001
+*                                                                       01039001
+RETADR   DS    17F                     SAVE AREA                        01040001
+PLACE14  DS    F                          -''-                          01041001
+RUTI     DS    9F                      GPR CONTROL                      01042001
+RUTR     DS    4F                      FLREG CONTROL                    01043001
+GPROLN   DS    H                       LABEL NR OF OBJ PRG ENTRY POINT  01044001
+KONSUM   DS    H                       WORKPLACE                        01045001
+WORKPL   DS    F                       WORKPLACE                        01046001
+IBUF1    EQU   SRCE1ADD                ADDR OF FIRST SOURCE BUFFER      01047001
+IBUF2    DS    A                         -''  SECOND    -''-            01048001
+SOURCEB  DS    A                         -''  CURRENT   -''-            01049001
+RSRCB    DS    A                         -''  READ      -''-            01050001
+OPBUF1   DS    A                       ADDR OF FIRST OPTAB BUFFER       01051001
+OPBUF2   DS    A                         -''-  SECOND    -''-           01052001
+OPBUFB   DS    A                         -''-  CURRENT   -''-           01053001
+ROPTB    DS    A                         -''-  READ      -''-           01054001
+AOPTABE  DS    A                       ADDR OF CURRENT OPTAB ENTRY      01055001
+LATAB    DS    A                       ADDR OF LABEL ADDR TABLE         01056001
+APBTAB4  EQU   LATAB                   ADDR OF PBTAB4                   01057001
+SUTABCA  DS    A                       ADDR OF LAST USED SUTAB ENTRY    01058001
+STRETURN DS    F                       RETURN ADDR                      01059001
+FREEMADR DS    A                       ADDR FOR FREEMAIN IN 50000       01060001
+FREEMSIZ DS    F                       SIZE          -''-               01061001
+*                                                                       01062001
+PBTAB3   DS    1024C                   PROGRAM BLOCK TABLE, 3RD VERS    01063001
+*                                                                       01064001
+IOTAB    DC    18X'00'                 LIST OF DATASETS                 01065001
+CII      DC    H'0'                    REGISTER CONTROL                 01066001
+CIR      DC    H'0'                         -''-                        01067001
+RII      DC    H'0'                         -''-                        01068001
+RIR      DC    H'0'                         -''-                        01069001
+OPDPBN   DC    H'0'                    PROGRAM BLOCK NR (BYTE 2 OF OPD  01070001
+OPDADR   DC    H'0'                    BYTES 3 AND 4 OF OPERAND         01071001
+OPDLN    DC    H'0'                    LABEL NUMBER TIMES FOUR          01072001
+ZEROHW   DC    H'0'                    ZEROES                           01073001
+CFSN     DC    X'00'                   CURRENT FS NUMBER                01074001
+MAXFSN   DC    X'FF'                   MAX FS NUMBER                    01075001
+CLEARDIS DC    X'F000'                 FOR CLEARING OF DISPLACEMT PART  01076001
+ONEENTRY DC    H'4'                    SHORT, FOR INCR OF OT STACK PTR  01077001
+         ORG   ONEENTRY                                                 01078001
+         DC    H'8'                    LONG            -''-             01079001
+PRECMASK DC    X'10'                   SHORT, TO MODIFY INSTRUCTIONS    01080001
+         ORG   PRECMASK                                                 01081001
+         DC    X'00'                   LONG            -''-             01082001
+NUMBBL   DC    X'00'                   RECORD COUNTER                   01083001
+         DS    H                                                        01084001
+SPBNST   DC    H'0'                    CURRENT PBN                      01085001
+         DS    H                                   AND DISPLACEMENT     01086001
+GPBN     DC    H'255'                  GLOBAL DSA CONTROL               01087001
+MAXOVERF DC    H'4092'                 SHORT, TO CHECK OT STACK OVERFL  01088001
+         ORG   MAXOVERF                                                 01089001
+         DC    H'4088'                 LONG            -''-             01090001
+HALFW    DS    H                       WORKPLACE                        01091001
+USPEI2   DS    H                       FOR ARRAY DECLA-                 01092001
+USPEI4   DS    H                                       RATION HANDLING  01093001
+WPLACE   DS    H                       FOR INSTRUCTION GENERATION       01094001
+XPLACE   DS    H                                                        01095001
+YPLACE   DS    H                                                        01096001
+UPLACE   DS    H                                                        01097001
+VPLACE   DS    C                                   -''-                 01098001
+STRDNAME DS    5C                      TO STORE OPERAND                 01099001
+CBVTAB   DS    48C                     CALLED-BY-VALUE TABLE            01100001
+SUTABC   DS    768C                                                     01101001
+         ORG   SUTABC                                                   01102001
+DSTAB    DS    608C                    DATASET TABLE                    01103001
+*                                                                       01104001
+*        REGISTER EQUATES                                               01105001
+*                                                                       01106001
+         IEZREGS                                                        01107001
+*                                                                       01108001
+*        CHARACTER EQUATES                                              01109001
+*                                                                       01110001
+         IEXCHAR                                                        01111001
+*                                                                       01112001
+         END                                                            01113001

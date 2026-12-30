@@ -1,0 +1,55 @@
+         MACRO                                                          00001001
+&NAME    IEXENTRY  &REG=R15,&ID                                         00002001
+.*                                                                      00003001
+.*       IEXENTRY                                                       00004001
+.*                                                                      00005001
+.*       COMPONENT ID - 360S-AL-531 ALGOL F COMPILER                    00006001
+.*                                                                      00007001
+.*       GENERATE A MODULE EYE CATCHER OF THE SAME FORMAT AS THE        00008001
+.*       SAVE MACRO BUT DO NOT SAVE REGISTERS AS THE ALGOL COMPILER     00009001
+.*       OFTEN DOES NOT PROVIDE FOR THE SAVING OF REGS IN THE           00010001
+.*       STANDARD MANNER AND FOR STANDARD MODULE ENTRY                  00011001
+.*       THE BRANCH REGISTER MAY BE SET TO ANOTHER REGISTER IF          00012001
+.*       R15 IS NOT THE ENTRY POINT REGISTER BY USE OF THE              00013001
+.*       REG PARAMETER                                                  00014001
+.*                                                                      00015001
+         LCLA  &A,&B,&C                                                 00016001
+         LCLC  &E,&F,&G,&H                                              00017001
+         AIF   ('&ID' EQ '').NULLID                                     00018001
+         AIF   ('&ID' EQ '*').SPECID                                    00019001
+         AIF   ('&ID'(1,1) NE '''').NOQUOTE                             00020001
+&B       SETA  1                                                        00021001
+&C       SETA  2                                                        00022001
+.NOQUOTE ANOP                                                           00023001
+&A       SETA  ((K'&ID+2)/2)*2+4-&C                                     00024001
+*                                                                       00025001
+&NAME    B     &A.(,&REG)          BRANCH AROUND ID                     00026001
+&A       SETA  K'&ID-&C                                                 00027001
+         DC    AL1(&A)             LENGTH OF IDENTIFIER                 00028001
+&E       SETC  '&ID'(&B+1,&A)                                           00029001
+         DC    CL&A'&E'                          IDENTIFIER             00030001
+         AGO   .CONTA                                                   00031001
+.NULLID  ANOP                                                           00032001
+&NAME    DS    0H                                                       00033001
+         AGO   .CONTA                                                   00034001
+.SPECID  AIF   ('&NAME' EQ '').CSECTN                                   00035001
+&E       SETC  '&NAME'                                                  00036001
+&A       SETA  1                                                        00037001
+.CONTQ   AIF   ('&E'(1,&A) EQ '&E').LEAVE                               00038001
+&A       SETA  &A+1                                                     00039001
+         AGO   .CONTQ                                                   00040001
+.LEAVE   ANOP                                                           00041001
+&B       SETA  ((&A+2)/2)*2+4                                           00042001
+*                                                                       00043001
+&NAME    B     &B.(,&REG)          BRANCH AROUND ID                     00044001
+         DC    AL1(&A)                                                  00045001
+         DC    CL&A'&E'            IDENTIFIER                           00046001
+         AGO   .CONTA                                                   00047001
+.CSECTN  AIF   ('&SYSECT' EQ '').E4                                     00048001
+&E       SETC  '&SYSECT'                                                00049001
+&A       SETA  1                                                        00050001
+         AGO   .CONTQ                                                   00051001
+.E4      IHBERMAC 78,360                    CSECT NAME NULL             00052001
+.CONTA   ANOP                                                           00053001
+         MEXIT                                                          00054001
+         MEND                                                           00055001

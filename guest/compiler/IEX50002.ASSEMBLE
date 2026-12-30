@@ -1,0 +1,1232 @@
+         TITLE  'IEX50002 - CP6, CP40, CP43, CP45, CP47, CP49, CP81'    00001001
+*                                                                       00002001
+*********************************************************************** 00003001
+*                                                                       00004001
+*        THIS SOURCE FOR IEX50002 WAS RECOVERED BY DISASSEMBLY OF       00005001
+*        THE CSECT IEX50002 IN LOAD MODULE IEX50                        00006001
+*                                                                       00007001
+*********************************************************************** 00008001
+*                                                                       00009001
+IEX50000 CSECT                                                          00010001
+*                                                                       00011001
+*        NOTE -                                                         00012001
+*        ALL THE CP PROGRAMS IN THIS CSECT IEX50002 ESTABLISH           00013001
+*        ADDRESSABILITY FOR BASE (R12) FROM THE FIRST CP IN THE         00014001
+*        CSECT WHICH IS CP6                                             00015001
+*        ALL SUBSEQUENT CPS OTHER THAN CP6 RESET BASE BACK TO           00016001
+*        CP6 BY LOADING R12. THIS IS ONLY DONE IN IEX50002, NO          00017001
+*        OTHER MODULES USE THIS TECHNIQUE                               00018001
+*        ROUTINES AND DATA AREAS ARE SHARED ACROSS ALL THE CPS          00019001
+*        IN THIS CSECT WITH BRANCHES INTO AND OUT OF THE CPS            00020001
+*                                                                       00021001
+*********************************************************************** 00022001
+*                                                                       00023001
+*        COMPILER PROGRAM - CP6                                         00024001
+*                                                                       00025001
+*********************************************************************** 00026001
+*                                                                       00027001
+         CNOP   0,8                                                     00028001
+         USING  CP6,R12                                                 00029001
+CP6      TM     COMPFLGS,OPERAND                                        00030001
+         BZ     CP6A                                                    00031001
+         BAL    R4,SERR4                                                00032001
+         DC     H'164'                 ERROR 164                        00033001
+*                                                                       00034001
+         LA     R9,5(,R9)                                               00035001
+CP6A     BAL    R4,MOVEOPTK                                             00036001
+         MVC    0(1,R10),0(R8)                                          00037001
+         LA     R11,290(R11)                                            00038001
+CP6B     CLI    0(R10),X'18'                                            00039001
+         BNER   R5                     ¬=, RETURN TO SUBSTART           00040001
+         SH     R9,KH10                                                 00041001
+         BAL    R4,MOVEOPDK                                             00042001
+         SR     R1,R1                                                   00043001
+         IC     R1,CFSN                                                 00044001
+         STC    R1,0(R9)                                                00045001
+         LA     R1,1(R1)                                                00046001
+         STC    R1,CFSN                                                 00047001
+         IC     R1,SYSIN+95(R1)                                         00048001
+         STC    R1,1(R9)                                                00049001
+         BR     R5                     RETURN TO SUBSTART               00050001
+*                                                                       00051001
+*********************************************************************** 00052001
+*                                                                       00053001
+*        COMPILER PROGRAM - CP40                                        00054001
+*                                                                       00055001
+*********************************************************************** 00056001
+*                                                                       00057001
+         DROP   R12
+         USING  CP40,R12
+CP40     L      R12,SCPTAB+4*40        R12 -> CP40                      00058001
+         LA     R4,CP40A                                                00059001
+         BAL    R3,OPDTEST                                              00060001
+         TM     0(R9),X'08'                                             00061001
+         BO     CP40B                                                   00062001
+         TM     1(R9),X'C0'                                             00063001
+         BZ     CP40C                                                   00064001
+         TM     0(R9),X'10'                                             00065001
+         BO     CP40C                                                   00066001
+CP40B    BAL    R4,SERR1                                                00067001
+         DC     H'190'                 ERROR 190                        00068001
+*                                                                       00069001
+CP40E    MVC    0(5,R9),API                                             00070001
+CP40C    BAL    R4,TARITHM                                              00071001
+         B      CP40A                  +00 NO ERROR                     00072001
+         B      CP40E                  +04 ERROR 163                    00073001
+*                                                                       00074001
+CP40A    BAL    R4,MOVEOPTK                                             00075001
+         MVI    0(R10),X'2D'                                            00076001
+         TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00077001
+         BOR    R5                     YES, RETURN TO SUBSTART          00078001
+         TM     1(R9),X'30'                                             00079001
+         BNM    CP40F                                                   00080001
+         TM     1(R9),X'20'                                             00081001
+         BO     CP40F                                                   00082001
+         BAL    R4,ROUTINE1                                             00083001
+         LH     R1,WPLACE                                               00084001
+         LA     R1,4(R1)                                                00085001
+         STH    R1,CP40G+2                                              00086001
+         MVZ    CP40G+2(1),VPLACE                                       00087001
+         LA     R2,CP40G                                                00088001
+         BAL    R14,GENTXTS                                             00089001
+         DC     H'8'                   GENERATE 8 BYTES                 00090001
+*                                                                       00091001
+         BAL    R4,OPDREC                                               00092001
+         MVC    2(1,R9),SPBNST+1                                        00093001
+CP40F    BAL    R4,CLEARRG                                              00094001
+         BAL    R4,CP40H                                                00095001
+         MVC    7(2,R9),9(R9)                                           00096001
+CP40I    BAL    R4,CP40H                                                00097001
+         AH     R7,ONEENTRY                                             00098001
+         STH    R7,WORKPL                                               00099001
+         MVC    11(2,R9),WORKPL                                         00100001
+         TM     6(R9),X'0C'                                             00101001
+         BZ     CP40J                                                   00102001
+CP40K    L      R1,AOPTABE                                              00103001
+         CLC    0(1,R1),5(R9)                                           00104001
+         BH     CP40M                                                   00105001
+         BE     CP40L                                                   00106001
+         BAL    R4,NXTOPT                                               00107001
+         B      CP40K                                                   00108001
+*                                                                       00109001
+CP40L    OI     6(R9),X'02'                                             00110001
+         MVI    WA2_B,X'00'                                             00111001
+         MVC    WA2_C,ZEROHW                                            00112001
+         BAL    R14,CP40Q                                               00113001
+CP40M    TM     6(R9),X'08'                                             00114001
+         BO     CP40R                                                   00115001
+         B      CP40S                                                   00116001
+*                                                                       00117001
+CP40R    AH     R7,ONEENTRY                                             00118001
+         STH    R7,WORKPL                                               00119001
+         TM     6(R9),X'F0'                                             00120001
+         BZ     CP40T                                                   00121001
+         BO     CP40U                                                   00122001
+         AH     R7,ONEENTRY                                             00123001
+CP40U    STH    R7,WORKPL+2                                             00124001
+CP40V    MVC    13(4,R9),WORKPL                                         00125001
+         BO     CP40W                                                   00126001
+         AH     R7,ONEENTRY                                             00127001
+CP40S    TM     6(R9),X'02'                                             00128001
+         BZ     CP40W                                                   00129001
+         AH     R7,ONEENTRY                                             00130001
+         STH    R7,WORKPL                                               00131001
+         MVC    17(2,R9),WORKPL                                         00132001
+         BAL    R14,CP40X                                               00133001
+CP40W    ST     R6,WA2_A+2                                              00134001
+         B      CP40J                                                   00135001
+*                                                                       00136001
+CP40T    EX     R0,CP40V                                                00137001
+         MVI    18(R9),0                                                00138001
+CP40J    STH    R7,WORKPL                                               00139001
+         BAL    R4,MAXCH                                                00140001
+         BR     R5                                                      00141001
+*                                                                       00142001
+CP40G    TM     0(R10),X'08'           *** GENERATED CODE ***           00143001
+         BO     548(R13)               *** GENERATED CODE ***           00144001
+*                                                                       00145001
+*********************************************************************** 00146001
+*                                                                       00147001
+*        COMPILER PROGRAM - CP43                                        00148001
+*                                                                       00149001
+*********************************************************************** 00150001
+*                                                                       00151001
+CP43     L      R12,SCPTAB+4*40        R12 -> CP40                      00152001
+         LA     R4,CP43A                                                00153001
+         BAL    R3,OPDTEST                                              00154001
+         BAL    R4,TARITHM                                              00155001
+         B      CP43B                  +00                              00156001
+         B      CP43A                  +04 ERROR                        00157001
+*                                                                       00158001
+CP43B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00159001
+         BO     CP43A                  YES, BRANCH                      00160001
+         LR     R1,R10                                                  00161001
+         BCTR   R1,R0                                                   00162001
+         CLI    0(R1),X'18'                                             00163001
+         BNE    CP43C                                                   00164001
+         TM     11(R9),X'F2'                                            00165001
+         BZ     CP43D                                                   00166001
+CP43C    L      R1,CP43E                                                00167001
+         L      R12,SCPTAB+4*20        R12 -> CP20                      00168001
+         MVI    0(R10),X'16'                                            00169001
+         BR     R1                                                      00170001
+*                                                                       00171001
+DJH1E43  LA     R10,1(R10)             ENTRY FROM CP20 VIA ADCON        00172001
+         MVI    0(R10),X'2D'                                            00173001
+         TM     0(R9),X'80'                                             00174001
+         BO     CP43F                                                   00175001
+         AH     R7,ONEENTRY                                             00176001
+CP43F    CLI    0(R8),X'1C'                                             00177001
+         BE     CP43G                                                   00178001
+         CLI    0(R8),X'19'                                             00179001
+         BE     CP43H                                                   00180001
+         CLI    0(R8),X'1B'                                             00181001
+         BE     CP43P                                                   00182001
+         OI     6(R9),X'01'                                             00183001
+         MVC    CP43I+2(2),7(R9)                                        00184001
+         BAL    R2,GENTXT4                                              00185001
+CP43I    L      R15,0(R12)             *** GENERATED CODE ***           00186001
+         TM     6(R9),X'F0'                                             00187001
+         BZ     CP43J                                                   00188001
+         BAL    R14,CP43K                                               00189001
+         MVC    CP43L1+2(2),11(R9)                                      00190001
+         LA     R2,CP43L                                                00191001
+         BAL    R14,GENTXTS                                             00192001
+         DC     H'12'                  GENERATE 12 BYTES                00193001
+*                                                                       00194001
+         TM     6(R9),X'02'                                             00195001
+         BZ     CP43M                                                   00196001
+         BAL    R14,CP40X                                               00197001
+CP43M    ST     R6,WA2_A+2                                              00198001
+         B      CP43N                                                   00199001
+*                                                                       00200001
+CP43K    TM     6(R9),X'0A'                                             00201001
+         BNOR   R14                                                     00202001
+         MVC    CP43Q+2(2),13(R9)                                       00203001
+         BAL    R2,GENTXT6                                              00204001
+         SR     R14,R14                *** GENERATED CODE ***           00205001
+CP43Q    ST     R14,0(R10)             *** GENERATED CODE ***           00206001
+         BR     R14                                                     00207001
+*                                                                       00208001
+CP43J    LA     R14,CP43R                                               00209001
+CP43S    TM     6(R9),X'08'                                             00210001
+         BZR    R14                                                     00211001
+         BAL    R2,GENTXT4                                              00212001
+         LA     R0,1                   *** GENERATED CODE ***           00213001
+         B      CP43K                                                   00214001
+*                                                                       00215001
+CP43R    BAL    R2,GENTXT2                                              00216001
+         BALR   R15,R15                *** GENERATED CODE ***           00217001
+         B      CP43N                                                   00218001
+*                                                                       00219001
+CP43H    TM     6(R9),X'F0'                                             00220001
+         BNO    CP43N                                                   00221001
+         MVC    CP43T+2(2),11(R9)                                       00222001
+         LA     R2,CP43U                                                00223001
+         BAL    R14,GENTXTS                                             00224001
+         DC     H'10'                  GENERATE 10 BYTES                00225001
+*                                                                       00226001
+         MVI    GPBN+1,X'FF'                                            00227001
+         B      CP43N                                                   00228001
+*                                                                       00229001
+CP43U    BALR   R14,R0                 *** GENERATED CODE ***           00230001
+         LA     R14,8(R14)             *** GENERATED CODE ***           00231001
+CP43T    ST     R14,0(R10)             *** GENERATED CODE ***           00232001
+*                                                                       00233001
+CP43P    BAL    R4,CP40H                                                00234001
+         A      R1,LATAB                                                00235001
+         MVC    0(4,R1),WA2_A+2                                         00236001
+         MVC    CP43V+2(2),11(R9)                                       00237001
+         MVC    CP43V+4(2),9(R9)                                        00238001
+         OI     CP43V+4,X'C0'                                           00239001
+         OI     CP43V+2,X'A0'                                           00240001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00241001
+CP43V    MVC    0(4,R10),0(R12)        *** GENERATED CODE ***           00242001
+         BAL    R14,CP43K                                               00243001
+         B      CP43N                                                   00244001
+*                                                                       00245001
+CP43G    TM     6(R9),X'01'                                             00246001
+         BO     CP43W                                                   00247001
+         CLC    LN(2),9(R9)                                             00248001
+         BNE    CP43N                                                   00249001
+         LH     R1,LN                                                   00250001
+         SH     R1,KH8                                                  00251001
+         STH    R1,LN                                                   00252001
+         B      CP43N                                                   00253001
+*                                                                       00254001
+CP43W    TM     6(R9),X'F0'                                             00255001
+         LA     R10,1(R10)                                              00256001
+         LA     R14,CP43X                                               00257001
+         BZ     CP43S                                                   00258001
+         BAL    R14,CP43K                                               00259001
+         BAL    R4,CP43Y                                                00260001
+         STH    R1,CP43Z+4                                              00261001
+         OI     CP43Z+4,X'C0'                                           00262001
+         MVC    CP43Z+2(2),11(R9)                                       00263001
+         OI     CP43Z+2,X'A0'                                           00264001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00265001
+CP43Z    MVC    0(4,R10),0(R12)        *** GENERATED CODE ***           00266001
+         B      CP49_X                                                  00267001
+*                                                                       00268001
+CP43D    TM     11(R9),X'08'                                            00269001
+         BZ     CP43C                                                   00270001
+         MVC    5(5,R9),0(R9)                                           00271001
+         LA     R9,5(R9)                                                00272001
+         B      CP43F                                                   00273001
+*                                                                       00274001
+CP43L    BALR   R14,R0                 *** GENERATED CODE ***           00275001
+         LA     R14,10(R14)            *** GENERATED CODE ***           00276001
+CP43L1   ST     R14,0(R10)             *** GENERATED CODE ***           00277001
+         BR     R15                                                     00278001
+*                                                                       00279001
+CP43E    DC     A(BIC2)                INTERNAL ENTRY TO CP20           00280001
+*                                                                       00281001
+*********************************************************************** 00282001
+*                                                                       00283001
+*        COMPILER PROGRAM - CP45                                        00284001
+*                                                                       00285001
+*********************************************************************** 00286001
+*                                                                       00287001
+CP45     L      R12,SCPTAB+4*40        R12 -> CP40                      00288001
+         LA     R4,CP45A                                                00289001
+         BAL    R3,OPDTEST                                              00290001
+         BAL    R4,TARITHM                                              00291001
+         B      CP45B                  +00                              00292001
+         B      CP45A                  +04 ERROR                        00293001
+*                                                                       00294001
+CP45B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00295001
+         BO     CP45A                  YES, BRANCH                      00296001
+         BAL    R4,OPDREC                                               00297001
+         TM     11(R9),X'F0'                                            00298001
+         BZ     CP45A                                                   00299001
+         TM     1(R9),X'02'                                             00300001
+         BO     CP45C                                                   00301001
+         BAL    R4,CP45D                                                00302001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00303001
+         L      R14,0                  *** GENERATED CODE ***           00304001
+         MVI    CP45F+1,X'EE'                                           00305001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00306001
+CP45F    LTR    R14,R0                 *** GENERATED CODE ***           00307001
+CP45G    MVC    CP45H+2(2),20(R9)                                       00308001
+         OI     CP45H+2,X'A0'
+         TM     11(R9),X'F0'                                            00309001
+         BM     CP45K                                                   00310001
+         LA     R9,5(R9)                                                00311001
+         BAL    R4,CP40H                                                00312001
+         SH     R9,KH5                                                  00313001
+         MVC    CP45I+2(2),14(R9)                                       00314001
+         MVC    CP45J+2(2),16(R9)                                       00315001
+         OI     CP45J+2,X'A0'                                           00316001
+         LA     R2,CP45L                                                00317001
+         BAL    R14,GENTXTS            GENERATE 28 BYTES                00318001
+         DC     H'28'                                                   00319001
+*                                                                       00320001
+CP45M    TM     1(R9),X'02'                                             00321001
+         BO     CP45N                                                   00322001
+         TM     6(R9),X'02'                                             00323001
+         BZ     CP45P                                                   00324001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00325001
+         BAL    R8,288(R13,0)          *** GENERATED CODE ***           00326001
+CP45N    TM     6(R9),X'02'                                             00327001
+         BZ     CP45Q                                                   00328001
+         TM     11(R9),X'F0'                                            00329001
+         BM     CP45R                                                   00330001
+CP45S    BAL    R4,CP45T                                                00331001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00332001
+CP45U    AD     R0,0                   *** GENERATED CODE ***           00333001
+         MVC    CP45V+2(2),CP45U+2                                      00334001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00335001
+CP45V    STD    R0,0                   *** GENERATED CODE ***           00336001
+CP45W    TM     11(R9),X'F0'                                            00337001
+         BM     CP45X                                                   00338001
+         MVC    CP45XA+2(2),16(R9)     UPDATE GENERATED CODE            00339001
+         OI     CP45XA+2,X'A0'
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00340001
+CP45XA   L      R15,0(R10)             *** GENERATED CODE ***           00341001
+         BR     R15                                                     00342001
+*                                                                       00343001
+         MVC    WORKPL(2),14(R9)                                        00344001
+         BAL    R4,CP45XB                                               00345001
+         MVI    GPBN+1,X'FF'                                            00346001
+         B      CP45A                                                   00347001
+*                                                                       00348001
+CP45Q    BAL    R2,GENTXT4             GENERATE 4 BYTES                 00349001
+         BAL    R8,332(R13,0)          *** GENERATED CODE ***           00350001
+CP45P    TM     11(R9),X'F0'                                            00351001
+         BM     CP45XC                                                  00352001
+CP45XD   BAL    R4,CP45T                                                00353001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00354001
+CP45XF   A      R14,0                  *** GENERATED CODE ***           00355001
+         MVC    CP45XG+2(2),CP45XF+2                                    00356001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00357001
+CP45XG   ST     R14,0                  *** GENERATED CODE ***           00358001
+         B      CP45W                                                   00359001
+*                                                                       00360001
+CP45C    BAL    R4,CP45D                                                00361001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00362001
+         LD     R0,0                   *** GENERATED CODE ***           00363001
+         MVI    CP45XH+1,0                                              00364001
+         BAL    R2,GENTXTP2            GENERATE 2 BYTES                 00365001
+CP45XH   LTDR   R0,R0                  *** GENERATED CODE ***           00366001
+         B      CP45G                                                   00367001
+*                                                                       00368001
+CP45K    TM     11(R9),X'20'                                            00369001
+         BO     CP45XI                                                  00370001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00371001
+         BZ     528(R13)               *** GENERATED CODE ***           00372001
+         BALR   R15,R0                 *** GENERATED CODE ***           00373001
+         LA     R2,CP45XJ                                               00374001
+         BAL    R14,GENTXTS            GENERATE 8 BYTES                 00375001
+         DC     H'8'                                                    00376001
+*                                                                       00377001
+         B      CP45M                                                   00378001
+*                                                                       00379001
+CP45XI   LA     R2,CP45L                                                00380001
+         BAL    R14,GENTXTS            GENERATE 18 BYTES                00381001
+         DC     H'18'                                                   00382001
+*                                                                       00383001
+         B      CP45M                                                   00384001
+*                                                                       00385001
+CP45R    MVC    CP45XK+2(2),18(R9)                                      00386001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00387001
+CP45XK   STD    R0,0(R10)              *** GENERATED CODE ***           00388001
+         B      CP45A                                                   00389001
+*                                                                       00390001
+CP45XC   MVC    CP45XL+2(2),18(R9)                                      00391001
+         OI     CP45XL+2,X'A0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00392001
+CP45XL   ST     R14,0(R10)             *** GENERATED CODE ***           00393001
+         B      CP45A                                                   00394001
+*                                                                       00395001
+CP45L    BALR   R15,R0                 *** GENERATED CODE ***           00396001
+         BNZ    8(R15)                 *** GENERATED CODE ***           00397001
+         SR     R15,R15                *** GENERATED CODE ***           00398001
+         BCTR   R15,R0                 *** GENERATED CODE ***           00399001
+CP45XJ   SLL    R15,1                  *** GENERATED CODE ***           00400001
+CP45H    ST     R15,0(R10)             *** GENERATED CODE ***           00401001
+CP45I    L      R15,0(R12)             *** GENERATED CODE ***           00402001
+CP45J    XI     0(R10),X'80'           *** GENERATED CODE ***           00403001
+         BMR    R15                    *** GENERATED CODE ***           00404001
+*                                                                       00405001
+*********************************************************************** 00406001
+*                                                                       00407001
+*        COMPILER PROGRAM - CP47                                        00408001
+*                                                                       00409001
+*********************************************************************** 00410001
+*                                                                       00411001
+CP47     L      R12,SCPTAB+4*40        R12 -> CP40                      00412001
+         LA     R4,CP47A                                                00413001
+         BAL    R3,OPDTEST                                              00414001
+         BAL    R4,TARITHM                                              00415001
+         B      CP47B                  +00                              00416001
+         B      CP47A                  +04 ERROR                        00417001
+*                                                                       00418001
+CP47B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00419001
+         BO     CP47A                  YES, BRANCH                      00420001
+         TM     16(R9),X'F0'                                            00421001
+         BZ     CP47C                                                   00422001
+         BAL    R4,OPDREC                                               00423001
+         CLI    0(R8),X'1C'                                             00424001
+         BNE    CP47D                                                   00425001
+         TM     16(R9),X'02'                                            00426001
+         BO     CP47D                                                   00427001
+         MVC    CP47E+2(2),25(R9)      UPDATE GENERATED CODE            00428001
+         OI     CP47E+2,X'A0'                                           00429001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00430001
+CP47E    XI     0(R10),X'E0'           *** GENERATED CODE ***           00431001
+CP47D    TM     16(R9),X'F0'                                            00432001
+         BM     CP47F                                                   00433001
+         LA     R9,5(R9)                                                00434001
+         TM     6(R9),X'02'                                             00435001
+         BO     CP47G                                                   00436001
+         BAL    R4,CP45T                                                00437001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00438001
+         L      R14,0                  *** GENERATED CODE ***           00439001
+CP45X    SH     R9,KH5                                                  00440001
+         TM     1(R9),X'02'                                             00441001
+         BO     CP47GA                                                  00442001
+         BAL    R4,CP45D                                                00443001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00444001
+         C      R14,0                  *** GENERATED CODE ***           00445001
+         B      CP47H                                                   00446001
+*                                                                       00447001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00448001
+         CR     R14,R0                 *** GENERATED CODE ***           00449001
+CP47H    MVC    CP47I+2(2),25(R9)                                       00450001
+         OI     CP47I+2,X'A0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00451001
+CP47I    IC     R8,0(R10)              *** GENERATED CODE ***           00452001
+         LA     R9,5(R9)                                                00453001
+         B      CP47J                                                   00454001
+*                                                                       00455001
+CP47GA   TM     0(R9),X'40'                                             00456001
+         BO     CP47K                                                   00457001
+         BAL    R4,CP45D                                                00458001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00459001
+         LD     R2,0                   *** GENERATED CODE ***           00460001
+         B      CP47L                                                   00461001
+*                                                                       00462001
+         BAL    R2,GENTXTP2            GENERATE 2 BYTES                 00463001
+         LDR    R2,R0                  *** GENERATED CODE ***           00464001
+CP47L    BAL    R2,GENTXT4             GENERATE 4 BYTES                 00465001
+         BAL    R8,288(R13)            *** GENERATED CODE ***           00466001
+         BAL    R2,GENTXTP2            GENERATE 2 BYTES                 00467001
+         CDR    R0,R2                  *** GENERATED CODE ***           00468001
+         B      CP47H                                                   00469001
+*                                                                       00470001
+CP47G    BAL    R4,CP45T                                                00471001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00472001
+         LD     R6,0                   *** GENERATED CODE ***           00473001
+         SH     R9,KH5                                                  00474001
+         TM     1(R9),X'02'                                             00475001
+         BO     CP47M                                                   00476001
+         BAL    R4,TRINRE                                               00477001
+CP47M    BAL    R4,CP45D                                                00478001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00479001
+         CD     R6,0                   *** GENERATED CODE ***           00480001
+         B      CP47H                                                   00481001
+*                                                                       00482001
+         BAL    R2,GENTXTP2            GENERATE 4 BYTES                 00483001
+         CDR    R6,R0                  *** GENERATED CODE ***           00484001
+         B      CP47H                                                   00485001
+*                                                                       00486001
+CP47F    MVC    CP47N+2(2),25(R9)                                       00487001
+         LH     R1,ONEENTRY                                             00488001
+         AH     R1,CP47N+2                                              00489001
+         STH    R1,CP47N+2                                              00490001
+         TM     1(R9),X'02'                                             00491001
+         BO     CP47P                                                   00492001
+         TM     11(R9),X'02'                                            00493001
+         BZ     CP47P                                                   00494001
+         BAL    R4,TRINRE                                               00495001
+CP47P    BAL    R4,CP45D                                                00496001
+         B      CP47Q                                                   00497001
+*                                                                       00498001
+         DC     X'0000'                                                 00499001
+CP47R    DC     X'0000'                                                 00500001
+         NOP    0                                                       00501001
+         B      CP47S                                                   00502001
+*                                                                       00503001
+         DC     X'0000'                                                 00504001
+*                                                                       00505001
+CP47S    TM     1(R9),X'02'                                             00506001
+         MVZ    CP47N+1(1),3(R9)                                        00507001
+         BO     CP47T                                                   00508001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00509001
+CP47N    ST     R0,0(R10)              *** GENERATED CODE ***           00510001
+CP47U    MVI    0(R9),X'C0'                                             00511001
+         MVC    3(2,R9),CP47N+2                                         00512001
+         MVC    2(1,R9),SPBNST+1                                        00513001
+         MVI    GPBN+1,X'FF'                                            00514001
+         LA     R9,5(R9)                                                00515001
+         TM     6(R9),X'02'                                             00516001
+         BO     CP47V                                                   00517001
+         BAL    R4,CP45T                                                00518001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00519001
+         L      R14,0                  *** GENERATED CODE ***           00520001
+CP47W    LA     R1,12                                                   00521001
+         TM     GPBN+1,X'FF'                                            00522001
+         BO     CP47Y                                                   00523001
+         LA     R1,4(R1)                                                00524001
+         MVI    GPBN+1,X'FF'                                            00525001
+CP47Y    LA     R2,CP47ZB                                               00526001
+         STH    R1,CP47ZA+2                                             00527001
+         OI     CP47ZA+2,X'F0'
+         MVC    CP47ZC+2(2),16(R9)                                      00528001
+         OI     CP47ZC+2,X'A0'
+         BAL    R14,GENTXTS            GENERATE 14 BYTES                00529001
+         DC     H'14'                                                   00530001
+*                                                                       00531001
+         TM     6(R9),X'02'                                             00532001
+         BO     CP47ZD                                                  00533001
+         MVC    CP47ZE+2(2),18(R9)                                      00534001
+         OI     CP47ZE+2,X'A0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00535001
+CP47ZE   L      R14,0(R10)             *** GENERATED CODE ***           00536001
+         B      CP45XD                                                  00537001
+*                                                                       00538001
+CP47ZD   MVC    CP47ZF+2(2),18(R9)                                      00539001
+CP47ZG   BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00540001
+CP47ZF   LD     R0,0(R10)              *** GENERATED CODE ***           00541001
+         B      CP45S                                                   00542001
+*                                                                       00543001
+CP47V    BAL    R4,CP45T                                                00544001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00545001
+         LD     R0,0                   *** GENERATED CODE ***           00546001
+         B      CP47W                                                   00547001
+*                                                                       00548001
+CP47T    MVC    CP47ZH+1(3),CP47N+1                                     00549001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00550001
+CP47ZH   STD    R0,0(R10)              *** GENERATED CODE ***           00551001
+         B      CP47U                                                   00552001
+*                                                                       00553001
+CP47Q    LH     R1,ONEENTRY                                             00554001
+         BCTR   R1,R0                                                   00555001
+         STC    R1,CP47ZI+1                                             00556001
+         MVC    CP47ZI+4(2),CP47R                                       00557001
+         MVC    CP47ZI+2(2),CP47N+2                                     00558001
+         OI     CP47ZI+2,X'A0'                                          00559001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00560001
+CP47ZI   MVC    0(1,R10),0             *** GENERATED CODE ***           00561001
+         B      CP47U                                                   00562001
+*                                                                       00563001
+CP47K    TM     11(R9),X'02'                                            00564001
+         BO     CP47ZJ                                                  00565001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00566001
+         BAL    R8,288(R13)            *** GENERATED CODE ***           00567001
+CP47ZJ   BAL    R4,CP45D                                                00568001
+         BAL    R2,GENTXTP4            GENERATE 4 BYTES                 00569001
+         CD     R0,0                   *** GENERATED CODE ***           00570001
+         B      CP47H                                                   00571001
+*                                                                       00572001
+CP47ZB   BALR   R15,R0                 *** GENERATED CODE ***           00573001
+         LA     R15,12(R15)            *** GENERATED CODE ***           00574001
+CP47ZC   ST     R15,0(R10)             *** GENERATED CODE ***           00575001
+CP47ZA   B      0(R15)                 *** GENERATED CODE ***           00576001
+*                                                                       00577001
+CP47C    LA     R9,5(R9)                                                00578001
+         MVI    CP47ZK+1,X'70'                                          00579001
+         MVI    CP47ZL+1,X'E7'                                          00580001
+         BAL    R4,CP45D                                                00581001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00582001
+CP47ZK   L      R0,0                   *** GENERATED CODE ***           00583001
+         B      CP47ZM                                                  00584001
+*                                                                       00585001
+CP47ZM   BAL    R2,GENTXT2             GENERATE 2 BYTES                 00586001
+CP47ZL   LTR    R14,R0                 *** GENERATED CODE ***           00587001
+         TM     COMPFLGS+2,NOTEST                                       00588001
+         BO     CP47ZN                                                  00589001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00590001
+         BZ     528(R13)               *** GENERATED CODE ***           00591001
+CP47ZN   TM     11(R9),X'02'                                            00592001
+         BZ     CP47ZP                                                  00593001
+         MVC    CP47ZQ+2(2),18(R9)                                      00594001
+         OI     CP47ZQ+2,X'A0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00595001
+CP47ZQ   ST     R14,0(R10)             *** GENERATED CODE ***           00596001
+CP47ZP   SH     R9,KH5                                                  00597001
+         BAL    R4,CP45D                                                00598001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00599001
+         A      R14,0                  *** GENERATED CODE ***           00600001
+         B      CP47ZR                                                  00601001
+*                                                                       00602001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00603001
+         AR     R14,R0                 *** GENERATED CODE ***           00604001
+CP47ZR   LA     R9,10(R9)                                               00605001
+         BAL    R4,CP45D                                                00606001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00607001
+         S      R14,0                  *** GENERATED CODE ***           00608001
+         B      CP47ZS                                                  00609001
+*                                                                       00610001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00611001
+         SR     R14,R0                 *** GENERATED CODE ***           00612001
+CP47ZS   MVC    CP47ZT+1(1),CP47ZL+1                                    00613001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00614001
+         SRDA   R14,32                 *** GENERATED CODE ***           00615001
+CP47ZT   DR     R14,R0                 *** GENERATED CODE ***           00616001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 00617001
+         LR     R0,R15                 *** GENERATED CODE ***           00618001
+         CLI    0(R8),X'1C'                                             00619001
+         BE     CP43X                                                   00620001
+         OI     6(R9),X'01'                                             00621001
+         MVC    CP47ZU+2(2),7(R9)                                       00622001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00623001
+CP47ZU   L      R15,0(R12)             *** GENERATED CODE ***           00624001
+         BALR   R15,R15                *** GENERATED CODE ***           00625001
+         B      CP47ZW                                                  00626001
+*                                                                       00627001
+CP43X    BAL    R4,CP43Y                                                00628001
+         STH    R1,CP47ZV+2                                             00629001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00630001
+CP47ZV   L      R15,0(R12)             *** GENERATED CODE ***           00631001
+         MVC    WORKPL(2),7(R9)                                         00632001
+         BAL    R4,CP45XB                                               00633001
+         MVC    CP47YA+2(2),11(R9)                                      00634001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00635001
+CP47YA   ST     R15,0(R10)             *** GENERATED CODE ***           00636001
+         TM     6(R9),X'08'                                             00637001
+         BZ     CP47ZW                                                  00638001
+         BAL    R4,ROUTINE7                                             00639001
+         STH    R7,SPBNST+2                                             00640001
+         MVC    17(3,R9),SPBNST+1                                       00641001
+         MVC    15(2,R9),CP47YB                                         00642001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00643001
+         LTR    R0,R0                  *** GENERATED CODE ***           00644001
+         BNPR   R15                    *** GENERATED CODE ***           00645001
+         TM     6(R9),X'02'                                             00646001
+         MVI    CP47YC,X'10'                                            00647001
+         BO     CP47YD                                                  00648001
+CP47YE   BAL    R4,CP40H                                                00649001
+         BAL    R4,CP47YF                                               00650001
+CP47YG   LA     R1,15(R9)                                               00651001
+         ST     R1,RUTI                                                 00652001
+         B      CP47ZW                                                  00653001
+*                                                                       00654001
+CP47YH   BAL    R4,CP40H                                                00655001
+         STH    R1,CP47YI+2            UPDATE GENERATED CODE            00656001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00657001
+CP47YI   L      R15,0(R12)             *** GENERATED CODE ***           00658001
+         BR     R15                    *** GENERATED CODE ***           00659001
+*                                                                       00660001
+         BAL    R4,CP40H                                                00661001
+         BAL    R4,CP47YF                                               00662001
+         B      CP47YJ                                                  00663001
+*                                                                       00664001
+CP47YK   L      R1,LATAB                                                00665001
+         AH     R1,CP47YI+2                                             00666001
+         ST     R6,0(R1)                                                00667001
+         B      CP47YG                                                  00668001
+*                                                                       00669001
+*********************************************************************** 00670001
+*                                                                       00671001
+*        COMPILER PROGRAM - CP49                                        00672001
+*                                                                       00673001
+*********************************************************************** 00674001
+*                                                                       00675001
+CP49     L      R12,SCPTAB+4*40        R12 -> CP40                      00676001
+         LA     R4,CP49A                                                00677001
+         BAL    R3,OPDTEST                                              00678001
+         BAL    R4,ARRTEST1                                             00679001
+         TM     1(R9),X'03'                                             00680001
+         BO     CP49B                                                   00681001
+         BAL    R4,SERR2                                                00682001
+         DC     H'182'                 ERROR 182                        00683001
+*                                                                       00684001
+         B      CP49A                                                   00685001
+*                                                                       00686001
+CP49B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00687001
+         BO     CP49A                  YES, BRANCH                      00688001
+         BAL    R4,OPDREC                                               00689001
+         BAL    R4,CP45D                                                00690001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00691001
+         TM     0,X'01'                *** GENERATED CODE ***           00692001
+CP47J    LA     R9,5(R9)                                                00693001
+         TM     6(R9),X'02'                                             00694001
+         BZ     CP49C                                                   00695001
+         MVC    CP49D+2(2),17(R9)                                       00696001
+         OI     CP49D+2,X'A0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00697001
+CP49D    L      R15,0(R10)             *** GENERATED CODE ***           00698001
+         CLI    0(R10),X'1B'                                            00699001
+         BE     CP49E                                                   00700001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00701001
+         EX     R8,274(R13)            *** GENERATED CODE ***           00702001
+         B      CP49F                                                   00703001
+*                                                                       00704001
+CP49E    BAL    R2,GENTXT2             GENERATE 2 BYTES                 00705001
+         BOR    R15                    *** GENERATED CODE ***           00706001
+CP49F    CLI    0(R8),X'1C'                                             00707001
+         BNE    CP49H                                                   00708001
+         BAL    R4,CP43Y                                                00709001
+         STH    R1,CP49G+2                                              00710001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00711001
+CP49G    L      R15,0(R12)             *** GENERATED CODE ***           00712001
+         BR     R15                    *** GENERATED CODE ***           00713001
+*                                                                       00714001
+         B      CP49_X                                                  00715001
+*                                                                       00716001
+CP49H    BAL    R14,CP40X                                               00717001
+CP49I    ST     R6,WA2_A+2                                              00718001
+         OI     6(R9),X'01'                                             00719001
+         B      CP47ZW                                                  00720001
+*                                                                       00721001
+CP49C    CLI    0(R8),X'1C'                                             00722001
+         BE     CP49J                                                   00723001
+         MVC    CP49K+2(2),7(R9)                                        00724001
+         OI     CP49K+2,X'C0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00725001
+CP49K    L      R15,0(R12)             *** GENERATED CODE ***           00726001
+         CLI    0(R10),X'1B'                                            00727001
+         BE     CP49L                                                   00728001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00729001
+         EX     R8,274(R13)            *** GENERATED CODE ***           00730001
+         B      CP49M                                                   00731001
+*                                                                       00732001
+CP49L    BAL    R2,GENTXT2             GENERATE 2 BYTES                 00733001
+         BOR    R15                    *** GENERATED CODE ***           00734001
+CP49M    B      CP49I                                                   00735001
+*                                                                       00736001
+CP49J    BAL    R4,CP43Y                                                00737001
+         STH    R1,CP49N+2                                              00738001
+         OI     CP49N+2,X'C0'
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00739001
+CP49N    L      R15,0(R12)             *** GENERATED CODE ***           00740001
+         CLI    0(R10),X'1B'                                            00741001
+         BE     CP49P                                                   00742001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00743001
+         EX     R8,274(R13)            *** GENERATED CODE ***           00744001
+         B      CP49_X                                                  00745001
+*                                                                       00746001
+CP49P    BAL    R2,GENTXT2             GENERATE 2 BYTES                 00747001
+         BER    R15                    *** GENERATED CODE ***           00748001
+CP49_X   MVC    WORKPL(2),7(R9)                                         00749001
+         BAL    R4,CP45XB                                               00750001
+         TM     6(R9),X'02'                                             00751001
+         BZ     CP47ZW                                                  00752001
+         MVI    CP47YC,X'00'                                            00753001
+         B      CP47YD                                                  00754001
+*                                                                       00755001
+CP49Q    MVC    CP49R+2(2),17(R9)                                       00756001
+         LA     R2,CP49S                                                00757001
+         TM     WA2_B,X'01'                                             00758001
+         BO     CP49T                                                   00759001
+         MVI    CP49U+3,X'08'          UPDATE GENERATED CODE            00760001
+         BAL    R14,GENTXTS            GENERATE 10 BYTES                00761001
+         DC     H'10'                                                   00762001
+*                                                                       00763001
+         B      CP47ZW                                                  00764001
+*                                                                       00765001
+CP49T    BAL    R4,CP40H                                                00766001
+         STH    R1,CP49V+2                                              00767001
+         MVI    CP49U+3,X'0E'                                           00768001
+         BAL    R14,GENTXTS            GENERATE 16 BYTES                00769001
+         DC     H'16'                                                   00770001
+*                                                                       00771001
+         B      CP47YJ                                                  00772001
+*                                                                       00773001
+CP49W    BAL    R4,CP47YF                                               00774001
+         B      CP47ZW                                                  00775001
+*                                                                       00776001
+CP49S    BALR   R14,R0                 *** GENERATED CODE ***           00777001
+CP49U    LA     R14,0(R14)             *** GENERATED CODE ***           00778001
+CP49R    ST     R14,0(R10)             *** GENERATED CODE ***           00779001
+CP49V    L      R15,0(R12)             *** GENERATED CODE ***           00780001
+         BR     R15                    *** GENERATED CODE ***           00781001
+*                                                                       00782001
+*********************************************************************** 00783001
+*                                                                       00784001
+*        COMPILER PROGRAM - CP81                                        00785001
+*                                                                       00786001
+*********************************************************************** 00787001
+*                                                                       00788001
+CP81     L      R12,SCPTAB+4*40        R12 -> CP40                      00789001
+         TM     COMPFLGS,OPERAND                                        00790001
+         BO     CP81A                                                   00791001
+CP81B    TM     COMPFLGS,COMPMODE      SYNTAX CHECK MODE ?              00792001
+         BZ     CP81C                  NO, BRANCH                       00793001
+CP81D    BCTR   R10,R0                                                  00794001
+         SR     R1,R1                                                   00795001
+         TM     6(R9),X'02'                                             00796001
+         BZ     CP81E                                                   00797001
+         MVC    WORKPL(2),23(R9)                                        00798001
+         LH     R1,WORKPL                                               00799001
+CP81E    LA     R9,20(R1,R9)                                            00800001
+         MVI    GPBN+1,X'FF'                                            00801001
+         BR     R5                     RETURN TO SUBSTART               00802001
+*                                                                       00803001
+CP81A    BAL    R4,PLPRST                                               00804001
+         LA     R9,5(R9)                                                00805001
+         B      CP81B                                                   00806001
+*                                                                       00807001
+CP81C    MVC    WORKPL(2),11(R9)                                        00808001
+         LH     R7,WORKPL                                               00809001
+         SH     R7,ONEENTRY                                             00810001
+         TM     0(R9),X'20'                                             00811001
+         BZ     CP81F                                                   00812001
+         SH     R7,ONEENTRY                                             00813001
+CP81F    TM     6(R9),X'02'                                             00814001
+         BZ     CP81G                                                   00815001
+         LA     R1,CBVTAB+39           ### CHECK ###                    00816001
+         L      R2,SUTABCA                                              00817001
+CP81H    CR     R1,R2                                                   00818001
+         BE     CP81I                                                   00819001
+         CLC    0(1,R2),5(R9)                                           00820001
+         BL     CP81I                                                   00821001
+         SH     R2,KH9                                                  00822001
+         B      CP81H                                                   00823001
+*                                                                       00824001
+CP81I    ST     R2,SUTABCA                                              00825001
+         MVI    CP81J+1,X'0A'                                           00826001
+         TM     6(R9),X'F0'                                             00827001
+         BNZ    CP81K                                                   00828001
+         MVI    CP81J+1,X'1A'                                           00829001
+CP81K    MVC    WORKPL(2),23(R9)                                        00830001
+         LH     R14,WORKPL                                              00831001
+         LA     R14,20(R14,R9)                                          00832001
+         TM     6(R9),X'04'                                             00833001
+         BO     CP81G                                                   00834001
+CP81L    SH     R14,KH5                                                 00835001
+         TM     2(R14),X'FF'                                            00836001
+         BZ     CP81G                                                   00837001
+         TM     CP81J+1,X'70'                                           00838001
+         BNO    CP81M                                                   00839001
+         LA     R14,25(R9)                                              00840001
+CP81M    TM     0(R14),X'40'                                            00841001
+         BZ     CP81N                                                   00842001
+         MVC    CP81J+2(2),3(R14)                                       00843001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00844001
+CP81J    L      R0,0(R10)              *** GENERATED CODE ***           00845001
+CP81N    LH     R1,CP81J                                                00846001
+         LA     R1,16(R1)                                               00847001
+         STH    R1,CP81J                                                00848001
+         B      CP81L                                                   00849001
+*                                                                       00850001
+CP81G    MVI    CII+1,X'07'                                             00851001
+         MVC    RII(2),ZEROHW                                           00852001
+         TM     6(R9),X'08'                                             00853001
+         BO     CP81P                                                   00854001
+         TM     6(R9),X'05'                                             00855001
+         BZ     CP81D                                                   00856001
+CP81Q    MVC    CP81R+2(2),11(R9)                                       00857001
+         OI     CP81R+2,X'A0'
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00858001
+CP81R    L      R15,0(R10)             *** GENERATED CODE ***           00859001
+         BR     R15                    *** GENERATED CODE ***           00860001
+*                                                                       00861001
+         BAL    R4,CP43Y                                                00862001
+         BAL    R4,CP81S                                                00863001
+         B      CP81D                                                   00864001
+*                                                                       00865001
+CP81P    TM     6(R9),X'F0'                                             00866001
+         BNZ    CP81Q                                                   00867001
+         TM     15(R9),X'40'                                            00868001
+         BZ     CP81T                                                   00869001
+         MVC    CP81U+2(2),18(R9)                                       00870001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 00871001
+CP81U    L      R0,0(R10)              *** GENERATED CODE ***           00872001
+CP81T    MVC    CP81UA+2(2),9(R9)                                       00873001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00874001
+CP81UA   L      R15,0(R12)             *** GENERATED CODE ***           00875001
+         BCTR   R0,R15                 *** GENERATED CODE ***           00876001
+         B      CP81Q                                                   00877001
+*                                                                       00878001
+CP47YB   DC     X'8031'                                                 00879001
+CP43A    LA     R9,5(R9)                                                00880001
+         B      CP43N                                                   00881001
+*                                                                       00882001
+CP47A    LA     R9,5(R9)                                                00883001
+CP49A    LA     R9,5(R9)                                                00884001
+CP47ZW   BCTR   R10,R0                                                  00885001
+CP43N    CLI    0(R8),X'25'                                             00886001
+         BNE    CP81WA                                                  00887001
+         MVI    GPBN+1,X'FF'                                            00888001
+         BR     R5                     RETURN                           00889001
+*                                                                       00890001
+CP81WA   CLI    0(R8),X'1C'                                             00891001
+         BNE    CP81WB                                                  00892001
+         MVI    GPBN+1,X'FF'                                            00893001
+         SH     R11,KH290                                               00894001
+         BCTR   R10,R0                                                  00895001
+CP45A    BCTR   R10,R0                                                  00896001
+CP81WB   LA     R10,1(R10)                                              00897001
+         MVC    0(1,R10),0(R8)                                          00898001
+         BR     R5                                                      00899001
+*                                                                       00900001
+CP47YF   MVC    WORKPL(2),9(R9)                                         00901001
+CP45XB   LH     R1,WORKPL                                               00902001
+CP81S    A      R1,LATAB                                                00903001
+         ST     R6,0(R1)                                                00904001
+         BR     R4                                                      00905001
+CP40H    ST     R4,CP81SA                                               00906001
+         BAL    R4,LATRES                                               00907001
+         MVC    9(2,R9),LN                                              00908001
+         L      R4,CP81SA                                               00909001
+         BR     R4                                                      00910001
+*                                                                       00911001
+CP43Y    MVC    WORKPL(2),7(R9)                                         00912001
+         LH     R1,WORKPL                                               00913001
+         LA     R1,4(R1)                                                00914001
+         BR     R4                                                      00915001
+*                                                                       00916001
+CP40X    MVC    CP81WE+2(2),17(R9)                                      00917001
+         MVC    CP81WE+4(2),7(R9)                                       00918001
+         OI     CP81WE+2,X'A0'                                          00919001
+         OI     CP81WE+4,X'C0'                                          00920001
+         BAL    R2,GENTXT6             GENERATE 6 BYTES                 00921001
+CP81WE   MVC    0(4,R10),0(R12)        *** GENERATED CODE ***           00922001
+         BR     R14                                                     00923001
+*                                                                       00924001
+CP45T    LA     R9,5(R9)                                                00925001
+         ST     R4,CP81SA                                               00926001
+         TM     0(R9),X'20'                                             00927001
+         BO     CP81WF                                                  00928001
+         BAL    R4,ROUTINE1                                             00929001
+         B      CP81WG                                                  00930001
+*                                                                       00931001
+CP81WF   BAL    R4,ROUTINE3                                             00932001
+         AH     R7,ONEENTRY                                             00933001
+CP81WG   SH     R9,KH5                                                  00934001
+CP81WH   L      R4,CP81SA                                               00935001
+         MVC    6(2,R4),WPLACE                                          00936001
+         MVZ    6(1,R4),VPLACE                                          00937001
+         BR     R4                                                      00938001
+*                                                                       00939001
+CP81SA   DC     F'0'                    SAVEAREA FOR R4                 00940001
+*                                                                       00941001
+CP45D    ST     R4,CP81SA                                               00942001
+         LA     R4,CP81WH                                               00943001
+         BAL    R3,ROUTIN15                                             00944001
+         L      R4,CP81SA                                               00945001
+         LA     R4,12(R4)                                               00946001
+         MVN    5(1,R4),VPLACE                                          00947001
+         TM     1(R9),X'02'                                             00948001
+         BO     ROUTIN12                                                00949001
+         B      ROUTINE8                                                00950001
+*                                                                       00951001
+CP81WI   BAL    R4,NXTOPT                                               00952001
+CP47YD   MVI    GPBN+1,X'FF'                                            00953001
+         L      R2,AOPTABE                                              00954001
+         CLC    5(1,R9),0(R2)                                           00955001
+         BE     CP81WJ                                                  00956001
+         OI     20(R9),X'01'                                            00957001
+         B      CP81WK                                                  00958001
+*                                                                       00959001
+CP81WJ   MVZ    2(1,R2),CP81WL                                          00960001
+         LA     R1,CBVTAB+39                                            00961001
+CP81WM   LA     R1,9(R1)                                                00962001
+         C      R1,SUTABCA                                              00963001
+         BH     CP81WN                                                  00964001
+         CLC    11(3,R2),1(R1)                                          00965001
+         BNE    CP81WM                                                  00966001
+         CLC    0(1,R2),0(R1)                                           00967001
+         BNE    CP81WP                                                  00968001
+CP81WQ   MVN    CP81WL(1),10(R2)                                        00969001
+         SR     R3,R3                                                   00970001
+         IC     R3,CP81WL                                               00971001
+         L      R4,CP81WR                                               00972001
+         SRL    R4,0(R3)                                                00973001
+         STH    R4,WORKPL                                               00974001
+         OC     7(2,R1),WORKPL                                          00975001
+         SLL    R3,2                                                    00976001
+         LA     R3,20(R3)                                               00977001
+         AH     R3,2(R2)                                                00978001
+         STH    R3,2(R2)                                                00979001
+         BAL    R3,CP81WS                                               00980001
+         DC     H'7'                                                    00981001
+*                                                                       00982001
+         AR     R1,R11                                                  00983001
+*                                                                       00984001
+CP47YC   DC     X'0040'                                                 00985001
+         CLC    ZEROHW(2),5(R2)                                         00986001
+         BE     CP81WI                                                  00987001
+         TM     25(R9),X'02'                                            00988001
+         BZ     CP81WT                                                  00989001
+         BAL    R3,CP81WS                                               00990001
+*                                                                       00991001
+         DC     X'0004'                                                 00992001
+         AR     R1,R11                                                  00993001
+*                                                                       00994001
+         DC     X'8080'                                                 00995001
+*                                                                       00996001
+         B      CP81WI                                                  00997001
+*                                                                       00998001
+CP81WT   OI     25(R9),X'02'                                            00999001
+         TM     10(R2),X'80'                                            01000001
+         BZ     CP81WU                                                  01001001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 01002001
+         SR     R8,R8                  *** GENERATED CODE ***           01003001
+         L      R2,CP81WV                                               01004001
+CP81WU   BAL    R3,CP81WS                                               01005001
+*                                                                       01006001
+         DC     X'0004'                                                 01007001
+*                                                                       01008001
+         LR     R1,R11                                                  01009001
+*                                                                       01010001
+         DC     X'8080'                                                 01011001
+*                                                                       01012001
+         B      CP81WI                                                  01013001
+*                                                                       01014001
+CP81WN   LA     R3,SUTABC+L'SUTABC                                      01015001
+         CR     R1,R3                                                   01016001
+         BNL    CP81WI                                                  01017001
+         ST     R1,SUTABCA                                              01018001
+         MVC    1(3,R1),11(R2)                                          01019001
+         MVC    7(2,R1),ZEROHW                                          01020001
+         LA     R3,4                                                    01021001
+         AH     R3,2(R2)                                                01022001
+         STH    R3,WA2_B+2                                              01023001
+         MVC    WA2_B+1(1),1(R2)                                        01024001
+CP81YA   MVC    0(1,R1),5(R9)                                           01025001
+CP81WK   STM    R1,R2,CP81WV                                            01026001
+         CLC    WA2_C,KH5                                               01027001
+         BE     CP81YB                                                  01028001
+         TM     25(R9),X'02'                                            01029001
+         BZ     CP81YC                                                  01030001
+         BAL    R4,ROUTINE1                                             01031001
+         MVC    CP81YD+2(2),WPLACE                                      01032001
+         MVZ    CP81YD+2(1),VPLACE                                      01033001
+         MVZ    CP81YE+1(1),CP47YC                                      01034001
+         LA     R2,CP81YF                                               01035001
+         BAL    R14,GENTXTS            GENERATE CODE                    01036001
+         DC     H'8'                   GENERATE 8 BYTES                 01037001
+*                                                                       01038001
+         TM     6(R9),X'08'                                             01039001
+         BZ     CP81YC                                                  01040001
+         MVI    WA2_B,X'01'                                             01041001
+         MVC    CP81YG+2(2),13(R9)                                      01042001
+         LA     R2,CP81YH                                               01043001
+         BAL    R14,GENTXTS            GENERATE CODE                    01044001
+         DC     H'10'                  GENERATE 10 BYTES                01045001
+*                                                                       01046001
+CP81YC   TM     6(R9),X'04'                                             01047001
+         BO     CP81YI                                                  01048001
+CP81YB   TM     20(R9),X'01'                                            01049001
+         BO     CP81YJ                                                  01050001
+         TM     CP47YC,X'70'                                            01051001
+         BO     CP81YI                                                  01052001
+         BAL    R4,ROUTINE7                                             01053001
+         SLL    R14,4                                                   01054001
+         STC    R14,CP47YC                                              01055001
+         B      CP81YK                                                  01056001
+*                                                                       01057001
+CP81YL   AH     R7,ONEENTRY                                             01058001
+CP81YK   BAL    R14,CP40Q                                               01059001
+         STH    R7,SPBNST+2                                             01060001
+         MVC    27(3,R9),SPBNST+1                                       01061001
+         MVZ    28(1,R9),CP47YC                                         01062001
+         LA     R3,4(R7)                                                01063001
+         STH    R3,CP81YM+2                                             01064001
+         LA     R7,8(R7)                                                01065001
+         SH     R7,ONEENTRY                                             01066001
+         SR     R3,R3                                                   01067001
+         IC     R3,CP47YC                                               01068001
+         SRL    R3,2                                                    01069001
+         LA     R4,25(R9)                                               01070001
+         ST     R4,RUTI(R3)                                             01071001
+         LM     R1,R2,CP81WV                                            01072001
+         LA     R3,RUTI+1(R3)                                           01073001
+         MVC    4(3,R1),0(R3)                                           01074001
+         MVC    CP81YNA+1(1),CP47YC                                     01075001
+         LR     R3,R1                                                   01076001
+         LA     R1,WA2_B+1                                              01077001
+         BAL    R4,CP81YN                                               01078001
+CP81YNA  L      R0,0                                                    01079001
+         LR     R1,R3                                                   01080001
+         B      CP81WQ                                                  01081001
+*                                                                       01082001
+CP81YI   SR     R14,R14                                                 01083001
+         IC     R14,CP47YC                                              01084001
+         SRL    R14,4                                                   01085001
+         BAL    R4,ROUTINE9                                             01086001
+         TM     20(R9),X'01'                                            01087001
+         BZ     CP81YL                                                  01088001
+CP81YJ   TM     6(R9),X'F0'                                             01089001
+         BNZ    CP49Q                                                   01090001
+         TM     WA2_B,X'01'                                             01091001
+         BO     CP47YH                                                  01092001
+         B      CP47YE                                                  01093001
+*                                                                       01094001
+CP81YF   LR     R15,R8                                                  01095001
+CP81YD   M      R14,0                                                   01096001
+CP81YE   AR     R0,R15                                                  01097001
+CP81YH   LR     R15,R8                                                  01098001
+CP81YG   M      R14,0(R10)                                              01099001
+CP81YM   ST     R15,0(R10)                                              01100001
+CP81WP   MVC    WORKPL(4),3(R1)                                         01101001
+         L      R3,WORKPL                                               01102001
+         MVC    WA2_B+1(3),2(R3)                                        01103001
+         B      CP81YA                                                  01104001
+*                                                                       01105001
+CP40Q    BAL    R4,MOVEOPDK                                             01106001
+         MVC    0(20,R9),5(R9)                                          01107001
+         LH     R3,WA2_C                                                01108001
+         LA     R3,5(R3)                                                01109001
+         STH    R3,WA2_C                                                01110001
+         MVC    20(5,R9),CP81YQ                                         01111001
+         BR     R14                                                     01112001
+*                                                                       01113001
+CP81YN   STM    R2,R4,CP81WV                                            01114001
+         ST     R9,CP81YR+2                                             01115001
+         LR     R9,R1                                                   01116001
+         SH     R9,KH2                                                  01117001
+         BAL    R4,ROUTINE1                                             01118001
+         L      R2,CP81YS+2                                             01119001
+         MVC    2(2,R2),WPLACE                                          01120001
+         MVZ    2(1,R2),VPLACE                                          01121001
+         BAL    R14,GENTXTS            GENERATE CODE                    01122001
+         DC     H'4'                   GENERATE 4 BYTES                 01123001
+*                                                                       01124001
+         LM     R2,R4,CP81WV                                            01125001
+         L      R9,CP81YR+2                                             01126001
+         B      4(R4)                                                   01127001
+*                                                                       01128001
+CP81WS   LR     R1,R2                                                   01129001
+         AH     R1,0(R3)                                                01130001
+         CLC    ZEROHW(2),1(R1)                                         01131001
+         BE     6(R3)                                                   01132001
+         MVC    CP81YT+1(1),5(R3)                                       01133001
+         MVC    CP81YU(2),3(R3)                                         01134001
+         OI     CP81YU+1,X'0F'                                          01135001
+CP81YT   TM     10(R2),X'00'                                            01136001
+         BO     CP81YV                                                  01137001
+         MVC    CP81YU(1),2(R3)                                         01138001
+CP81YV   CLC    366(2,R5),1(R1)                                         01139001
+         BE     CP81YW                                                  01140001
+         BAL    R4,CP81YN                                               01141001
+         L      R15,0                                                   01142001
+         LA     R1,1(R2)                                                01143001
+         BAL    R4,CP81YN                                               01144001
+         M      R14,0                                                   01145001
+         BAL    R2,GENTXT2             GENERATE 2 BYTES                 01146001
+CP81YU   AR     R0,R15                 *** GENERATED CODE ***           01147001
+         LM     R2,R3,CP81WV                                            01148001
+         B      6(R3)                                                   01149001
+*                                                                       01150001
+CP81YW   LA     R1,1(R2)                                                01151001
+         MVC    CP81ZA(2),CP81YU                                        01152001
+         OI     CP81ZA,X'40'                                            01153001
+         NI     CP81ZA+1,X'F0'                                          01154001
+         BAL    R4,CP81YN                                               01155001
+CP81ZA   L      R0,0                                                    01156001
+         B      6(R3)                                                   01157001
+*                                                                       01158001
+CP47YJ   MVC    WORKPL(2),23(R9)                                        01159001
+         LH     R1,WORKPL                                               01160001
+         LA     R1,15(R1,R9)                                            01161001
+CP81ZB   TM     0(R1),X'02'                                             01162001
+         BZ     CP81ZC                                                  01163001
+         ST     R1,CP81WV                                               01164001
+         MVC    WORKPL(2),3(R1)                                         01165001
+         NI     WORKPL,X'0F'                                            01166001
+         LH     R2,WORKPL                                               01167001
+         STH    R2,CP81ZD+2                                             01168001
+         STH    R2,CP81ZE+2                                             01169001
+         LA     R4,8(R2)                                                01170001
+         SH     R4,ONEENTRY                                             01171001
+         STH    R4,WORKPL                                               01172001
+         BAL    R4,MAXCH                                                01173001
+         LA     R2,4(R2)                                                01174001
+         TM     0(R1),X'40'                                             01175001
+         BO     CP81ZF                                                  01176001
+         STH    R2,CP81ZG+2                                             01177001
+         MVZ    CP81ZG+1(1),3(R1)                                       01178001
+         BAL    R2,GENTXT4             GENERATE 4 BYTES                 01179001
+CP81ZG   A      R0,0(R10)              *** GENERATED CODE ***           01180001
+         B      CP81ZH                                                  01181001
+*                                                                       01182001
+CP81ZF   STH    R2,CP81ZI+2                                             01183001
+         LA     R2,CP81ZD                                               01184001
+         BAL    R14,GENTXTS            GENERATE CODE                    01185001
+         DC     H'12'                  GENERATE 12 BYTES                01186001
+*                                                                       01187001
+CP81ZH   L      R1,CP81WV                                               01188001
+CP81ZC   SH     R1,KH5                                                  01189001
+         TM     2(R1),X'FF'                                             01190001
+         BNZ    CP81ZB                                                  01191001
+         TM     6(R9),X'F0'                                             01192001
+         BZ     CP47YK                                                  01193001
+         B      CP49W                                                   01194001
+*                                                                       01195001
+         DC     0F'0'                                                   01196001
+CP81ZD   L      R14,0(R10)             *** GENERATED CODE ***           01197001
+CP81ZI   A      R14,0(R10)             *** GENERATED CODE ***           01198001
+CP81ZE   ST     R14,0(R10)             *** GENERATED CODE ***           01199001
+CP81WR   DC     X'00008000'                                             01200001
+CP81WV   BNZ    594(,R4)               *** GENERATED CODE ***           01201001
+         SR     R15,R15                *** GENERATED CODE ***           01202001
+CP81YS   ST     R15,CP47ZG+2                                            01203001
+CP81YR   DC     X'5860C020'                                             01204001
+WA2_A    MVC    0(4,R6),220(R12)                                        01205001
+WA2_B    B      614(,R4)                                                01206001
+CP81WL   DC     X'00'                                                   01207001
+CP81YQ   DC     X'80'                  *                                01208001
+         DC     X'31'                  |                                01209001
+         DC     X'00'                  |                                01210001
+WA2_C    DC     H'0'                   V                                01211001
+*                                                                       01212001
+*********************************************************************** 01213001
+*                                                                       01214001
+*        END OF IEX50002                                                01215001
+*                                                                       01216001
+*********************************************************************** 01217001
+*                                                                       01218001

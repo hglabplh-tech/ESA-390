@@ -30,3 +30,5 @@ For a fresh state with MAIN 193 already configured, omit --upgrade-831.
 Do not install both the prebuilt and source distributions on the same disk.
 The [runtime guide](ALGOL-832.md) explains the new build and its limits.
 The [HTTP guide](HTTP.md) describes the optional outbound client.
+
+[Release notes](RELEASE-0.83.2.md) · [All versions](RELEASES.md)

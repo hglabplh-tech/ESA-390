@@ -39,10 +39,11 @@
         send! (fn [ev] (when-let [v (ctl/exchange in out ev)] (reset! screen v)))]
     (fn [event]
       (cond
-        (keyword? event)
+        (= event :poll) (send! nil)
+        (or (keyword? event) (vector? event))
         (loop [n 600]
           (send! nil)
-          (cond (s/includes? (str (t/display @screen)) (case event :login "UserID" :cms "CMS READY")) true
+          (cond (s/includes? (str (t/display @screen)) (if (= event :login) "UserID" (str (second event) "  CMS READY"))) true
                 (zero? n) (throw (ex-info "Timeout" {:event event :first (first (t/display @screen))}))
                 :else (do (Thread/sleep 25) (recur (dec n)))))
         (string? event) (doseq [ch event] (send! [0 ch false false]))
@@ -67,9 +68,17 @@
                  ports (set (map #(.getPort %) @sockets))
                  login (fn [client id]
                          (client :login) (client id) (client 9) (client "temporary-passphrase") (client 10)
-                         (client :cms))]
+                         (client [:cms id]))]
              (is (= 30 (count ports))) (is (every? #(<= 5002 % 5061) ports))
-             (is (every? true? (mapv deref (mapv #(future (login %1 %2)) clients ids))))
+             ;; Active Swing clients poll even after their own authentication completes.
+             ;; Preserve the controller idle timeout while slower peers finish.
+             (let [waiting (java.util.concurrent.CountDownLatch. (count clients))
+                   join (fn [client id]
+                          (let [ok (try (login client id) (finally (.countDown waiting)))]
+                            (while (not (.await waiting 500 java.util.concurrent.TimeUnit/MILLISECONDS))
+                              (client :poll))
+                            ok))]
+               (is (every? true? (mapv deref (mapv #(future (join %1 %2)) clients ids)))))
              (is (= 30 (count @(:live (:cp @m)))))
              (let [c (first clients)]
                (c "LOGOFF") (c 10) (is (c :login))

@@ -1,5 +1,12 @@
 # ESA/390 0.83.7 features
 
+## 0.83.8 cumulative additions
+
+* [Host clocks and VMLOGIN](LOGIN-838.md)
+* [ALGOL runtime rebuild and C90 libraries](UNIX-ALGOL-838.md)
+* [CMS, MVS and DOS/VSE file ports](guest/io/README.md)
+* [Scheme 48 host trust](SCHEME48-TRUST.md) and [C compatibility headers](guest/s48unix/README.md)
+
 [0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
 
 - CMS header aliases and translation-unit definitions

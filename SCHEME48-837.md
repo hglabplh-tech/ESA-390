@@ -87,5 +87,5 @@ The two expressions print 42 and 120. The client preserves state until ;quit. Th
 ### Reproduce the checks
 
     python3 scheme48/verify.py scheme48/scheme48-1.9.3.tgz
-    java -cp 'ESA390-0.83.7.jar:test:CICS/test' clojure.main scheme48/all.clj
+    java -cp 'ESA390-0.83.8.jar:test:CICS/test' clojure.main scheme48/all.clj
     sh regression837.sh tape "$PWD/s48ref"

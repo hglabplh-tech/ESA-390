@@ -1,0 +1,520 @@
+IDE      TITLE 'IHIIDECM, INREAL, ININTEGER, ALGOL F LIB'               00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        SCAN INPUT BUFFER UNTIL A VALID NUMBER IS FOUND TRANSFER       00008001
+*        TO BINARY AND STORE INTO SECOND PARAMETER                      00009001
+*                                                                       00010001
+*        ENTRY POINTS -                                                 00011001
+*        IHIIDEIR - FROM - GENERATED OBJECT MODULE - INREAL             00012001
+*        IHIIDEII - FROM - GENERATED OBJECT MODULE - ININTEGER          00013001
+*                   LA   R1,PARMLIST                                    00014001
+*                   BALR R14,R15                                        00015001
+*                   DATA PASSED BY NAME                                 00016001
+*        IHIIDEAI - FROM - ARRAY MODULE IHIIAR                          00017001
+*                   L    R7,A(DESTINATION)                              00018001
+*                   L    R10,FLAG                                       00019001
+*                   BALR R14,R15                                        00020001
+*                   DATA PASSED BY NAME                                 00021001
+*                                                                       00022001
+*        INPUT - N/A                                                    00023001
+*                                                                       00024001
+*        OUTPUT - N/A                                                   00025001
+*                                                                       00026001
+*        EXTERNAL ROUTINES -                                            00027001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00028001
+*               - OPEN DATASET                                          00029001
+*               - CHANGE TO NEXT INPUT RECORD                           00030001
+*               - CONVERT REAL TO INTEGER                               00031001
+*        IHIFSA - CNVIRD, INTEGER TO REAL                               00032001
+*        IHIPTT - POWER OF TEN TABLE                                    00033001
+*                                                                       00034001
+*        TABLE/WORK AREAS -                                             00035001
+*        IPTAB - TO EVALUATE CHARACTER FROM INPUT BUFFER WHEN           00036001
+*                SCANNING AND TO BRANCH TO CORRESPONDING SUBPROGRAM     00037001
+*        MB    - MANTISSA BUFFER FOR INTERMEDIATE STORING OF VALID      00038001
+*                DIGITS                                                 00039001
+*                                                                       00040001
+*        EXITS - NORMAL - RELOAD REGISTERS AND RETURN VIA R14           00041001
+*                                                                       00042001
+*        EXITS - ERROR - INPUT REQUEST BEYOND END OF DATASET NO 5       00043001
+*                      - EXP PART OF INPUT NUMBER CONSISTS OF           00044001
+*                        MORE THAN 2 DIGITS NO 6                        00045001
+*                        BRANCH TO FSA                                  00046001
+*                        LA     R13,IHIFSA                              00047001
+*                        B      FSAERR+XX*4(R13) XX CORRESPONDING       00048001
+*                                                   ERROR NUMBER        00049001
+*                                                                       00050001
+*        NOTES - LINKING TO IHIIDEAI DEVIATES FROM STANDARD SEE         00051001
+*        ABOVE                                                          00052001
+*                                                                       00053001
+IHIIDECM CSECT                                                          00054001
+*                                                                       00055001
+         ENTRY IHIIDEIR                                                 00056001
+         ENTRY IHIIDEII                                                 00057001
+         ENTRY IHIIDEAI                                                 00058001
+*                                                                       00059001
+*        REGISTER CONTENTS ON ENTRY POINT IHGIDEAI                      00060001
+*                                                                       00061001
+*        R7                            DESTINATION ADDR                 00062001
+*        R10                           FLAG BYTE                        00063001
+*                                                                       00064001
+*        FLOATING POINT REGISTERS                                       00065001
+*                                                                       00066001
+FPR0     EQU   0                                                        00067001
+*                                                                       00068001
+*        OTHER GENERAL REGISTERS                                        00069001
+*                                                                       00070001
+*        R5                            -> DSTABLE ENTRY                 00071001
+*        R6                            DATASET NUMBER                   00072001
+*        R13                           BASE REGISTER FOR                00073001
+*        R7                            -> DESTINATION                   00074001
+*        R4                            CHARACTER POINTER                00075001
+*        R0                            INTEGER NUMBER                   00076001
+*        R8                            MANTISSA BUFFER POINTER          00077001
+*        R9                            EXPONENT BUFFER POINTER          00078001
+*        R10                           DECIMAL POINT POINTER            00079001
+*        R11                           EXPONENT LESS EIGHT              00080001
+*        R15                           -> POWERTEN TABLE LESS EIGHT     00081001
+*                                                                       00082001
+         USING DSTABLE,R5                                               00083001
+*                                                                       00084001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00085001
+*                                                                       00086001
+CI       EQU   0             DISPLACEMENT FOR - IHIIORCI                00087001
+CL       EQU   4                                IHIIORCL                00088001
+EV       EQU   8                                IHIIOREV                00089001
+NX       EQU   12                               IHIIORNX                00090001
+OP       EQU   16                               IHIIOROP                00091001
+OQ       EQU   20                               IHIIOROQ                00092001
+*                                                                       00093001
+IHIIDEAI SAVE  (14,12),,'IHIIDEAI LEVEL 2.1 &SYSDATE &SYSTIME'          00094001
+*                                                                       00095001
+         USING IHIIDEAI,R15                                             00096001
+         LR    R3,R13                  CHAIN SAVE AREAS                 00097001
+         LA    R13,SAVEAREA                                             00098001
+         ST    R3,4(,R13)                                               00099001
+         ST    R13,8(,R3)                                               00100001
+         LA    R3,COMMON                                                00101001
+         DROP  R15                                                      00102001
+         USING COMMON,R3                                                00103001
+         STC   R10,FKT                 STORE FLAG BYTE                  00104001
+         B     LADDRA                                                   00105001
+*                                                                       00106001
+         DROP  R3                                                       00107001
+*                                                                       00108001
+IHIIDEII SAVE  (14,12),,'IHIIDEII LEVEL 2.1 &SYSDATE &SYSTIME'          00109001
+*                                                                       00110001
+         USING IHIIDEII,R15                                             00111001
+         LR    R12,R13                                                  00112001
+         LA    R13,SAVEAREA            CHAIN SAVE AREAS                 00113001
+         ST    R12,4(,R13)                                              00114001
+         ST    R13,8(,R12)                                              00115001
+         LA    R3,COMMON                                                00116001
+         DROP  R15                                                      00117001
+         USING COMMON,R3                                                00118001
+         MVI   FKT,X'04'               FLAG BYTE: ININTEGER             00119001
+         B     COMMON                                                   00120001
+*                                                                       00121001
+         DROP  R3                                                       00122001
+*                                                                       00123001
+IHIIDEIR SAVE  (14,12),,'IHIIDEIR LEVEL 2.1 &SYSDATE &SYSTIME'          00124001
+*                                                                       00125001
+         USING IHIIDEIR,R15                                             00126001
+         LR    R12,R13                                                  00127001
+         LA    R13,SAVEAREA            CHAIN SAVE AREAS                 00128001
+         ST    R12,4(,R13)                                              00129001
+         ST    R13,8(,R12)                                              00130001
+         LA    R3,COMMON                                                00131001
+         DROP  R15                                                      00132001
+         USING COMMON,R3                                                00133001
+         MVI   FKT,X'00'               FLAG BYTE: INREAL                00134001
+         B     COMMON                                                   00135001
+*                                                                       00136001
+*        EVALUATE DATASET NUMBER (EVDSN)                                00137001
+*                                                                       00138001
+COMMON   L     R15,IORLST(,R12)                                         00139001
+         L     R15,EV(,R15)                                             00140001
+         BALR  R14,R15                                                  00141001
+*                                                                       00142001
+LADDR    L     R7,4(,R1)               R7 -> DESTINATION ADDR           00143001
+LADDRA   NI    DSF+1,255-DS10          SET DS10 = 0                     00144001
+         TM    Q,X'FF'                 DATASET SECTIONED ?              00145001
+         BNZ   ERROR2                  YES, INCOMPATIBLE ACTION         00146001
+         CH    R6,=H'1'                DATASET NO = 1 ?                 00147001
+         BE    ERROR2                  YES, INCOMPATIBLE ACTION         00148001
+         TM    DSF,DS0                 DATASET OPEN ?                   00149001
+         BO    DSOPEN                  YES, BRANCH                      00150001
+         L     R15,IORLST(,R12)        NO, SETUP FOR OPEN REQUEST       00151001
+         L     R15,OP(,R15)                                             00152001
+         B     REQOPEN                 DCB IS CLOSED, BRANCH TO OPEN IT 00153001
+*                                                                       00154001
+DSOPEN   TM    DSF,DS2                 LAST I/O OUTPUT ?                00155001
+         BZ    DSOPENA                 NO, BRANCH                       00156001
+         B     ERROR3                  INPUT BEYOND LAST OUTPUT         00157001
+*                                                                       00158001
+DSOPENA  TM    DSF,DS6                 OPEN FOR OUTPUT ?                00159001
+         BZ    SCAN                    NO, BRANCH                       00160001
+         TM    DSF,DS7                                                  00161001
+         BO    ERROR5                  END OF DATA REACHED              00162001
+         B     ERROR2                                                   00163001
+REQOPEN  NI    DSF,255-DS6             SET DS6 = 0                      00164001
+         BALR  R14,R15                 OPEN DATASET                     00165001
+SCAN     L     R4,R                    CHARACTER POINTER                00166001
+         LA    R8,MB+1                 MANTISSA BUFFER POINTER          00167001
+         LA    R9,MB+19                EXPONENT BUFFER POINTER          00168001
+         MVC   MB+1(L'MB-1),MB         CLEAR BUFFER                     00169001
+SCAN1    BCTR  R4,0                    DECREASE CHARACTER POINTER       00170001
+SCAN2    MVI   SM,C'+'                 MANTISSA SIGN INITIALLY PLUS     00171001
+SCAN2A   MVI   F,0                     CLEAR FLAG BYTE F                00172001
+         MVI   SE,C'+'                 EXPONENT SIGN INITIALLY PLUS     00173001
+SCAN3    LA    R4,1(,R4)                                                00174001
+         C     R4,RE                                                    00175001
+         BNE   SCAN5                   R IS NOT EQUAL RECORD END(RE)    00176001
+SCAN4    TM    F,X'82'                 RECORD END IS REACHED (R=RE) ?   00177001
+         BNZ   DELIMIT                 A VALID NUMBER HAS BEEN READ     00178001
+         L     R15,IORLST(,R12)                                         00179001
+         L     R15,NX(,R15)            REQUEST NEXT RECORD              00180001
+         BALR  R14,R15                 RECORD CHANGE IS PERFORMED       00181001
+         L     R4,R                                                     00182001
+         TM    DSF,DS7                 END OF FILE ?                    00183001
+         BO    ERROR5                  YES, END OF DATA REACHED         00184001
+         B     SCAN1                   NEXT RECORD IS TO BE SCANNED     00185001
+*                                                                       00186001
+SCAN5    SR    R2,R2                                                    00187001
+         TRT   0(256,R4),IPTAB         EVALUATE NEXT CHARACTER          00188001
+         SR    R15,R15                 CLEAR BLANK COUNTER (CB)         00189001
+         B     *(R2)                                                    00190001
+BRANCH   B     BLANK                   +04                              00191001
+         B     OTHERS                  +08                              00192001
+         B     DIGIT                   +12                              00193001
+         B     SIGN                    +16                              00194001
+         B     DECPT                   +20                              00195001
+         B     APOSTR                  +24                              00196001
+*                                                                       00197001
+BLANK    LA    R15,1(,R15)             INCR CB                          00198001
+         LA    R4,1(,R4)               INCREASE R                       00199001
+         C     R4,RE                                                    00200001
+         BE    SCAN4                   RECORD END IS REACHED            00201001
+         CLI   0(R4),C' '                                               00202001
+         BE    BLANK                   NEXT CHARACTER ALSO BLANK        00203001
+         SR    R2,R2                                                    00204001
+         IC    R2,K                                                     00205001
+         CR    R15,R2                                                   00206001
+         BL    SCAN5                   < K BLANKS, EVAL NEXT CHARACTER  00207001
+         BCTR  R4,0                    K BLANKS READ, DECREASE R        00208001
+OTHERS   TM    F,X'82'                                                  00209001
+         BZ    SCAN2                   NO VALID NUMBER READ, NEW SCAN   00210001
+         B     DELIMIT                 A VALID NUMBER AND K BLANKS READ 00211001
+*                                                                       00212001
+DIGIT    TM    F,X'08'                                                  00213001
+         BO    DIGIT1                  EXPONENT DIGIT                   00214001
+         TM    F,X'40'                 MANTISSA DIGIT                   00215001
+         BZ    DIGIT2                  FIRST MANTISSA DIGIT             00216001
+         CR    R8,R9                                                    00217001
+         BL    DIGIT3                  < 19 MANTISSA DIGITS             00218001
+         B     DIGIT3A                                                  00219001
+*                                                                       00220001
+DIGIT3   MVC   0(1,R8),0(R4)           DIGIT INTO MANTISSA BUFFER (MB)  00221001
+DIGIT3A  LA    R8,1(,R8)               INCREASE MANTISSA POINTER        00222001
+         TM    F,X'20'                                                  00223001
+         BZ    SCAN3                   NO DEC POINT IS READ, NEXT CHAR  00224001
+         OI    F,X'10'                 F3 = 1 DIGIT BEHIND DEC PT READ  00225001
+         B     SCAN3                                                    00226001
+*                                                                       00227001
+DIGIT2   CLI   0(R4),C'0'                                               00228001
+         BE    DIGIT2A                                                  00229001
+         OI    F,X'C0'                 F0, F1 = 1 MANTISSA DIGIT ¬ 0    00230001
+         B     DIGIT3                                                   00231001
+*                                                                       00232001
+DIGIT2A  OI    F,X'80'                 F0 = 1 LEADING ZERO              00233001
+         TM    F,X'20'                                                  00234001
+         BZ    SCAN3                                                    00235001
+         BCTR  R10,0                   DECR DECIMAL POINT POINTER       00236001
+         OI    F,X'10'                 F3 = 1 DIGIT BEHIND DEC P READ   00237001
+         B     SCAN3                                                    00238001
+*                                                                       00239001
+DIGIT1   TM    F,X'01'                                                  00240001
+         BZ    DIGIT4                  NO EXP DIGIT NOT 0 WAS READ      00241001
+         LA    R2,MB+21                END OF EXPONENT BUFFER           00242001
+         CR    R9,R2                                                    00243001
+         BNL   ERROR6                  MORE THAN 2 EXP DIGITS WERE READ 00244001
+DIGIT5   MVC   0(1,R9),0(R4)           DIGIT INTO EXPONENT BUFFER       00245001
+         LA    R9,1(,R9)               INCREASE EXPONENT POINTER        00246001
+         B     SCAN3                   EVALUATE NEXT CHARACTER          00247001
+*                                                                       00248001
+DIGIT4   OI    F,X'02'                 F6 = 1 ANY EXPONENT DIGIT READ   00249001
+         CLI   0(R4),C'0'                                               00250001
+         BE    SCAN3                   EVALUATE NEXT CHARACTER          00251001
+         OI    F,X'01'                 F7 = 1 EXPONENT DIGIT ¬ 0 READ   00252001
+         B     DIGIT5                                                   00253001
+*                                                                       00254001
+SIGN     TM    F,X'08'                                                  00255001
+         BO    SIGN1                   SIGN FOLLOWED AN APOSTROPHE      00256001
+         TM    F,X'80'                                                  00257001
+         BO    DELIMIT                 SIGN FOLLOWED A MANTISSA DIGIT   00258001
+         B     SIGN2                                                    00259001
+*                                                                       00260001
+SIGN1    TM    F,X'06'                                                  00261001
+         BZ    SIGN2A                  EXPONENT SIGN                    00262001
+         TM    F,X'82'                                                  00263001
+         BNZ   DELIMIT                 SIGN FOLLOWED A VALID NUMBER     00264001
+SIGN2    MVC   SM,0(R4)                MANTISSA SIGN                    00265001
+         B     SCAN2A                  NEW SCAN                         00266001
+*                                                                       00267001
+SIGN2A   MVC   SE,0(R4)                EXPONENT SIGN                    00268001
+         OI    F,X'04'                 F5 = 1 EXPONENT SIGN READ        00269001
+         B     SCAN3                   EVALUATE NEXT CHARACTER          00270001
+*                                                                       00271001
+DECPT    TM    F,X'28'                                                  00272001
+         BZ    DECPT1                  NO DEC POINT OR APOST BEFORE     00273001
+         TM    F,X'82'                                                  00274001
+         BNZ   DELIMIT                 DEC PT FOLLOWED A VALID NUMBER   00275001
+         TM    F,X'08'                                                  00276001
+         BO    DECPTA                  DEC POINT FOLLOWED APOSTROPHE    00277001
+         MVI   SM,C'+'                 MANTISSA SIGN INITIALLY PLUS     00278001
+         B     SCAN3                   NEW SCAN                         00279001
+*                                                                       00280001
+DECPTA   MVC   SM,SE                   EXP SIGN IS ASSIGNED TO MANTSIGN 00281001
+         MVI   SE,C'+'                 EXPONENT SIGN INITIALLY PLUS     00282001
+         MVI   F,0                     CLEAR FLAG BYTE F                00283001
+DECPT1   OI    F,X'20'                 F2 = 1 DEC POINT WAS READ        00284001
+         LR    R10,R8                  STATE OF MANT POINTER INTO R10   00285001
+         ST    R4,DPI                  STATE OF CHAR POINTER INTO DPI   00286001
+         B     SCAN3                   NEXT CHARACTER                   00287001
+*                                                                       00288001
+APOSTR   TM    F,X'08'                                                  00289001
+         BO    APOSTRA                 AN APOSTROPHE WAS ALREADY READ   00290001
+         TM    F,X'30'                                                  00291001
+         BNM   APOSTR1                 A VALID NUMBER WAS READ          00292001
+APOSTRA  TM    F,X'82'                 APOSTROPHE FOLLOWED DEC POINT    00293001
+         BNZ   DELIMIT                 NUMBER BEFORE DEC POINT IS VALID 00294001
+         MVC   SM,SE                   EXP SIGN IS ASSNED TO MANT SIGN  00295001
+         MVI   SE,C'+'                 EXPONENT SIGN INITIALLY PLUS     00296001
+         MVI   F,0                     CLEAR FLAG BYTE F                00297001
+APOSTR1  OI    F,X'08'                 APOSTROPHE WAS READ F4.=1        00298001
+         ST    R4,API                  STATE OF CHAR POINTER INTO API   00299001
+         B     SCAN3                   EVALUATE NEXT CHARACTER          00300001
+*                                                                       00301001
+DELIMIT  TM    F,X'30'                                                  00302001
+         BNM   DELIMIT1                MANTISSA PART IS VALID           00303001
+         L     R4,DPI                  CHAR POINTER OF DEC POINT INTO R 00304001
+         NI    F,X'DF'                 F2.=0 NO DEC POINT WAS READ      00305001
+         B     DELIMIT2                                                 00306001
+*                                                                       00307001
+DELIMIT1 TM    F,X'0A'                                                  00308001
+         BNM   DELIMIT2                EXPONENT PART IS VALID           00309001
+         L     R4,API                  CHAR PTR OF APOSTROPHE INTO R    00310001
+         NI    F,X'F3'                                                  00311001
+DELIMIT2 C     R4,RE                                                    00312001
+         BNE   DELIMITB                                                 00313001
+DELIMITC L     R15,IORLST(,R12)                                         00314001
+         L     R15,NX(,R15)            REQUEST NEXT RECORD              00315001
+         BALR  R14,R15                 RECORD CHANGE IS PERFORMED       00316001
+         B     DELIMIT3                                                 00317001
+*                                                                       00318001
+DELIMITB LA    R4,1(,R4)               INCR CHARACTER POINTER           00319001
+         C     R4,RE                                                    00320001
+         BE    DELIMITC                                                 00321001
+         ST    R4,R                    STORE CHAR POINTER TO DSTABLE    00322001
+DELIMIT3 TM    F,X'28'                 TEST TYPE OF NUMBER              00323001
+         BNZ   TRREAL                  REAL TYPE NUMBER                 00324001
+         TM    F,X'40'                                                  00325001
+         BO    DELIMITD                NUMBER ¬= ZERO                   00326001
+         SR    R0,R0                                                    00327001
+         B     TRINT1                  NUMBER = ZERO                    00328001
+*                                                                       00329001
+DELIMITD LA    R2,MB+11                                                 00330001
+         CR    R8,R2                                                    00331001
+         BH    TRREAL                  > 10 DIGITS READ, REAL           00332001
+         BL    DELIMITH                < 10 DIGITS READ, INTEGER        00333001
+         CLC   MB+1(10),DMINT          10 DIGITS WERE READ              00334001
+         BNL   TRREAL                  NUMBER GREATER (2**31)-1, REAL   00335001
+DELIMITH LA    R2,MB+2                                                  00336001
+         SR    R8,R2                   NUMBER OF DIGITS DECR BY ONE     00337001
+         EX    R8,PACK                 PACK NUMBER                      00338001
+         CLI   SM,C'+'                 TEST SIGN OF THE NUMBER          00339001
+         BNE   DELIMITE                                                 00340001
+         OI    MB+17,X'0F'                                              00341001
+         B     DELIMITF                                                 00342001
+*                                                                       00343001
+DELIMITE OI    MB+17,X'0D'                                              00344001
+         NI    MB+17,X'FD'                                              00345001
+DELIMITF CVB   R0,MB+10                                                 00346001
+TRINT1   LA    R2,4                                                     00347001
+         CLI   FKT,X'04'                                                00348001
+         BE    FIN3                    CONVERSION NOT REQ, FKT=INTEGER  00349001
+*                                                                       00350001
+*        CALL CONVERSION ROUTINE (LOADED IN FSA)                        00351001
+*                                                                       00352001
+         STM   R14,R13,8(R13)          ALL REGISTERS INTO SAVEAREA      00353001
+         LR    R2,R13                  R2 -> SAVE AREA                  00354001
+         LA    R7,ACNVIRD(,R12)                                         00355001
+         LR    R14,R0                  INTEGER INTO R14                 00356001
+         LR    R13,R12                 R13 -> FSA                       00357001
+         BALR  R8,R7                                                    00358001
+         LM    R14,R13,8(R2)           RESTORE REGS                     00359001
+         SR    R2,R2                                                    00360001
+         USING FSAAREA,R12                                              00361001
+         TM    OPTSW(R12),X'20'        LONG OR SHORT PRECISION ?        00362001
+         BZ    FIN3                    LONG PRECISION STATED            00363001
+         LA    R2,8                                                     00364001
+         B     FIN3                                                     00365001
+*                                                                       00366001
+TRREAL   SWR   FPR0,FPR0                                                00367001
+         TM    F,X'C0'                                                  00368001
+         BO    TRREALA                                                  00369001
+         BM    FIN                     MANTISSA IS ZERO                 00370001
+         SR    R10,R10                                                  00371001
+         LD    FPR0,KFPD1              MANTISSA IS 1.0                  00372001
+         B     TRREAL1                                                  00373001
+*                                                                       00374001
+TRREALA  TM    F,X'20'                                                  00375001
+         BO    TRREALB                 A DECIMAL WAS READ               00376001
+         LR    R10,R8                  DECPT IS ACCEPTED BEH LAST DIGIT 00377001
+TRREALB  LA    R2,MB+10                                                 00378001
+         SR    R10,R2                  POS OF DECPT: BEHIND 9. DIGIT    00379001
+TRREAL2  PACK  MB+2(8),MB+1(9)         PACK UPPER 9 DIGITS              00380001
+         OI    MB+9,X'0F'                                               00381001
+         CVB   R0,MB+2                 CONVERT UPPER 9 DIGITS TO BINARY 00382001
+         ST    R0,MASK+4               MASK FLOATING ZERO WITH EXPON 78 00383001
+         AD    FPR0,MASK               TRANSFORM NUMBER TO FLOAT TYPE   00384001
+         CR    R8,R2                                                    00385001
+         BNH   TRREAL1                                                  00386001
+         MD    FPR0,TPNINE                                              00387001
+         S     R10,KF9                 SHIFT DECPT 9 POSITIONS TO RIGHT 00388001
+         SR    R8,R8                                                    00389001
+         PACK  MB+2(8),MB+10(9)        PACK LOWER 9 DIGITS              00390001
+         B     TRREAL2+6               REPEAT ACTION FOR LOWER 9 DIGITS 00391001
+*                                                                       00392001
+TRREAL1  CLI   SM,C'+'                                                  00393001
+         BE    TRREAL1A                NUMBER IS POSITIVE               00394001
+         LCDR  FPR0,FPR0               INSERT MINUS                     00395001
+TRREAL1A SR    R0,R0                                                    00396001
+         TM    F,X'01'                                                  00397001
+         BZ    TRREAL3                 SCALE FACTOR                     00398001
+         NI    MB+19,X'0F'             CLEAR ZONE OF ONE EXPONENT DIGIT 00399001
+         IC    R0,MB+19                                                 00400001
+         TM    MB+20,X'FF'             2. EXPONENT DIGIT IS TESTED      00401001
+         BZ    TRREAL3A                NO 2. EXPONENT                   00402001
+         MH    R0,KH10                 FIRST EXPONENT DIGIT MULT BY 10  00403001
+         LR    R2,R0                                                    00404001
+         NI    MB+20,X'0F'             CLEAR ZONE OF 2. EXPONENT DIGIT  00405001
+         IC    R0,MB+20                                                 00406001
+         AR    R0,R2                   TOTAL PRELIMINARY EXPONENT       00407001
+TRREAL3A CLI   SE,C'+'                                                  00408001
+         BE    TRREAL3                 EXPONENT IS POSITIVE             00409001
+         LCR   R0,R0                   INSERT MINUS                     00410001
+TRREAL3  AR    R10,R0                  CORR EXP BY DEC POINT POSITION   00411001
+         BZ    FIN                     CORRECTED EXPONENT IS ZERO       00412001
+         L     R15,VPTTAB              ADDR OF POWERTEN TABLE           00413001
+         BP    TRREAL3B                                                 00414001
+         LA    R15,128(R15)            ADDR OF 10**(-1) DIMIN BY EIGHT  00415001
+TRREAL3B LPR   R10,R10                 ABS (CORRECTED EXPONENT)         00416001
+         SR    R11,R11                 CLEAR REGISTER                   00417001
+         SRDA  R10,3                                                    00418001
+         SLA   R10,3                                                    00419001
+TRREAL5  BZ    TRREAL4A                CORRECTED EXPONENT LESS 8        00420001
+         C     R10,KF72                                                 00421001
+         BNH   TRREAL4                 CORRECTED EXPONENT LESS 73       00422001
+         MD    FPR0,128(,R15)          MULTIPLY OR DIVIDE BY 10**72     00423001
+         S     R10,KF72                DECREASE CORRECTED EXP BY 72     00424001
+         B     TRREAL5                 REPEAT MULT OR DIVISION          00425001
+*                                                                       00426001
+TRREAL4  MD    FPR0,56(R10,R15)                                         00427001
+TRREAL4A SRL   R11,26                                                   00428001
+         LTR   R11,R11                                                  00429001
+         BZ    FIN                                                      00430001
+         MD    FPR0,0(R11,R15)       * OR / 10**(EXP-(ENTIER(EXP/8)*8)) 00431001
+FIN      SR    R2,R2                   CLEAR R2, TYPE = REAL LONG       00432001
+         TM    OPTSW(R12),X'20'        LONG OR SHORT PRECISION ?        00433001
+         BZ    FIN1                    LONG PRECISION STATED            00434001
+         STD   FPR0,BUFF               SHORT PRECISION STATED           00435001
+         MVC   ROUND(1),BUFF           EXPONENT TO ROUND                00436001
+         AD    FPR0,ROUND              LONG PRECISION ROUNDED TO SHORT  00437001
+         LA    R2,8                    TYPE = REALSHORT                 00438001
+FIN1     CLI   FKT,0                                                    00439001
+         BE    FIN3                    CONVERSION NOT NECESSARY         00440001
+         LA    R2,4                    TYPE = INTEGER                   00441001
+         L     R15,IORLST(,R12)                                         00442001
+         L     R15,CI(,R15)                                             00443001
+         BALR  R14,R15                 NUMBER CONVERTED TO INTEGER      00444001
+FIN3     EX    0,STORE(R2)                                              00445001
+         L     R13,SAVEAREA+4                                           00446001
+*                                                                       00447001
+         RETURN (14,12)                                                 00448001
+*                                                                       00449001
+PACK     PACK  MB+10(8),MB+1(0)        EXE INSTRUCTIONS                 00450001
+STORE    STD   FPR0,0(,R7)             *                                00451001
+         ST    R0,0(,R7)               |                                00452001
+         STE   FPR0,0(,R7)             V                                00453001
+*                                                                       00454001
+ERROR2   LR    R13,R12                                                  00455001
+         B     FSAERR+2*4(R12)         INCOMP ACTION ON DATASET         00456001
+*                                                                       00457001
+ERROR3   LR    R13,R12                                                  00458001
+         B     FSAERR+3*4(R12)         INPUT BEYOND LAST OUTPUT         00459001
+*                                                                       00460001
+ERROR5   LR    R13,R12                 INPUT REQ BEYOND END OF DATASET  00461001
+         B     FSAERR+5*4(R12)                                          00462001
+*                                                                       00463001
+ERROR6   LR    R13,R12                 EXP PART CONSIST OF              00464001
+         B     FSAERR+6*4(R12)         MORE TH.2DIGITS                  00465001
+*                                                                       00466001
+*        EXTERNAL ADDRS                                                 00467001
+*                                                                       00468001
+VPTTAB   DC    V(IHIPTTAB)                                              00469001
+*                                                                       00470001
+ACNVIRD  EQU   X'120'                                                   00471001
+*                                                                       00472001
+*        INTERNAL CONSTANTS AND STORAGE                                 00473001
+*                                                                       00474001
+KF9      DC    F'9'                    FOR SHIFT OF DECIMAL POINT       00475001
+KF72     DC    F'72'                   FOR EXPONENT TREATMENT           00476001
+API      DC    A(0)                    CHARACTER POINTER OF APOSTROPHE  00477001
+DPI      DC    A(0)                    CHARACTER POINTER OF DEC POINT   00478001
+BUFF     DC    D'0'                    FOR CONVERSION OF NUMBER         00479001
+KFPD1    DC    D'1.0'                                                   00480001
+TPNINE   DC    DE9'1'                  10**9                            00481001
+MASK     DC    FL8S56'78'              FLOAT 0 WITH EXPONENT 78         00482001
+ROUND    DC    X'0000000080000000'     FOR CONVERSION OF NUMBER         00483001
+KH10     DC    H'10'                   FOR EXPONENT TREATMENT           00484001
+FKT      DC    X'00'                   FLAG BYTE                        00485001
+F        DC    X'00'                   FLAG BYTE                        00486001
+SM       DC    C' '                                                     00487001
+SE       DC    C' '                                                     00488001
+MB       DC    XL21'00'                MANTISSA BUFFER                  00489001
+DMINT    DC    C'2147483648'           2**31                            00490001
+*                                                                       00491001
+IPTAB    DC    64X'08'                 OTHERS                           00492001
+         DC    X'04'                   BLANK                            00493001
+         DC    10X'08'                 OTHERS                           00494001
+         DC    X'14'                   DECIMAL POINT                    00495001
+         DC    2X'08'                  OTHERS                           00496001
+         DC    X'10'                   SIGN +                           00497001
+         DC    17X'08'                 OTHERS                           00498001
+         DC    X'10'                   SIGN -                           00499001
+         DC    28X'08'                 OTHERS                           00500001
+         DC    X'18'                   APOSTROPHE                       00501001
+         DC    114X'08'                OTHERS                           00502001
+         DC    10X'0C'                 DIGITS 0 TO 9                    00503001
+         DC    6X'08'                  OTHERS                           00504001
+*                                                                       00505001
+SAVEAREA DC    18F'0'                                                   00506001
+*                                                                       00507001
+         LTORG                                                          00508001
+*                                                                       00509001
+         DSTABLE  DSECT=YES                                             00510001
+*                                                                       00511001
+FSAAREA  DSECT                                                          00512001
+*                                                                       00513001
+         COPY  FSAREA                                                   00514001
+*                                                                       00515001
+*        REGISTER EQUATES                                               00516001
+*                                                                       00517001
+         IEZREGS                                                        00518001
+*                                                                       00519001
+         END                                                            00520001

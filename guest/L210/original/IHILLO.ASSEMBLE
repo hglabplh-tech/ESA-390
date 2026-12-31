@@ -1,0 +1,126 @@
+LLO TITLE 'IHILLOGM, LOGARITHMIC FUNCTION, LONG PRECISION, ALGOL F LIB' 00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        WRITE X = (16**P)*(2**-Q)*M                                    00008001
+*        Q BETWEEN 0 AND 3                                              00009001
+*        AND M BETWEEN 1/2 AND 1                                        00010001
+*        DEFINE A=1, B=0                                                00011001
+*        IF M IS > SQRT2/2, OTHERWISE A=1/2, B=1                        00012001
+*        WRITE Z = (M-A)/(M+A), THEN                                    00013001
+*        LOG(X) = (4P-Q-B)*LOG(2) + LOG((1+Z)/(1-Z))                    00014001
+*                                                                       00015001
+*        ENTRY POINT -                                                  00016001
+*        IHILLO - LOG FUNCTION, LONG                                    00017001
+*                 LA   R1,PARMLIST                                      00018001
+*                 BALR R14,R15                                          00019001
+*                 DATA PASSED BY NAME                                   00020001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00021001
+*                                                                       00022001
+*        INPUT - N/A                                                    00023001
+*                                                                       00024001
+*        OUTPUT - N/A                                                   00025001
+*                                                                       00026001
+*        EXTERNAL ROUTINES - N/A                                        00027001
+*                                                                       00028001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00029001
+*                                                                       00030001
+*        EXIT - ERROR -                                                 00031001
+*        IF ARGUMENT ZERO OR NEGATIVE GOTO ERROR ROUTINE VIA            00032001
+*        B   FSAERR+25*4(R13)                                           00033001
+*                                                                       00034001
+*        TABLES/WORKAREAS - N/A                                         00035001
+*                                                                       00036001
+IHILLOGM CSECT                                                          00037001
+*                                                                       00038001
+         ENTRY IHILLO                                                   00039001
+*                                                                       00040001
+FPR0     EQU   0                       RESULT REGISTER                  00041001
+FPR2     EQU   2                       SCRATCH REGISTER                 00042001
+*                                                                       00043001
+IHILLO   SAVE  (14,12),,'IHILLOGM LEVEL 2.1 &SYSDATE &SYSTIME'          00044001
+*                                                                       00045001
+         USING IHILLOGM,R15                                             00046001
+         L     R1,0(,R1)               OPTAIN ARGUMENT IN R0,R1         00047001
+         LM    R0,R1,0(R1)                                              00048001
+         LTR   R2,R0                                                    00049001
+         BNP   ERROR                   0 OR NEGATIVE, ERROR             00050001
+         SRDL  R2,24                   CHAR IN LOW R2                   00051001
+         SLL   R2,2                    FIRST DIGIT IN HIGH R3           00052001
+         STH   R2,IPART+2              FLOAT 4*CHAR AND SAVE IT         00053001
+         SR    R2,R2                                                    00054001
+         SLDL  R2,4                    FIRST DIGIT IN R2                00055001
+         IC    R2,TABLE(R2)            NO OF LEADING ZEROS (=Q) IN R2   00056001
+         SLDL  R0,0(R2)                                                 00057001
+         STM   R0,R1,BUFF                                               00058001
+         MVI   BUFF,X'40'              M = FRACTION*2**Q  IN CELL BUFF  00059001
+         LA    R1,8                                                     00060001
+         LD    FPR0,BUFF               PICK UP M IN FPR0                00061001
+         CE    FPR0,LIMIT              M > SQRT2/2, R1=8 ?              00062001
+         BH    READY                   YES, BRANCH                      00063001
+         SR    R1,R1                   M < SQRT2/2, R1=0,               00064001
+         LA    R2,1(,R2)               CRANK R2 BY 1, Q+B IN R2         00065001
+READY    LDR   FPR2,FPR0               Z = (M-A)/(M+A),  A = 1 OR 1/2   00066001
+         SD    FPR0,HALF               SUBTRACT A IN 2 STEPS TO PROTECT 00067001
+         SD    FPR0,ZERO(R1)           THE LAST DIGIT                   00068001
+         AD    FPR2,HALF(R1)           M+A HAS ONLY 53BITS. NOT SERIOUS 00069001
+         DDR   FPR0,FPR2                                                00070001
+         STD   FPR0,BUFF                                                00071001
+         MDR   FPR0,FPR0               COMPUTE LOG((1+Z)/(1-Z))         00072001
+         LDR   FPR2,FPR0               BY CHEBYSHEV INTERPOLATION       00073001
+         MD    FPR2,C7                 POLYNOMIAL (IN ZSQ) OF DEGREE 7  00074001
+         AD    FPR2,C6                                                  00075001
+         MDR   FPR2,FPR0                                                00076001
+         AD    FPR2,C5                                                  00077001
+         MDR   FPR2,FPR0                                                00078001
+         AD    FPR2,C4                                                  00079001
+         MDR   FPR2,FPR0                                                00080001
+         AD    FPR2,C3                                                  00081001
+         MDR   FPR2,FPR0                                                00082001
+         AD    FPR2,C2                                                  00083001
+         MDR   FPR2,FPR0                                                00084001
+         AD    FPR2,C1                                                  00085001
+         MDR   FPR2,FPR0             F = ZSQ*(C1+ZSQ*(C2+...+ZSQ*C7)..) 00086001
+         LD    FPR0,BUFF               LOG((1+Z)/(1-Z)) = Z*(2+F)       00087001
+         MDR   FPR2,FPR0                                = Z+Z+Z*F       00088001
+         ADR   FPR2,FPR0               TO GAIN ACCURACY                 00089001
+         ADR   FPR2,FPR0                                                00090001
+         LD    FPR0,IPART              4*CHARACTERISTIC IN FPR0         00091001
+         LA    R2,256(,R2)             ADD 4*(BASE CHARAC=64) TO Q+B    00092001
+         STH   R2,IPART+2              FLOAT THIS AND SUB FROM FPR0     00093001
+         SE    FPR0,IPART              TO OBTAIN 4P-Q-B                 00094001
+         MD    FPR0,LOGE2              MULTIPLY LOG(2) BASE E           00095001
+         ADR   FPR0,FPR2               AND ADD TO LOG((1+Z)/(1-Z))      00096001
+*                                                                       00097001
+         RETURN (14,12)                RETURN                           00098001
+*                                                                       00099001
+ERROR    B     FSAERR+25*4(R13)        PARAMETER ¬> ZERO                00100001
+*                                                                       00101001
+FSAERR   EQU   X'1CC'                                                   00102001
+*                                                                       00103001
+BUFF     DC    D'0'                                                     00104001
+IPART    DC    X'4600000000000000'                                      00105001
+*                                                                       00106001
+TABLE    DC    X'0303020201010101'   * THESE 4                          00107001
+ZERO     DC    X'0000000000000000'   | CONSTANTS                        00108001
+HALF     DC    X'4080000000000000'   | MUST BE                          00109001
+         DC    X'4110000000000000'   V TOGETHER                         00110001
+*                                                                       00111001
+C7       DC    X'4025E9B17CA9B973'     .1480971268990510                00112001
+C6       DC    X'40273337E26DBA7F'     .1531252792171731                00113001
+C5       DC    X'402E8CD32A425C06'     .1818363168880382                00114001
+C4       DC    X'4038E38A00083F6B'     .2222219705656678                00115001
+C3       DC    X'4049249251450212'     .2857142876064318                00116001
+C2       DC    X'40666666665EBAA3'     .3999999999930233                00117001
+C1       DC    X'40AAAAAAAAAAAD6C'     .666666666666764                 00118001
+LOGE2    DC    X'40B17217F7D1CF7B'     LOG 2 (BE) + 1 IN LAST DGT       00119001
+LIMIT    DC    X'40B504F3'             1/SQRT 2                         00120001
+*                                                                       00121001
+*        REGISTER EQUATES                                               00122001
+*                                                                       00123001
+         IEZREGS                                                        00124001
+*                                                                       00125001
+         END                                                            00126001

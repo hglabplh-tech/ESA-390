@@ -17,7 +17,7 @@
                   wait-for #(tt/poll-until! c (fn [] (tt/contains-screen? c %)) %)
                   send-line (fn [line] ((:type c) line) ((:key c) 10))
                   login (fn [] (wait-for "UserID") ((:type c) "MAIN") ((:key c) 9) (send-line "temporarypass123"))]
-              (login) (wait-for "CMS READY")
+              (login) (wait-for "MAIN  CMS READY")
               (let [tok ((tt/tokens h) "MAIN") vm (get @(:live h) tok)]
                 (send-line "CP QUERY NAMES")
                 (wait-for "MAIN     - 2000")
@@ -90,7 +90,7 @@
                  login (fn [id] ((:type c) id) ((:key c) 9) (send-line "temporarypass123"))]
              (wait-for "UserID")
              (login "MAIN")
-             (wait-for "CMS READY")
+             (wait-for "MAIN  CMS READY")
              (let [tok ((tt/tokens h) "MAIN")
                    run #(cp/command! h tok %)]
                (doseq [line ["CREATE USER MVSG 1M" "INSTALL MVS MVSG 250 MVS001 4 MAIN"]]

@@ -1,0 +1,68 @@
+TAB      TITLE 'IHIPTTAB, POWER OF TEN TABLE, ALGOL F LIB'              00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        CONSISTS ONLY OF FLOATING POINT CONSTANTS                      00008001
+*                                                                       00009001
+*        ENTRY POINT - IHIPTTAB -                                       00010001
+*                      USED TO ADDR DESIRED CONSTANT FROM               00011001
+*                      INREAL AND OUTREAL LONG                          00012001
+*                                                                       00013001
+*        INPUT - N/A                                                    00014001
+*                                                                       00015001
+*        OUTPUT - N/A                                                   00016001
+*                                                                       00017001
+*        EXTERNAL ROUTINES - N/A                                        00018001
+*                                                                       00019001
+*        EXITS - NORMAL - N/A                                           00020001
+*              - ERROR  - N/A                                           00021001
+*                                                                       00022001
+*        TABLES/WORK AREAS - N/A                                        00023001
+*                                                                       00024001
+*        NOTES -                                                        00025001
+*        CONSTANT IS ADDRESSED IN FOLLOWING WAY                         00026001
+*                 LA R15,IHIPTTAB                                       00027001
+*                 MD R1,D2(R2,15)                                       00028001
+*        DATA PASSED BY VALUE                                           00029001
+*                                                                       00030001
+IHIPTTAB CSECT                                                          00031001
+*                                                                       00032001
+         DC    D'0'                                                     00033001
+         DC    DE1'1'                                                   00034001
+         DC    DE2'1'                                                   00035001
+         DC    DE3'1'                                                   00036001
+         DC    DE4'1'                                                   00037001
+         DC    DE5'1'                                                   00038001
+         DC    DE6'1'                                                   00039001
+         DC    DE7'1'                                                   00040001
+         DC    DE8'1'                                                   00041001
+         DC    DE16'1'                                                  00042001
+         DC    DE24'1'                                                  00043001
+         DC    DE32'1'                                                  00044001
+         DC    DE40'1'                                                  00045001
+         DC    DE48'1'                                                  00046001
+         DC    DE56'1'                                                  00047001
+         DC    DE64'1'                                                  00048001
+         DC    DE72'1'                                                  00049001
+*                                                                       00050001
+         DC    DE-1'1'                                                  00051001
+         DC    DE-2'1'                                                  00052001
+         DC    DE-3'1'                                                  00053001
+         DC    DE-4'1'                                                  00054001
+         DC    DE-5'1'                                                  00055001
+         DC    DE-6'1'                                                  00056001
+         DC    DE-7'1'                                                  00057001
+         DC    DE-8'1'                                                  00058001
+         DC    DE-16'1'                                                 00059001
+         DC    DE-24'1'                                                 00060001
+         DC    DE-32'1'                                                 00061001
+         DC    DE-40'1'                                                 00062001
+         DC    DE-48'1'                                                 00063001
+         DC    DE-56'1'                                                 00064001
+         DC    DE-64'1'                                                 00065001
+         DC    DE-72'1'                                                 00066001
+*                                                                       00067001
+         END                                                            00068001

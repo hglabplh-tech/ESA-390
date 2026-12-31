@@ -12,3 +12,5 @@ The build is optional. The supplied JAR is ready. Upload only the desired CMS ex
 - [Complete panel handbook](ESA833-3270-Handbook.md)
 - [Scheme 48 port assessment](SCHEME48-833.md)
 - [Verification](verification/ESA833.txt)
+
+[Release notes](RELEASE-0.83.3.md) · [All versions](RELEASES.md)

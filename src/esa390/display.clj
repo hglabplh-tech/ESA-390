@@ -43,11 +43,19 @@
   (.setRenderingHint g RenderingHints/KEY_TEXT_ANTIALIASING RenderingHints/VALUE_TEXT_ANTIALIAS_ON)
   (.setColor g (Color. 6 19 18)) (.fillRect g 0 0 926 582)
   (.setFont g (Font. "Monospaced" Font/PLAIN 18))
-  (let [lines (t/display screen) phase (odd? (quot (System/currentTimeMillis) 500))]
+  (let [lines (t/display (t/host-clock screen)) phase (odd? (quot (System/currentTimeMillis) 500))]
     (doseq [i (range 1920)]
       (paint-cell g screen i (nth (lines (quot i 80)) (mod i 80)) phase)))
   (when (:graphics screen) (graphics/paint g (:graphics screen)))
   (.setColor g (Color. 0x437567)) (.drawLine g 22 551 903 551)
+  ;; Keep all 1920 guest cells available for commands, data and PF legends.
+  (let [stamp (:status-clock (t/host-clock screen))]
+    (when (string? stamp)
+      (.setColor g (Color. 0x51e588))
+      (.fillRect g 694 555 209 22)
+      (.setColor g (Color. 0x061312))
+      (.drawString g ^String stamp 694 572)
+      (.setColor g (Color. 0x437567))))
   (.setFont g (Font. "Monospaced" Font/PLAIN 14))
   (.drawString g (format "3278-2     %-8s                                                           %02d/%02d"
                          (cond (:locked? screen) "LOCKED" (:ins? screen) "INSERT" :else "READY") (inc (quot (:cursor screen) 80))

@@ -38,6 +38,13 @@
                   fs (mapv #(if (= id (:id %)) (assoc % :text (ps/printable (or value ""))) %) @panel-fields)]
               (p/check (some #(and (= id (:id %)) (not (:input %))) fs) "Unknown OUTPUT")
               (ps/build fs) (reset! panel-fields fs))
+      ("CLOCK" "ACTDATE" "OPT" ")OPT")
+      (let [setting (ps/clock-option cmd arg)
+            current (filterv #(not= ps/clock-field %) @panel-fields)
+            fields (case setting "ON" (conj current ps/clock-field) "OFF" current
+                         (throw (ex-info "Use CLOCK ON or CLOCK OFF" {})))]
+        (ps/build fields)
+        (reset! panel-fields fields))
       "ATTR" (swap! panel-styles ps/define-style arg)
       ("FIELD" "TEXT" "TITLE" "OUTPUT")
       (let [v (conj @panel-fields (ps/styled @panel-styles cmd arg))]

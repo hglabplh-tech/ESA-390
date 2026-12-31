@@ -85,6 +85,20 @@
     (field op (if key (str head (check (styles (s/upper-case key)) "Undefined attribute") tail) arg))))
 
 
+(def clock-field
+  "Reserve columns 59 through 79 including both field attributes."
+  (field "OUTPUT" "HOSTCLOCK 1 60 19 COLOR(GREEN),HILITE(REVERSE) YYYY-MM-DD HH:MM:SS"))
+
+(defn clock-option
+  "Normalize the panel option and the original CLOCK command."
+  [op arg]
+  (let [option (s/upper-case (s/trim (or arg "")))]
+    (if (#{"OPT" ")OPT"} op)
+      (case option ("ACTDATE" "ACTDATE(ON)") "ON" ("NOACTDATE" "ACTDATE(OFF)") "OFF"
+            (throw (ex-info "Expected OPT ACTDATE or OPT NOACTDATE" {})))
+      (case option ("" "ON") "ON" "OFF" "OFF"
+            (throw (ex-info "Expected ON or OFF" {}))))))
+
 (defn ^{:static true :edit "2026-12-20"} parse-source
   "Read the textual PANEL definition."
   [text]
@@ -98,6 +112,12 @@
                             (= op ")END") m
                             (:definitions m) (update m :styles define-style line)
                             (= op "ATTR") (update m :styles define-style arg)
+                            (#{"CLOCK" "ACTDATE" "OPT" ")OPT"} op)
+                            (let [setting (clock-option op arg)]
+                              (check (not (contains? m :clock)) "Specify ACTDATE or CLOCK only once")
+                              (if (= setting "OFF") (assoc m :clock false)
+                                (let [fs (conj (:fields m) clock-field)]
+                                  (build fs) (assoc m :fields fs :clock true))))
                             (= op "KEY") (update m :bindings bind-key arg)
                             :else (let [fs (conj (:fields m) (styled (:styles m) op arg))]
                                     (build fs) (assoc m :fields fs)))
@@ -167,10 +187,12 @@
       (for [{:keys [id input row col width text bright hidden numeric cursor xa mdt skip selectable]} fields
             :let [flags (s/join "," (concat (xa/options xa) (remove nil? [(when mdt "MDT") (when skip "SKIP") (when selectable "SELECTABLE") (when numeric "NUMERIC") (when bright "BRIGHT")
                                                   (when hidden "HIDDEN") (when cursor "CURSOR")])))] ]
-        (if id
-          (str (if input "FIELD " "OUTPUT ") id " " row " " col " " width " "
+        (cond
+          (and (= id "HOSTCLOCK") (not input) (= [row col width text xa] ((juxt :row :col :width :text :xa) clock-field))
+               (not (or bright hidden numeric cursor mdt skip selectable))) "OPT ACTDATE"
+          id (str (if input "FIELD " "OUTPUT ") id " " row " " col " " width " "
                (or (not-empty flags) "-") (when (seq text) (str " " text)))
-          (str (if bright "TITLE " "TEXT ") row " " col " " text)))
+          :else (str (if bright "TITLE " "TEXT ") row " " col " " text)))
       (keys-text bindings))))
 
 

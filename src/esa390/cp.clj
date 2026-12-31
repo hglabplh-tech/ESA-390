@@ -268,7 +268,8 @@
           result)
         (#{"GRANT" "REVOKE"} op)
         (let [next (cond-> (rights/change db op sub args)
-                     (and (= op "REVOKE") (= ["ALL"] (vec args))) (hp/clean-user sub))]
+                     (and (= op "REVOKE") (= ["ALL"] (vec args))) (hp/clean-user sub)
+                     (and (= op "REVOKE") (= ["ALL"] (vec args))) (assoc-in [:users sub :scheme48-trusted] false))]
           (commit! cp next)
           (rights/describe-user next sub))
         :else (case [op sub]
@@ -1027,9 +1028,16 @@
                                 (if (= "S48LOCAL" name)
                                   (let [uid (:uid (session cp tok))]
                                     (try
+                                      ;; Revocation also stops the next request in an existing EXEC.
+                                      (when (and (not= line "CLOSE")
+                                                 (not (hp/scheme-trusted? @(:state cp) uid)))
+                                        (when-let [worker @scheme]
+                                          (.close ^esa390.c.SchemeSession worker)
+                                          (reset! scheme nil))
+                                        (throw (java.io.IOException. "Scheme 48 access denied")))
                                       (cond
                                         (and (= line "OPEN") (nil? @scheme))
-                                        (do (reset! scheme (esa390.c.SchemeSession. uid)) {:rc 0})
+                                        (do (reset! scheme (esa390.c.SchemeSession. uid (boolean (hp/scheme-trusted? @(:state cp) uid)))) {:rc 0})
                                         (and @scheme (s/starts-with? line "FILE "))
                                         (let [[fnm ft mode extra] (s/split (s/upper-case (s/trim (subs line 5))) #"\s+" 4)
                                               _ (ensure! (nil? extra) "SCHEME48 [fn [ft [fm]]]")

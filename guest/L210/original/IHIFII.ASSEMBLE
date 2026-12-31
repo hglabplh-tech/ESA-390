@@ -1,0 +1,107 @@
+FII      TITLE 'IHIFIIXP, POWER ROUTINE, INTEGER**INTEGER, ALGOL F LIB' 00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION - SEE CODE                                  00007001
+*                                                                       00008001
+*        ENTRY POINT -                                                  00009001
+*        IHIFII - POWER FUNCTION, INT**INT                              00010001
+*        LA     R1,PARMLIST                                             00011001
+*        BALR   R14,R15                                                 00012001
+*        DATA PASSED BY NAME                                            00013001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00014001
+*                                                                       00015001
+*        INPUT - N/A                                                    00016001
+*                                                                       00017001
+*        OUTPUT - N/A                                                   00018001
+*                                                                       00019001
+*        EXTERNAL ROUTINES - N/A                                        00020001
+*                                                                       00021001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN R0                   00022001
+*                                                                       00023001
+*        EXIT - ERROR -                                                 00024001
+*        IF BASE IS ZERO AND EXPONENT NOT POSITIVE GOTO ERROR           00025001
+*        ROUTINE VIA                                                    00026001
+*        B    FSAERR+35*4(R13)                                          00027001
+*                                                                       00028001
+*        TABLES/WORKAREAS - N/A                                         00029001
+*                                                                       00030001
+IHIFIIXP CSECT                                                          00031001
+*                                                                       00032001
+*        GENERAL PURPOSE REGISTERS                                      00033001
+*                                                                       00034001
+*        R0                            PASSING ON FINAL RESULT          00035001
+*        R1                            PARAMETER LIST REF               00036001
+*        R2                            MPY REG FOR FACTOR               00037001
+*        R3                            FACTOR AND ANSWER                00038001
+*        R4                            MPY REG FOR BASE NO              00039001
+*        R5                            BASE NO IN COMPUTATION           00040001
+*        R6                            EXPONENT IN COMPUTATION          00041001
+*        R7                            INDEXING PARAMETER ADDR          00042001
+*                                                                       00043001
+IHIFII   SAVE  (14,12),,'IHIFIIXP LEVEL 2.1 &SYSDATE &SYSTIME'          00044001
+*                                                                       00045001
+         USING IHIFIIXP,R15                                             00046001
+         L     R7,0(,R1)               LOAD PLIST OF BASE NO IN R7      00047001
+         L     R5,0(,R7)               LOAD BASE NO INTO R5             00048001
+         L     R7,4(,R1)               LOAD PLIST OF EXPONENT IN R7     00049001
+         L     R6,0(,R7)               LOAD EXPONENT INTO R6            00050001
+         LTR   R0,R5                   LOAD BASE NO INTO RESULT REG     00051001
+*                                      BASE NO +, - OR ZERO ?           00052001
+         BZ    ERROR                   ZERO, BRANCH TO ERROR            00053001
+         LTR   R6,R6                   EXPONENT +, - OR ZERO ?          00054001
+         BZ    LOAD1                   ZERO, BRANCH TO LOAD1            00055001
+         BCTR  R5,0                    DECR VALUE OF BASE NO            00056001
+         LTR   R5,R5                   BASE NO + - OR ZERO ?            00057001
+         BZ    EXIT                    ZERO, BRANCH TO EXIT             00058001
+         LA    R5,2(,R5)               INCR BY TWO VALUE OF BASE NO     00059001
+         LTR   R5,R5                   BASE NO +, - OR ZERO ?           00060001
+         BZ    TEST                    ZERO, BRANCH TO TEST             00061001
+         LTR   R6,R6                   EXPONENT +, - OR ZERO ?          00062001
+         BP    PLUS                    POSITIVE, BRANCH TO PLUS         00063001
+         SR    R0,R0                   EXPN MINUS, RESULT = ZERO        00064001
+         B     EXIT                    EXIT ROUTINE                     00065001
+*                                                                       00066001
+PLUS     LR    R5,R0                   RELOAD ORG BASE NO FROM RESULT   00067001
+         L     R3,KF1                  LOAD FACTOR OF ONE IN R3         00068001
+LOOP     SRDL  R6,1                    SHIFT LOW BIT R6 INTO R7         00069001
+         LTR   R7,R7                   LOWORDER BIT OF R6 MAKE R7 NEG ? 00070001
+         BNM   JUMP                    NO, BRANCH TO JUMP               00071001
+         MR    R2,R5                   MULTIPLY FACTOR REG BY R5        00072001
+         SLDA  R2,32                   CHECK OVERFLOW                   00073001
+         SRDA  R2,32                                                    00074001
+JUMP     LTR   R6,R6                   EXPONENT +, - OR ZERO ?          00075001
+         BZ    NEXT                    EXPONENT ZERO, BRANCH TO NEXT    00076001
+         MR    R4,R5                   MULT BASE NO BY DOUBLING ITSELF  00077001
+         SLDA  R4,32                                                    00078001
+         SRDA  R4,32                                                    00079001
+         B     LOOP                    LOOP TO TEST NEXT EXPN BIT       00080001
+*                                                                       00081001
+NEXT     LR    R0,R3                   LOAD FACTOR INTO RESULT          00082001
+         B     EXIT                    EXIT                             00083001
+*                                                                       00084001
+TEST     SRDL  R6,1                    SHIFT LOW BIT R6 INTO R7         00085001
+         LTR   R7,R7                   LOWORDER BIT OF R6 MAKE R7 NEG ? 00086001
+         BM    EXIT                    MINUS (EXPN ODD), GOTO EXIT      00087001
+LOAD1    L     R0,KF1                  LOAD R0 WITH VALUE OF PLUS 1     00088001
+EXIT     STM   R0,R1,20(R13)           UPDATE SAVEAREA WITH RESULT      00089001
+*                                                                       00090001
+         RETURN (14,12)                RESTORE CALLERS REGS AND RETURN  00091001
+*                                                                       00092001
+ERROR    LTR   R6,R6                   EXPONENT +, - OR ZERO ?          00093001
+         BP    EXIT                    EXPN IS POSITIVE, BRANCH TO EXIT 00094001
+         B     FSAERR+35*4(R13)                                         00095001
+*                                                                       00096001
+*        ADCONS AND CONSTANTS AREA                                      00097001
+*                                                                       00098001
+KF1      DC    F'1'                    INTERGER CONSTANT OF ONE         00099001
+*                                                                       00100001
+FSAERR   EQU   X'1CC'                                                   00101001
+*                                                                       00102001
+*        REGISTER EQUATES                                               00103001
+*                                                                       00104001
+         IEZREGS                                                        00105001
+*                                                                       00106001
+         END                                                            00107001

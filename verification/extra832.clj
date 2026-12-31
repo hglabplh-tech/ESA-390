@@ -8,7 +8,7 @@
           write #(do (assert (empty? (cmd (str "FILELIST " %1))))
                      (#'cp/cms-command h t (str "WRITE " %1) %2))]
       (doseq [f ["ALGOL.MODULE" "IHIFSAIN.TEXT"]]
-        (write (str (s/replace f "." " ") " C") (slurp (str "guest/algol/" f))))
+        (write (str (s/replace f "." " ") " C") (slurp (or (when (= f "IHIFSAIN.TEXT") (System/getenv "L210_LIB")) (str "guest/algol/" f)))))
       (write "NUMBER DATA A" " 123; 21;")
       (doseq [[name expected] [["TWO" "+144"] ["REC" "+120"] ["REALIO" "+1.230000'+02"]]]
         (write (str name " ALGOL A") (slurp (str "guest/algol/" name ".ALGOL")))

@@ -1,0 +1,131 @@
+XPT      TITLE 'IHISEXPT, EXPONENTIAL, SHORT PRECISION, ALGOL F LIB'    00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        Y = X*LOG2(E) = 4R-S-T                                         00008001
+*        WHERE R AND S ARE INTEGERS                                     00009001
+*        T FRACTION AND BOTH S AND T ARE NON NEGATIVE                   00010001
+*        THEN E**X = 2**Y = (16**R)(2**-S)N2**-T)                       00011001
+*                                                                       00012001
+*        ENTRY POINT -                                                  00013001
+*        IHISEX - EXP FUNCTION, SHORT                                   00014001
+*                 LA   R1,PARMLIST                                      00015001
+*                 BALR R14,R15                                          00016001
+*                 DATA PASSED BY NAME                                   00017001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00018001
+*                                                                       00019001
+*        INPUT - N/A                                                    00020001
+*                                                                       00021001
+*        OUTPUT - N/A                                                   00022001
+*                                                                       00023001
+*        EXTERNAL ROUTINES - N/A                                        00024001
+*                                                                       00025001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00026001
+*                                                                       00027001
+*        EXIT - ERROR - IF ARGUMENT NOT POSITIVE GOTO ERROR             00028001
+*                       OUTINE VIA                                      00029001
+*                       B    FSAERR+25*4(R13)                           00030001
+*                                                                       00031001
+*        TABLES/WORKAREAS - N/A                                         00032001
+*                                                                       00033001
+IHISEXPT CSECT                                                          00034001
+*                                                                       00035001
+         ENTRY IHISEX                                                   00036001
+*                                                                       00037001
+FPR0     EQU   0                       RESULT REGISTER                  00038001
+*                                                                       00039001
+IHISEX   SAVE  (14,12),,'IHISEXPT LEVEL 2.1 &SYSDATE &SYSTIME'          00040001
+*                                                                       00041001
+         USING IHISEXPT,R15                                             00042001
+         L     R1,0(,R1)                                                00043001
+         LE    FPR0,0(,R1)             OBTAIN ARGUMENT                  00044001
+         CE    FPR0,MAX                > MAX ?                          00045001
+         BH    ERROR                   YES, ERROR                       00046001
+         CE    FPR0,MIN                > MIN ?                          00047001
+         BH    OK1                     YES, ACCEPTABLE                  00048001
+         SER   FPR0,FPR0               VERY SMALL, GIVE 0 AS ANSWER     00049001
+         B     EXIT                                                     00050001
+*                                                                       00051001
+OK1      L     R1,0(,R1)               PICK UP ARGUMENT AGAIN           00052001
+         SLDL  R0,8                                                     00053001
+         N     R0,MASK                 =X'0000007F' CHARACTERISTIC OF X 00054001
+         CH    R0,SMALL                R0 > 57 ?                        00055001
+         BH    OK2                     YES, BRANCH                      00056001
+         LE    FPR0,ONE                NO, ABS VALUE OF X < 2**-28      00057001
+*                                      GIVE 1 AS RESULT                 00058001
+         B     EXIT                    THIS AVOIDS SHIFT TROUBLE        00059001
+*                                                                       00060001
+OK2      SRL   R1,1                    NORMAL CASE MANTISSA OF X IN R1  00061001
+         SLL   R0,2                    B0 -4*CHARACTERISTIC             00062001
+         LCR   R2,R0                                                    00063001
+         M     R0,LOG2E                LOG E BASE 2 IN B1, PROD IN B2   00064001
+         SRDL  R0,287(R2)              B33  /R/ IN R0, /S+T/ IN R1      00065001
+         LTER  FPR0,FPR0                                                00066001
+         BNP   OK3                     X NOT POSITIVE, BRANCH           00067001
+         X     R0,ALLF                 X POSITIVE, -R = -R(R'+1) IN R0  00068001
+         X     R1,ALLF                 S+T = 4-(S'+T') IN R1            00069001
+OK3      SLL   R0,24                                                    00070001
+         LR    R2,R0                   SAVE -R IN R2 B7, CHAR MODIFIER  00071001
+         SLDL  R0,2                    S IN R0 LOW, T IN R1 HIGH        00072001
+         LR    R3,R0                   SAVE S IN R3, FOR SHIFT COUNT    00073001
+         SRL   R1,4                    T                    (B3)        00074001
+         LR    R6,R1                   SAVE T       IN R6   (B3)        00075001
+         MR    R0,R1                   T*T                  (B7)        00076001
+         LR    R5,R0                                                    00077001
+         M     R4,C                    C*T*T        IN R4   (B4)        00078001
+         A     R0,A                                                     00079001
+         LR    R5,R0                   A+T*T        IN R5   (B7)        00080001
+         L     R0,B                                                     00081001
+         DR    R0,R5                   B/(A+T*T)    IN R1   (B3)        00082001
+         SR    R1,R6                                                    00083001
+         SRL   R1,1                    -T+B/(A+T*T) IN R1   (B4)        00084001
+         A     R1,D                                                     00085001
+         AR    R1,R4                   C*T*T+D-T+B/(A+T*T)  (B4)        00086001
+         LR    R4,R6                                                    00087001
+         SRL   R4,2                    2*T                  (B6)        00088001
+         DR    R4,R1                   2*T/(C*T*T+D-T+B/(A+T*T))   (B1) 00089001
+         A     R5,FXONE                2**(-T) NOW READY IN  B1         00090001
+         SRL   R5,0(R3)                (2**-S)(2**-T) READY (B1)        00091001
+         A     R5,FUDGE                ROUND AND                        00092001
+         C     R5,FXONE                FLOAT THIS NUMBER                00093001
+         BL    OK4                                                      00094001
+         L     R5,ONE                                                   00095001
+         B     JOIN                                                     00096001
+*                                                                       00097001
+OK4      SRL   R5,6                                                     00098001
+         O     R5,FXONE                BASE CHARACTERISTIC              00099001
+JOIN     SR    R5,R2                   ADJUST CHARACTERISTIC WITH -R    00100001
+         ST    R5,BUFF                                                  00101001
+         LE    FPR0,BUFF                                                00102001
+*                                                                       00103001
+EXIT     RETURN (14,12)                RESTORE REGS AND RETURN          00104001
+*                                                                       00105001
+ERROR    L     R13,4(,R13)             RESTORE FSA ADDR                 00106001
+         B     FSAERR+24*4(R13)        PARAM > 174.673                  00107001
+*                                                                       00108001
+FSAERR   EQU   X'1CC'                                                   00109001
+*                                                                       00110001
+         DC    0F'0'                                                    00111001
+MAX      DC    X'42AEAC4F'             174.673                          00112001
+MIN      DC    X'C2B437E0'             -180.218                         00113001
+ONE      DC    X'41100000'                                              00114001
+MASK     DC    X'0000007F'                                              00115001
+LOG2E    DC    X'5C551D95'             LOG E BASE 2    B1               00116001
+ALLF     DC    X'FFFFFFFF'                                              00117001
+A        DC    X'576AE119'             87.4174972      B7               00118001
+B        DC    X'269F8E6B'             617.972269      B11              00119001
+C        DC    X'B9059003'             -0.034657359    B-4              00120001
+D        DC    X'B05CFCE3'             -9.95459578     B4               00121001
+FXONE    DC    X'40000000'             1. B1  ALSO BASE CHARACTERISTIC  00122001
+FUDGE    DC    X'00000020'                                              00123001
+BUFF     DC    F'0'                                                     00124001
+SMALL    DC    H'57'                                                    00125001
+*                                                                       00126001
+*        REGISTER EQUATES                                               00127001
+*                                                                       00128001
+         IEZREGS                                                        00129001
+*                                                                       00130001
+         END                                                            00131001

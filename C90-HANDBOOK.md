@@ -1,6 +1,8 @@
 # ESA/390 ANSI C90 compiler handbook
 
-**Release 0.83.7** · [Installation](INSTALL-837.md) · [Test evidence](verification/ESA837.txt)
+**Release 0.83.8** · [Installation](README-0.83.8.md) · [Test evidence](verification/ESA838.txt)
+
+See [UNIX-like functions and descriptors](UNIX-ALGOL-838.md), [logical I/O ports](guest/io/README.md) and [Scheme 48 guest compatibility](guest/s48unix/README.md) for additional libraries. The compiler remains a C90 subset.
 
 The built-in compiler accepts a subset of ANSI C90. It works independently of Scheme 48. Keep the matching runtime directory beside the JAR. A host C compiler is optional for ordinary guest work. Use an empty work disk for these tutorials. Always check the return code before running, because an older listing can survive a failed compile.
 
@@ -531,3 +533,5 @@ ADD837 CSECT
 | [VSE batch](src/esa390/vse/batch.clj) | Phase generation and execution |
 
 For guest services see [streams and devices](C-DEVICES.md), [command dispatch](C-COMMANDS.md), [assembler calls](C-ASSEMBLER.md), [panel lists](LIST-GUEST.md) and [REXX environments](RXENV.md).
+
+[Portable byte strings, memory and integer conversion](UNIX-ALGOL-838.md)

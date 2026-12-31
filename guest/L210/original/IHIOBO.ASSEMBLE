@@ -1,0 +1,183 @@
+BOO      TITLE 'IHIOBOOL, OUTBOOLEAN, ALGOL F LIB'                      00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        TRANSFER BOOLEAN VALUE FROM SECOND PARAMETER TO AN             00008001
+*        OUTPUT BUFFER WITH CHARACTER STRING 'TRUE' OR 'FALSE'          00009001
+*                                                                       00010001
+*        ENTRY POINTS -                                                 00011001
+*        IHIOBOOL - FROM GENERATED OBJECT MODULE                        00012001
+*                   LA   R1,PARMLIST                                    00013001
+*                   BALR R14,R15                                        00014001
+*                   DATA PASSED BY NAME                                 00015001
+*        IHIOBOAR - FROM ARRAY MODULE IHIOBA                            00016001
+*                   LA   R2,DATA                                        00017001
+*                   BALR R14,R15                                        00018001
+*        DATA PASSED BY NAME                                            00019001
+*                                                                       00020001
+*        INPUT - N/A                                                    00021001
+*                                                                       00022001
+*        OUTPUT - N/A                                                   00023001
+*                                                                       00024001
+*        EXTERNAL ROUTINES -                                            00025001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00026001
+*               - OPEN DATASET                                          00027001
+*               - CHANGE TO NEXT RECORD                                 00028001
+*                                                                       00029001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00030001
+*                                                                       00031001
+*        EXIT - ERROR - TOO LONG RECORD - NO 38                         00032001
+*                       BRANCH TO IHIFSA                                00033001
+*                       L    R13,IHIFSA                                 00034001
+*                       B    FSAERR+XX*4(R13) XX ERROR NO               00035001
+*                                                                       00036001
+*        TABLES/WORK AREAS - N/A                                        00037001
+*                                                                       00038001
+IHIOBOOL CSECT                                                          00039001
+*                                                                       00040001
+         ENTRY IHIOBOAR                                                 00041001
+*                                                                       00042001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00043001
+*                                                                       00044001
+CI       EQU   0             DISPLACEMENT FOR - IHIIORCI                00045001
+CL       EQU   4                                IHIIORCL                00046001
+EV       EQU   8                                IHIIOREV                00047001
+NX       EQU   12                               IHIIORNX                00048001
+OP       EQU   16                               IHIIOROP                00049001
+OQ       EQU   20                               IHIIOROQ                00050001
+*                                                                       00051001
+         USING DSTABLE,R5              R5 -> DSTABLE ENTRY              00052001
+*                                                                       00053001
+         SAVE  (14,12),,'IHIOBOOL LEVEL 2.1 &SYSDATE &SYSTIME'          00054001
+*                                                                       00055001
+         USING IHIOBOOL,R15                                             00056001
+         LR    R12,R13                 CHAIN SAVE AREAS                 00057001
+         LA    R13,SAVEAREA                                             00058001
+         ST    R12,4(,R13)                                              00059001
+         ST    R13,8(,R12)                                              00060001
+         LA    R7,COMMON                                                00061001
+         DROP  R15                                                      00062001
+         USING COMMON,R7                                                00063001
+*                                                                       00064001
+*        EVALUATE DATASET NUMBER                                        00065001
+*                                                                       00066001
+         L     R15,IORLST(,R12)                                         00067001
+         L     R15,EV(,R15)                                             00068001
+         BALR  R14,R15                                                  00069001
+         L     R1,4(,R1)                                                00070001
+         ST    R1,ASOURCE                                               00071001
+         B     COMMON                                                   00072001
+*                                                                       00073001
+         DROP  R7                                                       00074001
+*                                                                       00075001
+IHIOBOAR SAVE  (14,12),,'IHIOBOAR LEVEL 2.1 &SYSDATE &SYSTIME'          00076001
+*                                                                       00077001
+         USING IHIOBOAR,R15                                             00078001
+         LR    R7,R13                  CHAIN SAVE AREAS                 00079001
+         LA    R13,SAVEAREA                                             00080001
+         ST    R7,4(,R13)                                               00081001
+         ST    R13,8(,R7)                                               00082001
+         LA    R7,COMMON                                                00083001
+         DROP  R15                                                      00084001
+         USING COMMON,R7                                                00085001
+*                                                                       00086001
+COMMON   OI    DSF,DS2+DS3             DS2, DS3 SET TO ONE              00087001
+         NI    DSF,255-DS7             DS7 IS SET TO 0                  00088001
+         TM    DSF,DS0                 DATASET OPEN ?                   00089001
+         BO    OTBOOL1                 YES, BRANCH                      00090001
+         OI    DSF,DS6                 NO, OPEN DATASET                 00091001
+         L     R15,IORLST(,R12)                                         00092001
+         L     R15,OP(,R15)                                             00093001
+         BALR  R14,R15                 CALL DATASET OPEN ROUTINE        00094001
+OTBOOL1  L     R4,RE                                                    00095001
+         L     R3,R                                                     00096001
+         LA    R3,7(,R3)                                                00097001
+         CR    R4,R3                                                    00098001
+         BNL   OTBOOL2                 SEVEN CHARACTER FREE IN RECORD   00099001
+*                                                                       00100001
+*        NOT ROOM ENOUGH TO STORE BOOLEAN VALUE IN RECORD               00101001
+*        FILL CURRENT RECORD BY BLANKS                                  00102001
+*        CALL FOR ROUTINE NEXTREC                                       00103001
+*                                                                       00104001
+         L     R3,R                                                     00105001
+         L     R4,RE                                                    00106001
+         SR    R4,R3                                                    00107001
+         BZ    OTBOOL7                                                  00108001
+         MVI   0(R3),C' '                                               00109001
+         BCTR  R4,0                                                     00110001
+         BCTR  R4,0                                                     00111001
+         LTR   R4,R4                                                    00112001
+         BM    OTBOOL7                                                  00113001
+         EX    R4,BLANKS                                                00114001
+OTBOOL7  L     R15,IORLST(,R12)                                         00115001
+         L     R15,NX(,R15)                                             00116001
+         BALR  R14,R15                                                  00117001
+         L     R3,R                                                     00118001
+         LA    R3,7(,R3)                                                00119001
+         C     R3,RE                                                    00120001
+         BH    OERROR                  TOO SHORT RECORD LENGTH          00121001
+         OI    DSF,DS3                                                  00122001
+OTBOOL2  L     R2,ASOURCE                                               00123001
+         SR    R9,R9                                                    00124001
+         IC    R9,0(,R2)                                                00125001
+         L     R3,R                                                     00126001
+         LTR   R9,R9                                                    00127001
+         BZ    OTBOOL3                                                  00128001
+         MVC   0(L'TRUE,R3),TRUE       BOOLEAN VALUE TRUE OR FALSE      00129001
+         B     OTBOOL3A                TO RECORD WHICH ONE DEPENDING    00130001
+*                                                                       00131001
+OTBOOL3  MVC   0(L'FALSE,R3),FALSE     ON VALUE OF SOURCE               00132001
+OTBOOL3A LA    R3,7(,R3)                                                00133001
+         ST    R3,R                    UPDATE CHARACTER POINTER         00134001
+*                                                                       00135001
+*        ROUTINE BLADEL                                                 00136001
+*                                                                       00137001
+         SR    R8,R8                                                    00138001
+         IC    R8,K                    NUMBER OF DELIMITERS             00139001
+OTBOOL4  C     R3,RE                                                    00140001
+         BE    OTBOOL5                 RECORD END REACHED               00141001
+         MVI   0(R3),C' '              FILL WITH BLANK                  00142001
+         LA    R3,1(,R3)                                                00143001
+         BCT   R8,OTBOOL4                                               00144001
+         ST    R3,R                    UPDATE CHARACTER POINTER         00145001
+         B     OTBOOL6                                                  00146001
+*                                                                       00147001
+*        CALL NEXTREC                                                   00148001
+*                                                                       00149001
+OTBOOL5  L     R15,IORLST(,R12)                                         00150001
+         L     R15,NX(,R15)                                             00151001
+         BALR  R14,R15                                                  00152001
+OTBOOL6  L     R13,SAVEAREA+4                                           00153001
+*                                                                       00154001
+         RETURN (14,12)                RESTORE REGS AND RETURN          00155001
+*                                                                       00156001
+OERROR   LR    R13,R12                                                  00157001
+         B     FSAERR+38*4(R12)                                         00158001
+*                                                                       00159001
+BLANKS   MVC   1(0,R3),0(R3)           EXE INSTRUCTION                  00160001
+*                                                                       00161001
+ASOURCE  DC    A(0)                                                     00162001
+*                                                                       00163001
+TRUE     DC    C'''TRUE'' '                                             00164001
+FALSE    DC    C'''FALSE'''                                             00165001
+*                                                                       00166001
+SAVEAREA DC    18F'0'                                                   00167001
+*                                                                       00168001
+         LTORG                                                          00169001
+*                                                                       00170001
+*        DSTABLE MAPPING DSECT                                          00171001
+*                                                                       00172001
+         DSTABLE DSECT=YES                                              00173001
+*                                                                       00174001
+FAS      DSECT                                                          00175001
+*                                                                       00176001
+         COPY  FSAREA                                                   00177001
+*                                                                       00178001
+*        REGISTER EQUATES                                               00179001
+*                                                                       00180001
+         IEZREGS                                                        00181001
+*                                                                       00182001
+         END                                                            00183001

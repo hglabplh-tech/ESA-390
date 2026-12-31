@@ -191,6 +191,24 @@
   (if (= 12 (bit-and 12 (attribute t i))) (if (zero? b) 0 0x5c) b))
 
 
+(def ^:private clock-format
+  (java.time.format.DateTimeFormatter/ofPattern "uuuu-MM-dd HH:mm:ss" java.util.Locale/ROOT))
+
+(defn host-clock
+  "Resolve the reserved protected template on a copy. The VM host supplies local civil time."
+  ([screen] (host-clock screen (java.time.Clock/systemDefaultZone)))
+  ([screen clock]
+   (cond
+     (and (= 32 (get-in screen [:fields 58]))
+            (contains? (:fields screen) 78)
+            (= 242 (get (style screen 59) 65))
+            (= (subvec (:cells screen) 59 78) (ebcdic "YYYY-MM-DD HH:MM:SS")))
+     (let [value (.format clock-format (java.time.LocalDateTime/now ^java.time.Clock clock))]
+       (update screen :cells #(reduce-kv (fn [cells i b] (assoc cells (+ 59 i) b)) % (vec (ebcdic value)))))
+     (true? (:status-clock screen))
+     (assoc screen :status-clock (.format clock-format (java.time.LocalDateTime/now ^java.time.Clock clock)))
+     :else screen)))
+
 (defn ^{:static true :edit "2026-12-20"} display
   "Creates the visible screen lines."
   [t]

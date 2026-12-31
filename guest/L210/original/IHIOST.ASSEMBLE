@@ -1,0 +1,127 @@
+OST  TITLE 'IHIOSTRG, LIBRARY I/O SERVICE RTN, OUTSTRING, ALGOL F LIB'  00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        TRANSFER STRING DEFINED BY SECOND ACTUAL PARAMETER             00008001
+*        TO AN OUTPUT BUFFER                                            00009001
+*                                                                       00010001
+*        ENTRY POINT -                                                  00011001
+*        IHIOSTRG - FROM GENERATED OBJECT MODULE                        00012001
+*        LA    R1,PARMLIST                                              00013001
+*        BALR  R14,R15                                                  00014001
+*        DATA PASSED BY NAME                                            00015001
+*                                                                       00016001
+*        INPUT - N/A                                                    00017001
+*                                                                       00018001
+*        OUTPUT - N/A                                                   00019001
+*                                                                       00020001
+*        EXTERNAL ROUTINES-                                             00021001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00022001
+*               - OPEN DATASET                                          00023001
+*               - CHANGE TO NEXT OUTPUT RECORD                          00024001
+*                                                                       00025001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00026001
+*             - ERROR  - N/A                                            00027001
+*                                                                       00028001
+*        TABLES/WORK AREAS - N/A                                        00029001
+*                                                                       00030001
+IHIOSTRG CSECT                                                          00031001
+*                                                                       00032001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00033001
+*                                                                       00034001
+CI       EQU   0             DISPLACEMENT FOR - IHIIORCI                00035001
+CL       EQU   4                                IHIIORCL                00036001
+EV       EQU   8                                IHIIOREV                00037001
+NX       EQU   12                               IHIIORNX                00038001
+OP       EQU   16                               IHIIOROP                00039001
+OQ       EQU   20                               IHIIOROQ                00040001
+*                                                                       00041001
+         SAVE  (14,12),,'IHIOSTRG LEVEL 2.1 &SYSDATE &SYSTIME'          00042001
+         LR    R8,R15                                                   00043001
+         USING IHIOSTRG,R8                                              00044001
+         ST    R13,SAVAR+4                                              00045001
+         LR    R12,R13                                                  00046001
+         LA    R13,SAVAR                                                00047001
+         USING DSTABLE,R5                                               00048001
+*                                                                       00049001
+*        EVALUATE DATASET NUMBER                                        00050001
+*                                                                       00051001
+         L     R15,IORLST(R12)                                          00052001
+         L     R15,EV(,R15)                                             00053001
+         BALR  R14,R15                                                  00054001
+*                                                                       00055001
+*        STORE SOURCE ADDR                                              00056001
+*                                                                       00057001
+         L     R1,4(,R1)                                                00058001
+         ST    R1,ASTRING              SAVE STRING ADDR                 00059001
+         OI    DSF,DS2+DS3             DS2,DS3=1 OUTPUT                 00060001
+         NI    DSF,255-DS7             DS7=0 NO END OF DATA             00061001
+         TM    DSF,DS0                 DATASET OPEN ?                   00062001
+         BO    OUTSTR1                 YES, BRANCH                      00063001
+         OI    DSF,DS6                 NO, DATASET IS NOT OPEN          00064001
+         L     R15,IORLST(R12)                                          00065001
+         L     R15,OP(,R15)                                             00066001
+         BALR  R14,R15                 CALL FOR ROUTINE OPEN            00067001
+OUTSTR1  L     R2,ASTRING              R2 -> STRING                     00068001
+         MVC   STRLTH,0(R2)            MOVE L'STRING                    00069001
+         LH    R4,STRLTH                                                00070001
+         BCTR  R4,0                                                     00071001
+         BCTR  R4,0                    REAL STRING LENGTH TO REGISTER   00072001
+         LTR   R4,R4                   ZERO LENGTH STRING ?             00073001
+         BZ    OUTSTR3                 YES, BRANCH                      00074001
+         LA    R2,2(,R2)               R2 -> STRING                     00075001
+OUTSTR4  LR    R3,R4                                                    00076001
+         OI    DSF,DS3                                                  00077001
+         A     R4,R                                                     00078001
+         C     R4,RE                                                    00079001
+         BH    OUTSTR2                 OVERFLOW IN CURRENT RECORD       00080001
+         BCTR  R3,0                                                     00081001
+         L     R9,R                                                     00082001
+         EX    R3,OUTMOV               CONTENT OF STRING TO BUFFER      00083001
+         LA    R3,1(,R3)                                                00084001
+         ST    R4,R                                                     00085001
+         C     R4,RE                                                    00086001
+         BNE   OUTSTR3                                                  00087001
+         L     R15,IORLST(R12)                                          00088001
+         L     R15,NX(,R15)                                             00089001
+         BALR  R14,R15                 CURRENT RECORD FILLED            00090001
+OUTSTR3  L     R13,SAVAR+4                                              00091001
+*                                                                       00092001
+         RETURN (14,12)                RETURN TO CALLER                 00093001
+*                                                                       00094001
+OUTSTR2  L     R7,RE                   RE-R AVAILIABLE, PLACE IN        00095001
+         S     R7,R                    CURRENT RECORD                   00096001
+         L     R9,R                                                     00097001
+         BCTR  R7,0                                                     00098001
+         EX    R7,OUTMOV                                                00099001
+         LA    R7,1(,R7)                                                00100001
+         LR    R4,R3                                                    00101001
+         SR    R4,R7                                                    00102001
+         AR    R2,R7                                                    00103001
+         L     R15,IORLST(R12)                                          00104001
+         L     R15,NX(,R15)                                             00105001
+         BALR  R14,R15                                                  00106001
+         B     OUTSTR4                                                  00107001
+*                                                                       00108001
+OUTMOV   MVC   0(1,R9),0(R2)           MOVE STRING                      00109001
+*                                                                       00110001
+SAVAR    DC    18F'0'                                                   00111001
+ASTRING  DC    A(0)                                                     00112001
+STRLTH   DC    H'0'                                                     00113001
+*                                                                       00114001
+         LTORG                                                          00115001
+*                                                                       00116001
+         DSTABLE  DSECT=YES                                             00117001
+*                                                                       00118001
+FAS      DSECT                                                          00119001
+*                                                                       00120001
+         COPY  FSAREA                                                   00121001
+*                                                                       00122001
+*        REGISTER EQUATES                                               00123001
+*                                                                       00124001
+         IEZREGS                                                        00125001
+*                                                                       00126001
+         END                                                            00127001

@@ -54,6 +54,7 @@ Each line below describes one source record. Uppercase words and parentheses are
 * comment
 TITLE row col text
 TEXT row col text
+OPT ACTDATE | OPT NOACTDATE
 FIELD id row col width [options [text]]
 OUTPUT id row col width [options [text]]
 ATTR name style-options
@@ -410,7 +411,7 @@ LOGINPANEL PREVIEW SITE A1
 MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1
 ```
 
-Open a new VM guest window to verify the result. CP stores a snapshot across restarts for all subsequent VM guest windows. Existing windows keep their current screen. Repeat preview and publication after each edit. The separate second-stage TSO sign-on, password dialogs and host console are outside this setting. To restore the packaged [VMLOGIN.PANEL](CMS/VMLOGIN.PANEL), issue the following command.
+Open a new VM guest window to verify the result. CP stores a snapshot across restarts for all subsequent VM guest windows. Existing windows keep their current screen. Repeat preview and publication after each edit. The separate second-stage TSO sign-on, password dialogs and host console are outside this setting. To restore the packaged [VMLOGIN.PANEL](CMS/panels/VMLOGIN.PANEL), issue the following command.
 
 ```text
 MSG OPERATOR SET LOGIN SCREEN TO DEFAULT
@@ -728,3 +729,35 @@ Selected normalized hexadecimal operations in execute/hfp-ops now use decimal in
 Run `clojure -M -m esa390.core-test`. Tests exercise the panel headlessly. Swing requires a desktop.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+## Host date and time
+
+Ordinary panels opt in with `OPT ACTDATE`. The sign-on screen enables it by default.
+Reserve columns 59–79 on the first row. See [login settings](LOGIN-838.md).
+The clock is protected. It is never a user input or a returned password field.
+
+    OPT ACTDATE
+    TITLE 1 4 Inventory
+    FIELD ITEM 4 15 12 CURSOR
+
+A dynamic REXX panel can switch the clock on or off before DISPLAY.
+
+    /* REXX */
+    address panel
+    'CLEAR'
+    'OPT ACTDATE'
+    'TITLE 1 4 Inventory'
+    'FIELD ITEM 4 15 12 CURSOR'
+    'DISPLAY'
+    'OPT NOACTDATE'
+    exit 0
+
+PANEL compilation stores a protected HOSTCLOCK output template in the stream.
+The controller substitutes the current host time in the outbound screen copy.
+Decoding the standard template restores `OPT ACTDATE`. Keep the template
+and its location unchanged to retain live updates.
+
+Use one panel-level option per source. The compiler also accepts `)OPT ACTDATE`,
+`ACTDATE`, `OPT ACTDATE(ON)` and `CLOCK ON`. Disable the clock with
+`OPT NOACTDATE`, `OPT ACTDATE(OFF)`, `ACTDATE OFF` or `CLOCK OFF`.
+The tag belongs on its own line outside the attribute block.

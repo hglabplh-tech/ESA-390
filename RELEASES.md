@@ -1,5 +1,20 @@
 # ESA/390 release READMEs
 
+## Individual releases
+
+| Version | Installation | Changes |
+|---|---|---|
+| 0.83.1 | [README](README-0.83.1.md) | [CMS guest ALGOL F build](RELEASE-0.83.1.md) |
+| 0.83.2 | [README](README-0.83.2.md) | [ALGOL runtime and HTTP](RELEASE-0.83.2.md) |
+| 0.83.3 | [README](README-0.83.3.md) | [ListControl prefixes](RELEASE-0.83.3.md) |
+| 0.83.4 | [README](README-0.83.4.md) | [C control flow and preprocessing](RELEASE-0.83.4.md) |
+| 0.83.5 | [README](README-0.83.5.md) | [C callbacks and separate compilation](RELEASE-0.83.5.md) |
+| 0.83.6 | [README](README-0.83.6.md) | [C data declarations and runtime](RELEASE-0.83.6.md) |
+| 0.83.7 | [README](README-0.83.7.md) | [CMS linking and Scheme 48](RELEASE-0.83.7.md) |
+| 0.83.8 | [README](README-0.83.8.md) | [Guest I/O, host clocks and Scheme 48 administration](RELEASE-0.83.8.md) |
+
+[0.83.8 — VM/ESA login panel collection](LOGIN-838.md)
+
 [0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)
 
 [0.83.5 installation](README-0.83.5.md) · [0.83.4 changes](README-0.83.4.md) · [C90 compiler](C90-835.md) · [Scheme 48 tests](SCHEME48-835.md)

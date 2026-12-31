@@ -53,7 +53,7 @@
               (field 21 0 32 79 (mode-legend e (:ins? e)))
               (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (max 0 (- (:pos e) start))))) [19]
               (field 23 0 32 79 (x/pf-legend e))))
-      :ins? (:ins? e false) :buffer e :draft {})))
+      :ins? (:ins? e false) :status-clock true :buffer e :draft {})))
 
 
 (defn ^{:static true :edit "2026-12-20"} normalize

@@ -21,3 +21,5 @@ Set STATE to your existing VM state directory containing cp.edn. Do not start a 
 - [Previous list and panel release](README-0.83.3.md)
 
 The CMS examples are plain text. On existing disks upload only the members you need after checking for conflicts. The tests use isolated temporary disks. They never require a production state.
+
+[Release notes](RELEASE-0.83.5.md) · [All versions](RELEASES.md)

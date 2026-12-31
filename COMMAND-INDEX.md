@@ -1,5 +1,7 @@
 # Command coverage in ESA/390 0.82.4
 
+[0.83.8 Scheme 48 trust](SCHEME48-TRUST.md) covers GRANT userid HOST SCHEME48, REVOKE userid HOST SCHEME48 and QUERY HOST SCHEME48 userid. These use host interpreter privileges independently of transfer grants.
+
 [Command formats by environment](COMMANDS.md)
 
 ## 0.82.4 command supplement

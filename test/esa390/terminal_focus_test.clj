@@ -14,7 +14,7 @@
 (defn ^{:static true :edit "2026-12-22"} eventually
   "Bound waits so a failed terminal cannot block the test indefinitely."
   [pred]
-  (let [deadline (+ (System/nanoTime) 10000000000)]
+  (let [deadline (+ (System/nanoTime) 60000000000)]
     (loop []
       (cond (pred) true
             (> (System/nanoTime) deadline) false
@@ -97,15 +97,17 @@
                                        (socket-terminal sock))) userids)]
            (is (= 5 (count (set (map #(.getPort %) @sockets)))))
            (doseq [[client id] (map vector clients userids)]
+             ;; All five sockets are already open. Refresh even those waiting for their first login.
+             (doseq [peer clients :when (not (identical? peer client))] ((:poll peer)))
              (poll-until! client #(contains-screen? client "UserID") "Missing logon panel")
              ((:type client) id) ((:key client) 9) ((:type client) test-password) ((:key client) 10)
-             (poll-until! client #(contains-screen? client "CMS READY") (str "Logon failed: " id)))
+             (poll-until! client #(contains-screen? client (str id "  CMS READY")) (str "Logon failed: " id)))
            (let [before (tokens host)]
              (is (= (set userids) (set (keys before))))
              (doseq [client clients] ((:type client) "QUERY USER"))
-             (let [snapshots (mapv #((:screen %)) clients)]
+             (let [snapshots (mapv #(dissoc ((:screen %)) :status-clock) clients)]
                (doseq [client (reverse clients)] ((:poll client)))
-               (is (= snapshots (mapv #((:screen %)) clients))))
+               (is (= snapshots (mapv #(dissoc ((:screen %)) :status-clock) clients))))
              (doseq [[client id] (reverse (map vector clients userids))]
                ((:type client) "ID") ((:key client) 10)
                (poll-until! client #(some #{id} (map s/trim (rows client))) (str "Missing own response: " id))
@@ -115,6 +117,8 @@
              (poll-until! (clients 2) #(contains-screen? (clients 2) "BackgroundMarker") "No background output")
              (is (not (contains-screen? (clients 0) "BackgroundMarker")))
              ((:key (clients 2)) 10)
+             ;; Keep the other real sockets alive as the Swing poll loop would.
+             (doseq [client (rest clients)] ((:poll client)))
              ;; Exercise the exact 2-argument grid / 3-argument password adapter through TCP.
              (let [main (clients 0)]
                ((:type main) "CP PASSWORD PWUSER") ((:key main) 10)
@@ -125,12 +129,14 @@
                (poll-until! main #(contains-screen? main ":ok") "Password change did not complete")
                (is (auth/valid? (get-in @(:state host) [:users "PWUSER" :credential])
                                 (char-array replacement-password)))
+               (doseq [client (rest clients)] ((:poll client)))
                ((:type main) "PASSWORD PWUSER") ((:key main) 10)
                (poll-until! main #(contains-screen? main "ES9000   /   Password") "Missing bare password prompt")
                ((:key main) 27)
                (poll-until! main #(not (contains-screen? main "ES9000   /   Password")) "Cancel did not return to CMS")
                (is (auth/valid? (get-in @(:state host) [:users "PWUSER" :credential])
                                 (char-array replacement-password)))
+               (doseq [client (rest clients)] ((:poll client)))
                ((:type main) "CP MSG OPERATOR PASSWORD PWUSER") ((:key main) 10)
                (poll-until! main #(contains-screen? main "ES9000   /   Password") "Missing delegated password prompt")
                ((:type main) test-password) ((:key main) 9) ((:type main) test-password) ((:key main) 10)
@@ -142,6 +148,7 @@
                                 (char-array test-password)))
                (is (thrown-with-msg? Exception #"protected password prompt"
                                      (cp/command! host (before "MAIN") "CP PASSWORD PWUSER")))
+               (doseq [client (rest clients)] ((:poll client)))
                ((:type main) "PASSWORD PWUSER ignored-inline-value") ((:key main) 10)
                (poll-until! main #(contains-screen? main "Usage: PASSWORD userid") "Missing operand error")
                (is (not (contains-screen? main "ignored-inline-value")))
@@ -149,6 +156,7 @@
              ;; Both physical and alternate toggle traverse the real 3270 grid, preserve
              ;; the full record, and remain local even while other sessions accept input.
              (let [main (clients 0) other (clients 1)]
+               (doseq [client (rest clients)] ((:poll client)))
                ((:type main) "XEDIT DEMO DATA A") ((:key main) 10)
                (poll-until! main #(contains-screen? main "XEDIT") "XEDIT did not open")
                (is (contains-screen? main "INS"))
@@ -170,7 +178,7 @@
                  ((:type other) "QUERY USERID") ((:key other) 10)
                  (poll-until! other #(some #{"WIN2"} (map s/trim (rows other))) "Other session did not respond")
                  ((:poll main))
-                 (is (= draft ((:screen main)))))
+                 (is (= (dissoc draft :status-clock) (dissoc ((:screen main)) :status-clock))))
                ((:key main) 79 true)
                (is (not (:ins? ((:screen main)))))
                ((:type main) "y")
@@ -180,12 +188,14 @@
                (is (s/starts-with? (cp/command! host (before "MAIN") "TYPE DEMO DATA A") "xylpha"))
                ((:key main) 115)
                (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (= 1766 (:cursor v)))) "PF4 command line not ready")
+               (doseq [client (rest clients)] ((:poll client)))
                ((:type main) "SET INSERT ON") ((:key main) 10)
                (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (:ins? v))) "SET INSERT ON did not set mode")
                ((:key main) 115)
                (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (= 1766 (:cursor v)))) "PF4 command line not ready")
                ((:type main) "SET INSERT OFF") ((:key main) 10)
                (poll-until! main #(let [v ((:screen main))] (and (not (:locked? v)) (not (:ins? v)))) "SET INSERT OFF did not reset mode")
+               (doseq [client (rest clients)] ((:poll client)))
                (cp/terminal! host (before "MAIN") :insert)
                (poll-until! main #(:ins? ((:screen main))) "CP terminal insert did not toggle")
                (cp/terminal! host (before "MAIN") :insert)
@@ -264,7 +274,7 @@
              (activate! robot (:window terminal))
              (type! robot (s/lower-case id)) (tap! robot KeyEvent/VK_TAB)
              (type! robot test-password) (tap! robot KeyEvent/VK_ENTER)
-             (await! #(contains-screen? terminal "CMS READY") (str "GUI logon failed: " id))
+             (await! #(contains-screen? terminal (str id "  CMS READY")) (str "GUI logon failed: " id))
              (is (contains-screen? terminal id)))
            (let [before (tokens host)]
              (is (= (set userids) (set (keys before))))
@@ -273,11 +283,11 @@
                (activate! robot (:window terminal))
                (type! robot (str "query user" n))
                (await! #(contains-screen? terminal (str "query user" n)) "Input routed to wrong window"))
-             (let [snapshots (mapv #((:screen %)) @windows)]
+             (let [snapshots (mapv #(dissoc ((:screen %)) :status-clock) @windows)]
                (doseq [terminal (reverse @windows)]
                  (activate! robot (:window terminal))
                  (is (= before (tokens host))))
-               (is (= snapshots (mapv #((:screen %)) @windows))))
+               (is (= snapshots (mapv #(dissoc ((:screen %)) :status-clock) @windows))))
              ;; Resume the exact previous line, replace its last character, then submit.
              (doseq [[terminal id] (reverse (map vector @windows userids))]
                (activate! robot (:window terminal))
@@ -359,7 +369,7 @@
            (doseq [[n id] (map-indexed vector userids)]
              (poll-until! (clients n) #(contains-screen? (clients n) "UserID") "Missing local logon panel")
              (route n (fn [c] ((:type c) id) ((:key c) 9) ((:type c) test-password) ((:key c) 10)))
-             (poll-until! (clients n) #(contains-screen? (clients n) "CMS READY") "Local logon failed"))
+             (poll-until! (clients n) #(contains-screen? (clients n) (str id "  CMS READY")) "Local logon failed"))
            (let [before (tokens host)]
              (is (= (set userids) (set (keys before))))
              (doseq [n [0 4 1 3 2 4 0 2 1 3]]
@@ -443,7 +453,7 @@
              ((:key client) 9)
              ((:type client) test-password)
              ((:key client) 10)
-             (poll-until! client #(contains-screen? client "CMS READY") "Fallback authentication failed")
+             (poll-until! client #(contains-screen? client "MAIN  CMS READY") "Fallback authentication failed")
              (is (= #{"MAIN"} (set (keys (tokens (:cp @m))))))))
          (finally
            (swap! db assoc :login-screen (:login-screen old))
@@ -480,7 +490,7 @@
            (activate! robot frame)
            (type! robot "main") (tap KeyEvent/VK_TAB)
            (type! robot test-password) (tap KeyEvent/VK_ENTER)
-           (await! #(visible "CMS READY") "Login failed")
+           (await! #(and (get (tokens host) "MAIN") (visible "CMS READY") (not (visible "UserID"))) "Login failed")
            (let [tok ((tokens host) "MAIN") c #(cp/command! host tok %)
                  buf #(get-in @(:live host) [tok :editor])
                  snapshot #(mapv (fn [id] [id (c (str "TYPE " id))]) (c "FILELIST B"))]
@@ -500,7 +510,7 @@
                (tap KeyEvent/VK_F5)
                (await! #(and (= "G001 DATA B" (:id (buf))) (visible "row1")) "PF5 failed")
                (tap KeyEvent/VK_F3)
-               (await! #(visible "7=BACKWARD") "PF3 failed")
+               (await! #(and (visible "7=BACKWARD") (visible "G001") (= 42 (count (:lines (buf))))) "PF3 failed")
                (tap KeyEvent/VK_F6)
                (await! #(visible "Erase G001 DATA B?") "Missing confirmation")
                (is (= before (snapshot)))

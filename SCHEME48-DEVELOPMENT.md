@@ -1,5 +1,7 @@
 # Developing Scheme 48 extensions with ESA/390
 
+[0.83.8 Scheme 48 trust](SCHEME48-TRUST.md) covers GRANT userid HOST SCHEME48, REVOKE userid HOST SCHEME48 and QUERY HOST SCHEME48 userid. These use host interpreter privileges independently of transfer grants.
+
 [Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
 
 

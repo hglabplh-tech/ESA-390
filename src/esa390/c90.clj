@@ -123,7 +123,7 @@
 (defn ^{:static true :edit "2026-12-30"} needs-cpp?
   "Keep legacy pragmas and simple headers on the original path."
   [source]
-  (boolean (re-find #"(?m)^\s*#\s*(?:define|undef|if|else|endif|error|include\s*(?:[^<\s]|<(?:limits|float|math|errno|stdarg|setjmp|signal|time|stdint|inttypes|ctype|assert)\.h>))" source)))
+  (boolean (re-find #"(?m)^\s*#\s*(?:define|undef|if|else|endif|error|include\s*(?:[^<\s]|<(?:unistd|fcntl|limits|float|math|errno|stdarg|setjmp|signal|time|stdint|inttypes|ctype|assert)\.h>))" source)))
 
 
 (defn ^{:static true :edit "2026-12-30"} assembler-unit

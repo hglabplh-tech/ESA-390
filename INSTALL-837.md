@@ -13,7 +13,7 @@ Use JDK 21, a POSIX shell and shasum. The graphical emulator needs a desktop.
 
     shasum -a 256 -c SHA256SUMS > install-check.log && sh cli.sh RELEASE
 
-Expect 0.83.7. Stop if verification fails. To rebuild the emulator from the bundled sources and dependencies, run the following command. The new JAR goes into target.
+Expect 0.83.8. Stop if verification fails. To rebuild the emulator from the bundled sources and dependencies, run the following command. The new JAR goes into target.
 
     sh build.sh --offline
 
@@ -85,8 +85,8 @@ For the larger CMS compilation experiment, start with separate work disks for te
 
 Run the following inside the extracted release. The destination must be new and its parent must exist. The script checks the manifests, copies only listed release files and checks the installed CLI version. It never opens a VM state. No administrative privileges are needed.
 
-    sh install837.sh "$HOME/ESA390-0.83.7"
-    cd "$HOME/ESA390-0.83.7"
+    sh install837.sh "$HOME/ESA390-0.83.8"
+    cd "$HOME/ESA390-0.83.8"
 
 Use a dedicated desktop with no production VM running. Robot generates real keystrokes. On macOS allow the test JVM to control the test desktop if prompted. Run the entire emulator suite with the root JAR, including the independent compiler, graphics and tape checks.
 

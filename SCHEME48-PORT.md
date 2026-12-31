@@ -1,6 +1,15 @@
-# Port investigation for 0.83.7
+# Scheme 48 port status for 0.83.8
 
-Start with [the working host build](SCHEME48-DEVELOPMENT.md) as a reference. Keep platform support outside the upstream archive. The current native CMS experiment produces 20 of 38 objects. No IBM hardware run has been performed.
+With the optional [CMS compatibility overlay](guest/s48unix/README.md), 36 of 38
+original units compiled. The remaining two compile errors and the partial
+link error are recorded in [the release log](verification/ESA838.txt).
+The [host interpreter](SCHEME48-AUTO.md) remains the runnable path.
+
+See [the fd-io build](guest/s48unix/README.md) for the corrected polling configuration. The following investigation records the original baseline without this overlay.
+
+## Historical investigation for 0.83.7
+
+Start with [the working host build](SCHEME48-DEVELOPMENT.md) as a reference. Keep platform support outside the upstream archive. The original native CMS experiment produced 20 of 38 objects. No IBM hardware run has been performed.
 
 ## Reproduce the first errors
 
@@ -8,7 +17,7 @@ From the project directory with JDK 21, run each command separately and retain i
 
     sh scheme48/compile.sh
     sh scheme48/run.sh
-    java -cp 'ESA390-0.83.7.jar:test:CICS/test' clojure.main scheme48/all.clj
+    java -cp 'ESA390-0.83.8.jar:test:CICS/test' clojure.main scheme48/all.clj
 
 The first command checks individual translation units. The second runs the selected CMS build on a temporary disk. The last uses CMS to attempt every translation unit, then links the successful ones. A diagnostic command can exit successfully after reporting failed inputs. Compare the table below to [the CMS member map](scheme48/deck/S48MAP.DATA). A token number is a parser position, not a physical source line.
 
@@ -57,3 +66,4 @@ The probe often identifies a header where CMS reports only File not found. Only 
 | S48O006 | net/address.c | C preprocessing: Error at 34:0: File not found: sys/types.h in cms |
 | S48O008 | unix/socket.c | C preprocessing: Error at 12:0: File not found: sys/types.h in cms |
 | S48O009 | unix/dynlink.c | missing UNISTD.H |
+

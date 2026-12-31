@@ -1,0 +1,283 @@
+MSG      TITLE 'IHIERMSG, RUNTIME ERROR MESSAGES, ALGOL F LIB'          00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION - THIS CONTROL SECTION CONTAINS ALL         00007001
+*        THE MESSAGES USED BY THE ERROR ROUTINE                         00008001
+*                                                                       00009001
+*        ENTRY POINTS - N/A                                             00010001
+*                                                                       00011001
+*        OUTPUT - N/A                                                   00012001
+*                                                                       00013001
+*        EXTERNAL ROUTINES - N/A                                        00014001
+*                                                                       00015001
+*        EXITS - N/A                                                    00016001
+*                                                                       00017001
+*        TABLES/WORK AREAS -                                            00018001
+*        THIS CONTROL SECTION IS MADE UP OF TABLES                      00019001
+*                                                                       00020001
+IHIERMSG CSECT                                                          00021001
+*                                                                       00022001
+         ENTRY IHIERM01                                                 00023001
+*                                                                       00024001
+FLAGIDS  EQU   X'03'                   INSERT DSNAME INTO MSG           00025001
+FLAGIPS  EQU   X'01'                   INSERT PSW INTO MSG              00026001
+FLAGMC   EQU   X'04'                   MSG CONTINUATION                 00027001
+*                                                                       00028001
+         DC    A(MESS0)                MESSAGE NUMBER 0-43 MUST BE      00029001
+         DC    A(MESS1)                KEPT TOGETHER                    00030001
+         DC    A(MESS2)                                                 00031001
+         DC    A(MESS3)                                                 00032001
+         DC    A(MESS4)                                                 00033001
+         DC    A(MESS5)                                                 00034001
+         DC    A(MESS6)                                                 00035001
+         DC    A(MESS7)                                                 00036001
+         DC    A(MESS8)                                                 00037001
+         DC    A(MESS9)                                                 00038001
+         DC    A(MESS10)                                                00039001
+         DC    A(MESS11)                                                00040001
+         DC    A(MESS12)                                                00041001
+         DC    A(MESS13)                                                00042001
+         DC    A(MESS14)                                                00043001
+         DC    A(MESS15)                                                00044001
+         DC    A(MESS16)                                                00045001
+         DC    A(MESS17)                                                00046001
+         DC    A(MESS18)                                                00047001
+         DC    A(MESS19)                                                00048001
+         DC    A(MESS20)                                                00049001
+         DC    A(MESS21)                                                00050001
+         DC    A(MESS22)                                                00051001
+         DC    A(MESS23)                                                00052001
+         DC    A(MESS24)                                                00053001
+         DC    A(MESS25)                                                00054001
+         DC    A(MESS26)                                                00055001
+         DC    A(MESS27)                                                00056001
+         DC    A(MESS28)                                                00057001
+         DC    A(MESS29)                                                00058001
+         DC    A(MESS30)                                                00059001
+         DC    A(MESS31)                                                00060001
+         DC    A(MESS32)                                                00061001
+         DC    A(MESS33)                                                00062001
+         DC    A(MESS34)                                                00063001
+         DC    A(MESS35)                                                00064001
+         DC    A(MESS36)                                                00065001
+         DC    A(MESS37)                                                00066001
+         DC    A(MESS38)                                                00067001
+         DC    A(MESS39)                                                00068001
+         DC    A(MESS40)                                                00069001
+         DC    A(MESS41)                                                00070001
+         DC    A(MESS42)                                                00071001
+         DC    A(MESS43)                                                00072001
+*                                                                       00073001
+IHIERM01 DC    C'IHI0  I  SC=       '                                   00074001
+*                                                                       00075001
+MESS0    DC    AL1(L'MESS0T)                                            00076001
+         DC    AL1(0)                  FLAGS                            00077001
+MESS0T   DC    C'DATASET NUMBER OUT OF RANGE'                           00078001
+*                                                                       00079001
+MESS1    DC    AL1(L'MESS1T)                                            00080001
+         DC    AL1(FLAGIDS)            FLAGS                            00081001
+MESS1T   DC    C'DSN=       REAL NUMBER TO BE CONVERTED OUT OF INTEGER X00082001
+               RANGE'                                                   00083001
+*                                                                       00084001
+MESS2    DC    AL1(L'MESS2T)                                            00085001
+         DC    AL1(FLAGIDS)            FLAGS                            00086001
+MESS2T   DC    C'DSN=       INCOMPATIBLE ACTIONS ON DATASET'            00087001
+*                                                                       00088001
+MESS3    DC    AL1(L'MESS3T)                                            00089001
+         DC    AL1(FLAGIDS)            FLAGS                            00090001
+MESS3T   DC    C'DSN=       INPUT BEYOND LAST OUTPUT'                   00091001
+*                                                                       00092001
+MESS4    DC    AL1(L'MESS3T)                                            00093001
+         DC    AL1(0)                  FLAGS                            00094001
+MESS4T   DC    C'TOO MANY REPOSITIONINGS IN DATASETS. INTERNAL OVERFLOWX00095001
+               '                                                        00096001
+*                                                                       00097001
+MESS5    DC    AL1(L'MESS5T)                                            00098001
+         DC    AL1(FLAGIDS)            FLAGS                            00099001
+MESS5T   DC    C'DSN=       INPUT REQUEST BEYOND END OF DATASET'        00100001
+*                                                                       00101001
+MESS6    DC    AL1(L'MESS6T)                                            00102001
+         DC    AL1(FLAGIDS+FLAGMC)     FLAGS                            00103001
+MESS6T   DC    C'DSN=       EXPONENT PART OF INPUT NUMBER CONSISTS OF MX00104001
+               ORE THAN'                                                00105001
+         DC    AL1(L'MESS6T1)                                           00106001
+         DC    AL1(0)                  FLAGS                            00107001
+MESS6T1  DC    C'TWO SIGNIFICANT DIGITS'                                00108001
+*                                                                       00109001
+MESS7    DC    AL1(L'MESS7T)                                            00110001
+         DC    AL1(FLAGIDS+FLAGMC)     FLAGS                            00111001
+MESS7T   DC    C'DSN=       **NO CONTROL CHARACTER SPECIFIED IN RECORD C00112001
+               FORMAT OF '                                              00113001
+         DC    AL1(L'MESS7T1)                                           00114001
+         DC    AL1(0)                  FLAGS                            00115001
+MESS7T1  DC    C'DATASET. SPLITTING INTO SECTIONS IMPOSSIBLE'           00116001
+*                                                                       00117001
+MESS8    DC    AL1(L'MESS8T)                                            00118001
+         DC    AL1(FLAGIDS)            FLAGS                            00119001
+MESS8T   DC    C'DSN=       SOURCE IN PROCEDURE OUTSYMBOL DOES NOT MATCX00120001
+               H STRING'                                                00121001
+*                                                                       00122001
+MESS9    DC    AL1(L'MESS9T)                                            00123001
+         DC    AL1(FLAGIDS)            FLAGS                            00124001
+MESS9T   DC    C'DSN=       UNDEFINED FUNCTION NUMBER IN SYSACT PROCEDUX00125001
+               RE'                                                      00126001
+*                                                                       00127001
+MESS10   DC    AL1(L'MESS10T)                                           00128001
+         DC    AL1(FLAGIDS)            FLAGS                            00129001
+MESS10T  DC    C'DSN=       DATASET CLOSED'                             00130001
+*                                                                       00131001
+MESS11   DC    AL1(L'MESS11T)                                           00132001
+         DC    AL1(FLAGIDS)            FLAGS                            00133001
+MESS11T  DC    C'DSN=       DATASET OPEN'                               00134001
+*                                                                       00135001
+MESS12   DC    AL1(L'MESS12T)                                           00136001
+         DC    AL1(FLAGIDS)            FLAGS                            00137001
+MESS12T  DC    C'DSN=       QUANTITY IN SYSACT PROCEDURE MUST BE A VARIX00138001
+               ABLE'                                                    00139001
+*                                                                       00140001
+MESS13   DC    AL1(L'MESS13T)                                           00141001
+         DC    AL1(FLAGIDS)            FLAGS                            00142001
+MESS13T  DC    C'DSN=       QUANTITY IN SYSACT PROCEDURE OUT OF RANGE'  00143001
+*                                                                       00144001
+MESS14   DC    AL1(L'MESS14T)                                           00145001
+         DC    AL1(FLAGIDS)            FLAGS                            00146001
+MESS14T  DC    C'DSN=       BACKWARD REPOSITIONING NOT DEFINED'         00147001
+*                                                                       00148001
+MESS15   DC    AL1(L'MESS15T)                                           00149001
+         DC    AL1(0)                  FLAGS                            00150001
+MESS15T  DC    C'UPPER BOUND LESS THAN LOWER BOUND IN ARRAY DECLARATIONX00151001
+               '                                                        00152001
+*                                                                       00153001
+MESS16   DC    AL1(L'MESS16T)                                           00154001
+         DC    AL1(0)                  FLAGS                            00155001
+MESS16T  DC    C'VALUE OF SUBSCRIPT EXPRESSION NOT WITHIN DECLARED BOUNX00156001
+               DS'                                                      00157001
+*                                                                       00158001
+MESS17   DC    AL1(L'MESS17T)                                           00159001
+         DC    AL1(0)                  FLAGS                            00160001
+MESS17T  DC    C'ENDLESS LOOP IN FOR STATEMENT'                         00161001
+*                                                                       00162001
+MESS18   DC    AL1(L'MESS18T)                                           00163001
+         DC    AL1(0)                  FLAGS                            00164001
+MESS18T  DC    C'STORAGE REQUEST FOR ARRAY EXCEEDS LIMIT'               00165001
+*                                                                       00166001
+MESS19   DC    AL1(L'MESS19T)                                           00167001
+         DC    AL1(0)                  FLAGS                            00168001
+MESS19T  DC    C'UNEQUAL NUMBER OF DIMENSIONS FOR ACTUAL AND FORMAL PARC00169001
+               AMETER'                                                  00170001
+*                                                                       00171001
+MESS20   DC    AL1(L'MESS20T)                                           00172001
+         DC    AL1(0)                  FLAGS                            00173001
+MESS20T  DC    C'ACTUAL AND CORRESPONDING FORMAL PARAMETER OF DIFFERENTX00174001
+                TYPE OR KIND'                                           00175001
+*                                                                       00176001
+MESS21   DC    AL1(L'MESS21T)                                           00177001
+         DC    AL1(FLAGMC)             FLAGS                            00178001
+MESS21T  DC    C'UNEQUAL NUMBER OF PARAMETERS IN PROCEDURE DECLARATION X00179001
+               AND PROCEDURE'                                           00180001
+         DC    AL1(L'MESS21T1)                                          00181001
+         DC    AL1(0)                  FLAGS                            00182001
+MESS21T1 DC    C'STATEMENT/FUNCTION DESIGNATOR'                         00183001
+*                                                                       00184001
+MESS22   DC    AL1(L'MESS22T)                                           00185001
+         DC    AL1(0)                  FLAGS                            00186001
+MESS22T  DC    C'ASSIGNMENT TO FORMAL PARAMETER NOT POSSIBLE'           00187001
+*                                                                       00188001
+MESS23   DC    AL1(L'MESS23T)                                           00189001
+         DC    AL1(0)                  FLAGS                            00190001
+MESS23T  DC    C'ARGUMENT OF SQRT LESS THAN ZERO'                       00191001
+*                                                                       00192001
+MESS24   DC    AL1(L'MESS24T)                                           00193001
+         DC    AL1(0)                  FLAGS                            00194001
+MESS24T  DC    C'ARGUMENT OF EXP GREATER THAN 174.673'                  00195001
+*                                                                       00196001
+MESS25   DC    AL1(L'MESS25T)                                           00197001
+         DC    AL1(0)                  FLAGS                            00198001
+MESS25T  DC    C'ARGUMENT OF LN NOT GREATER THAN ZERO'                  00199001
+*                                                                       00200001
+MESS26   DC    AL1(L'MESS26T)                                           00201001
+         DC    AL1(0)                  FLAGS                            00202001
+MESS26T  DC    C'ABS VALUE OF ARGUMENT OF SIN OR COS NOT LESS THAN PI*2X00203001
+               **18'                                                    00204001
+*                                                                       00205001
+MESS27   DC    AL1(L'MESS27T)                                           00206001
+         DC    AL1(0)                  FLAGS                            00207001
+MESS27T  DC    C'ABS VALUE OF ARGUMENT OF SIN OR COS NOT LESS THAN PI*2X00208001
+               **50'                                                    00209001
+*                                                                       00210001
+MESS28   DC    AL1(L'MESS28T)                                           00211001
+         DC    AL1(FLAGIPS)            FLAGS                            00212001
+MESS28T  DC    C'PSW=                   FIXED POINT OVERFLOW INTERRUPT' 00213001
+*                                                                       00214001
+MESS29   DC    AL1(L'MESS29T)                                           00215001
+         DC    AL1(FLAGIPS)            FLAGS                            00216001
+MESS29T  DC    C'PSW=                   FLOATING POINT EXPONENT OVERFLOX00217001
+               W INTERRUPT'                                             00218001
+*                                                                       00219001
+MESS30   DC    AL1(L'MESS30T)                                           00220001
+         DC    AL1(FLAGIPS)            FLAGS                            00221001
+MESS30T  DC    C'PSW=                   DIVISION BY ZERO, FIXED POINT'  00222001
+*                                                                       00223001
+MESS31   DC    AL1(L'MESS31T)                                           00224001
+         DC    AL1(FLAGIPS)            FLAGS                            00225001
+MESS31T  DC    C'PSW=                   DIVISION BY ZERO, FLOATING POINX00226001
+               T'                                                       00227001
+*                                                                       00228001
+MESS32   DC    AL1(L'MESS32T)                                           00229001
+         DC    AL1(FLAGIDS)            FLAGS                            00230001
+MESS32T  DC    C'DSN=       UNRECOVERABLE I/O ERROR'                    00231001
+*                                                                       00232001
+MESS33   DC    AL1(L'MESS33T)                                           00233001
+         DC    AL1(FLAGIPS)            FLAGS                            00234001
+MESS33T  DC    C'PSW=                   PROGRAM INTERRUPT'              00235001
+*                                                                       00236001
+MESS34   DC    AL1(L'MESS34T)                                           00237001
+         DC    AL1(0)                  FLAGS                            00238001
+MESS34T  DC    C'VALUE OF SWITCH DESIGNATOR NOT DEFINED IN DECLARATION X00239001
+               OF SWITCH'                                               00240001
+*                                                                       00241001
+MESS35   DC    AL1(L'MESS35T)                                           00242001
+         DC    AL1(0)                  FLAGS                            00243001
+MESS35T  DC    C'BASE NOT GREATER THAN ZERO'                            00244001
+*                                                                       00245001
+MESS36   DC    AL1(L'MESS36T)                                           00246001
+         DC    AL1(FLAGMC)             FLAGS                            00247001
+MESS36T  DC    C'TOO MANY NESTED BLOCKS AND CALLS OF PROCEDURES, SWITCHC00248001
+               ES'                                                      00249001
+         DC    AL1(L'MESS36T1)                                          00250001
+         DC    AL1(0)                  FLAGS                            00251001
+MESS36T1 DC    C'AND PARAMETERS. INTERNAL OVERFLOW'                     00252001
+*                                                                       00253001
+MESS37   DC    AL1(L'MESS37T)                                           00254001
+         DC    AL1(FLAGIDS)            FLAGS                            00255001
+MESS37T  DC    C'DSN=       **BLOCKSIZE NOT A MULTIPLE OF LOGICAL RECORX00256001
+               D LENGTH'                                                00257001
+*                                                                       00258001
+MESS38   DC    AL1(L'MESS38T)                                           00259001
+         DC    AL1(FLAGIDS)            FLAGS                            00260001
+MESS38T  DC    C'DSN=       TOO LONG RECORD'                            00261001
+*                                                                       00262001
+MESS39   DC    AL1(L'MESS39T)                                           00263001
+         DC    AL1(0)                  FLAGS                            00264001
+MESS39T  DC    C'GET/PUT IDENTIFICATION OUT OF RANGE'                   00265001
+*                                                                       00266001
+MESS40   DC    AL1(L'MESS40T)                                           00267001
+         DC    AL1(0)                  FLAGS                            00268001
+MESS40T  DC    C'REAL NUMBER TO BE CONVERTED OUT OF INTEGER RANGE'      00269001
+*                                                                       00270001
+MESS41   DC    AL1(L'MESS41T)                                           00271001
+         DC    AL1(FLAGIDS)            FLAGS                            00272001
+MESS41T  DC    C'DSN=       DD CARD INCORRECT OR MISSING'               00273001
+*                                                                       00274001
+MESS42   DC    AL1(L'MESS42T)                                           00275001
+         DC    AL1(0)                  FLAGS                            00276001
+MESS42T  DC    C'INVALID OPTION PARAMETER'                              00277001
+*                                                                       00278001
+MESS43   DC    AL1(L'MESS43T)                                           00279001
+         DC    AL1(0)                  FLAGS                            00280001
+MESS43T  DC    C'ILLEGAL CALL OF GET/PUT OR LIST PROCEDURE'             00281001
+*                                                                       00282001
+         END                                                            00283001

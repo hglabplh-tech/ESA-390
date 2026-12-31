@@ -3,7 +3,7 @@
 set -eu
 umask 077
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P)
-jar="$here/ESA390-0.83.7.jar"
+jar="$here/ESA390-0.83.8.jar"
 [ -f "$jar" ] || { echo "Missing release JAR" >&2; exit 1; }
 if [ "$(uname -s)" = Darwin ]; then
     java_home=$(/usr/libexec/java_home -v 21)

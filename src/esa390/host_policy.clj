@@ -11,7 +11,7 @@
 (defn ^{:static true :edit "2026-12-29"} command?
   "Recognize only HOST administration, leaving other CP and CMS operands alone."
   [line]
-  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+(?:QUERY\s+HOST|HOST\s+(?:UPLOAD|DOWNLOAD|DIR|EXISTS)))(?:\s|$)" (s/trim line))))
+  (boolean (re-find #"(?i)^(?:(?:DEFINE|SET|QUERY|DELETE)\s+HOST|(?:GRANT|REVOKE)\s+\S+\s+(?:QUERY\s+HOST|HOST\s+(?:UPLOAD|DOWNLOAD|DIR|EXISTS|SCHEME48)))(?:\s|$)" (s/trim line))))
 
 
 (defn- ^{:static true :edit "2026-12-29"} check
@@ -154,6 +154,16 @@
         (update-in members (if grant? conj disj) uid)))))
 
 
+(defn scheme-trusted?
+  "Apply live account overrides before the legacy launcher defaults."
+  [db uid]
+  (let [account (get-in db [:users uid])]
+    (and account
+         (if (contains? account :scheme48-trusted)
+           (true? (:scheme48-trusted account))
+           (boolean (some #(= uid (s/upper-case (s/trim %)))
+                          (s/split (or (System/getenv "ESA390_S48_USERS") "MAIN") #",")))))))
+
 (defn ^{:static true :edit "2026-12-29"} execute
   "Return the proposed directory and response. The caller owns authorization, locking and commit."
   [base db line]
@@ -166,6 +176,15 @@
     (check (map? policy) "Missing HOST policy. Start this release once.")
     (check (command? line) "Unknown HOST command")
     (cond
+      (or (and (= verb "QUERY") (= side "SCHEME48"))
+          (and (#{"GRANT" "REVOKE"} verb) (= side "HOST") (= id "SCHEME48")))
+      (let [uid (if (= verb "QUERY") id who)]
+        (check (and (= 4 (count words)) (get-in db [:users uid])
+                    (not (#{"SYSLOG" "EPROP"} uid)))
+               "Expected an existing user for HOST SCHEME48")
+        (let [next (if (= verb "QUERY") db
+                     (assoc-in db [:users uid :scheme48-trusted] (= verb "GRANT")))]
+          [next (str "HOST SCHEME48 " uid (if (scheme-trusted? next uid) " TRUSTED" " DENIED"))]))
       (and (#{"GRANT" "REVOKE"} verb) (= side "QUERY"))
       (do (check (and (= 4 (count words)) (= id "HOST") (get-in db [:users who])
                       (not (#{"MAIN" "OPERATOR" "SYSLOG" "EPROP"} who))) "Expected ordinary user and QUERY HOST")

@@ -1411,7 +1411,7 @@ LOGINPANEL PREVIEW SITE A1
 MSG OPERATOR SET LOGIN SCREEN TO SITE PANEL A1
 ```
 
-Open a new VM guest window to verify the result. CP stores a snapshot across restarts for all subsequent VM guest windows. Existing windows keep their current screen. Repeat preview and publication after each edit. The separate second-stage TSO sign-on, password dialogs and host console are outside this setting. To restore the packaged `CMS/VMLOGIN.PANEL`, issue the following command.
+Open a new VM guest window to verify the result. CP stores a snapshot across restarts for all subsequent VM guest windows. Existing windows keep their current screen. Repeat preview and publication after each edit. The separate second-stage TSO sign-on, password dialogs and host console are outside this setting. To restore the packaged `CMS/panels/VMLOGIN.PANEL`, issue the following command.
 
 ```text
 MSG OPERATOR SET LOGIN SCREEN TO DEFAULT

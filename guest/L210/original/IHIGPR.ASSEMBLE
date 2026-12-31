@@ -1,0 +1,906 @@
+GPR      TITLE 'IHIGPRTN, PUT/GET, ALGOL F LIB'                         00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*                                                                       00008001
+*        ACTION OF PUT -                                                00009001
+*        TRANSFER DATA INDICATED BY A LIST PROCEDURE, WHICH IS THE      00010001
+*        SECOND PARAMETER IN PUT, TO AN I/O BUFFER IN BINARY FORM       00011001
+*        WRITE A RECORD, V-FORM, TO A DASD DATASET WITH A               00012001
+*        DDNAME OF SYSUT2. ENTER REPOSITIONING INFORMATION IN           00013001
+*        NOTTAB                                                         00014001
+*                                                                       00015001
+*        ACTION OF GET -                                                00016001
+*        RETRIEVE INFORMATION AFTER REPOSITIONING OF DATASET            00017001
+*        STORED BY PUT AND ASSIGN DATA TO IDENTIFIER IN LIST            00018001
+*        PROCEDURE                                                      00019001
+*                                                                       00020001
+*        ENTRY POINTS -                                                 00021001
+*        IHIGPRPT - FROM GENERATED OBJECT MODULE                        00022001
+*                   DATA PASSED BY NAME                                 00023001
+*                   LA   R1,PARMLIST                                    00024001
+*                   BALR R14,R15                                        00025001
+*                                                                       00026001
+*        IHIGPROT - FROM IHIFSA                                         00027001
+*                   PROCEDURE IS ACTUAL PARAMETER OF LIST DATA          00028001
+*                   PASSED BY NAME R15 POINTS TO A THUNK FIELD          00029001
+*                                                                       00030001
+*        IHIGPRGT - FROM GENERATED OBJECT MODULE                        00031001
+*                   DATA PASSED BY NAME                                 00032001
+*                   LA   R1,PARMLIST                                    00033001
+*                   BALR R14,R15                                        00034001
+*                                                                       00035001
+*        IHIGPRIT - FROM IHIFSA                                         00036001
+*                   PROCEDURE IS ACTUAL PARAMETER OF LIST DATA          00037001
+*                   PASSED BY NAME R15 POINTS TO A THUNK FIELD          00038001
+*                                                                       00039001
+*        IHIGPRCL - FROM IHIIOR - CLOSE DATASET                         00040001
+*                   NO DATA PASSED                                      00041001
+*                   BALR R14,R15                                        00042001
+*                                                                       00043001
+*        INPUT -                                                        00044001
+*        GET READS A RECORD STORED PREVIOUSLY BY PUT, DATA IN           00045001
+*        BINARY FORM                                                    00046001
+*                                                                       00047001
+*        OUTPUT - STORES DATA IN BINARY FORM                            00048001
+*                                                                       00049001
+*        EXTERNAL ROUTINES -                                            00050001
+*        IHIIOR - CONVERT REAL TO INTEGER - ENTRY NOTTAB - SYNAD        00051001
+*                                                                       00052001
+*        EXITS - NORMAL -                                               00053001
+*                FOR ROUTINE PUT AND GET RELOAD REGISTERS AND BR14      00054001
+*                FOR PROCEDURE OUTPUT AND INPUT SEE BELOW               00055001
+*              - ERROR -                                                00056001
+*                NO.10 DATASET CLOSED                                   00057001
+*                NO.14 BACK WARD REPOSITIONING NOT DEFINED              00058001
+*                NO.20 ACTUAL AND FORMAL PARAMETER OF DIFFERENT TYPE    00059001
+*                NO.21 NUMBER OF PARAMETERS DOES NOT CORRESPOND         00060001
+*                NO.36 TOO MANY NESTED BLOCKS PROCEDURES AND PARAMETERS 00061001
+*                NO.38 GET/PUT BUFFER OVERFLOW                          00062001
+*                NO.39 GET/PUT IDENTIFICATION OUT OF RANGE              00063001
+*                NO.41 DDCARD INCORRECT OR MISSING                      00064001
+*                NO.43 RECURSIVELY TRY OF PUT/GET OR OUTPUT/INPUT       00065001
+*        ACTION - BRANCH TO IHIFSA                                      00066001
+*                 LA  R13,IHIFSA                                        00067001
+*                 B   FSAERR+XX*4(R13)  XX ERROR NO                     00068001
+*                                                                       00069001
+*        TABLES/WORKAREAS - N/A                                         00070001
+*                                                                       00071001
+*        ATTRIBUTES - SERIALLY REUSABLE                                 00072001
+*                                                                       00073001
+*        NOTES -                                                        00074001
+*        THE LIST PROCEDURE HAS ONE FORMAL PARAMETER WHICH IS A         00075001
+*        PROCEDURE AND WHICH ONLY IS DECLARED AND HAS NO                00076001
+*        PROCEDURE BODY IN THE ALGOL PROGRAM, AT ACTUAL POSITION        00077001
+*        THIS IS OUTPUT RESP. INPUT ADDR OF PUT/GET FIELD IN            00078001
+*        DSTAB LOADED TO R5 R6=16 IS KEPT THROUGH THE                   00079001
+*        MODULE IN ORDER TO ADDR THIS FIELD                             00080001
+*                                                                       00081001
+IHIGPRTN CSECT                                                          00082001
+*                                                                       00083001
+         ENTRY IHIGPRPT                                                 00084001
+         ENTRY IHIGPROT                                                 00085001
+         ENTRY IHIGPRGT                                                 00086001
+         ENTRY IHIGPRIT                                                 00087001
+         ENTRY IHIGPROP                                                 00088001
+         ENTRY IHIGPRCL                                                 00089001
+*                                                                       00090001
+*        FLOATING POINT REGISTER                                        00091001
+*                                                                       00092001
+FPR0     EQU   0                                                        00093001
+*                                                                       00094001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00095001
+*                                                                       00096001
+*                                      DISPLACEMENT FOR                 00097001
+CI       EQU   0                       IHIIORCI                         00098001
+CL       EQU   4                       IHIIORCL                         00099001
+EV       EQU   8                       IHIIOREV                         00100001
+NX       EQU   12                      IHIIORNX                         00101001
+OP       EQU   16                      IHIIOROP                         00102001
+OQ       EQU   20                      IHIIOROQ                         00103001
+EN       EQU   24                      IHIIOREN                         00104001
+GP       EQU   28                      IHIIORGP                         00105001
+ER       EQU   32                      IHIIORER                         00106001
+*                                                                       00107001
+*        PUT/GET FLAGS                                                  00108001
+*                                                                       00109001
+PG0      EQU   X'80'                                                    00110001
+PG1      EQU   X'40'                                                    00111001
+*                                                                       00112001
+         USING IHIGPRPT,R15                                             00113001
+*                                                                       00114001
+IHIGPRPT IHIENTRY 'IHIGPRPT LEVEL 2.1 &SYSDATE &SYSTIME'                00115001
+*                                                                       00116001
+         ST    R13,SAVEPG+4            SAVE REGISTER INTERNALLY         00117001
+         LA    R13,SAVEPG                                               00118001
+*                                                                       00119001
+         SAVE  (14,12)                                                  00120001
+*                                                                       00121001
+         DROP  R15                                                      00122001
+         LR    R7,R15                                                   00123001
+         USING IHIGPRPT,R7                                              00124001
+         ST    R13,SAVEPUT+4                                            00125001
+         L     R12,SAVEPG+4            ADDR OF FSA                      00126001
+         LA    R13,SAVEPUT                                              00127001
+         L     R5,ADSTAB(R12)          FIRST ENTRY IN DSTAB IS APGCF    00128001
+         L     R5,0(,R5)               ADDR OF PGCF IN R5               00129001
+         LA    R6,16                   SET DSN NUMBER TO 16 FOR SYSUT2  00130001
+         USING PGCF,R5                                                  00131001
+         TM    RECPG,X'01'             TEST IF RECURSIVELY              00132001
+         BO    ERROR43                 YES                              00133001
+         OI    RECPG,X'01'             SET FLAG BIT                     00134001
+         TM    PG,PG0                  DATASET OPEN ?                   00135001
+         BZ    PUT1                    DATASET NOT OPEN                 00136001
+*                                      DATASET WAS OPEN                 00137001
+         L     R8,ADCB                 LOAD REGISTER FOR ADDRESSING     00138001
+         USING IHADCB,R8               DCB AND DECB                     00139001
+         TM    PG,PG1                  TEST LAST PROCEDURE              00140001
+         BO    PUT2                    LAST PROCEDURE WAS GET           00141001
+*                                                                       00142001
+         CHECK DECB                    CHECK THE PREVIOUS WRITE         00143001
+*                                                                       00144001
+         NOTE  (R8)                                                     00145001
+*                                                                       00146001
+         LA    R5,4(,R5)                                                00147001
+         L     R15,IORLST(R12)                                          00148001
+         L     R15,EN(,R15)            R15 -> IHIIOREN                  00149001
+         BALR  R14,R15                 CLEAR NOTTAB                     00150001
+         SH    R5,=H'4'                                                 00151001
+         B     PUT3                                                     00152001
+*                                                                       00153001
+PUT2     L     R2,NOTEADR              LAST PROCEDURE WAS GET           00154001
+         LA    R2,1(,R2)               INCREASE NOTEADR BY ONE          00155001
+         ST    R2,NOTEADR                                               00156001
+         LR    R1,R8                                                    00157001
+*                                                                       00158001
+         POINT (1),NOTEADR             REPOSITION DATASET FOR WRITE     00159001
+*                                                                       00160001
+         NI    PG,X'BF'                PG1=0 INDICATE PUT IS EXECUTED   00161001
+         B     PUT3                                                     00162001
+*                                                                       00163001
+PUT1     L     R15,AOPENPG             CALL FOR ROUTINE OPEN DATASET    00164001
+         BALR  R14,R15                                                  00165001
+         L     R8,ADCB                                                  00166001
+*                                                                       00167001
+*        EVALUATE IDENTIFICATION NUMBER FIRST PARAMETER                 00168001
+*                                                                       00169001
+PUT3     L     R1,SAVEPG+24            GET CALLERS R1                   00170001
+         ICM   R2,B'1111',0(R1)        CONVERSION IS NECESSARY ?        00171001
+         BP    PUT4                    NO CONVERSION                    00172001
+         TM    OPTSW(R12),X'20'        CONVERSION TO INTEGER NECS       00173001
+         BO    PUT31                   SHORT PRECISION                  00174001
+         LD    FPR0,0(,R2)             PARAMETER TO FPR0                00175001
+         B     PUT31A                                                   00176001
+*                                                                       00177001
+PUT31    LE    FPR0,0(,R2)                                              00178001
+PUT31A   L     R15,IORLST(R12)                                          00179001
+         L     R15,CI(R15)             R15 -> IHIIORCI                  00180001
+         BALR  R14,R15                 CALL CONVERSION ROUTINE          00181001
+         B     PUT4A                                                    00182001
+*                                                                       00183001
+PUT4     L     R0,0(,R2)               PARAMETER TO R0                  00184001
+PUT4A    LTR   R0,R0                                                    00185001
+         BM    ERROR39                                                  00186001
+         C     R0,TWOP16               TWOP16= 2**16                    00187001
+         BNL   ERROR39                                                  00188001
+*                                      GET/PUT IDENTIFICATION WITHIN    00189001
+*                                      RANGE                            00190001
+         STH   R0,S                    STORE IDENTIFICATION IN PGCF     00191001
+*                                                                       00192001
+*        TEST IF S ALREADY USED AS IDENTIFICATION NUMBER                00193001
+*                                                                       00194001
+         L     R9,ANOTTAB(R12)                                          00195001
+         LR    R10,R9                                                   00196001
+PUTNOT   LA    R10,8(,R10)                                              00197001
+         C     R10,0(,R9)                                               00198001
+         BE    PUT41                   NO ENTRY WITH S FOUND            00199001
+         LR    R2,R6                                                    00200001
+         CH    R2,0(,R10)                                               00201001
+         BNE   PUTNOT                                                   00202001
+         CLC   S(2),2(R10)                                              00203001
+         BNE   PUTNOT                                                   00204001
+         MVI   0(R10),X'80'            AN ENTRY FOR S IN NOTTAB         00205001
+*                                      INSERT INVALID FLAG              00206001
+PUT41    L     R4,BB                                                    00207001
+         LA    R4,12(,R4)              INSERT CORRECT CHAR POINTER      00208001
+         ST    R4,R                                                     00209001
+         MVI   TYP,0                   CLEAR TYP                        00210001
+*                                                                       00211001
+         SAVE  (14,12)                 PUT'S REGISTER SAVED IN SAVEPUT  00212001
+*                                                                       00213001
+         L     R13,SAVEPUT+4           RESTORE PROGRAMS REGISTER        00214001
+         LM    R14,R12,12(R13)                                          00215001
+         L     R8,4(,R1)               ADDR TO LIST                     00216001
+*                                      PROCEDURE IN R8                  00217001
+         USING IHIGPRPT,R15                                             00218001
+         L     R13,SAVEPG+4                                             00219001
+         DROP  R15                                                      00220001
+         CNOP  0,4                                                      00221001
+         BAL   R15,PROLOG(R13)                                          00222001
+*                                                                       00223001
+         DC    A(THUNKOUT)                                              00224001
+         DC    X'8880'                 TYPE INFORMATION FOR STAND PROC  00225001
+         DC    H'1'                                                     00226001
+*                                                                       00227001
+         USING *,R15                                                    00228001
+         LA    R13,SAVEPUT                                              00229001
+         DROP  R15                                                      00230001
+         LM    R14,R12,12(R13)         RELOAD PUT'S REGISTER            00231001
+         L     R4,R                    RECORD POINTER TO R4             00232001
+         S     R4,BB                   R-BB                             00233001
+         L     R3,BB                   BUFFER BEGIN                     00234001
+         STH   R4,0(,R3)               BLOCK LENGTH TO BUFFER           00235001
+         SH    R4,=H'4'                R-BB-4                           00236001
+         LA    R3,4(,R3)                                                00237001
+         STH   R4,0(,R3)               RECORD LENGTH OT RECORD IN BUFF  00238001
+         MVC   4(2,R3),S               STORE S IN RECORD                00239001
+         MVC   6(1,R3),TYP                                              00240001
+         L     R3,BB                   BUFFER BEGIN                     00241001
+         MVI   RECPG,0                 CLEAR FLAG BIT                   00242001
+*                                                                       00243001
+         WRITE DECB,SF,(R8),(R3),MF=E        WRITE BUFFER               00244001
+*                                                                       00245001
+         L     R13,SAVEPUT+4                                            00246001
+         LM    R14,R12,12(R13)                                          00247001
+         USING IHIGPRPT,R15                                             00248001
+         L     R13,SAVEPG+4                                             00249001
+         BR    R14                                                      00250001
+*                                                                       00251001
+SAVEPUT  DC    18F'0'                                                   00252001
+*                                                                       00253001
+         DROP  R15                                                      00254001
+*                                                                       00255001
+*********************************************************************** 00256001
+*                                                                       00257001
+*        IHIGPROT - OUTPUT IS ACTUAL PROCEDURE TO LIST                  00258001
+*        EVALUATED BY THUNKOUT                                          00259001
+*                                                                       00260001
+*********************************************************************** 00261001
+*                                                                       00262001
+*        REGISTER CONTENTS ON ENTRY POINT IHIGPROT                      00263001
+*                                                                       00264001
+*        R13                           -> FSA                           00265001
+*        R15                           -> A THUNKFIELD                  00266001
+*        R8                            -> ENTRY POINT                   00267001
+*                                                                       00268001
+*        REGISTER CONTENTS ON ENTRY POINT OUTPUTTH OUTPUT BUFFER        00269001
+*                                                                       00270001
+*        R15                           -> OUTPUTTH                      00271001
+*        R8                            -> VALUE TO BE TRANSFERED TO     00272001
+*                                         OTHER GENERAL REG             00273001
+         CNOP  0,8                                                      00274001
+         USING IHIGPROT,R8                                              00275001
+*                                                                       00276001
+IHIGPROT IHIENTRY 'IHIGPROT LEVEL 2.1 &SYSDATE &SYSTIME',REG=R8         00277001
+*                                                                       00278001
+         ST    R13,SAVEOI+4                                             00279001
+         LA    R13,SAVEOI                                               00280001
+*                                                                       00281001
+         SAVE  (14,12)                                                  00282001
+*                                                                       00283001
+         ST    R13,SAVOUTP+4                                            00284001
+         DROP  R8                                                       00285001
+         LR    R7,R8                   FIXED STORAGE AREA ON ENTRY      00286001
+         USING IHIGPROT,R7                                              00287001
+         ST    R13,SAVOUTP+4                                            00288001
+         L     R12,SAVEOI+4            R12 -> FSA                       00289001
+         LA    R13,SAVOUTP                                              00290001
+         L     R5,ADSTAB(R12)                                           00291001
+         L     R5,0(,R5)               R5 -> PGCF                       00292001
+         LA    R6,16                   SET DSNR TO 16 FOR SYSUT2        00293001
+         USING PGCF,R5                 FOR DSECT ADDRESSING             00294001
+         TM    RECOI,X'01'             TEST IF RECURSIVELY              00295001
+         BO    ERROR43                 YES                              00296001
+         OI    RECOI,X'01'             SET FLAG BIT                     00297001
+         CLI   7(R15),X'01'            TEST NUMBER OF PARAMETER         00298001
+         BNE   ERROR21                                                  00299001
+         TM    5(R15),X'03'            TEST TYP INFORMATION ABOUT FIRST 00300001
+         BZ    ERROR20                 PARAMETER                        00301001
+         TM    5(R15),X'04'            TEST IF ARRAY                    00302001
+         BO    ERROR20                 ARRAY                            00303001
+         TM    5(R15),X'C0'                                             00304001
+         BZ    OUTPUT01                NO                               00305001
+         TM    5(R15),X'40'                                             00306001
+         BZ    ERROR20                 STANDARD PROC IDENTIFIER         00307001
+         TM    4(R15),X'C0'                                             00308001
+         BM    OUTPUT01                                                 00309001
+         BZ    OUTPUT01                                                 00310001
+         MVI   PARTST,X'01'            SET BIT FOR LATER TEST           00311001
+OUTPUT01 TM    TYP,X'FF'               TEST TYP FIELD IN PGCF           00312001
+         BZ    OUTPUT1                 NO TYP INFORMATION IN PGCF       00313001
+         MVC   TYPC(1),5(R15)          PGCF CONTAIN TYP INFORMATION     00314001
+         NI    TYPC,X'03'                                               00315001
+         CLC   TYP(1),TYPC                                              00316001
+         BNE   ERROR20                                                  00317001
+         B     OUTPUT2                                                  00318001
+*                                                                       00319001
+OUTPUT1  MVC   TYP(1),5(R15)                                            00320001
+         NI    TYP,X'03'                                                00321001
+*                                                                       00322001
+OUTPUT2  MVC   ADRTHUNK(4),0(R15)                                       00323001
+*                                                                       00324001
+         SAVE  (14,12)                 SAVE OUTPUT'S REGISTER IN        00325001
+*                                      SAVEOUTP                         00326001
+         L     R13,SAVOUTP+4           RESTORE CALLING ROUTINES REGS    00327001
+         LM    R14,R12,12(R13)                                          00328001
+*                                                                       00329001
+*********************************************************************** 00330001
+*                                                                       00331001
+*        LINKING TO ROUTINE CALLING ACTUAL PARAMETER                    00332001
+*                                                                       00333001
+         USING IHIGPROT,R8                                              00334001
+         L     R13,SAVEOI+4                                             00335001
+         CNOP  2,4                                                      00336001
+         MVC   *+12(2),8(R10)          MOVE PROGRAM BLOCK NUMBER        00337001
+         BAL   R15,CAP1GP                                               00338001
+         DROP  R8                                                       00339001
+         USING *,R15                                                    00340001
+*                                                                       00341001
+         DC    H'0'                                                     00342001
+         DC    H'0'                                                     00343001
+         NOP   0                                                        00344001
+*                                                                       00345001
+OUTPUTTH LA    R13,SAVOUTP                                              00346001
+         DROP  R15                                                      00347001
+         LM    R14,R7,12(R13)          RESTORE OUTPUT'S REGISTER        00348001
+         LM    R9,R12,56(R13)          EXCEPT R8                        00349001
+         B     OUTPUTAA                BRANCH OVER SAVEAREA             00350001
+*                                                                       00351001
+SAVOUTP  DC    18F'0'                                                   00352001
+*                                                                       00353001
+*********************************************************************** 00354001
+*                                                                       00355001
+OUTPUTAA TM    PARTST,X'01'                                             00356001
+         BZ    OUTPUT25                                                 00357001
+         LA    R2,FCTVALST(R12)                                         00358001
+         CR    R2,R8                                                    00359001
+         BNE   ERROR20                                                  00360001
+         MVI   PARTST,X'00'                                             00361001
+OUTPUT25 SR    R9,R9                                                    00362001
+         TM    TYP,X'03'                                                00363001
+         BM    OUTPUT3                                                  00364001
+         LA    R9,1(,R9)               BOOLEAN VALUE                    00365001
+         B     OUTPUT5                                                  00366001
+*                                                                       00367001
+OUTPUT3  TM    TYP,X'01'                                                00368001
+         BZ    OUTPUT4                                                  00369001
+OUTPUT3A LA    R9,4(,R9)               INTEGER VALUE                    00370001
+         B     OUTPUT5                                                  00371001
+*                                                                       00372001
+OUTPUT4  TM    OPTSW(R12),X'20'        REAL VALUE TEST IF LONG/SHORT    00373001
+         BO    OUTPUT3A                SHORT                            00374001
+         LA    R9,8(,R9)               LONG                             00375001
+*                                                                       00376001
+OUTPUT5  L     R4,R                    INSERT VALUE TO RECORD BUFFER    00377001
+         LR    R2,R4                                                    00378001
+         AR    R2,R9                                                    00379001
+         C     R2,BE                                                    00380001
+         BH    ERROR38                                                  00381001
+OUTPUT51 BCTR  R9,0                                                     00382001
+         EX    R9,OUTINMOV                                              00383001
+         LA    R9,1(,R9)                                                00384001
+         AR    R4,R9                   INCREASE CHARACTER POINTER       00385001
+         ST    R4,R                                                     00386001
+         MVI   RECOI,X'00'             CLEAR FLAG BIT                   00387001
+         L     R13,SAVOUTP+4           RESTORE CALLING ROUTINES REGS    00388001
+         LM    R14,R12,12(R13)                                          00389001
+         USING IHIGPROT,R8                                              00390001
+         L     R13,SAVEOI+4                                             00391001
+         DROP  R8                                                       00392001
+         B     8(,R15)                                                  00393001
+*                                                                       00394001
+*        THUNK OUT                                                      00395001
+*                                                                       00396001
+*        LIST PROCEDURE INVOKE CALL ACTUAL PARAMETER IN IHIFSA          00397001
+*        AND THIS CALL THUNKOUT, WHICH ASSIGNS OUTPUT AS ACTUAL         00398001
+*        PROCEDURE TO LIST                                              00399001
+*                                                                       00400001
+PBT      EQU   11                      REGISTER                         00401001
+LAT      EQU   12                                                       00402001
+FSB      EQU   13                      ADDRESS OF FIXED STORAGE AREA    00403001
+*                                                                       00404001
+*        DISPLACEMENT IN FSA                                            00405001
+*                                                                       00406001
+         CNOP  2,4                                                      00407001
+THUNKOUT BALR  R15,0                                                    00408001
+         L     R8,8(,R15)                                               00409001
+         B     12(R15)                                                  00410001
+*                                                                       00411001
+         DC    A(IHIGPROT)             INFORMATION CHARACTERISE OUTPUT  00412001
+*                                                                       00413001
+         MVI   PROLPBN(FSB),X'00'                                       00414001
+         STM   PBT,LAT,PROLREG(FSB)                                     00415001
+         B     CAP2(0,FSB)                                              00416001
+*                                                                       00417001
+*********************************************************************** 00418001
+*                                                                       00419001
+*        IHIGPRGT - GET ROUTINE                                         00420001
+*                                                                       00421001
+*********************************************************************** 00422001
+*                                                                       00423001
+*        REGISTER CONTENTS ON ENTRY POINT IHIGPRGT                      00424001
+*                                                                       00425001
+*        R15                           -> ENTRY POINT                   00426001
+*        R14                           -> RETURN                        00427001
+*        R13                           -> SAVE AREA IN FSA              00428001
+*        R1                            -> PARAMETER LIST                00429001
+*                                                                       00430001
+         USING *,R15                                                    00431001
+*                                                                       00432001
+IHIGPRGT IHIENTRY 'IHIGPRGT LEVEL 2.1 &SYSDATE &SYSTIME'                00433001
+*                                                                       00434001
+         ST    R13,SAVEPG+4                                             00435001
+         LA    R13,SAVEPG                                               00436001
+*                                                                       00437001
+         SAVE  (14,12)                                                  00438001
+*                                                                       00439001
+         DROP  R15                                                      00440001
+         LR    R7,R15                                                   00441001
+         USING IHIGPRGT,R7                                              00442001
+         L     R12,SAVEPG+4            ADDR OF FIXED ST AREA            00443001
+         ST    R13,SAVEGET+4                                            00444001
+         LA    R13,SAVEGET                                              00445001
+         L     R5,ADSTAB(R12)          FIRST ENTRY IN DSTAB IS APGCF    00446001
+         L     R5,0(,R5)               R5 -> PGCF TO                    00447001
+         LA    R6,16                   SET DSNR TO 16 FOR SYSUT2        00448001
+         USING PGCF,R5                                                  00449001
+         TM    RECPG,X'01'             TEST IF RECURSIVELY              00450001
+         BO    ERROR43                 YES                              00451001
+         OI    RECPG,X'01'             SET FLAG BIT                     00452001
+         TM    PG,PG0                  DATASET OPEN ?                   00453001
+         BZ    ERROR10                 DATASET NOT OPEN                 00454001
+         L     R8,ADCB                 LOAD REGISTER FOR ADDRESSING     00455001
+         USING IHADCB,R8               DCB AND DECB                     00456001
+         TM    PG,PG1                  TEST LAST PROCEDURE              00457001
+         BO    GET1                    LAST PROCEDURE WAS GET           00458001
+*                                                                       00459001
+         CHECK DECB                    CHECK THE PREVIOUS WRITE         00460001
+*                                                                       00461001
+         NOTE  (R8)                                                     00462001
+*                                                                       00463001
+         ST    R1,NOTEADR              INFORMATION ABOUT THE LAST       00464001
+*                                      RECORD WRITTEN TO PGCF TO        00465001
+*                                      HAVE FOR A LATER PUT             00466001
+*                                      WHERE TO CONTINUE DATASET        00467001
+         OI    PG,PG1                  PG1=1 INDICATING GET IS EXECUTED 00468001
+         LA    R5,4(,R5)                                                00469001
+         L     R15,IORLST(R12)                                          00470001
+         L     R15,EN(R15)             R15 -> IHIIOREN                  00471001
+         BALR  R14,R15                 CLEAR NOTTAB                     00472001
+         SH    R5,=H'4'                RESTORE PGCF ADDR                00473001
+*                                                                       00474001
+*        EVALUATE IDENTIFICATION NUMBER FIRST PARAMETER                 00475001
+*                                                                       00476001
+GET1     L     R1,SAVEPG+24            GET CALLERS R1                   00477001
+         ICM   R2,B'1111',0(R1)        CONVERSION REQUIRED ?            00478001
+         BP    GET2                    NO CONVERSION                    00479001
+         TM    OPTSW(R12),X'20'        CONVERSION TO INTEGER NECESSARY? 00480001
+         BO    GET11                   SHORT PROCSISION                 00481001
+         LD    FPR0,0(,R2)             LONG                             00482001
+         B     GET11A                  PARAMETER TO FPR0                00483001
+*                                                                       00484001
+GET11    LE    FPR0,0(,R2)                                              00485001
+GET11A   L     R15,IORLST(R12)                                          00486001
+         L     R15,CI(R15)                                              00487001
+         BALR  R14,R15                 CALL CONVERSION ROUTINE          00488001
+         B     GET2A                                                    00489001
+*                                                                       00490001
+GET2     L     R0,0(,R2)                                                00491001
+GET2A    LTR   R0,R0                   IDENTIFICATION NUMBERS IN R0     00492001
+         BM    ERROR39                                                  00493001
+         C     R0,TWOP16                                                00494001
+         BNL   ERROR39                                                  00495001
+         STH   R0,S                    GET/PUT IDENT WITHIN RANGE       00496001
+         L     R4,BB                                                    00497001
+         LA    R4,12(,R4)              INSERT CORRECT CHARACTER POINTER 00498001
+         ST    R4,R                                                     00499001
+*                                                                       00500001
+*        EXAMINE NOTTAB TO FIND AN ENTRY FOR S                          00501001
+*                                                                       00502001
+GET12    L     R9,ANOTTAB(R12)         R9 -> NOTTAB                     00503001
+         LR    R10,R9                  COPY TO R10                      00504001
+GET3     LA    R10,8(,R10)             INCR ADDR BY RIGHT               00505001
+         C     R10,0(,R9)              COMPARE WITH NXE                 00506001
+         BE    ERROR14                 NO ENTRY FOR S FIND IN NOTTAB    00507001
+         LR    R2,R6                   DATASET NUMBER TO R2             00508001
+         CH    R2,0(,R10)              DATASET NUMBER = 16 ?            00509001
+         BNE   GET3                    DATASET NUMBER ¬= 16 LOOP        00510001
+         CLC   S(2),2(R10)             S IS EQUAL IN NOTTABENTRY ?      00511001
+         BNE   GET3                    NO, NEXT ENTRY IN NOTTAB         00512001
+*                                      FOUND AN ENTRY IN NOTTAB FOR S   00513001
+         LA    R0,4(,R10)              ADDR OF NOTE INFORMATION         00514001
+         LR    R1,R8                   DCB ADDR TO R1                   00515001
+*                                                                       00516001
+         POINT (1),(0)                                                  00517001
+*                                                                       00518001
+         L     R3,BB                                                    00519001
+*                                                                       00520001
+         READ  DECB,SF,(R8),(R3),MF=E  READ A BLOCK TO BUFFER           00521001
+*                                                                       00522001
+         CHECK DECB                    CHECK THIS READ                  00523001
+*                                                                       00524001
+         CLC   8(2,R3),S               TEST IDENTIFICATION NUMBER       00525001
+         BNE   ERROR14                                                  00526001
+         MVC   TYP(1),10(R3)           TYP INFORMATION TO PGCF          00527001
+         AH    R3,0(,R3)               BB+BL                            00528001
+         ST    R3,RE                   EFFECTIVE END OF RECORD CURRENT  00529001
+         L     R1,SAVEPG+24                                             00530001
+         L     R13,SAVEGET+4           RESTORE PROGRAMS REGISTER        00531001
+         LM    R14,R12,12(R13)                                          00532001
+         L     R8,4(,R1)               ADDR OF LIST PROCEDURE           00533001
+         USING IHIGPRGT,R15                                             00534001
+         L     R13,SAVEPG+4                                             00535001
+         DROP  R15                                                      00536001
+         CNOP  0,4                                                      00537001
+         BAL   R15,PROLOG(R13)                                          00538001
+*                                                                       00539001
+         DC    A(THUNKIN)                                               00540001
+         DC    X'8880'                 TYP INFORMATION FOR STANDARD     00541001
+*                                      PROCEDURE                        00542001
+         DC    H'1'                                                     00543001
+*                                                                       00544001
+         USING *,R15                                                    00545001
+         LA    R13,SAVEPG                                               00546001
+         LM    R14,R12,12(R13)                                          00547001
+         USING IHIGPRGT,R15                                             00548001
+         L     R13,SAVEPG+4                                             00549001
+         MVI   RECPG,X'00'             CLEAR FLAG BIT                   00550001
+         BR    R14                                                      00551001
+*                                                                       00552001
+SAVEGET  DC    18F'0'                                                   00553001
+         DROP  R15                                                      00554001
+*                                                                       00555001
+*********************************************************************** 00556001
+*                                                                       00557001
+*        IHIGPRIT - INPUT IS ACTUAL PROCEDURE TO LIST                   00558001
+*        EVALUATED BY THUNKIN                                           00559001
+*                                                                       00560001
+*********************************************************************** 00561001
+*                                                                       00562001
+*        REGISTER CONTENTS ON ENTRY POINT IHIGPRIT                      00563001
+*                                                                       00564001
+*        R13                           R13 -> FSA                       00565001
+*        R8                            R8 -> ENTRY POINT IHIGPRIT       00566001
+*        R15                           R15 -> A THUNKFIELD              00567001
+*                                                                       00568001
+*        REGISTER CONTENTS ON ENTRY POINT INPUTTH                       00569001
+*                                                                       00570001
+*        R15                           -> INPUTTH                       00571001
+*        R8                            -> PARAMETER WHERE TO            00572001
+*                                         STORE VALUE FROM BUFFER       00573001
+         USING IHIGPRIT,R8                                              00574001
+*                                                                       00575001
+IHIGPRIT IHIENTRY 'IHIGPRIT LEVEL 2.1 &SYSDATE &SYSTIME',REG=R8         00576001
+*                                                                       00577001
+         ST    R13,SAVEOI+4                                             00578001
+         LA    R13,SAVEOI                                               00579001
+*                                                                       00580001
+         SAVE  (14,12)                                                  00581001
+*                                                                       00582001
+         ST    R13,SAVEIN+4                                             00583001
+         LR    R7,R8                   FIXED STORAGE AREA ON ENTRY      00584001
+         DROP  R8                                                       00585001
+         USING IHIGPRIT,R7                                              00586001
+         L     R12,SAVEOI+4                                             00587001
+         LA    R13,SAVEIN                                               00588001
+         L     R5,ADSTAB(R12)                                           00589001
+         L     R5,0(,R5)               R5 -> PGCF                       00590001
+         LA    R6,16                   DSNR = 16 FOR SYSUT2             00591001
+         USING PGCF,R5                 DSECT ADDRESSABILITY             00592001
+         TM    RECOI,X'01'             TEST IF RECURSIVELY              00593001
+         BO    ERROR43                 YES                              00594001
+         OI    RECOI,X'01'             SET FLAG BIT                     00595001
+         CLI   7(R15),X'01'            TEST NUMBER OF PARAMETERS        00596001
+         BNE   ERROR21                 NUMBER DOES NOT CORRESPOND       00597001
+*                                      BETWEEN DECLARATION AND CALL     00598001
+         TM    4(R15),X'08'            ASSIGNMENT POSSIBLE ?            00599001
+         BO    ERROR20                                                  00600001
+         MVC   TYPC(1),5(R15)                                           00601001
+         NI    TYPC,X'03'                                               00602001
+         CLC   TYP(1),TYPC                                              00603001
+         BNE   ERROR20                 PGCF                             00604001
+*                                                                       00605001
+*********************************************************************** 00606001
+*                                                                       00607001
+*        LINKING TO ROUTINE CALLING ACTUAL PARAMETER                    00608001
+*                                                                       00609001
+         SAVE  (14,12)                 SAVE REGISTER IN SAVEIN          00610001
+*                                                                       00611001
+         L     R13,SAVEIN+4                                             00612001
+         MVC   ADRTHUNK(4),0(R15)                                       00613001
+         LM    R14,R12,12(R13)         RESTORE PROGRAMS REGISTER        00614001
+         USING IHIGPRIT,R8                                              00615001
+         L     R13,SAVEOI+4                                             00616001
+         CNOP  2,4                                                      00617001
+         MVC   *+12(2),8(R10)          MOVE PROGRAM BLOCK NUMBER        00618001
+         BAL   R15,CAP1GP                                               00619001
+         DROP  R8                                                       00620001
+         USING *,R15                                                    00621001
+*                                                                       00622001
+         DC    H'0'                                                     00623001
+         DC    H'0'                                                     00624001
+         NOP   0                                                        00625001
+*                                                                       00626001
+INPUTTH  LA    R13,SAVEIN                                               00627001
+         DROP  R15                                                      00628001
+         LM    R14,R7,12(R13)          RESTORE INPUT'S REGISTER EXCEPT  00629001
+         LM    R9,R12,56(R13)          R8                               00630001
+         B     INPUTTAA                BRANCH OVER SAVEAREA             00631001
+*                                                                       00632001
+SAVEIN   DC    18F'0'                                                   00633001
+*                                                                       00634001
+*  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  00635001
+*                                                                       00636001
+INPUTTAA L     R3,BB                                                    00637001
+         AH    R3,0(,R3)                                                00638001
+         C     R3,R                                                     00639001
+         BNH   ERROR38                 BUFFER OVERFLOW                  00640001
+         SR    R9,R9                                                    00641001
+         TM    TYP,X'03'                                                00642001
+         BM    INPUT1                                                   00643001
+         LA    R9,1(,R9)               BOOLEAN VALUE                    00644001
+         B     INPUT3                                                   00645001
+*                                                                       00646001
+INPUT1   TM    TYP,X'01'                                                00647001
+         BZ    INPUT2                                                   00648001
+INPUT1AA LA    R9,4(,R9)               INTEGER VALUE                    00649001
+         B     INPUT3                                                   00650001
+*                                                                       00651001
+INPUT2   TM    OPTSW(R12),X'20'        REAL VALUE TEST IF LONG/SHORT    00652001
+         BO    INPUT1AA                SHORT                            00653001
+         LA    R9,8(,R9)               LONG                             00654001
+*                                                                       00655001
+INPUT3   L     R4,R                                                     00656001
+INPUT31  BCTR  R9,0                                                     00657001
+         EX    R9,INOUTMOV                                              00658001
+         LA    R9,1(,R9)                                                00659001
+         AR    R4,R9                   INCREASE CHARACTER POINTER       00660001
+         ST    R4,R                                                     00661001
+         MVI   RECOI,0                 CLEAR FLAG BIT                   00662001
+         L     R13,SAVEIN+4                                             00663001
+         LM    R14,R12,12(R13)                                          00664001
+         USING IHIGPRIT,R8                                              00665001
+         L     R13,SAVEOI+4                                             00666001
+         DROP  R8                                                       00667001
+         B     8(,R15)                                                  00668001
+*                                                                       00669001
+*        THUNK IN                                                       00670001
+*                                                                       00671001
+*        LIST PROCEDURE INVOKE CALL ACTUAL PARAMETER IN IHGFSA          00672001
+*        AND THIS CALL THUNKIN, WHICH ASSIGN INPUT AS ACTUAL            00673001
+*        PROCEDURE TO LIST                                              00674001
+*                                                                       00675001
+         CNOP  2,4                                                      00676001
+THUNKIN  BALR  R15,0                                                    00677001
+         L     R8,8(,R15)                                               00678001
+         B     12(,R15)                                                 00679001
+*                                                                       00680001
+         DC    A(IHIGPRIT)             INFORMATION CHARACTERISE OUTPUT  00681001
+*                                                                       00682001
+         MVI   PROLPBN(FSB),X'00'                                       00683001
+         STM   PBT,LAT,PROLREG(FSB)                                     00684001
+         B     CAP2(,FSB)                                               00685001
+*                                                                       00686001
+*        OPEN DATASET SYSUT2                                            00687001
+*                                                                       00688001
+*        RESERVE MAIN FOR ONE DCB AND ONE DECB, ONE I/O BUFFER          00689001
+*        AND FOR NOTTAB IF NOT CREATED BEFORE                           00690001
+*                                                                       00691001
+IHIGPROP SAVE  (14,12),,'IHIGPROP LEVEL 2.1 &SYSDATE &SYSTIME'          00692001
+*                                                                       00693001
+         LR    R7,R15                                                   00694001
+         USING IHIGPROP,R7                                              00695001
+         USING IHADCB,R8                                                00696001
+         ST    R13,SAVEOP+4                                             00697001
+         LA    R13,SAVEOP                                               00698001
+         LA    R2,IHIGPRCL                                              00699001
+         L     R9,IORLST(R12)                                           00700001
+         L     R9,GP(,R9)                                               00701001
+         ST    R2,0(,R9)                                                00702001
+         ICM   R2,B'1111',ANOTTAB(R12)  NOTTAB ALREADY GETMAINED ?      00703001
+         BP    OPGP1                   YES, BRANCH                      00704001
+         LA    R0,1024                                                  00705001
+*                                                                       00706001
+         GETMAIN R,LV=(0)              GET AREA FOR NOTTAB              00707001
+*                                                                       00708001
+         ST    R1,ANOTTAB(R12)         SAVE GETMAINED AREA ADDR         00709001
+         LR    R2,R1                   ANOTTAB TO R2                    00710001
+         LR    R9,R1                   ANOTTAB TO R9                    00711001
+         LA    R9,8(,R9)                                                00712001
+         ST    R9,0(,R2)               STORE POINTER NXE IN NOTTAB      00713001
+         LA    R9,1016(,R9)                                             00714001
+         ST    R9,4(,R2)               STORE POINTER NXEF IN NOTTAB     00715001
+*                                                                       00716001
+OPGP1    LA    R0,DCBAREAL             GET AREA FOR DCB AND DECB        00717001
+*                                                                       00718001
+         GETMAIN R,LV=(0)                                               00719001
+*                                                                       00720001
+         ST    R1,ADCB                                                  00721001
+         LR    R8,R1                                                    00722001
+*                                                                       00723001
+*        TRANSFER DCBMODEL                                              00724001
+*                                                                       00725001
+         MVC   0(DCBMODLN,R8),DCBMODEL                                  00726001
+         L     R1,IORLST(,R12)          INSERT SYNAD                    00727001
+         L     R1,ER(,R1)               ADDR TO                         00728001
+         ST    R1,DCBSYNAD              IHIIORER                        00729001
+*                                                                       00730001
+         OPEN  ((R8),(OUTIN))           OPEN DATASET                    00731001
+*                                                                       00732001
+         TM    DCBOFLGS,DCBOFOPN        OPEN SUCCESSFUL ?               00733001
+         BO    OPGP2                    YES, BRANCH                     00734001
+         LR    R13,R12                  OPEN FAILED                     00735001
+         B     FSAERR+41*4(R12)                                         00736001
+*                                                                       00737001
+OPGP2    L     R0,BE                    BE=BUFFER LENGTH                00738001
+*                                                                       00739001
+         GETMAIN R,LV=(0)               GET AREA FOR RECORD BUFFER      00740001
+*                                                                       00741001
+         ST    R1,BB                                                    00742001
+         A     R1,BE                    BB+BE TO BE                     00743001
+         ST    R1,BE                    BE DEFINE BUFFER END            00744001
+         OI    PG,PG0                   PG0=1 DATASET OPEN              00745001
+         L     R13,SAVEOP+4                                             00746001
+*                                                                       00747001
+         RETURN (14,12)                                                 00748001
+*                                                                       00749001
+*        OPEN EXIT ROUTINE                                              00750001
+*                                                                       00751001
+IHIGPRDX LH    R2,DCBBLKSI             DCBBLKSI = 0 ?                   00752001
+         LTR   R2,R2                                                    00753001
+         BZ    EXIT1                   BLKSIZE = 0                      00754001
+         ST    R2,BE                   BLKSIZE NOT ZERO                 00755001
+         B     EXIT1+8                                                  00756001
+*                                                                       00757001
+EXIT1    L     R2,BE                   BE=2048 TO BLKSIZE               00758001
+         STH   R2,DCBBLKSI                                              00759001
+*                                                                       00760001
+         RETURN                                                         00761001
+*                                                                       00762001
+*        CLOSE DATASET SYSUT2                                           00763001
+*                                                                       00764001
+*        RELEASE DCB, DECB AND I/O BUFFER                               00765001
+*        CALLED FROM IHGIOR - CLOSEPE                                   00766001
+*                                                                       00767001
+IHIGPRCL SAVE  (14,12),,'IHIGPRCL LEVEL 2.1 &SYSDATE &SYSTIME'          00768001
+*                                                                       00769001
+         LR    R7,R15                                                   00770001
+         USING IHIGPRCL,R7                                              00771001
+         ST    R13,SAVEOP+4                                             00772001
+         LA    R13,SAVEOP                                               00773001
+         L     R5,ADSTAB(,R12)                                          00774001
+         L     R5,0(,R5)                                                00775001
+         LA    R6,16                                                    00776001
+         L     R8,ADCB                                                  00777001
+*                                                                       00778001
+         CLOSE ((R8))                                                   00779001
+*                                                                       00780001
+         L     R1,BB                   BUFFER BEGIN ADDR TO R1          00781001
+         L     R0,BE                                                    00782001
+         SR    R0,R1                   BUFFER LENGTH TO R0              00783001
+*                                                                       00784001
+*        FREEMAIN FOR RECORD BUFFER                                     00785001
+*                                                                       00786001
+         FREEMAIN  R,LV=(0),A=(1)                                       00787001
+*                                                                       00788001
+*        FREEMAIN FOR DCB AND DECB                                      00789001
+*                                                                       00790001
+         FREEMAIN  R,LV=DCBAREAL,A=ADCB                                 00791001
+*                                                                       00792001
+         L     R13,SAVEOP+4                                             00793001
+*                                                                       00794001
+         RETURN (14,12)                                                 00795001
+*                                                                       00796001
+RECPG    DC    X'00'                                                    00797001
+RECOI    DC    X'00'                                                    00798001
+TYPC     DC    X'00'                                                    00799001
+PARTST   DC    X'00'                                                    00800001
+SAVEPG   DC    18F'0'                                                   00801001
+SAVEOI   DC    18F'0'                                                   00802001
+SAVEOP   DC    18F'0'                                                   00803001
+*                                                                       00804001
+DCBMODEL DCB   DSORG=PS,MACRF=(RP,WP),DDNAME=SYSUT2,RECFM=V,NCP=1,     X00805001
+               EXLST=ADCBEXIT                                           00806001
+DCBMODLN EQU   *-DCBMODEL              L'DCB                            00807001
+*                                                                       00808001
+         DC    0F'0'                                                    00809001
+ADCBEXIT DC    X'85'                                                    00810001
+         DC    AL3(IHIGPRDX)                                            00811001
+*                                                                       00812001
+*        EXTERNAL ADDRESSES                                             00813001
+*                                                                       00814001
+AOPENPG  DC    A(IHIGPROP)                                              00815001
+*                                                                       00816001
+*  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  00817001
+*                                                                    *  00818001
+*        THIS ROUTINE IS USED INSTEAD OF CAP1 IN FSA                 *  00819001
+*                                                                    *  00820001
+*  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  *  00821001
+*                                                                       00822001
+CAP1GP   BALR  R8,0                                                     00823001
+         USING *,R8                                                     00824001
+         L     R3,RASPT(FSB)                                            00825001
+         LA    R3,8(R3)                                                 00826001
+         C     R3,RASPB(FSB)                                            00827001
+         BNL   ERROR36                 RASOVERFLOW                      00828001
+         ST    R10,0(,R3)                                               00829001
+         ST    R15,4(,R3)                                               00830001
+         ST    R3,RASPT(FSB)                                            00831001
+         L     R8,ADRTHUNK                                              00832001
+         DROP  R8                                                       00833001
+         BR    R8                      TO THUNK ROUTINE                 00834001
+*                                                                       00835001
+TWOP16   DC    F'65536'                2**16                            00836001
+ADRTHUNK DC    A(0)                                                     00837001
+*                                                                       00838001
+         LTORG                                                          00839001
+*                                                                       00840001
+OUTINMOV MVC   0(1,R4),0(R8)                                            00841001
+INOUTMOV MVC   0(1,R8),0(R4)                                            00842001
+*                                      DATASET CLOSED                   00843001
+ERROR10  LR    R13,R12                 ADDR OF FSA TO R13               00844001
+         B     FSAERR+10*4(R12)                                         00845001
+*                                                                       00846001
+ERROR14  LR    R13,R12                 ADDR OF FSA TO R13               00847001
+*                                      NO ENTRY IN NOTTAB IE BACK-      00848001
+         B     FSAERR+14*4(R12)        WARD REPOSITIONING NOT DEFINED   00849001
+*                                                                       00850001
+ERROR20  LR    R13,R12                 ADDR OF FSA TO R13               00851001
+*                                      DIFFERENT TYPE OR KIND OF        00852001
+         B     FSAERR+20*4(R12)        PARAMETER AT ACTUAL AND FORMAL   00853001
+*                                                                       00854001
+ERROR21  LR    R13,R12                 ADDR OF FSA TO R13               00855001
+*                                      NUMBER OF PARAMETERS DOES NOT    00856001
+         B     FSAERR+21*4(R12)        CORRESPOND BETWEEN DECLARATION   00857001
+*                                      AND CALL                         00858001
+*                                      TOO MANY NESTED BLOCKS, PROCS    00859001
+ERROR36  LR    R13,R12                 AND PARAMETER CALLS. INTERNAL    00860001
+         B     FSAERR+36*4(R12)        (RETURN ADDRESS STACK) OVERFLOW  00861001
+*                                                                       00862001
+ERROR38  LR    R13,R12                 ADDR OF FSA TO R13               00863001
+         B     FSAERR+38*4(R12)        GET/PUT BUFFER OVERFLOW          00864001
+*                                                                       00865001
+ERROR39  LR    R13,R12                 ADDRESS OF FSA TO R13            00866001
+*                                      GET/PUT IDENTIFICATION OUT OF    00867001
+         B     FSAERR+39*4(R12)        RANGE                            00868001
+*                                                                       00869001
+*                                                                       00870001
+ERROR43  LR    R13,R12                 RECURSIVELY USE OF PUT/GET       00871001
+         B     FSAERR+43*4(R12)        OUTPUT/INPUT                     00872001
+*                                                                       00873001
+PGCF     DSECT                                                          00874001
+ADCB     DS    A                                                        00875001
+R        DS    A                                                        00876001
+RE       DS    A                                                        00877001
+BB       DS    A                                                        00878001
+BE       DS    A                                                        00879001
+NOTEADR  DS    A                                                        00880001
+S        DS    H                                                        00881001
+TYP      DS    C                                                        00882001
+PG       DS    C                                                        00883001
+*                                                                       00884001
+*        MAP DCB                                                        00885001
+*                                                                       00886001
+         PRINT NOGEN                                                    00887001
+*                                                                       00888001
+         DCBD  DSORG=BS,DEVD=(DA)                                       00889001
+*                                                                       00890001
+         PRINT GEN                                                      00891001
+*                                                                       00892001
+*        MAP DECB                                                       00893001
+*                                                                       00894001
+         READ  DECB,SF,MF=L                                             00895001
+*                                                                       00896001
+DCBAREAL EQU   *-IHADCB                 L'I/O CONTROL BLOCKS            00897001
+*                                                                       00898001
+FSAAREA  DSECT                                                          00899001
+         COPY  FSAREA                                                   00900001
+*                                                                       00901001
+*        REGISTER EQUATES                                               00902001
+*                                                                       00903001
+         IEZREGS                                                        00904001
+*                                                                       00905001
+         END                                                            00906001

@@ -1,0 +1,100 @@
+QRT      TITLE 'IHISSQRT, SQUARE ROOT, SHORT PRECISION, ALGOL F LIB'    00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        WRITE X = M*16**(2P-Q), M MANTISSA, Q=0 OR 1                   00008001
+*        THEN SQRT(X) = SQRT(M*16**-Q)*16**P                            00009001
+*                                                                       00010001
+*        ENTRY POINT -                                                  00011001
+*        IHISSQ - SQRT FUNCTION, SHORT                                  00012001
+*                 LA   R1,PARMLIST                                      00013001
+*                 BALR R14,R15                                          00014001
+*                 DATA PASSED BY NAME                                   00015001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00016001
+*                                                                       00017001
+*        INPUT - N/A                                                    00018001
+*                                                                       00019001
+*        OUTPUT - N/A                                                   00020001
+*                                                                       00021001
+*        EXTERNAL ROUTINES - N/A                                        00022001
+*                                                                       00023001
+*        EXIT - NORMAL -                                                00024001
+*        RETURN VIA R14, RESULT IN FPR0                                 00025001
+*                                                                       00026001
+*        EXIT - ERROR -                                                 00027001
+*        IF ARGUMENT NEGATIVE GOTO ERROR ROUTINE VIA                    00028001
+*        B   FSAERR+23*4(R13)                                           00029001
+*                                                                       00030001
+*        TABLES/WORKAREAS - N/A                                         00031001
+*                                                                       00032001
+IHISSQRT CSECT                                                          00033001
+*                                                                       00034001
+         ENTRY IHISSQ                                                   00035001
+*                                                                       00036001
+FPR0     EQU   0                       RESULT REGISTER                  00037001
+FPR2     EQU   2                       SCRATCH REGISTERS                00038001
+FPR4     EQU   4                                                        00039001
+*                                                                       00040001
+IHISSQ   SAVE  (14,12),,'IHISSQRT LEVEL 2.1 &SYSDATE &SYSTIME'          00041001
+*                                                                       00042001
+         USING IHISSQRT,R15                                             00043001
+         L     R1,0(,R1)                                                00044001
+         L     R0,0(,R1)               OBTAIN ARGUMENT                  00045001
+         LE    FPR4,0(,R1)                                              00046001
+         LTR   R0,R0                                                    00047001
+         BZ    ZRANS                   ARG IS 0, RESULT IS 0            00048001
+         BM    ERROR                   NEGATIVE ARG, ERROR              00049001
+         AL    R0,BIAS                 ADD X'41' TO CHAR                00050001
+         SRDL  R0,25                                                    00051001
+         SLL   R0,24                   CHAR OF RESULT IS READY          00052001
+         LR    R14,R0                  KEEP IT IN R14                   00053001
+         LTR   R1,R1                   SIGN BIT OF R1 = 1-Q             00054001
+         BM    LABAA                                                    00055001
+         A     R14,FOUR                Q=1,ADD 4 (B31) TO R14 FOR INDEX 00056001
+LABAA    SRL   R1,3                    SCALE 1+M (Q=0) OR M (Q=1) TO B3 00057001
+         A     R1,C(R14)               OBTAIN FIRST APPROXIMATION BY    00058001
+*                                      A HYPERBOLIC FIT OF THE          00059001
+         L     R0,B(R14)               RESPECTIVE INTERVAL              00060001
+         DR    R0,R1                   Q=1, INTERPRET M AS M/16 (B-1)   00061001
+         A     R1,A(R14)                                                00062001
+         AR    R1,R14                  ADD ON CHAR TO COMPLETE FIRST    00063001
+         ST    R1,BUFF                 APPROXIMATION                    00064001
+         LER   FPR0,FPR4               GIVE 2 PASSES OF NEWTON-RAPHSON  00065001
+         DE    FPR0,BUFF               ITERATION                        00066001
+         AE    FPR0,BUFF                                                00067001
+         HER   FPR0,FPR0                                                00068001
+         DER   FPR4,FPR0                                                00069001
+         SER   FPR4,FPR0               Y2 =(Y1+X/Y1)/2 = (X/Y1-Y1)/2+Y1 00070001
+         HER   FPR4,FPR4               USE THE LATTER TO PROTECT        00071001
+         AER   FPR0,FPR4               LAST DIGIT                       00072001
+*                                                                       00073001
+FIN      RETURN (14,12)                RESTORE REGS AND RETURN          00074001
+*                                                                       00075001
+ZRANS    SER   FPR0,FPR0                                                00076001
+         B     FIN                                                      00077001
+*                                                                       00078001
+ERROR    SLL   R0,1                                                     00079001
+         LTR   R0,R0                   NEGATIVE ZERO ?                  00080001
+         BZ    ZRANS                                                    00081001
+         B     FSAERR+23*4(R13)        NEGATIVE PARAMETER               00082001
+*                                                                       00083001
+FSAERR   EQU   X'1CC'                                                   00084001
+*                                                                       00085001
+BUFF     DC    F'0'                                                     00086001
+BIAS     DC    X'41000000'                                              00087001
+FOUR     DC    F'4'                                                     00088001
+A        DC    X'01CE9FE0'             1.8071270   A0 (B7)              00089001
+         DC    X'006DC57C'             0.4287950   A1 (B7) MINUS 4(B31) 00090001
+B        DC    X'FFE6C37D'            -1.5772732   B0 (B11)             00091001
+         DC    X'FFFA82EB'            -0.0214398   B1 (B7)              00092001
+C        DC    X'FF44546F'             0.95418214  C0 (B3) MINUS 1(B3)  00093001
+         DC    X'0E0A7419'             0.0548470   C1 (B-1)             00094001
+*                                                                       00095001
+*        REGISTER EQUATES                                               00096001
+*                                                                       00097001
+         IEZREGS                                                        00098001
+*                                                                       00099001
+         END                                                            00100001

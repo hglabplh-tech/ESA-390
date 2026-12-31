@@ -6,13 +6,13 @@
 
 (defn ^{:static true :edit "2026-12-21"} template
   "Reads the editable teaching-system login definition packaged with the VM."
-  [] (assets/text "CMS/VMLOGIN.PANEL"))
+  [] (assets/text "CMS/panels/VMLOGIN.PANEL"))
 
 
 (defn ^{:static true :edit "2026-12-21"} panel
   "Accepts only two input fields and rejects executable bindings or password transformations."
   [source]
-  (let [{:keys [fields bindings]} (ps/parse-source (or source (template)))
+  (let [{:keys [fields bindings clock]} (ps/parse-source (or source (template)))
         inputs (into {} (for [f fields :when (:input f)] [(:id f) f]))
         u (inputs "USER") p (inputs "PASS")]
     (ps/check (and (empty? bindings) (= #{"USER" "PASS"} (set (keys inputs)))
@@ -20,7 +20,11 @@
                    (<= 12 (:width p) 54) (not (get (:xa p) 227))
                    (every? #(and (empty? (:text %)) (not (:numeric %))) [u p]))
               "Require FIELD USER width 8 CURSOR and FIELD PASS width 12-54 HIDDEN")
-    (let [built (ps/build fields)]
+    ;; Preserve older custom layouts that already use the clock area.
+    (let [built (if (or (some? clock) (some #(= "HOSTCLOCK" (:id %)) fields))
+                  (ps/build fields)
+                  (try (ps/build (conj fields ps/clock-field))
+                       (catch clojure.lang.ExceptionInfo _ (ps/build fields))))]
       (update (assoc built :vm-login true) :inputs #(hash-map :user (% "USER") :pass (% "PASS"))))))
 
 

@@ -1,0 +1,1897 @@
+--- a/IHIERM.ASSEMBLE
++++ b/IHIERM.ASSEMBLE
+@@ -73,210 +73,210 @@
+ *                                                                       00073001
+ IHIERM01 DC    C'IHI0  I  SC=       '                                   00074001
+ *                                                                       00075001
+-MESS0    DC    AL1(L'MESS0T)                                            00076001
++MESS0    DC    AL1(27)                                                  00076001
+          DC    AL1(0)                  FLAGS                            00077001
+ MESS0T   DC    C'DATASET NUMBER OUT OF RANGE'                           00078001
+ *                                                                       00079001
+-MESS1    DC    AL1(L'MESS1T)                                            00080001
++MESS1    DC    AL1(59)                                                  00080001
+          DC    AL1(FLAGIDS)            FLAGS                            00081001
+ MESS1T   DC    C'DSN=       REAL NUMBER TO BE CONVERTED OUT OF INTEGER X00082001
+                RANGE'                                                   00083001
+ *                                                                       00084001
+-MESS2    DC    AL1(L'MESS2T)                                            00085001
++MESS2    DC    AL1(42)                                                  00085001
+          DC    AL1(FLAGIDS)            FLAGS                            00086001
+ MESS2T   DC    C'DSN=       INCOMPATIBLE ACTIONS ON DATASET'            00087001
+ *                                                                       00088001
+-MESS3    DC    AL1(L'MESS3T)                                            00089001
++MESS3    DC    AL1(35)                                                  00089001
+          DC    AL1(FLAGIDS)            FLAGS                            00090001
+ MESS3T   DC    C'DSN=       INPUT BEYOND LAST OUTPUT'                   00091001
+ *                                                                       00092001
+-MESS4    DC    AL1(L'MESS3T)                                            00093001
++MESS4    DC    AL1(35)                                                  00093001
+          DC    AL1(0)                  FLAGS                            00094001
+ MESS4T   DC    C'TOO MANY REPOSITIONINGS IN DATASETS. INTERNAL OVERFLOWX00095001
+                '                                                        00096001
+ *                                                                       00097001
+-MESS5    DC    AL1(L'MESS5T)                                            00098001
++MESS5    DC    AL1(46)                                                  00098001
+          DC    AL1(FLAGIDS)            FLAGS                            00099001
+ MESS5T   DC    C'DSN=       INPUT REQUEST BEYOND END OF DATASET'        00100001
+ *                                                                       00101001
+-MESS6    DC    AL1(L'MESS6T)                                            00102001
++MESS6    DC    AL1(62)                                                  00102001
+          DC    AL1(FLAGIDS+FLAGMC)     FLAGS                            00103001
+ MESS6T   DC    C'DSN=       EXPONENT PART OF INPUT NUMBER CONSISTS OF MX00104001
+                ORE THAN'                                                00105001
+-         DC    AL1(L'MESS6T1)                                           00106001
++         DC    AL1(22)                                                  00106001
+          DC    AL1(0)                  FLAGS                            00107001
+ MESS6T1  DC    C'TWO SIGNIFICANT DIGITS'                                00108001
+ *                                                                       00109001
+-MESS7    DC    AL1(L'MESS7T)                                            00110001
++MESS7    DC    AL1(64)                                                  00110001
+          DC    AL1(FLAGIDS+FLAGMC)     FLAGS                            00111001
+ MESS7T   DC    C'DSN=       **NO CONTROL CHARACTER SPECIFIED IN RECORD C00112001
+                FORMAT OF '                                              00113001
+-         DC    AL1(L'MESS7T1)                                           00114001
++         DC    AL1(43)                                                  00114001
+          DC    AL1(0)                  FLAGS                            00115001
+ MESS7T1  DC    C'DATASET. SPLITTING INTO SECTIONS IMPOSSIBLE'           00116001
+ *                                                                       00117001
+-MESS8    DC    AL1(L'MESS8T)                                            00118001
++MESS8    DC    AL1(62)                                                  00118001
+          DC    AL1(FLAGIDS)            FLAGS                            00119001
+ MESS8T   DC    C'DSN=       SOURCE IN PROCEDURE OUTSYMBOL DOES NOT MATCX00120001
+                H STRING'                                                00121001
+ *                                                                       00122001
+-MESS9    DC    AL1(L'MESS9T)                                            00123001
++MESS9    DC    AL1(56)                                                  00123001
+          DC    AL1(FLAGIDS)            FLAGS                            00124001
+ MESS9T   DC    C'DSN=       UNDEFINED FUNCTION NUMBER IN SYSACT PROCEDUX00125001
+                RE'                                                      00126001
+ *                                                                       00127001
+-MESS10   DC    AL1(L'MESS10T)                                           00128001
++MESS10   DC    AL1(25)                                                  00128001
+          DC    AL1(FLAGIDS)            FLAGS                            00129001
+ MESS10T  DC    C'DSN=       DATASET CLOSED'                             00130001
+ *                                                                       00131001
+-MESS11   DC    AL1(L'MESS11T)                                           00132001
++MESS11   DC    AL1(23)                                                  00132001
+          DC    AL1(FLAGIDS)            FLAGS                            00133001
+ MESS11T  DC    C'DSN=       DATASET OPEN'                               00134001
+ *                                                                       00135001
+-MESS12   DC    AL1(L'MESS12T)                                           00136001
++MESS12   DC    AL1(58)                                                  00136001
+          DC    AL1(FLAGIDS)            FLAGS                            00137001
+ MESS12T  DC    C'DSN=       QUANTITY IN SYSACT PROCEDURE MUST BE A VARIX00138001
+                ABLE'                                                    00139001
+ *                                                                       00140001
+-MESS13   DC    AL1(L'MESS13T)                                           00141001
++MESS13   DC    AL1(52)                                                  00141001
+          DC    AL1(FLAGIDS)            FLAGS                            00142001
+ MESS13T  DC    C'DSN=       QUANTITY IN SYSACT PROCEDURE OUT OF RANGE'  00143001
+ *                                                                       00144001
+-MESS14   DC    AL1(L'MESS14T)                                           00145001
++MESS14   DC    AL1(45)                                                  00145001
+          DC    AL1(FLAGIDS)            FLAGS                            00146001
+ MESS14T  DC    C'DSN=       BACKWARD REPOSITIONING NOT DEFINED'         00147001
+ *                                                                       00148001
+-MESS15   DC    AL1(L'MESS15T)                                           00149001
++MESS15   DC    AL1(54)                                                  00149001
+          DC    AL1(0)                  FLAGS                            00150001
+ MESS15T  DC    C'UPPER BOUND LESS THAN LOWER BOUND IN ARRAY DECLARATIONX00151001
+                '                                                        00152001
+ *                                                                       00153001
+-MESS16   DC    AL1(L'MESS16T)                                           00154001
++MESS16   DC    AL1(56)                                                  00154001
+          DC    AL1(0)                  FLAGS                            00155001
+ MESS16T  DC    C'VALUE OF SUBSCRIPT EXPRESSION NOT WITHIN DECLARED BOUNX00156001
+                DS'                                                      00157001
+ *                                                                       00158001
+-MESS17   DC    AL1(L'MESS17T)                                           00159001
++MESS17   DC    AL1(29)                                                  00159001
+          DC    AL1(0)                  FLAGS                            00160001
+ MESS17T  DC    C'ENDLESS LOOP IN FOR STATEMENT'                         00161001
+ *                                                                       00162001
+-MESS18   DC    AL1(L'MESS18T)                                           00163001
++MESS18   DC    AL1(39)                                                  00163001
+          DC    AL1(0)                  FLAGS                            00164001
+ MESS18T  DC    C'STORAGE REQUEST FOR ARRAY EXCEEDS LIMIT'               00165001
+ *                                                                       00166001
+-MESS19   DC    AL1(L'MESS19T)                                           00167001
++MESS19   DC    AL1(60)                                                  00167001
+          DC    AL1(0)                  FLAGS                            00168001
+ MESS19T  DC    C'UNEQUAL NUMBER OF DIMENSIONS FOR ACTUAL AND FORMAL PARC00169001
+                AMETER'                                                  00170001
+ *                                                                       00171001
+-MESS20   DC    AL1(L'MESS20T)                                           00172001
++MESS20   DC    AL1(67)                                                  00172001
+          DC    AL1(0)                  FLAGS                            00173001
+ MESS20T  DC    C'ACTUAL AND CORRESPONDING FORMAL PARAMETER OF DIFFERENTX00174001
+                 TYPE OR KIND'                                           00175001
+ *                                                                       00176001
+-MESS21   DC    AL1(L'MESS21T)                                           00177001
++MESS21   DC    AL1(67)                                                  00177001
+          DC    AL1(FLAGMC)             FLAGS                            00178001
+ MESS21T  DC    C'UNEQUAL NUMBER OF PARAMETERS IN PROCEDURE DECLARATION X00179001
+                AND PROCEDURE'                                           00180001
+-         DC    AL1(L'MESS21T1)                                          00181001
++         DC    AL1(29)                                                  00181001
+          DC    AL1(0)                  FLAGS                            00182001
+ MESS21T1 DC    C'STATEMENT/FUNCTION DESIGNATOR'                         00183001
+ *                                                                       00184001
+-MESS22   DC    AL1(L'MESS22T)                                           00185001
++MESS22   DC    AL1(43)                                                  00185001
+          DC    AL1(0)                  FLAGS                            00186001
+ MESS22T  DC    C'ASSIGNMENT TO FORMAL PARAMETER NOT POSSIBLE'           00187001
+ *                                                                       00188001
+-MESS23   DC    AL1(L'MESS23T)                                           00189001
++MESS23   DC    AL1(31)                                                  00189001
+          DC    AL1(0)                  FLAGS                            00190001
+ MESS23T  DC    C'ARGUMENT OF SQRT LESS THAN ZERO'                       00191001
+ *                                                                       00192001
+-MESS24   DC    AL1(L'MESS24T)                                           00193001
++MESS24   DC    AL1(36)                                                  00193001
+          DC    AL1(0)                  FLAGS                            00194001
+ MESS24T  DC    C'ARGUMENT OF EXP GREATER THAN 174.673'                  00195001
+ *                                                                       00196001
+-MESS25   DC    AL1(L'MESS25T)                                           00197001
++MESS25   DC    AL1(36)                                                  00197001
+          DC    AL1(0)                  FLAGS                            00198001
+ MESS25T  DC    C'ARGUMENT OF LN NOT GREATER THAN ZERO'                  00199001
+ *                                                                       00200001
+-MESS26   DC    AL1(L'MESS26T)                                           00201001
++MESS26   DC    AL1(58)                                                  00201001
+          DC    AL1(0)                  FLAGS                            00202001
+ MESS26T  DC    C'ABS VALUE OF ARGUMENT OF SIN OR COS NOT LESS THAN PI*2X00203001
+                **18'                                                    00204001
+ *                                                                       00205001
+-MESS27   DC    AL1(L'MESS27T)                                           00206001
++MESS27   DC    AL1(58)                                                  00206001
+          DC    AL1(0)                  FLAGS                            00207001
+ MESS27T  DC    C'ABS VALUE OF ARGUMENT OF SIN OR COS NOT LESS THAN PI*2X00208001
+                **50'                                                    00209001
+ *                                                                       00210001
+-MESS28   DC    AL1(L'MESS28T)                                           00211001
++MESS28   DC    AL1(53)                                                  00211001
+          DC    AL1(FLAGIPS)            FLAGS                            00212001
+ MESS28T  DC    C'PSW=                   FIXED POINT OVERFLOW INTERRUPT' 00213001
+ *                                                                       00214001
+-MESS29   DC    AL1(L'MESS29T)                                           00215001
++MESS29   DC    AL1(65)                                                  00215001
+          DC    AL1(FLAGIPS)            FLAGS                            00216001
+ MESS29T  DC    C'PSW=                   FLOATING POINT EXPONENT OVERFLOX00217001
+                W INTERRUPT'                                             00218001
+ *                                                                       00219001
+-MESS30   DC    AL1(L'MESS30T)                                           00220001
++MESS30   DC    AL1(52)                                                  00220001
+          DC    AL1(FLAGIPS)            FLAGS                            00221001
+ MESS30T  DC    C'PSW=                   DIVISION BY ZERO, FIXED POINT'  00222001
+ *                                                                       00223001
+-MESS31   DC    AL1(L'MESS31T)                                           00224001
++MESS31   DC    AL1(55)                                                  00224001
+          DC    AL1(FLAGIPS)            FLAGS                            00225001
+ MESS31T  DC    C'PSW=                   DIVISION BY ZERO, FLOATING POINX00226001
+                T'                                                       00227001
+ *                                                                       00228001
+-MESS32   DC    AL1(L'MESS32T)                                           00229001
++MESS32   DC    AL1(34)                                                  00229001
+          DC    AL1(FLAGIDS)            FLAGS                            00230001
+ MESS32T  DC    C'DSN=       UNRECOVERABLE I/O ERROR'                    00231001
+ *                                                                       00232001
+-MESS33   DC    AL1(L'MESS33T)                                           00233001
++MESS33   DC    AL1(40)                                                  00233001
+          DC    AL1(FLAGIPS)            FLAGS                            00234001
+ MESS33T  DC    C'PSW=                   PROGRAM INTERRUPT'              00235001
+ *                                                                       00236001
+-MESS34   DC    AL1(L'MESS34T)                                           00237001
++MESS34   DC    AL1(63)                                                  00237001
+          DC    AL1(0)                  FLAGS                            00238001
+ MESS34T  DC    C'VALUE OF SWITCH DESIGNATOR NOT DEFINED IN DECLARATION X00239001
+                OF SWITCH'                                               00240001
+ *                                                                       00241001
+-MESS35   DC    AL1(L'MESS35T)                                           00242001
++MESS35   DC    AL1(26)                                                  00242001
+          DC    AL1(0)                  FLAGS                            00243001
+ MESS35T  DC    C'BASE NOT GREATER THAN ZERO'                            00244001
+ *                                                                       00245001
+-MESS36   DC    AL1(L'MESS36T)                                           00246001
++MESS36   DC    AL1(56)                                                  00246001
+          DC    AL1(FLAGMC)             FLAGS                            00247001
+ MESS36T  DC    C'TOO MANY NESTED BLOCKS AND CALLS OF PROCEDURES, SWITCHC00248001
+                ES'                                                      00249001
+-         DC    AL1(L'MESS36T1)                                          00250001
++         DC    AL1(33)                                                  00250001
+          DC    AL1(0)                  FLAGS                            00251001
+ MESS36T1 DC    C'AND PARAMETERS. INTERNAL OVERFLOW'                     00252001
+ *                                                                       00253001
+-MESS37   DC    AL1(L'MESS37T)                                           00254001
++MESS37   DC    AL1(62)                                                  00254001
+          DC    AL1(FLAGIDS)            FLAGS                            00255001
+ MESS37T  DC    C'DSN=       **BLOCKSIZE NOT A MULTIPLE OF LOGICAL RECORX00256001
+                D LENGTH'                                                00257001
+ *                                                                       00258001
+-MESS38   DC    AL1(L'MESS38T)                                           00259001
++MESS38   DC    AL1(26)                                                  00259001
+          DC    AL1(FLAGIDS)            FLAGS                            00260001
+ MESS38T  DC    C'DSN=       TOO LONG RECORD'                            00261001
+ *                                                                       00262001
+-MESS39   DC    AL1(L'MESS39T)                                           00263001
++MESS39   DC    AL1(35)                                                  00263001
+          DC    AL1(0)                  FLAGS                            00264001
+ MESS39T  DC    C'GET/PUT IDENTIFICATION OUT OF RANGE'                   00265001
+ *                                                                       00266001
+-MESS40   DC    AL1(L'MESS40T)                                           00267001
++MESS40   DC    AL1(48)                                                  00267001
+          DC    AL1(0)                  FLAGS                            00268001
+ MESS40T  DC    C'REAL NUMBER TO BE CONVERTED OUT OF INTEGER RANGE'      00269001
+ *                                                                       00270001
+-MESS41   DC    AL1(L'MESS41T)                                           00271001
++MESS41   DC    AL1(39)                                                  00271001
+          DC    AL1(FLAGIDS)            FLAGS                            00272001
+ MESS41T  DC    C'DSN=       DD CARD INCORRECT OR MISSING'               00273001
+ *                                                                       00274001
+-MESS42   DC    AL1(L'MESS42T)                                           00275001
++MESS42   DC    AL1(24)                                                  00275001
+          DC    AL1(0)                  FLAGS                            00276001
+ MESS42T  DC    C'INVALID OPTION PARAMETER'                              00277001
+ *                                                                       00278001
+-MESS43   DC    AL1(L'MESS43T)                                           00279001
++MESS43   DC    AL1(41)                                                  00279001
+          DC    AL1(0)                  FLAGS                            00280001
+ MESS43T  DC    C'ILLEGAL CALL OF GET/PUT OR LIST PROCEDURE'             00281001
+ *                                                                       00282001
+--- a/IHIERR.ASSEMBLE
++++ b/IHIERR.ASSEMBLE
+@@ -163,7 +163,7 @@
+ *                                                                       00163001
+ ENDLINE  OI    FLAG,X'04'                                               00164001
+          BAL   R3,OUTPUT                                                00165001
+-         MVI   SPACE,C'0'              SET ASA SKIP CHARACTER           00166001
++         MVI   SPACX,C'0'              SET ASA SKIP CHARACTER           00166001
+          MVI   SCOUNT+3,X'01'          INSERT NEW STEP LENGTH FOR S     00167001
+ *                                                                       00168001
+ *********************************************************************** 00169001
+@@ -310,7 +310,7 @@
+          BZ    SETDISP                                                  00310001
+          SLDL  R0,1                                                     00311001
+          LTR   R1,R1                   IF INDEX MULTIPLE OF 16 THEN     00312001
+-         BNZ   SHIFTB                  MAKE ONE EXTRA SPACE             00313001
++         BNZ   SHIFTB                  MAKE ONE EXTRA SPACX             00313001
+          LA    R8,1(,R8)                                                00314001
+ SHIFTB   SRDL  R0,28                                                    00315001
+ TRANS    UNPK  0(9,R8),0(5,R9)         UNPACK HEXADECIMAL DATA FOR      00316001
+@@ -428,7 +428,7 @@
+          BCTR  R5,0                    AND NOT TIME FOR NEW PAGE        00428001
+          CLI   0(R5),C'1'              SKIP TO NEW PAGE ?               00429001
+          BE    RESFLAG                 YES, BRANCH                      00430001
+-         MVC   0(1,R5),SPACE                                            00431001
++         MVC   0(1,R5),SPACX                                            00431001
+ RESFLAG  NI    FLAG,X'FB'              RESET SKIP FLAG                  00432001
+ NOFLAG   LR    R14,R0                  RESTORE RETURN STACK PTR         00433001
+          SR    R0,R0                                                    00434001
+@@ -442,7 +442,7 @@
+ WORKD    DC    D'0'                                                     00442001
+ TRTABLE  DC    C'0123456789ABCDEF'     TRANSLATION TABLE                00443001
+ FLAG     DC    X'84'                                                    00444001
+-SPACE    DC    C'-'                    ASA CNTL CHAR                    00445001
++SPACX    DC    C'-'                    ASA CNTL CHAR                    00445001
+ IF16     DS    0C                                                       00446001
+ DSNUMBER DC    X'00'                                                    00447001
+ BUFFER   DC    CL90' '                 MESSAGE BUFFER                   00448001
+--- a/IHIFSA.ASSEMBLE
++++ b/IHIFSA.ASSEMBLE
+@@ -263,12 +263,232 @@
+ *                                                                       00263001
+          EXTRN IHIDSTAB                                                 00264001
+          EXTRN IHIENTIF                                                 00265001
++*                                                                       00268001
+          EXTRN IHIIOROP,IHIIORCL,IHIIORNX,IHIIORCI,IHIIOREV             00266001
+          EXTRN IHIIOROQ,IHIIOREN,IHIIORGP,IHIIORCP,IHIIORER             00267001
+-*                                                                       00268001
+-         COPY  FSAREA                                                   00269001
++         USING IHIFSARA,R13
++*                                                                       00001001
++*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
++*                                                                       00003001
++*        STATUS - LEVEL 2.1                                             00004001
++*                                                                       00005001
++*********************************************************************** 00006001
++*                                                                       00007001
++*        COMMON DATA AREA                                               00008001
++*                                                                       00009001
++*        FSAREA                                                         00010001
++*                                                                       00011001
++*********************************************************************** 00012001
++*                                                                       00013001
++*        DATA THAT IS IMMEDIATELY ACCESSIBLE TO ALL                     00014001
++*        MODULES DURING THE EXECUTION                                   00015001
++*                                                                       00016001
++*        ADDRESSED BY MEANS OF R13 OR (FOR THE LIBRARY                  00017001
++*        SUBROUTINES) BY R12                                            00018001
++*                                                                       00019001
++FSAREA   EQU   *                                                        00020001
++*                                                                       00021001
++*        SAVE AREAS                                                     00022001
++*                                                                       00023001
++         DS    18F                     STANDARD SAVE AREA               00024001
++ASAVE    EQU   *-FSAREA                ALTERNATE SAVE AREA USED BY      00025001
++         DS    18F                     CERTAIN SUBROUTINES              00026001
++*                                                                       00027001
++*        MISCELLANEOUS WORK AREAS AND CONSTANTS                         00028001
++*                                                                       00029001
++FCTVALST EQU   *-FSAREA                TEMPORARY STORAGE FOR            00030001
++         DS    D                       FUNCTION VALUES                  00031001
++ASTLOC   EQU   *-FSAREA                DISPL FOR ADDR OF STAND LOCTN    00032001
++         DC    A(FSAREA+FCTVALST)                                       00033001
++BRRST    EQU   *-FSAREA                TEMPORARY SAVE REG BRR           00034001
++HW       EQU   BRRST                   TEMPORARY HALFWORD STORAGE       00035001
++         DS    F                                                        00036001
++PROLREG  EQU   *-FSAREA                STORAGE FOR PBT AND LAT WHEN     00037001
++         DS    2A                      A PROCEDURE IS FORMAL PARAM      00038001
++*                                                                       00039001
++*        HALFWORD CONTAINING PBN OF CALLED BLOCK IN SECOND BYTE         00040001
++*                                                                       00041001
++         DS    0H                                                       00042001
++         DC    X'00'                                                    00043001
++PROLPBN  EQU   *-FSAREA                STORAGE FOR CALLED PBN           00044001
++         DC    X'00'                                                    00045001
++EIGHT    EQU   *-FSAREA                CONST FOR REDUCING RAS           00046001
++         DC    H'8'                                                     00047001
++*                                                                       00048001
++         DS    0F                                                       00049001
++ADSTAB   EQU   *-FSAREA                ADDR OF DSTABLE                  00050001
++         DS    A                       IN THE OBJECT PROGRAM            00051001
++ANOTTAB  EQU   *-FSAREA                ADDR OF NOTE TABLE               00052001
++         DS    A                       (INSERTED BY THE OPEN ROUTINE)   00053001
++*                                                                       00054001
++IHIFSAST EQU   *                                                        00055001
++PGOPSW   EQU   *-FSAREA                PROGRAM CHECK OLD PSW            00056001
++         DS    2F                                                       00057001
++FSAPICA  EQU   *-FSAREA                OLD PICA ADDR                    00058001
++         DC    F'0'                                                     00059001
++SCRCS    EQU   *-FSAREA                SEMICOLON NUMBER                 00060001
++         DS    H                                                        00061001
++DTSW     EQU   *-FSAREA                OPTION SWITCHES                  00062001
++OPTSW    EQU   DTSW                                                     00063001
++         DC    X'00'                   DUMP-80, TRACE-40, SHORT-20      00064001
++FSAERCOD EQU   *-FSAREA                ERROR CODE FOR ERROR ROUTINE     00065001
++         DS    C                                                        00066001
++*                                                                       00067001
++*        RETURN ADDRESS STACK POINTERS DO NOT CHANGE ORDER              00068001
++*                                                                       00069001
++         DS    0F                                                       00070001
++IHIFSARS EQU   *                                                        00071001
++RASSTART EQU   *-FSAREA                ADDR OF FIRST ENTRY IN RAS-8     00072001
++         DS    F                                                        00073001
++RASPT    EQU   *-FSAREA                RAS POINTER FROM TOP             00074001
++         DS    F                                                        00075001
++RASEND   EQU   *-FSAREA                ADDR OF LAST  ENTRY IN RAS+8     00076001
++         DS    F                                                        00077001
++RASPB    EQU   *-FSAREA                RAS POINTER FROM BOTTOM          00078001
++         DS    F                                                        00079001
++*                                                                       00080001
++*        LIST OF BRANCH INSTRUCTIONS TO COMMONLY USED SUBROUTINES       00081001
++*                                                                       00082001
++BRLIST   DS    0F                                                       00083001
++CAP1     EQU   *-FSAREA                FIRST PART CAPS                  00084001
++         B     CAP1A                   CAP1                             00285001
++CAP2     EQU   *-FSAREA                SECOND PART CAPS                 00086001
++         B     CAP2A                   CAP2                             00286001
++PROLOGP  EQU   *-FSAREA                PROLOGUE FORMAL PARAMETER ENTRY  00088001
++PROLOGFP EQU   PROLOGP                                                  00089001
++         B     PROLP                   PROLOGP                          00287001
++PROLOG   EQU   *-FSAREA                PROLOGUE PROGRAM USUAL ENTRY     00091001
++         B     PROL                    PROLOG                           00288001
++RETPROG  EQU   *-FSAREA                DISPLACEMENT RETURN PROGRAM      00093001
++         B     RETPROGA                RETPROG                          00289001
++EPILOGP  EQU   *-FSAREA                EPILOGUE PROGRAM,PROCEDURE ENTRY 00095001
++         B     EPILP                   EPILOGP                          00290001
++EPILOGB  EQU   *-FSAREA                EPILOGE PROGRAM,BETA-BLOCK ENTRY 00097001
++         B     EPILB                   EPILOGB                          00291001
++EPILPR3  EQU   *-FSAREA                EPILOGUE PROGRAM ENTRY 3         00099001
++         B     EPIL3                   EPILPR3                          00292001
++CSWE1    EQU   *-FSAREA                FIRST PART CSWES                 00101001
++         B     CSWE1A                  CSWE1                            00293001
++CSWE2    EQU   *-FSAREA                SECOND PART CSWES                00103001
++         B     CSWE2A                  CSWE2                            00294001
++LOADPP   EQU   *-FSAREA                LOAD PRECOMPILED PROC ROUTINE    00105001
++         B     LOADPPA                 LOADPP                           00295001
++TRACE    EQU   *-FSAREA                                                 00107001
++         MVC   SCRCS(2,R13),0(R15)     INSERT SEMICOLON NUMBER          00299001
++         B     2(R15)                  MODIFIED TO NOP IF TRACE         00300001
++         B     TRACEA                                                   00301001
++TERMNTE  EQU   *-FSAREA                NORMAL TERMINATION EXIT          00111001
++         B     TERMN                   TERMNTE                          00302001
++BCR      EQU   *-FSAREA                                                 00113001
++         NOPR  R15                     BCR                              00303001
++GETMSTO  EQU   *-FSAREA                                                 00115001
++         B     GETMAIN                 GETMSTO                          00304001
++*                                                                       00117001
++VALUCALL EQU   *-FSAREA                                                 00118001
++         B     VALUCAL                 VALUCALL                         00305001
++IORLST   EQU   *-FSAREA                                                 00120001
++         DC    A(ADRLST)                                                00309001
++*                                                                       00122001
++FSAERR   EQU   X'1CC'                  DISPL  FOR ERROR LIST            00123001
++*                                                                       00124001
++*        DISPLACEMENTS FOR CERTAIN ERROR EXITS IN FSA                   00125001
++*                                                                       00126001
++OUTOFB   EQU   FSAERR+4*16                                              00127001
++NUMBIND  EQU   FSAERR+4*19                                              00128001
++ARRAYBD  EQU   FSAERR+4*15                                              00129001
++ERROR40  EQU   FSAERR+4*40                                              00130001
++OERR22   EQU   FSAERR+4*22                                              00131001
++ENDLESL  EQU   FSAERR+4*17                                              00132001
++OERR21   EQU   FSAERR+4*21                                              00133001
++*                                                                       00134001
+ *                                                                       00270001
+-         COPY  FSACONV                                                  00271001
++*                                                                       00001001
++*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
++*                                                                       00003001
++*        STATUS - LEVEL 2.1                                             00004001
++*                                                                       00005001
++*********************************************************************** 00006001
++*                                                                       00007001
++*        TYPE CONVERSION ROUTINES                                       00008001
++*                                                                       00009001
++*        FSACONV                                                        00010001
++*                                                                       00011001
++*********************************************************************** 00012001
++*                                                                       00013001
++*        PERFORM CONVERSION BETWEEN INTEGER AND REAL TYPE               00014001
++*        FOR EITHER SINGLE OR DOUBLE PRECISION                          00015001
++*                                                                       00016001
++*        CALLING SEQUENCES -                                            00017001
++*                                                                       00018001
++*        REAL TO INTEGER CONVERSION                                     00019001
++*        BAL   R8,CNVRDI(R13)           REAL NUMBER IN FPR0             00020001
++*                                       RETURN WITH INTEGER IN R14      00021001
++*                                                                       00022001
++*        INTEGER TO REAL CONVERSION                                     00023001
++*        BAL   R8,CNVIRD(R13)           INTEGER NUMBER IN R14           00024001
++*                                       RETURN WITH REAL NO IN FPR0     00025001
++*                                                                       00026001
++*        ALGOL ENTIER FUNCTION                                          00027001
++*        BAL   R8,ENTIER(R13)           REAL NUMBER IN FPR0             00028001
++*                                       RETURN WITH INTEGER IN R14      00029001
++*                                                                       00030001
++*        INTEGER TO REAL CONVERSION                                     00031001
++*                                                                       00032001
++         USING FSAREA,R13                                               00033001
++CONVIR   EQU   *                                                        00034001
++CNVIRD   EQU   *-FSAREA                                                 00035001
++         X     R14,CNVCNST1+4                                           00036001
++         ST    R14,CNVBUF1+4                                            00037001
++         LD    FPR0,CNVBUF1                                             00038001
++         SD    FPR0,CNVCNST1                                            00039001
++CNVINST  EQU   *                        ***                             00040001
++         STD   FPR0,CNVBUF2               *                             00041001
++         MVC   CNVBUF2+1(3),CNVCNST1+1    *                             00042001
++         AD    FPR0,CNVBUF2               *                             00043001
++         BR    R8                         *                             00044001
++*                                         * FOR LONG PRECISION, THESE   00045001
++*        REAL TO INTEGER CONVERSION       * ARE REPLACED AT EXECUTION   00046001
++*                                         * TIME BY THE INSTRUCTIONS    00047001
++*                                         * AT CNVINSTD                 00048001
++ENTIER   EQU   *-FSAREA                   *                             00049001
++         STE   FPR0,CNVBUF3               *                             00050001
++         LD    FPR0,CNVBUF3               *                             00051001
++         B     ENTIER1                    *                             00052001
++*                                         *                             00053001
++CNVRDI   EQU   *-FSAREA                   *                             00054001
++         STE   FPR0,CNVBUF3               *                             00055001
++         LD    FPR0,CNVBUF3               *                             00056001
++*                                       ***                             00057001
++         AD    FPR0,CNVCNST2                                            00058001
++ENTIER1  STD   FPR0,CNVBUF4                                             00059001
++         CE    FPR0,CNVCNST3                                            00060001
++         BNL   ERROR40(R13)                                             00061001
++         AW    FPR0,CNVCNST1                                            00062001
++         BP    LABEL1                                                   00063001
++         CLC   CNVBUF4(8),CNVCNST4                                      00064001
++         BH    ERROR40(R13)                                             00065001
++LABEL1   STD   FPR0,CNVBUF2                                             00066001
++         L     R14,CNVBUF2+4                                            00067001
++         X     R14,CNVCNST1+4                                           00068001
++         SD    FPR0,CNVCNST1                                            00069001
++         CD    FPR0,CNVBUF4                                             00070001
++         BNHR  R8                                                       00071001
++         BCTR  R14,R8                                                   00072001
++*                                                                       00073001
++         DC    0D'0'                                                    00074001
++CNVBUF1  DC    X'4E00000000000000'                                      00075001
++CNVBUF2  DC    D'0'                                                     00076001
++CNVBUF3  DC    X'0000000000000000'                                      00077001
++CNVBUF4  DC    D'0'                                                     00078001
++CNVCNST1 DC    X'4E00000080000000'                                      00079001
++CNVCNST2 DC    X'4080000000000000'                                      00080001
++CNVCNST4 DC    X'C880000000000000'                                      00081001
++CNVCNST3 DC    X'48800000'                                              00082001
++*                                                                       00083001
++         DC    0F'0'                                                    00084001
++*                                                                       00085001
++*        END OF SYMLIB PART OF FIXED STORAGE AREA                       00086001
++*                                                                       00087001
+ *                                                                       00272001
+          ORG   FSAREA+ADSTAB                                            00273001
+          DC    A(IHIDSTAB)                                              00274001
+@@ -279,34 +499,6 @@
+ *                                                                       00279001
+ *********************************************************************** 00280001
+ *                                                                       00281001
+-         ORG   BRLIST                                                   00282001
+-         USING IHIFSARA,R13                                             00283001
+-*                                                                       00284001
+-         B     CAP1A                   CAP1                             00285001
+-         B     CAP2A                   CAP2                             00286001
+-         B     PROLP                   PROLOGP                          00287001
+-         B     PROL                    PROLOG                           00288001
+-         B     RETPROGA                RETPROG                          00289001
+-         B     EPILP                   EPILOGP                          00290001
+-         B     EPILB                   EPILOGB                          00291001
+-         B     EPIL3                   EPILPR3                          00292001
+-         B     CSWE1A                  CSWE1                            00293001
+-         B     CSWE2A                  CSWE2                            00294001
+-         B     LOADPPA                 LOADPP                           00295001
+-*                                                                       00296001
+-*        TRACE                                                          00297001
+-*                                                                       00298001
+-         MVC   SCRCS(2,R13),0(R15)     INSERT SEMICOLON NUMBER          00299001
+-         B     2(R15)                  MODIFIED TO NOP IF TRACE         00300001
+-         B     TRACEA                                                   00301001
+-         B     TERMN                   TERMNTE                          00302001
+-         NOPR  R15                     BCR                              00303001
+-         B     GETMAIN                 GETMSTO                          00304001
+-         B     VALUCAL                 VALUCALL                         00305001
+-*                                                                       00306001
+-*        COMMON I/O ROUTINES IHIIOR @ IORLST                            00307001
+-*                                                                       00308001
+-         DC    A(ADRLST)                                                00309001
+ *                                                                       00310001
+ *********************************************************************** 00311001
+ *                                                                       00312001
+@@ -391,8 +583,7 @@
+          BO    TERMAA                  ERROR ROUTINE                    00391001
+          OI    OPTSW(R13),ERROR        MORE THAN ONCE                   00392001
+ *                                                                       00393001
+-         CALL  IHIERROR,                                               X00394001
+-               (FRDSA,SPDAP,IHIIOROP,IHIIORCP,IHIIORNX)                 00395001
++         B     TERMA
+ *                                                                       00396001
+          USING IHIFSARB,R7                                              00397001
+ *                                                                       00398001
+@@ -414,7 +605,6 @@
+          B     ALGTRMN                                                  00414001
+ *                                                                       00415001
+          DROP  R7                                                       00416001
+-         ORG                                                            00417001
+ *                                                                       00418001
+ *********************************************************************** 00419001
+ *                                                                       00420001
+@@ -489,7 +679,8 @@
+ *                                                                       00489001
+ GETMAIN  LR    R2,R0                   LENGTH VALUE                     00490001
+ *                                                                       00491001
+-         GETMAIN EC,LV=(R2),A=STORAGE                                   00492001
++         GETMAIN R,LV=(R2)
++         ST    R1,STORAGE
+ *                                                                       00493001
+          LTR   R15,R15                                                  00494001
+          BNZ   NOMAIN(R13)                                              00495001
+@@ -1167,7 +1358,8 @@
+ *                                                                       01167001
+ SPDECL00 LR    R2,R15                  SAVE R15 DURING GETMAIN          01168001
+ *                                                                       01169001
+-         GETMAIN R,LV=SPDALG                                            01170001
++         LA    R0,SPDALG
++         GETMAIN R,LV=(0)
+ *                                                                       01171001
+          LR    R15,R2                                                   01172001
+          MVC   0(4,R1),SPDAP           INSERT CHAIN ADDR                01173001
+@@ -1543,89 +1735,7 @@
+ *        DC    H'SC'                   SEMICOLON NUMBER                 01543001
+ *        ---                           (RETURN POINT)                   01544001
+ *                                                                       01545001
+-TRACEA   STM   14,12,ASAVE+12(R13)     SAVE REGS IN SECOND SAVEAREA     01546001
+-         L     R3,=A(IHIFSARB)                                          01547001
+-         USING IHIFSARB,R3                                              01548001
+-         LR    R1,PBT                                                   01549001
+-         LM    R6,R7,TRBEG             LOAD TRACE LIMITS                01550001
+-         LM    R8,R11,TRBUF            LOAD BUFFER PARAMETERS           01551001
+-         LH    R4,0(,R8)               LOAD BYTE POINTER                01552001
+-         LH    R2,TRL1                 LENGTH OF NORMAL TRACE ITEM      01553001
+-*                                                                       01554001
+-         CLC   4(4,R1),TRMPNAME        MAINP OR PRECOMP PROC ?          01555001
+-         BE    TRACE10                 MAINP                            01556001
+-         TM    OPTSW(R13),PPTRSW       TRACE IN PRECOMP PROC ?          01557001
+-         BZ    TRACE6                  NO, PP TRACE                     01558001
+-         TM    TRFLAG,X'03'            PP CALLED FROM TRACE AREA ?      01559001
+-         BM    TRACE0                  YES, TRACE REQUIRED              01560001
+-         B     TRACE6                  CONDITIONAL - NO PP TRACE        01561001
+-*                                                                       01562001
+-TRACE10  LH    R5,SCRCS(R13)           LOAD CURRENT SEMICOLON NUMBER    01563001
+-         CR    R7,R6                   TEST INTERVAL LIMITS             01564001
+-         BNH   TRACE13                 SINGLE INTERVAL                  01565001
+-         CR    R5,R6                   CHECK SC AGAINST LIMITS          01566001
+-         BL    TRACE15                 OUTSIDE INTERVAL                 01567001
+-         CR    R5,R7                                                    01568001
+-         BH    TRACE15                 OUTSIDE INTERVAL                 01569001
+-         B     TRACE16                 INSIDE INTERVAL                  01570001
+-*                                                                       01571001
+-TRACE13  CR    R5,R7                   DOUBLE INTERVAL                  01572001
+-         BH    TRACE14                                                  01573001
+-TRACE16  MVI   TRFLAG1,1               INSIDE LOWER INTERVAL            01574001
+-         B     TRACE18                                                  01575001
+-*                                                                       01576001
+-TRACE14  CR    R5,R6                                                    01577001
+-         BL    TRACE15                 OUTSIDE BOTH INTERVALS           01578001
+-         MVI   TRFLAG1,2               INSIDE HIGHER INTERVAL           01579001
+-TRACE18  CLC   TRFLAG1,TRFLAG          BORDER BEEN CROSSED ?            01580001
+-         BE    TRACE0                  NO, SAME INTERVAL AS BEFORE      01581001
+-         MVC   TRFLAG,TRFLAG1                                           01582001
+-         B     TRACE5                                                   01583001
+-*                                                                       01584001
+-TRACE15  MVI   TRFLAG,0                NO TRACE THIS TIME               01585001
+-         B     TRACE6                                                   01586001
+-*                                                                       01587001
+-TRACE0   CLC   4(4,R1),TRPGID+2        PROGID CHANGED ?                 01588001
+-         BE    TRACE1                  NO, BRANCH                       01589001
+-TRACE5   MVC   TRPGID+2(4),4(R1)       STORE NEW PROGID                 01590001
+-         LH    R2,TRL2                 LENGTH OF ITEM WITH PROGID       01591001
+-TRACE1   LR    R0,R2                   BUFFER FILLED ?                  01592001
+-         AR    R0,R4                                                    01593001
+-         CR    R0,R10                                                   01594001
+-         BL    TRACE2                  STILL ROOM, BRANCH               01595001
+-         LTR   R11,R11                 IF NO RECORDS WRITTEN            01596001
+-         BZ    TRACE4                  BYPASS CHECK                     01597001
+-*                                                                       01598001
+-         CHECK TRCHECK                                                  01599001
+-*                                                                       01600001
+-TRACE4   WRITE TRCHECK,SF,,(R8),MF=E                                    01601001
+-*                                                                       01602001
+-         LR    R0,R8                                                    01603001
+-         LR    R8,R9                   SWITCH BUFFERS                   01604001
+-         LR    R9,R0                                                    01605001
+-         LA    R4,4                    RESET POINTER                    01606001
+-         LA    R11,1(,R11)             INCR RECORD COUNTER              01607001
+-*                                                                       01608001
+-TRACE2   CH    R2,TRL1                 TEST FOR NEW PROGID              01609001
+-         BE    TRACE3                                                   01610001
+-*                                                                       01611001
+-         LR    R1,R8                                                    01612001
+-         AR    R1,R4                                                    01613001
+-         MVC   0(6,R1),TRPGID          PROGID TO BUFFER                 01614001
+-         LA    R4,6(,R4)                                                01615001
+-*                                                                       01616001
+-TRACE3   LR    R1,R8                                                    01617001
+-         AR    R1,R4                                                    01618001
+-         MVC   0(2,R1),SCRCS(R13)      SEMICOLON COUNTER TO BUFFER      01619001
+-         LA    R4,2(,R4)                                                01620001
+-         STH   R4,0(,R8)                                                01621001
+-         STM   R8,R11,TRBUF                                             01622001
+-TRACE6   LM    R14,R12,ASAVE+12(R13)                                    01623001
+-         B     2(,R15)                 RETURN TO ALGOL PROGRAM          01624001
+-*                                                                       01625001
+-         CNOP  2,4                                                      01626001
+-TRL1     DC    H'2'                    LENGTH OF SEMICOLON FIELD        01627001
+-TRL2     DC    H'8'                    LENGTH OF NEW NAME + SEMICOLON   01628001
++TRACEA   B     TERMA
+ TRPGID   DC    H'0'                    FLAG FOR PROGID                  01629001
+          DC    2H'0'                   FIRST FOUR BYTES OF PROG NAME    01630001
+          DC    X'FFFF'                 INITIAL VALUE FOR TREND          01631001
+@@ -1707,7 +1817,9 @@
+          DROP  R13                                                      01707001
+          USING IHIFSAIN,R15                                             01708001
+ *                                                                       01709001
+-IHIFSAIN SAVE  (14,12),,'IHIFSAIN LEVEL 2.1 &SYSDATE &SYSTIME'          01710001
++IHIFSAIN LA    R13,RTSAVE
++         SR    R1,R1
++         SAVE  (14,12)
+ *                                                                       01711001
+          L     FSAA,=A(IHIFSARA)                                        01712001
+          ST    R13,4(,FSAA)            LINK SAVE AREAS TOGETHER         01713001
+@@ -1720,7 +1832,9 @@
+          DROP  R15                                                      01720001
+          DROP  R7                                                       01721001
+ *                                                                       01722001
+-IHIFSARB CSECT                                                          01723001
++RTSAVE   DS    18F
++         LTORG
++IHIFSARB DS    0D
+ *                                                                       01724001
+ *********************************************************************** 01725001
+ *                                                                       01726001
+@@ -1796,201 +1910,17 @@
+ *        CHECK EXECUTION PARAMETERS DUMP AND TRACE                      01796001
+ *                                                                       01797001
+ ALGIN0   OI    TRACE+7(R13),X'F0'      DEACTIVATE BRANCH TO TRACE RT    01798001
+-         MVC   TRPGID+2(4),TRPGID+1    RESET PROGID FOR TRACE           01799001
+-         MVC   TRBEG(8),TRPGID         INITIALIZE TRACE LIMITS          01800001
+-         L     R2,4(,R13)                                               01801001
+-         ICM   R2,B'1111',24(R2)       R2 -> PARAMETER LIST             01802001
+-         BZ    ALGIN1                  BRANCH IF NO PARAMETERS          01803001
+-         L     R2,0(,R2)               ADDR OF PARAMETER FIELD          01804001
+-         LA    R2,0(,R2)               RESET HIGH ORDER BYTE            01805001
+-         LH    R3,0(,R2)                                                01806001
+-         LTR   R3,R3                   LENGTH OF PARAMETER FIELD        01807001
+-         BZ    ALGIN1                  NO PARAMETERS                    01808001
+-         AR    R3,R2                   END OF PARAMETER FIELD           01809001
+-         LA    R5,LASTPARM             END OF PARAMETER LIST            01810001
+-         SR    R6,R6                                                    01811001
+-FNDCOMMA CLI   2(R2),C','                                               01812001
+-         BNE   FNDPAR                                                   01813001
+-STEP1    LA    R2,1(,R2)                                                01814001
+-COMP1    CR    R2,R3                                                    01815001
+-         BL    FNDCOMMA                                                 01816001
+-         B     ALGIN2                  WHOLE PARM FIELD SCANNED         01817001
+-*                                                                       01818001
+-FNDPAR   LA    R4,PARMLIST                                              01819001
+-         USING PARMLIST,R4                                              01820001
+-NXTPAR   IC    R6,PARMLG               LENGTH OF PARAMETER              01821001
+-         EX    R6,COMPINST             COMPARE WITH ENTRY IN LIST       01822001
+-         BNE   NOTFOUND                                                 01823001
+-         LA    R1,1(R2,R6)                                              01824001
+-         EX    0,PABRANCH                                               01825001
+-CHKCOMMA CLI   2(R1),C','              CHECK FOR COMMA AFTER PARAM      01826001
+-         BE    SETBIT                                                   01827001
+-         CR    R1,R3                   IF NO COMMA CHECK FOR END OF     01828001
+-         BL    STEP1                   PARAMETER FIELD                  01829001
+-SETBIT   LR    R2,R1                                                    01830001
+-         EX    0,PARMSET                                                01831001
+-         B     COMP1                                                    01832001
+-*                                                                       01833001
+-NOTFOUND CR    R4,R5                   CHECK FOR END OF LIST            01834001
+-         LA    R4,PARLG(,R4)                                            01835001
+-         BL    NXTPAR                  NEXT ENTRY IN LIST               01836001
+-         B     INVOPT(R13)             OPTION NOT FOUND IN LIST         01837001
+-*                                                                       01838001
+-COMPINST CLC   2(0,R2),PARM                                             01839001
+-         DROP  R4                                                       01840001
+-*                                                                       01841001
+-*        EVALUATE TRBEG OR TREND PARAMETER                              01842001
+-*                                                                       01843001
+-TRLIM1   LA    R8,TRBEG                                                 01844001
+-         B     TRLIM2A                                                  01845001
+-*                                                                       01846001
+-TRLIM2   LA    R8,TREND                                                 01847001
+-TRLIM2A  CLI   2(R1),C'='                                               01848001
+-         BNE   INVOPT(R13)                                              01849001
+-         LA    R9,5(,R1)               END OF NUMBER FIELD              01850001
+-         SR    R10,R10                 RESET NUMBER ACCUMULATOR         01851001
+-TRLIM4   LA    R1,1(,R1)               STEP TO NEXT DIGIT               01852001
+-         CR    R1,R3                                                    01853001
+-         BNL   TRLIM3                  BR IF END OF WHOLE PARAM FIELD   01854001
+-         CLI   2(R1),C','                                               01855001
+-         BE    TRLIM3                  BR IF END OF THIS PARAMETER      01856001
+-         CR    R1,R9                                                    01857001
+-         BH    INVOPT(R13)             BR IF TOO MANY DIGITS            01858001
+-         CLI   2(R1),C'0'              CHECK FOR VALID DIGIT            01859001
+-         BL    INVOPT(R13)                                              01860001
+-         CLI   2(R1),C'9'                                               01861001
+-         BH    INVOPT(R13)                                              01862001
+-         MVN   TRLDIG+1(1),2(R1)       EXTRACT NEW DIGIT                01863001
+-         MH    R10,=H'10'                                               01864001
+-         AH    R10,TRLDIG              ACCUMULATE SUM                   01865001
+-         B     TRLIM4                                                   01866001
+-*                                                                       01867001
+-TRLIM3   ST    R10,0(,R8)              STORE AS TRBEG OR TREND          01868001
+-         B     SETBIT                                                   01869001
+-*                                                                       01870001
+-TRLDIG   DC    H'0'                    TEMP STORAGE FOR DIGIT           01871001
+-*                                                                       01872001
+-*        PREPARE FOR PROGRAM TRACING                                    01873001
+-*                                                                       01874001
+-ALGIN2   EQU   *                                                        01875001
+-         TM    DTSW(R13),TRSW          TRACE REQUESTED ?                01876001
+-         BZ    ALGIN1                                                   01877001
+-*                                                                       01878001
+-         OPEN  (SYSUT1,(OUTIN))        OPEN SYSUT1 FOR USE BY TRACE     01879001
+-*                                                                       01880001
+-         LA    R3,SYSUT1                                                01881001
+-         USING IHADCB,R3                                                01882001
+-         TM    DCBOFLGS,DCBOFOPN       SYSUT1 OPENED ?                  01883001
+-         BO    ALGIN3                                                   01884001
+-         NI    DTSW(R13),255-TRSW      TRACE SWITCH OFF                 01885001
+-         LA    R6,17                   SET DATASET NUMBER TO 17         01886001
+-         B     DDERROR(R13)                                             01887001
+-*                                                                       01888001
+-ALGIN3   NI    TRACE+7(R13),X'0F'      ACTIVATE BRANCH TO TRACE ROUT    01889001
+-         LH    R0,DCBBLKSI             GET BLOCK SIZE FROM DCB          01890001
+-         DROP  R3                                                       01891001
+-         ST    R0,TRBUFL               STORE AS BUFFER LENGTH           01892001
+-         SLA   R0,1                                                     01893001
+-*                                                                       01894001
+-         GETMAIN R,LV=(0)              GET TWO BUFFERS FOR SYSUT1       01895001
+-*                                                                       01896001
+-         ST    R1,TRBUF                ADDR OF FIRST BUFFER             01897001
+-         SR    R0,R0                                                    01898001
+-         ST    R0,TRCNT                RESET RECORD COUNTER             01899001
+-         LA    R0,4                    SET BYTE POINTER                 01900001
+-         STH   R0,0(,R1)                                                01901001
+-         A     R1,TRBUFL                                                01902001
+-         ST    R1,TRBUFA               ALTERNATE BUFFER                 01903001
+-*                                                                       01904001
+-*        INITIALIZE REGISTERS AND ENTER OBJECT MODULE                   01905001
+-*                                                                       01906001
+-ALGIN1   SR    CDSA,CDSA                                                01907001
++ALGIN1   SR    CDSA,CDSA
+          L     R15,=A(IHIENTIF)                                         01908001
+          LM    PBT,LAT,0(R15)                                           01909001
+-         L     R2,16                   R2 -> CVT ADDR                   01910001
+-         L     R2,0(,R2)                                                01911001
+-         L     R2,4(,R2)               R2 -> TCB                        01912001
+-         L     R2,0(,R2)               R2 -> RB ADDR                    01913001
+-         L     R2,12(,R2)              INSERT RB NAME INTO PBTAB        01914001
+-         MVC   4(4,PBT),8(R2)                                           01915001
+-         MVC   TRMPNAME,8(R2)                                           01916001
++         MVC   4(4,PBT),PGMID
+          L     R15,8(,R15)                                              01917001
+          BR    R15                     ENTER ALGOL PROGRAM              01918001
+-*                                                                       01919001
+-*        DCB EXIT ROUTINE FOR SYSUT1                                    01920001
+-*                                                                       01921001
+-         USING IHADCB,R1                                                01922001
+-SYSUT1X  LH    R2,DCBBLKSI                                              01923001
+-         LTR   R2,R2                   BLKSIZE SPECIFIED ?              01924001
+-         BNZ   DCBEXIT1                YES, BRANCH                      01925001
+-DCBEXIT2 LA    R2,TRBUFST              ELSE USE STANDARD SIZE           01926001
+-         STH   R2,DCBBLKSI                                              01927001
+-*                                                                       01928001
+-DCBEXIT3 RETURN                                                         01929001
+-*                                                                       01930001
+-DCBEXIT1 CH    R2,TRBUFMIN             CHECK BLKSIZE                    01931001
+-         BL    DCBEXIT2                IF TOO LOW OR TOO HIGH,          01932001
+-         CH    R2,TRBUFMAX             USE STANDARD SIZE                01933001
+-         BH    DCBEXIT2                                                 01934001
+-         B     DCBEXIT3                                                 01935001
+-*                                                                       01936001
+-         DROP  R1                                                       01937001
+-*                                                                       01938001
+-TRBUFMIN DC    H'14'                   MINIMUM TRACE BUFFER SIZE        01939001
+-TRBUFMAX DC    H'32760'                MAXIMUM TRACE BUFFER SIZE        01940001
+-*                                                                       01941001
+-TRBUFST  EQU   2048                    STANDARD TRACE BUFFER SIZE       01942001
+-*                                                                       01943001
++PGMID    DC    CL4'MAIN'
+ DSINIT   DC    X'000100500200'         INITIALIZE DSTAB                 01944001
+ *                                                                       01945001
+ SETSHORT OI    0(R3),SHORTBIT          MODIFY FP INSTR FOR SHORT        01946001
+          NI    0(R3),255-SHORTBIT      OR LONG PR                       01947001
+-*                                                                       01948001
+-*        TABLE FOR DECODING OPTION PARAMETERS                           01949001
+-*                                                                       01950001
+-PARMLIST DC    0H'0'                                                    01951001
+-PARMLG   DC    AL1(3)                  (LENGTH - 1) OF KEYWORD          01952001
+-PARM     DC    CL5'DUMP'               OPTION KEYWORD                   01953001
+-*                                                                       01954001
+-PABRANCH B     CHKCOMMA                EXIT TO EVALUATION ROUTINE       01955001
+-*                                                                       01956001
+-PARMSET  OI    DTSW(R13),DPSW          SET FLAG BIT                     01957001
+-PARLG    EQU   *-PARMLG                                                 01958001
+-         DC    AL1(4)                                                   01959001
+-         DC    CL5'TRACE'                                               01960001
+-         B     CHKCOMMA                                                 01961001
+-*                                                                       01962001
+-         OI    DTSW(R13),UCTRSW                                         01963001
+-         DC    AL1(4)                                                   01964001
+-         DC    CL5'TRBEG'                                               01965001
+-         B     TRLIM1                                                   01966001
+-*                                                                       01967001
+-         OI    DTSW(R13),TRSW                                           01968001
+-LASTPARM DC    AL1(4)                                                   01969001
+-         DC    CL5'TREND'                                               01970001
+-         B     TRLIM2                                                   01971001
+-*                                                                       01972001
+-         OI    DTSW(R13),TRSW                                           01973001
+-*                                                                       01974001
+-*********************************************************************** 01975001
+-*                                                                       01976001
+-*        TERMINATION ROUTINE                                            01977001
+-*                                                                       01978001
+-*********************************************************************** 01979001
+-*                                                                       01980001
+-*        THIS ROUTINE IS ENTERED EITHER FROM THE ALGOL PROGRAM          01981001
+-*        UPON PASSING THE FINAL 'END' STATEMENT (NORMAL                 01982001
+-*        TERMINATION) OR FROM THE ERROR ROUTINE (ABNORMAL               01983001
+-*        TERMINATION).                                                  01984001
+-*                                                                       01985001
+-*        IN EITHER CASE IT EDITS AND PRINTS THE TRACE INFORMATION       01986001
+-*        IF ANY, CLOSES ALL DATASETS AND RESTORES THE REGISTERS         01987001
+-*        AS THEY WERE AT THE TIME OF ENTRY TO THE ALGOL PROGRAM         01988001
+-*                                                                       01989001
+-*        RETURN IS TO OS OR THE CALLING PROGRAM                         01990001
+-*        THE COMPLETION CODE IS SET TO ZERO (NORMAL) OR 16              01991001
+-*        (ABNORMAL TERMINATION)                                         01992001
+-*                                                                       01993001
+ ALGTRMA  MVI   COMPCODE+3,16           ENTRY IN CASE OF ERROR           01994001
+          B     ALGTRM0                                                  01995001
+ *                                                                       01996001
+@@ -1998,155 +1928,13 @@
+ *                                                                       01998001
+ ALGTRMN  MVI   COMPCODE+3,0                                             01999001
+ ALGTRM0  LR    FSAA,R13                PREPARE FOR                      02000001
+-         L     R5,ADSTAB(,R13)         OUTPUT TO SYSPRINT               02001001
+-         LA    R5,DSTABLEL+4(,R5)      BY MEANS OF I/O ROUTINES         02002001
+-         LA    R6,1                    SET DSNR TO 1 FOR SYSPRINT       02003001
+-         USING DSTABLE,R5                                               02004001
+-         TM    COMPCODE+3,X'04'                                         02005001
+-         BO    ALGTRM00                                                 02006001
+-         OI    DSF+1,DS15              FLAG CLOSE FROM IHIFSA           02007001
+-         L     R15,=V(IHIIORCP)        CLOSE ALL DATASETS USED          02008001
+-         BALR  R14,R15                                                  02009001
+-ALGTRM00 OI    OPTSW(R13),TERMSW       FLAG TERM ROUTINE ENTERED        02010001
+-         TM    OPTSW(R13),PRNTERR                                       02011001
+-         BZ    ALGTRM16                IF SYSPRINT OK                   02012001
+-*                                                                       02013001
+-         WTO   MF=(E,WTOTRM)           WRITE END EXEC MESSAGE           02014001
+-*                                                                       02015001
+-         B     ALGTRM10                                                 02016001
+-*                                                                       02017001
+-ALGTRM16 OI    DSF+1,DS11              RE-OPEN SYSPRINT FOR             02018001
+-         OI    DSF,DS2+DS3+DS6         TRACE AND TERM OUTPUT            02019001
+-         TM    COMPCODE+3,X'04'                                         02020001
+-         BO    ALGTRM1A                                                 02021001
+-         L     R15,=V(IHIIOROP)                                         02022001
+-         BALR  R14,R15                                                  02023001
+-         B     ALGTRM1B                                                 02024001
+-*                                                                       02025001
+-ALGTRM1A MVI   S+1,50                                                   02026001
+-ALGTRM1B BAL   R14,BLANK                                                02027001
+-         OI    DSF,DS3                                                  02028001
+-         L     R15,=V(IHIIORNX)                                         02029001
+-         BALR  R14,R15                                                  02030001
+-ALGTRM1  TM    DTSW(R13),TRSW                                           02031001
+-         BZ    ALGTRM11                NO TRACE OPTION, BRANCH          02032001
+-         TM    OPTSW(R13),UT1ERR                                        02033001
+-         BO    ALGTRM18                IF SYSUT1 ERROR                  02034001
+-         LM    R8,R11,TRBUF            LOAD BUFFER PARAMETERS           02035001
+-         LTR   R11,R11                                                  02036001
+-         BZ    ALGTRM2                 NO RECORDS WRITTEN, BRANCH       02037001
+-*                                                                       02038001
+-         CHECK TRCHECK                 CHECK LAST RECORD WRITTEN        02039001
+-*                                                                       02040001
+-         LH    R4,0(,R8)                                                02041001
+-         CH    R4,=H'4'                                                 02042001
+-         BNH   ALGTRM3                 CURRENT BUFFER EMPTY, BRANCH     02043001
+-*                                                                       02044001
+-         WRITE TRCHECK,SF,,(R8),MF=E   WRITE LAST RECORD                02045001
+-*                                                                       02046001
+-         CHECK TRCHECK                                                  02047001
+-*                                                                       02048001
+-         LA    R11,1(,R11)                                              02049001
+-*                                                                       02050001
+-ALGTRM3  CLOSE (SYSUT1,REREAD),TYPE=T  CLOSE TEMPORARY                  02051001
+-*                                                                       02052001
+-         READ  TRCHECK,SF,,(R8),MF=E   READ FIRST RECORD                02053001
+-*                                                                       02054001
+-*        PRINT TRACE HEADLINES                                          02055001
+-*                                                                       02056001
+-ALGTRM2  BAL   R14,TRHEAD                                               02057001
+-ALGTRM4  LTR   R11,R11                                                  02058001
+-         BNZ   ALGTRM9                 IF RECORDS ON SYSUT1             02059001
+-         LR    R9,R8                                                    02060001
+-         B     ALGTRM5                                                  02061001
+-*                                                                       02062001
+-ALGTRM9  CHECK TRCHECK                 CHECK PREVIOUS READ              02063001
+-*                                                                       02064001
+-         LM    R8,R9,TRBUF                                              02065001
+-         LR    R1,R8                   SWITCH BUFFERS                   02066001
+-         LR    R8,R9                                                    02067001
+-         LR    R9,R1                                                    02068001
+-         STM   R8,R9,TRBUF                                              02069001
+-         BCT   R11,ALGTRM6             DECR RECORD COUNTER              02070001
+-         B     ALGTRM5                 NO MORE RECORDS, BRANCH          02071001
+-*                                                                       02072001
+-ALGTRM6  READ  TRCHECK,SF,,(R8),MF=E                                    02073001
+-*                                                                       02074001
+-ALGTRM5  LH    R4,0(0,R9)              LOAD BYTE COUNT                  02075001
+-         AR    R4,R9                   ADDR OF LAST BYTE PLUS ONE       02076001
+-         LA    R9,4(0,R9)              R9 IS NOW BYTE POINTER           02077001
+-         L     R2,R                    SYSPRINT BYTE POINTER            02078001
+-         B     ALGTRM7                                                  02079001
+-*                                                                       02080001
+-ALGTRM8  CLC   0(2,R9),TRPGID          NEXT ITEM A PROGID ?             02081001
+-         BNE   ALGTRM12                NO, BRANCH                       02082001
+-         MVC   PROGID(4),2(R9)         STORE PROGID                     02083001
+-         LA    R9,6(0,R9)                                               02084001
+-         B     ALGTRM15                                                 02085001
+-*                                                                       02086001
+-ALGTRM12 LA    R3,6(,R2)               ROOM FOR                         02087001
+-         C     R3,RE                   ONE MORE OUTPUT ITEM ?           02088001
+-         BL    ALGTRM13                YES, BRANCH                      02089001
+-ALGTRM15 OI    DSF,DS3                                                  02090001
+-         L     R15,=V(IHIIORNX)                                         02091001
+-         BALR  R14,R15                                                  02092001
+-         CLC   S(2),=H'1'              NEW PAGE ?                       02093001
+-         BNE   ALGTRM14                NO, BRANCH                       02094001
+-         BAL   R14,TRHEAD              PRINT PAGE HEADINGS              02095001
+-         B     ALGTRM15                                                 02096001
+-*                                                                       02097001
+-ALGTRM14 L     R2,R                                                     02098001
+-         BAL   R14,BLANK               INITIALIZE WITH BLANKS           02099001
+-         MVC   0(10,R2),PIDFIELD       PROGID AT START OF NEW LINE      02100001
+-         MVC   PROGID(4),PROGID-1      BLANKS TO RPOGID                 02101001
+-         LA    R2,PIDLGTH(,R2)                                          02102001
+-ALGTRM13 LH    R3,0(,R9)                                                02103001
+-         LA    R9,2(,R9)               CONVERT SEMICOLON COUNTER        02104001
+-         CVD   R3,CONVBUF              PRINT AREA                       02105001
+-         MVC   0(L'SCPATTN,R2),SCPATTN    MOVE IN PATTERN               02106001
+-         ED    0(L'SCPATTN,R2),CONVBUF+5  FORMAT SC COUNT               02107001
+-         LA    R2,6(,R2)               STEP OUTPUT BUFFER POINTER       02108001
+-         ST    R2,R                                                     02109001
+-ALGTRM7  CR    R9,R4                                                    02110001
+-         BL    ALGTRM8                 NOT END OF SYSUT1 REC, BRANCH    02111001
+-         LTR   R11,R11                                                  02112001
+-         BNZ   ALGTRM9                 MORE RECORDS TO READ, BRANCH     02113001
+-         OI    DSF,DS3                 PRINT LAST LINE                  02114001
+-         L     R15,=V(IHIIORNX)                                         02115001
+-         BALR  R14,R15                                                  02116001
+-*                                                                       02117001
+-*        CLOSE SYSUT1 AND FREE BUFFER AREA                              02118001
+-*                                                                       02119001
+-ALGTRM18 CLOSE (SYSUT1)                                                 02120001
+-*                                                                       02121001
+-         LM    R8,R9,TRBUF             GET LOWER                        02122001
+-         LR    R1,R8                   BUFFER ADDR                      02123001
+-         CR    R8,R9                                                    02124001
+-         BL    *+6                                                      02125001
+-         LR    R1,R9                                                    02126001
+-         L     R0,TRBUFL                                                02127001
+-         SLA   R0,1                                                     02128001
+-*                                                                       02129001
+-         FREEMAIN R,LV=(0),A=(1)       FREE SYSUT1 BUFFER               02130001
+-*                                                                       02131001
+-*        PRINT EXECUTION END MESSAGE                                    02132001
+-*                                                                       02133001
+-ALGTRM11 L     R2,R                    BYTE POINTER                     02134001
+-         MVC   0(TML,R2),TRMSG         MOVE TERMINATION MESSAGE         02135001
+-         LA    R2,TML(,R2)                                              02136001
+-         ST    R2,R                    UPDATE BYTE POINTER              02137001
+-         LA    R2,2                    LOOP COUNTER FOR BLANK LINES     02138001
+-ALGTRM19 BAL   R14,BLANK                                                02139001
+-         OI    DSF,DS3                                                  02140001
+-         L     R15,=V(IHIIORNX)                                         02141001
+-         BALR  R14,R15                                                  02142001
+-         BCT   R2,ALGTRM19             ONE EXTRA BLANK LINE             02143001
+-         OI    DSF+1,DS15              FLAG CLOSE FROM IHIFSA           02144001
+-         L     R15,=V(IHIIORCL)        CLOSE SYSPRINT                   02145001
+-         BALR  R14,R15                                                  02146001
+-*                                                                       02147001
+-*        FINAL CLEAN-UP                                                 02148001
+-*                                                                       02149001
++         L     R5,ADSTAB(,R13)
++         LA    R5,40(,R5)
++         LA    R6,1
++         OI    27(R5),X'01'
++         L     R15,=A(IHIIORCP)
++         BALR  R14,R15
++         L     R7,=A(IHIFSARB)
+ ALGTRM10 L     R1,RASSTART(R13)        FREE RETURN ADDR STACK           02150001
+          LA    R1,8(,R1)                                                02151001
+ *                                                                       02152001
+@@ -2154,82 +1942,12 @@
+ *                                                                       02154001
+ ALGTRM17 L     R2,FSAPICA(,R13)                                         02155001
+ *                                                                       02156001
+-         SPIE  MF=(E,(R2))             RESTORE PICA                     02157001
+ *                                                                       02158001
+ ALGTRMAA L     R13,4(,R13)                                              02159001
+          L     R15,COMPCODE            RETURN CODE INTO R15             02160001
+ *                                                                       02161001
+          RETURN (14,12),RC=(15)        TO OS OR THE CALLING PROGRAM     02162001
+ *                                                                       02163001
+-*        ROUTINE FOR FILLING A SYSPRINT RECORD WITH BLANKS              02164001
+-*                                                                       02165001
+-BLANK    STM   R2,R3,BLANKS                                             02166001
+-         L     R2,R                    CURRENT BYTE POINTER             02167001
+-         L     R3,RE                   RECORD END POINTER               02168001
+-BLANKA   CR    R2,R3                                                    02169001
+-         BNL   BLANKB                  RECORD END, BRANCH               02170001
+-         MVI   0(R2),C' '              INSERT ONE BLANK                 02171001
+-         LA    R2,1(,R2)               STEP TO NEXT BYTE                02172001
+-         B     BLANKA                  LOOP TO PROCESS NEXT CHAR        02173001
+-*                                                                       02174001
+-BLANKB   ST    R2,R                    UPDATED BYTE POINTER             02175001
+-         LM    R2,R3,BLANKS                                             02176001
+-         BR    R14                                                      02177001
+-*                                                                       02178001
+-BLANKS   DC    2F'0'                                                    02179001
+-*                                                                       02180001
+-*        ROUTINE FOR PRINTING TRACE OUTPUT HEADING                      02181001
+-*                                                                       02182001
+-TRHEAD   STM   R14,R12,ASAVE+12(R13)   USE SECOND SAVE AREA             02183001
+-         LM    R2,R4,TRHADR            COUNTER FOR HEADLINES            02184001
+-TRHEAD1  L     R1,R                                                     02185001
+-         BAL   R14,BLANK               INITIALIZE WITH BLANKS           02186001
+-         EX    0,0(R4)                 MOVE TEXT, OR NOP                02187001
+-         OI    DSF,DS3                                                  02188001
+-         L     R15,=V(IHIIORNX)                                         02189001
+-         BALR  R14,R15                                                  02190001
+-         BXLE  R4,R2,TRHEAD1                                            02191001
+-         BAL   R14,BLANK               BLANK LINE AFTER HEADING         02192001
+-         LM    R14,R12,ASAVE+12(R13)                                    02193001
+-         BR    R14                                                      02194001
+-*                                                                       02195001
+-TRHADR   DC    A(6,TRHEND,TRHLIST)                                      02196001
+-*                                                                       02197001
+-TRHLIST  NOP   0                       BLANK LINE                       02198001
+-         NOPR  0                                                        02199001
+-         MVC   0(L'TRHEADA,R1),TRHEADA                                  02200001
+-         NOP   0                       BLANK LINE                       02201001
+-         NOPR  0                                                        02202001
+-TRHEND   MVC   0(L'TRHEADB,R1),TRHEADB                                  02203001
+-*                                                                       02204001
+-TRHEADA  DC    C'  ALGOL PROGRAM TRACE'         FIRST HEADLINE          02205001
+-*                                                                       02206001
+-TRHEADB  DC    C'MODULE     SEMICOLON NUMBERS'  SECOND HEADLINE         02207001
+-*                                                                       02208001
+-SCPATTN  DC    X'402020202020'         FORMAT SEMICOLON COUNT VALUE     02209001
+-*                                                                       02210001
+-WTOTRM   WTO   'END OF ALGOL PROGRAM EXECUTION',ROUTCDE=11,DESC=7,MF=L  02211001
+-*                                                                       02212001
+-TRMSG    EQU    WTOTRM+4                                                02213001
+-TML      EQU   *-TRMSG-4                                                02214001
+-*                                                                       02215001
+-*        ERROR AND END OF DATA ROUTINE FOR SYSUT1                       02216001
+-*                                                                       02217001
+-ENDUT1   OI    OPTSW(R13),UT1ERR       SYSUT1 ERROR SWITCH ON           02218001
+-         LA    R6,17                   DUMMY DS NUMBER FOR SYSUT1       02219001
+-         B     ERROR32                                                  02220001
+-*                                                                       02221001
+-*        PARAMETER LIST USED BY BOTH READ AND WRITE MACROS FOR          02222001
+-*        SYSUT1                                                         02223001
+-*                                                                       02224001
+-         WRITE TRCHECK,SF,SYSUT1,MF=L                                   02225001
+-*                                                                       02226001
+-*        PARAMETERS FOR TRACE BUFFER                                    02227001
+-*                                                                       02228001
+-TRBUF    DC    F'0'                    ADDR OF CURRENT BUFFER           02229001
+-TRBUFA   DC    F'0'                    ADDR OF ALTERNATE BUFFER         02230001
+-TRBUFL   DC    F'0'                    LENGTH OF BUFFER                 02231001
+-TRCNT    DC    F'0'                    RECORD COUNTER                   02232001
+ *                                                                       02233001
+ *        THE BYTE POINTER IS CONTAINED IN THE FIRST TWO BYTES OF        02234001
+ *        THE RECORD AND SERVES AS RECORD LENGTH FIELD                   02235001
+@@ -2243,29 +1961,6 @@
+          DC    CL4' '                                                   02243001
+ PIDLGTH  EQU   *-PIDFIELD                                               02244001
+ CONVBUF  DC    D'0'                    FOR CONVERTING SEMICOLON NUMBER  02245001
+-*                                                                       02246001
+-*        DCB FOR SYSUT1                                                 02247001
+-*                                                                       02248001
+-SYSUT1   DCB   DSORG=PS,MACRF=(R,W),DDNAME=SYSUT1,RECFM=F,             X02249001
+-               EODAD=ENDUT1,EXLST=EXLUT1,SYNAD=ENDUT1                   02250001
+-*                                                                       02251001
+-EXLUT1   DC    X'85',AL3(SYSUT1X)                                       02252001
+-*                                                                       02253001
+-*        LTORG                                                          02254001
+-*                                                                       02255001
+-*                                                                       02256001
+-*        DATASET TABLE ENTRY                                            02257001
+-*                                                                       02258001
+-         DSTABLE DSECT=YES                                              02259001
+-*                                                                       02260001
+-         PRINT NOGEN                                                    02261001
+-*                                                                       02262001
+-         DCBD  DSORG=(BS),DEVD=(DA,TA)                                  02263001
+-*                                                                       02264001
+-         PRINT GEN                                                      02265001
+-*                                                                       02266001
+-*        REGISTER EQUATES                                               02267001
+-*                                                                       02268001
+-         IEZREGS                                                        02269001
+-*                                                                       02270001
+-         END                                                            02271001
++DSTABLEL EQU   36
++         IEZREGS
++         END   IHIFSAIN
+--- a/IHIGPR.ASSEMBLE
++++ b/IHIGPR.ASSEMBLE
+@@ -80,6 +80,7 @@
+ *        MODULE IN ORDER TO ADDR THIS FIELD                             00080001
+ *                                                                       00081001
+ IHIGPRTN CSECT                                                          00082001
++DECB     DS    8F
+ *                                                                       00083001
+          ENTRY IHIGPRPT                                                 00084001
+          ENTRY IHIGPROT                                                 00085001
+@@ -241,7 +242,7 @@
+          L     R3,BB                   BUFFER BEGIN                     00241001
+          MVI   RECPG,0                 CLEAR FLAG BIT                   00242001
+ *                                                                       00243001
+-         WRITE DECB,SF,(R8),(R3),MF=E        WRITE BUFFER               00244001
++         WRITE DECB,SF,(R8),(R3)             WRITE BUFFER               00244001
+ *                                                                       00245001
+          L     R13,SAVEPUT+4                                            00246001
+          LM    R14,R12,12(R13)                                          00247001
+@@ -518,7 +519,7 @@
+ *                                                                       00518001
+          L     R3,BB                                                    00519001
+ *                                                                       00520001
+-         READ  DECB,SF,(R8),(R3),MF=E  READ A BLOCK TO BUFFER           00521001
++         READ  DECB,SF,(R8),(R3)       READ A BLOCK TO BUFFER           00521001
+ *                                                                       00522001
+          CHECK DECB                    CHECK THIS READ                  00523001
+ *                                                                       00524001
+@@ -728,7 +729,7 @@
+          L     R1,ER(,R1)               ADDR TO                         00728001
+          ST    R1,DCBSYNAD              IHIIORER                        00729001
+ *                                                                       00730001
+-         OPEN  ((R8),(OUTIN))           OPEN DATASET                    00731001
++         OPEN  ((R8),OUTIN  )           OPEN DATASET                    00731001
+ *                                                                       00732001
+          TM    DCBOFLGS,DCBOFOPN        OPEN SUCCESSFUL ?               00733001
+          BO    OPGP2                    YES, BRANCH                     00734001
+@@ -887,12 +888,19 @@
+          PRINT NOGEN                                                    00887001
+ *                                                                       00888001
+          DCBD  DSORG=BS,DEVD=(DA)                                       00889001
++DCBSYNAD EQU   IHADCB+48
++DCBRECFM EQU   IHADCB+36
++DCBRECF  EQU   128
++DCBRECCA EQU   4
++DCBRECBR EQU   16
++DCBIOBA  EQU   IHADCB+28
++DCBMACRF EQU   IHADCB+50
+ *                                                                       00890001
+          PRINT GEN                                                      00891001
+ *                                                                       00892001
+ *        MAP DECB                                                       00893001
+ *                                                                       00894001
+-         READ  DECB,SF,MF=L                                             00895001
++         DS    8F                                                       00895001
+ *                                                                       00896001
+ DCBAREAL EQU   *-IHADCB                 L'I/O CONTROL BLOCKS            00897001
+ *                                                                       00898001
+--- a/IHIIBO.ASSEMBLE
++++ b/IHIIBO.ASSEMBLE
+@@ -131,7 +131,7 @@
+ *                                                                       00131001
+ INBOOL7  LA    R8,1(,R8)               INCR R                           00132001
+          ST    R8,R                    SAVE R                           00133001
+-         CLI   0(R8),C''''             QUOTE FOUND ?                    00134001
++         CLI   0(R8),X'7D'             QUOTE FOUND ?                    00134001
+          BE    INBOOL9                 YES, BRANCH                      00135001
+          TM    FLAGS,X'FF'                                              00136001
+          BZ    INBOOL6                 NO QUOTE READ NEXT CHARACTER     00137001
+--- a/IHIIDE.ASSEMBLE
++++ b/IHIIDE.ASSEMBLE
+@@ -335,7 +335,7 @@
+          BNL   TRREAL                  NUMBER GREATER (2**31)-1, REAL   00335001
+ DELIMITH LA    R2,MB+2                                                  00336001
+          SR    R8,R2                   NUMBER OF DIGITS DECR BY ONE     00337001
+-         EX    R8,PACK                 PACK NUMBER                      00338001
++         EX    R8,PAKX                 PACK NUMBER                      00338001
+          CLI   SM,C'+'                 TEST SIGN OF THE NUMBER          00339001
+          BNE   DELIMITE                                                 00340001
+          OI    MB+17,X'0F'                                              00341001
+@@ -447,7 +447,7 @@
+ *                                                                       00447001
+          RETURN (14,12)                                                 00448001
+ *                                                                       00449001
+-PACK     PACK  MB+10(8),MB+1(0)        EXE INSTRUCTIONS                 00450001
++PAKX     PACK  MB+10(8),MB+1(1)        EXE INSTRUCTIONS                 00450001
+ STORE    STD   FPR0,0(,R7)             *                                00451001
+          ST    R0,0(,R7)               |                                00452001
+          STE   FPR0,0(,R7)             V                                00453001
+@@ -478,8 +478,8 @@
+ DPI      DC    A(0)                    CHARACTER POINTER OF DEC POINT   00478001
+ BUFF     DC    D'0'                    FOR CONVERSION OF NUMBER         00479001
+ KFPD1    DC    D'1.0'                                                   00480001
+-TPNINE   DC    DE9'1'                  10**9                            00481001
+-MASK     DC    FL8S56'78'              FLOAT 0 WITH EXPONENT 78         00482001
++TPNINE   DC    D'1E9'                  10**9                            00481001
++MASK     DC    XL8'4E00000000000000'              FLOAT 0 WITH EXPONENT 00482001
+ ROUND    DC    X'0000000080000000'     FOR CONVERSION OF NUMBER         00483001
+ KH10     DC    H'10'                   FOR EXPONENT TREATMENT           00484001
+ FKT      DC    X'00'                   FLAG BYTE                        00485001
+--- a/IHIIOR.ASSEMBLE
++++ b/IHIIOR.ASSEMBLE
+@@ -171,7 +171,8 @@
+ *        EXAMINE THE DISP PARAMETER IN JFCB IF NEW OPEN THE             00171001
+ *        DATASET FOR OUTIN ELSE FOR INOUT                               00172001
+ *                                                                       00173001
+-         GETMAIN R,LV=DCBAREAL                                          00174001
++         LA    R0,DCBAREAL
++         GETMAIN R,LV=(0)
+ *                                                                       00175001
+          ST    R1,ADCB                 SAVE DCB ADDR IN DSTABLE         00176001
+          LR    R8,R1                                                    00177001
+@@ -188,7 +189,7 @@
+          LA    R3,JFCB                                                  00188001
+          STCM  R3,B'0111',ADCBEXIT+5   STORE JFCB AREA ADDR             00189001
+ *                                                                       00190001
+-         RDJFCB ((R8))                                                  00191001
++         XC    JFCB(176),JFCB                                           00191001
+ *                                                                       00192001
+          TM    JFCBTSDM,JFCSDS         SYSIN/SYSOUT DATASET ?           00193001
+          BZ    ROQA                    NO, BRANCH                       00194001
+@@ -235,7 +236,8 @@
+ *                                                                       00235001
+ *        GETMAIN FOR DCB AND DECB, NO JFCB                              00236001
+ *                                                                       00237001
+-OPEN01   GETMAIN R,LV=DCBAREAL-JFCB_LEN                                 00238001
++OPEN01   LA    R0,DCBAREAL-JFCB_LEN
++         GETMAIN R,LV=(0)
+ *                                                                       00239001
+          ST    R1,ADCB                                                  00240001
+          LR    R8,R1                                                    00241001
+@@ -252,10 +254,11 @@
+          MVC   DCBDDNAM+6(2),DWORD     MOVE IN DCB DDNAME NUMBER        00252001
+          B     OPEN2                                                    00253001
+ *                                                                       00254001
+-DSIN     MVC   DCBDDNAM,=CL8'SYSIN   '                                  00255001
++DSIN     XC    0(4,R8),0(R8)
++         MVC   DCBDDNAM,=CL8'SYSIN   '                                  00255001
+          MVC   DCBMACR,=AL1(DCBMRRD,0)  NO POINT OPTION FOR SYSIN       00256001
+ *                                                                       00257001
+-         OPEN  ((R8),(INPUT))          INPUT ONLY FOR SYSIN             00258001
++         OPEN  ((R8),INPUT  )          INPUT ONLY FOR SYSIN             00258001
+ *                                                                       00259001
+          B     OPEN300                                                  00260001
+ *                                                                       00261001
+@@ -271,7 +274,7 @@
+ DSPR2    MVC   DCBDDNAM,=CL8'SYSPRINT'                                  00271001
+ DSPR2A   MVC   DCBMACR(2),=AL1(0,DCBMRWRT)  NO POINT OPT FOR SYSPRINT   00272001
+ *                                                                       00273001
+-         OPEN  ((R8),(OUTPUT))        OUTPUT ONLY FOR SUBSYS SYSOUT     00274001
++         OPEN  ((R8),OUTPUT  )        OUTPUT ONLY FOR SUBSYS SYSOUT     00274001
+ *                                                                       00275001
+          B     OPEN300                                                  00276001
+ *                                     SET MACRF=(RP,WP)                 00277001
+@@ -291,7 +294,7 @@
+ OPEN3    TM    DSF,DS6                 OUTPUT POSSIBLE ?                00291001
+          BO    OPEN30                  YES                              00292001
+ *                                                                       00293001
+-         OPEN  ((R8),(INOUT))                                           00294001
++         OPEN  ((R8),INOUT  )                                           00294001
+ *                                                                       00295001
+ OPEN300  TM    DCBOFLGS,DCBOFOPN       OPEN SUCCESSFUL ?                00296001
+          BO    OPEN355                 YES, BRANCH                      00297001
+@@ -299,7 +302,7 @@
+          LR    R13,R12                 DDCARD INCORRECT OR MISSING      00299001
+          B     FSAERR+41*4(R12)                                         00300001
+ *                                                                       00301001
+-OPEN30   OPEN  ((R8),(OUTIN))                                           00302001
++OPEN30   OPEN  ((R8),OUTIN  )                                           00302001
+ *                                                                       00303001
+          B     OPEN300                 CONTINUE                         00304001
+ *                                                                       00305001
+@@ -321,6 +324,7 @@
+ OPEN350  B     FSAERR+37*4(R12)        ERROR 37                         00321001
+ *                                                                       00322001
+ OPEN301  OI    DSF,DS0                                                  00323001
++         MVC   BL(2),DCBBLKSI
+          CH    R6,=H'1'                DATASET NUMBER = 0 OR 1          00324001
+          BNH   OPEN301A                                                 00325001
+          OI    BL+3,DS14                                                00326001
+@@ -343,7 +347,16 @@
+ *                                                                       00343001
+          CHECK DECB                                                     00344001
+ *                                                                       00345001
+-OPEN311  READ  DECB,SF,(R8),(R2),MF=E  READ FIRST BLOCK                 00346001
++OPEN311  READ  DECB,SF,(R8),(R2)
++         LTR   R6,R6
++         BNZ   CKINPUT
++         LTR   R15,R15
++         BNZ   BADIN
++         NI    DSF+1,255-DSEOD
++         B     OPEN5
++BADIN    LR    R13,R12
++         B     FSAERR+5*4(R12)
++CKINPUT  DS    0H       READ FIRST BLOCK                 00346001
+ *                                                                       00347001
+          CHECK DECB                                                     00348001
+ *                                                                       00349001
+@@ -358,7 +371,7 @@
+          ST    R1,NOTEADR                                               00358001
+ OPEN41   L     R3,NBB                                                   00359001
+ *                                                                       00360001
+-         READ  DECB,SF,(R8),(R3),MF=E  READ SECOND BLOCK                00361001
++         READ  DECB,SF,(R8),(R3)       READ SECOND BLOCK                00361001
+ *                                                                       00362001
+          B     OPEN5                                                    00363001
+ *                                                                       00364001
+@@ -549,7 +562,7 @@
+ *                                                                       00549001
+          CHECK DECB                                                     00550001
+ *                                                                       00551001
+-NXUT41   WRITE DECB,SF,(R8),(R2),MF=E                                   00552001
++NXUT41   WRITE DECB,SF,(R8),(R2)                                        00552001
+ *                                                                       00553001
+ *        CLEAR NOTTAB IF BACKWARD REPOSITIONING HAS OCCURED             00554001
+ *                                                                       00555001
+@@ -622,7 +635,19 @@
+ *        STORE ADDR OF LAST BLOCK IN NOTEADR AND READ NEXT              00622001
+ *        BLOCK                                                          00623001
+ *                                                                       00624001
+-NXIN1    TM    DSF,DS4                                                  00625001
++NXIN1    LTR   R6,R6
++         BNZ   NXOLD
++         L     R2,BB
++         READ  DECB,SF,(R8),(R2)
++         LTR   R15,R15
++         BNZ   NXEOF
++         ST    R2,R
++         AH    R2,P
++         ST    R2,RE
++         B     NXRET
++NXEOF    LR    R13,R12
++         B     FSAERR+5*4(R12)
++NXOLD    TM    DSF,DS4                                                  00625001
+          BZ    NXIN2                                                    00626001
+          L     R1,NOTEADR                                               00627001
+          L     R15,VIOREN                                               00628001
+@@ -649,7 +674,7 @@
+          ST    R1,NOTEADR                                               00649001
+          L     R2,BB                                                    00650001
+ *                                                                       00651001
+-         READ  DECB,SF,(R8),(R2),MF=E                                   00652001
++         READ  DECB,SF,(R8),(R2)                                        00652001
+ *                                                                       00653001
+ *        CHANGE BUFFERS                                                 00654001
+ *                                                                       00655001
+@@ -758,7 +783,7 @@
+ *                                                                       00758001
+ CLOSE21  L     R2,BB                                                    00759001
+ *                                                                       00760001
+-CLOSE211 WRITE DECB,SF,(R8),(R2),MF=E                                   00761001
++CLOSE211 WRITE DECB,SF,(R8),(R2)                                        00761001
+ *                                                                       00762001
+          CHECK DECB                                                     00763001
+ *                                                                       00764001
+@@ -996,7 +1021,7 @@
+ *                                                                       00996001
+ RANGEDSN DC    F'-16'                  SCOPE OUTSIDE RANGE OF DSN       00997001
+ *                                                                       00998001
+-VIORCI   DC    V(IHIIORCI)             ADDR OF CONVERSION ROUTINE       00999001
++VIORCI   DC    A(IHIIORCI)             ADDR OF CONVERSION ROUTINE       00999001
+ *                                                                       01000001
+ *---------------------------------------------------------------------- 01001001
+ *        DCB END OF DATA EXIT                                           01002001
+@@ -1130,6 +1155,7 @@
+ VIOREN   DC    A(IHIIOREN)                                              01130001
+ VIORNX   DC    A(IHIIORNX)                                              01131001
+ *                                                                       01132001
++DECB     DS    8F
+          LTORG                                                          01133001
+ *                                                                       01134001
+ *        SEE GC28-6615 ALGOL LANGUAGE P82 FOR A DETAILED DESCRIPTION    01135001
+@@ -1142,17 +1168,33 @@
+          PRINT NOGEN                                                    01142001
+ *                                                                       01143001
+          DCBD  DSORG=BS,DEVD=DA                                         01144001
++DCBSYNAD EQU   IHADCB+48
++DCBRECFM EQU   IHADCB+36
++DCBRECF  EQU   128
++DCBRECCA EQU   4
++DCBRECBR EQU   16
++DCBIOBA  EQU   IHADCB+28
++DCBMACR  EQU   IHADCB+50
++DCBMACRF EQU   IHADCB+50
+ *                                                                       01145001
+          PRINT GEN                                                      01146001
+ *                                                                       01147001
+ *        DECB                                                           01148001
+ *                                                                       01149001
+-         READ  DECB,SF,MF=L                                             01150001
++         DS    8F                                                       01150001
+ *                                                                       01151001
+ JFCB     DS    22D                                                      01152001
+          ORG   JFCB                                                     01153001
+ *                                                                       01154001
+-         IEFJFCBN ,                    MAP THE JFCB                     01155001
++JFCBTSDM DS    X
++JFCBIND2 DS    X
++         DS    174X
++JFCSDS   EQU   128
++JFCMOD   EQU   128
++DCBMRPT1 EQU   1
++DCBMRPT2 EQU   1
++DCBMRRD  EQU   32
++DCBMRWRT EQU   32
+ *                                                                       01156001
+ JFCB_LEN EQU   *-JFCB                                                   01157001
+ *                                                                       01158001
+--- a/IHILEX.ASSEMBLE
++++ b/IHILEX.ASSEMBLE
+@@ -53,19 +53,25 @@
+          BNH   SMALL                   ARG < MIN, GIVE ANS=0            00053001
+          DD    FPR0,LOGE2              Y = X*LOG2(E) BY ACCURATE DIVIDE 00054001
+          STE   FPR0,SIGN               SAVE SIGN OF Y                   00055001
+-         LER   FPR2,FPR0               DECOMPOSE Y = (-4A'-B'-C'/16)-D' 00056001
+-         AU    FPR2,SCALER             BY FORCING CHARACTISTIC OF X'45' 00057001
+-         STE   FPR2,FIELDS             -4A'-B'-C'/16 IN FIELDS,         00058001
+-         SDR   FPR2,FPR2               UNNORMALIZED                     00059001
+-         AE    FPR2,FIELDS             NORMALIZE THIS AND SUBTRACT IT   00060001
+-         SDR   FPR0,FPR2               FROM Y TO OBTAIN -D' IN FPR0     00061001
+-         L     R2,FIELDS                                                00062001
+-         TM    SIGN,X'80'              Y NEGATIVE ?                     00063001
+-         BO    READY                   YES, BRANCH                      00064001
+-*                                      Y NON-NEGATIVE,                  00065001
+-         SD    FPR0,ONO16              -D = /D'/-1/16                   00066001
+-         LA    R2,1(,R2)              -4A-B-C/16 = -(-4A'-B'-(C'+1)/16) 00067001
+-         LCR   R2,R2                   NOW IN ANY CASE, B, C,           00068001
++* Split abs(Y) into sixteenths without an unnormalized AU result.
++         LPDR  FPR0,FPR0
++         LD    FPR2,STARTQ
++         LA    R3,13
++         SR    R2,R2
++LOOPQ    SLL   R2,1
++         CDR   FPR0,FPR2
++         BL    LESSQ
++         SDR   FPR0,FPR2
++         LA    R2,1(,R2)
++LESSQ    HDR   FPR2,FPR2
++         BCT   R3,LOOPQ
++         TM    SIGN,X'80'
++         BZ    POSQ
++         LCDR  FPR0,FPR0
++         B     READY
++POSQ     SD    FPR0,ONO16
++         LA    R2,1(,R2)
++         LCR   R2,R2
+ READY    SR    R3,R3                   AND D ARE POSITIVE               00069001
+          SRDL  R2,4                    C IN HIGH R3                     00070001
+          SRL   R3,25                                                    00071001
+@@ -116,6 +122,7 @@
+ *                                                                       00116001
+ FSAERR   EQU   X'1CC'                                                   00117001
+ *                                                                       00118001
++STARTQ   DC    D'256'
+ SIGN     DC    D'0'                                                     00119001
+ FIELDS   EQU   SIGN+4                                                   00120001
+ LOGE2    DC    X'40B17217F7D1CF79'     LOG 2 (BE) TRUNCATED             00121001
+--- a/IHILOR.ASSEMBLE
++++ b/IHILOR.ASSEMBLE
+@@ -212,7 +212,7 @@
+          MVC   2(16,R4),3(R4)                                           00212001
+ TRANSAA  MVC   1(1,R4),2(R4)                                            00213001
+          MVI   2(R4),C'.'              DECIMAL POINT INSERTED           00214001
+-         MVI   18(R4),C''''            APOSTROPHE INSERTED              00215001
++         MVI   18(R4),X'7D'            APOSTROPHE INSERTED              00215001
+ DECEXP   CVD   R9,BUFF                                                  00216001
+          UNPK  19(3,R4),BUFF+6(2)                                       00217001
+          LTR   R9,R9                                                    00218001
+@@ -275,7 +275,7 @@
+ CHAR     DC    D'0'                                                     00275001
+ FIVE     DC    X'4E00000000000005'                                      00276001
+ TWOP56B  DC    X'4F10000000000000'                                      00277001
+-TENP16   DC    DE16'1'                                                  00278001
++TENP16   DC    D'1E16'                                                  00278001
+ SE       DC    X'00'                                                    00279001
+ TWOP56   DC    C'7.205759403792794'''                                   00280001
+ *                                                                       00281001
+--- a/IHILSC.ASSEMBLE
++++ b/IHILSC.ASSEMBLE
+@@ -72,14 +72,20 @@
+          CE    FPR0,MAX                /X/ >= PI*2**50 ?                00072001
+          BNL   ERROR                   YES, ERROR                       00073001
+          DD    FPR0,PIOV4              DIV BY PI/4, SEPARATE INTEGER    00074001
+-         LDR   FPR2,FPR0               PART AND FRACT PART OF QUOTIENT  00075001
+-         AW    FPR2,SCALER             FORCE CHARACTERISTIC X'4E'       00076001
+-         STD   FPR2,ARG                INTEGER PART UNNORMAL = OCTANT   00077001
+-         SDR   FPR2,FPR2                                                00078001
+-         AD    FPR2,ARG                INTEGER PART NORMALIZED          00079001
+-         SDR   FPR0,FPR2               FRACTION PART TO FPR0            00080001
+-         AL    R0,ARG+4                ADJUST OCTANT NUMBER WITH CRANK  00081001
+-         ST    R0,OCTNT                SAVE IT                          00082001
++* Avoid relying on an unnormalized floating point representation.
++* Subtract powers of two to retain the fraction and low octant bits.
++         LD    FPR2,BIGQ
++         LA    R2,52
++         SR    R1,R1
++REDQ     SLL   R1,1
++         CDR   FPR0,FPR2
++         BL    NEXTQ
++         SDR   FPR0,FPR2
++         LA    R1,1(,R1)
++NEXTQ    MD    FPR2,HALFQ
++         BCT   R2,REDQ
++         AR    R1,R0
++         ST    R1,OCTNT
+          TM    OCTNT+3,X'01'           IF ODD OCTANT, TAKE COMPLEMENT   00083001
+          BZ    EVEN                    OF FRACT TO OBTAIN MODIFIED ARG  00084001
+          SD    FPR0,HALF                                                00085001
+@@ -142,6 +148,8 @@
+ HALF     DC    X'4080000000000000'     1/2 = C0/2                       00142001
+ *                                                                       00143001
+ MAX      DC    X'4DC90FDA'                                              00144001
++BIGQ     DC    X'4D80000000000000'
++HALFQ    DC    X'4080000000000000'
+ OCTNT    DC    F'0'                                                     00145001
+ *                                                                       00146001
+ *        REGSITER EQUATES                                               00147001
+--- a/IHIPTT.ASSEMBLE
++++ b/IHIPTT.ASSEMBLE
+@@ -31,38 +31,38 @@
+ IHIPTTAB CSECT                                                          00031001
+ *                                                                       00032001
+          DC    D'0'                                                     00033001
+-         DC    DE1'1'                                                   00034001
+-         DC    DE2'1'                                                   00035001
+-         DC    DE3'1'                                                   00036001
+-         DC    DE4'1'                                                   00037001
+-         DC    DE5'1'                                                   00038001
+-         DC    DE6'1'                                                   00039001
+-         DC    DE7'1'                                                   00040001
+-         DC    DE8'1'                                                   00041001
+-         DC    DE16'1'                                                  00042001
+-         DC    DE24'1'                                                  00043001
+-         DC    DE32'1'                                                  00044001
+-         DC    DE40'1'                                                  00045001
+-         DC    DE48'1'                                                  00046001
+-         DC    DE56'1'                                                  00047001
+-         DC    DE64'1'                                                  00048001
+-         DC    DE72'1'                                                  00049001
++         DC    D'1E1'                                                   00034001
++         DC    D'1E2'                                                   00035001
++         DC    D'1E3'                                                   00036001
++         DC    D'1E4'                                                   00037001
++         DC    D'1E5'                                                   00038001
++         DC    D'1E6'                                                   00039001
++         DC    D'1E7'                                                   00040001
++         DC    D'1E8'                                                   00041001
++         DC    D'1E16'                                                  00042001
++         DC    D'1E24'                                                  00043001
++         DC    D'1E32'                                                  00044001
++         DC    D'1E40'                                                  00045001
++         DC    D'1E48'                                                  00046001
++         DC    D'1E56'                                                  00047001
++         DC    D'1E64'                                                  00048001
++         DC    D'1E72'                                                  00049001
+ *                                                                       00050001
+-         DC    DE-1'1'                                                  00051001
+-         DC    DE-2'1'                                                  00052001
+-         DC    DE-3'1'                                                  00053001
+-         DC    DE-4'1'                                                  00054001
+-         DC    DE-5'1'                                                  00055001
+-         DC    DE-6'1'                                                  00056001
+-         DC    DE-7'1'                                                  00057001
+-         DC    DE-8'1'                                                  00058001
+-         DC    DE-16'1'                                                 00059001
+-         DC    DE-24'1'                                                 00060001
+-         DC    DE-32'1'                                                 00061001
+-         DC    DE-40'1'                                                 00062001
+-         DC    DE-48'1'                                                 00063001
+-         DC    DE-56'1'                                                 00064001
+-         DC    DE-64'1'                                                 00065001
+-         DC    DE-72'1'                                                 00066001
++         DC    D'1E-1'                                                  00051001
++         DC    D'1E-2'                                                  00052001
++         DC    D'1E-3'                                                  00053001
++         DC    D'1E-4'                                                  00054001
++         DC    D'1E-5'                                                  00055001
++         DC    D'1E-6'                                                  00056001
++         DC    D'1E-7'                                                  00057001
++         DC    D'1E-8'                                                  00058001
++         DC    D'1E-16'                                                 00059001
++         DC    D'1E-24'                                                 00060001
++         DC    D'1E-32'                                                 00061001
++         DC    D'1E-40'                                                 00062001
++         DC    D'1E-48'                                                 00063001
++         DC    D'1E-56'                                                 00064001
++         DC    D'1E-64'                                                 00065001
++         DC    D'1E-72'                                                 00066001
+ *                                                                       00067001
+          END                                                            00068001
+--- a/IHISAT.ASSEMBLE
++++ b/IHISAT.ASSEMBLE
+@@ -51,27 +51,27 @@
+          SR    R1,R1                   R1 DENOTES THE SECTION TO WHICH  00051001
+          CE    FPR0,ONE                ANSWER BELONGS. BREAK POINTS ARE 00052001
+          BNH   REDUC                 TAN(PI/12), TAN(PI/4), TAN(5PI/12) 00053001
+-         LE    FPR0,ONE                ARG > 1, TAKE INVERSE            00054001
+-         DER   FPR0,FPR0                                                00055001
+-         LER   FPR0,FPR0                                                00056001
++         LE    FPR2,ONE                ARG > 1, TAKE INVERSE            00054001
++         DER   FPR2,FPR0                                                00055001
++         LER   FPR0,FPR2                                                00056001
+          LA    R1,8                    SET R1 TO 8                      00057001
+ REDUC    CE    FPR0,TAN15              ARG > TAN(PI/12) ?               00058001
+          BNH   OK                      NO, BRANCH                       00059001
+-         LER   FPR0,FPR0               REDUCE THE ARG BY USING          00060001
++         LER   FPR2,FPR0               REDUCE THE ARG BY USING          00060001
+          ME    FPR0,RT3M1              ATAN(X) = PI/6+ATAN(Y)           00061001
+          SE    FPR0,ONE                WHERE Y = (X*SQRT3-1)/(X+SQRT3)  00062001
+-         AER   FPR0,FPR0                                                00063001
+-         AE    FPR0,RT3                CALC X*SQRT3-1 AS X(SQRT3-1)-1+X 00064001
+-         DER   FPR0,FPR0               TO PROTECT SIGNIFICANT DIGITS    00065001
++         AER   FPR0,FPR2                                                00063001
++         AE    FPR2,RT3                CALC X*SQRT3-1 AS X(SQRT3-1)-1+X 00064001
++         DER   FPR0,FPR2               TO PROTECT SIGNIFICANT DIGITS    00065001
+          LA    R1,4(,R1)               INCR R1 BY 4                     00066001
+ OK       LER   FPR4,FPR0               NOW MAGNITUDE OF REDUCED ARG IS  00067001
+          MER   FPR0,FPR0               LESS THAN TAN(PI/12)=0.26795     00068001
+-         LER   FPR0,FPR0                                                00069001
++         LER   FPR2,FPR0                                                00069001
+          ME    FPR0,C                  COMPUTE ANGLE BY                 00070001
+          LER   FPR6,FPR0                                                00071001
+-         AE    FPR0,A                  ATAN(X)/X = D-C*XSQ+B/(XSQ+A)    00072001
++         AE    FPR2,A                  ATAN(X)/X = D-C*XSQ+B/(XSQ+A)    00072001
+          LE    FPR0,B                                                   00073001
+-         DER   FPR0,FPR0                                                00074001
++         DER   FPR0,FPR2                                                00074001
+          SER   FPR0,FPR6                                                00075001
+          AE    FPR0,D                                                   00076001
+          MER   FPR0,FPR4                                                00077001
+--- a/IHISOR.ASSEMBLE
++++ b/IHISOR.ASSEMBLE
+@@ -204,7 +204,7 @@
+          MVC   2(7,R4),3(R4)                                            00204001
+ TRANSAA  MVC   1(1,R4),2(R4)                                            00205001
+          MVI   2(R4),C'.'              DECIMAL POINT INSERTED           00206001
+-         MVI   9(R4),C''''             APOSTROPHE INSERTED              00207001
++         MVI   9(R4),X'7D'             APOSTROPHE INSERTED              00207001
+ DECEXP   CVD   R9,BUFF                                                  00208001
+          UNPK  10(3,R4),BUFF+6(2)                                       00209001
+          LTR   R9,R9                                                    00210001
+@@ -262,38 +262,38 @@
+ *                                                                       00262001
+ *        POWER OF TEN TABLE SHORT PRECISION                             00263001
+ *                                                                       00264001
+-PTTAB    DC    EE1'1'                                                   00265001
+-         DC    EE2'1'                                                   00266001
+-         DC    EE3'1'                                                   00267001
+-         DC    EE4'1'                                                   00268001
+-         DC    EE5'1'                                                   00269001
+-         DC    EE6'1'                                                   00270001
+-         DC    EE7'1'                                                   00271001
+-         DC    EE8'1'                                                   00272001
+-         DC    EE16'1'                                                  00273001
+-         DC    EE24'1'                                                  00274001
+-         DC    EE32'1'                                                  00275001
+-         DC    EE40'1'                                                  00276001
+-         DC    EE48'1'                                                  00277001
+-         DC    EE56'1'                                                  00278001
+-         DC    EE64'1'                                                  00279001
+-         DC    EE72'1'                                                  00280001
+-         DC    EE-1'1'                                                  00281001
+-         DC    EE-2'1'                                                  00282001
+-         DC    EE-3'1'                                                  00283001
+-         DC    EE-4'1'                                                  00284001
+-         DC    EE-5'1'                                                  00285001
+-         DC    EE-6'1'                                                  00286001
+-         DC    EE-7'1'                                                  00287001
+-         DC    EE-8'1'                                                  00288001
+-         DC    EE-16'1'                                                 00289001
+-         DC    EE-24'1'                                                 00290001
+-         DC    EE-32'1'                                                 00291001
+-         DC    EE-40'1'                                                 00292001
+-         DC    EE-48'1'                                                 00293001
+-         DC    EE-56'1'                                                 00294001
+-         DC    EE-64'1'                                                 00295001
+-         DC    EE-72'1'                                                 00296001
++PTTAB    DC    E'1E1'                                                   00265001
++         DC    E'1E2'                                                   00266001
++         DC    E'1E3'                                                   00267001
++         DC    E'1E4'                                                   00268001
++         DC    E'1E5'                                                   00269001
++         DC    E'1E6'                                                   00270001
++         DC    E'1E7'                                                   00271001
++         DC    E'1E8'                                                   00272001
++         DC    E'1E16'                                                  00273001
++         DC    E'1E24'                                                  00274001
++         DC    E'1E32'                                                  00275001
++         DC    E'1E40'                                                  00276001
++         DC    E'1E48'                                                  00277001
++         DC    E'1E56'                                                  00278001
++         DC    E'1E64'                                                  00279001
++         DC    E'1E72'                                                  00280001
++         DC    E'1E-1'                                                  00281001
++         DC    E'1E-2'                                                  00282001
++         DC    E'1E-3'                                                  00283001
++         DC    E'1E-4'                                                  00284001
++         DC    E'1E-5'                                                  00285001
++         DC    E'1E-6'                                                  00286001
++         DC    E'1E-7'                                                  00287001
++         DC    E'1E-8'                                                  00288001
++         DC    E'1E-16'                                                 00289001
++         DC    E'1E-24'                                                 00290001
++         DC    E'1E-32'                                                 00291001
++         DC    E'1E-40'                                                 00292001
++         DC    E'1E-48'                                                 00293001
++         DC    E'1E-56'                                                 00294001
++         DC    E'1E-64'                                                 00295001
++         DC    E'1E-72'                                                 00296001
+ *                                                                       00297001
+ SAVEAREA DC    18F'0'                                                   00298001
+ *                                                                       00299001
+--- a/IHISSC.ASSEMBLE
++++ b/IHISSC.ASSEMBLE
+@@ -74,14 +74,20 @@
+          CE    FPR0,MAX                /X/ >= PI*2**18 ?                00074001
+          BNL   ERROR                   YES, ERROR                       00075001
+          MD    FPR0,FOVPI              MULTIPLY BY 4/PI (LONG FORM)     00076001
+-         CE    FPR0,ONE                < 1 ?                            00077001
+-         BL    SMALL                   YES, BRANCH                      00078001
+-         AW    FPR0,CH46               PROD CHAR OF 46, UNNORMALIZED    00079001
+-         LER   FPR2,FPR0               INT PART OF PROD TO FPR2, UNNORM 00080001
+-         SDR   FPR0,FPR2               FRACT PART OF PROD TO FPR0, NORM 00081001
+-SMALL    AU    FPR2,CRANK              ADD OCTANT CRANK TO FPR2, UNNORM 00082001
+-         STE   FPR2,OCTNT              SAVE IT                          00083001
+-*                                      LAST 3 BITS ARE MODIFIED OCTANT  00084001
++* Avoid relying on an unnormalized floating point representation.
++* Subtract powers of two to retain the fraction and low octant bits.
++         LD    FPR2,BIGQ
++         LA    R2,52
++         SR    R1,R1
++REDQ     SLL   R1,1
++         CDR   FPR0,FPR2
++         BL    NEXTQ
++         SDR   FPR0,FPR2
++         LA    R1,1(,R1)
++NEXTQ    MD    FPR2,HALFQ
++         BCT   R2,REDQ
++         A     R1,CRANK
++         ST    R1,OCTNT
+          TM    OCTNT+3,X'01'           IF ODD OCTANT, TAKE COMPLEMENT   00085001
+          BZ    EVEN                    OF FRACTION TO OBTAIN THE        00086001
+          SE    FPR0,ONE                MOFIFIED FRACTION R              00087001
+@@ -128,6 +134,8 @@
+          DC    X'40C90FDB'         V    0.78539816   S0                 00128001
+ ONE      EQU   C0                                                       00129001
+ *                                                                       00130001
++BIGQ     DC    X'4D80000000000000'
++HALFQ    DC    X'4080000000000000'
+ OCTNT    DC    F'0'                                                     00131001
+ *                                                                       00132001
+ *        REGISTER EQUATES                                               00133001
+--- a/IHISYS.ASSEMBLE
++++ b/IHISYS.ASSEMBLE
+@@ -60,6 +60,7 @@
+ *        R15 -> ROUTINE SYSACT                                          00060001
+ *                                                                       00061001
+ IHISYSCT CSECT                                                          00062001
++SYDECB     DS    8F
+ *                                                                       00063001
+ *        FLOATING POINT REGISTER                                        00064001
+ *                                                                       00065001
+@@ -370,7 +371,7 @@
+ *                                                                       00370001
+          L     R2,NBB                                                   00371001
+ *                                                                       00372001
+-         READ  SYDECB,SF,(R8),(R2),MF=E                                 00373001
++         READ  SYDECB,SF,(R8),(R2)                                      00373001
+ *                                                                       00374001
+          L     R2,BB                                                    00375001
+          AH    R2,BL                                                    00376001
+@@ -808,10 +809,17 @@
+          PRINT NOGEN                                                    00808001
+ *                                                                       00809001
+          DCBD  DSORG=BS,DEVD=DA                                         00810001
++DCBSYNAD EQU   IHADCB+48
++DCBRECFM EQU   IHADCB+36
++DCBRECF  EQU   128
++DCBRECCA EQU   4
++DCBRECBR EQU   16
++DCBIOBA  EQU   IHADCB+28
++DCBMACRF EQU   IHADCB+50
+ *                                                                       00811001
+          PRINT GEN                                                      00812001
+ *                                                                       00813001
+-         READ  SYDECB,SF,MF=L                                           00814001
++         DS    8F
+ *                                                                       00815001
+ FAS      DSECT                                                          00816001
+ *                                                                       00817001

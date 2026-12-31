@@ -10,3 +10,5 @@ This milestone ships in the [0.83.7 cumulative package](README-0.83.7.md).
 - Additional character classification and conversion functions.
 
 See [C90-837.md](C90-837.md) for examples and the exact implementation limits.
+
+[Release notes](RELEASE-0.83.6.md) · [All versions](RELEASES.md)

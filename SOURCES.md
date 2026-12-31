@@ -278,7 +278,7 @@ Run `python3 tools/source_index.py` and `python3 tools/check_docs.py`. These che
 | [CMS/TCPDEMO.EXEC](CMS/TCPDEMO.EXEC) | /* REXX */ |
 | [CMS/TEMPLATE.EXEC](CMS/TEMPLATE.EXEC) | /* REXX - Exercise positional and delimited PARSE templates. */ |
 | [CMS/TOTAL.EXEC](CMS/TOTAL.EXEC) | EXEC 2 - add three arguments and branch on the sign. |
-| [CMS/VMLOGIN.PANEL](CMS/VMLOGIN.PANEL) | PANEL |
+| [CMS/panels/VMLOGIN.PANEL](CMS/panels/VMLOGIN.PANEL) | PANEL |
 | [CMS/XEDIT.EXEC](CMS/XEDIT.EXEC) | /* Shared CMS editor entry point */ |
 | [CMS/include/esa390.h](CMS/include/esa390.h) | /* Region selection is strict. A failed upper allocation returns NULL. */ |
 | [CMS/include/mvsipc.h](CMS/include/mvsipc.h) | /* MVS guest IPC: private and named. See MVS-IPC.md and MVS-NAMED-IPC.md. */ |

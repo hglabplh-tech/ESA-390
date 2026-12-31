@@ -45,7 +45,7 @@
              (type! "MAIN") (hit 9) (type! "temporary-passphrase")
              (is (not (s/includes? (String. (byte-array (map unchecked-byte (:cells @screen))) "Cp037") "temporary")))
              (hit 10)
-             (is (wait! #(s/includes? (str (t/display %)) "CMS READY")))
+             (is (wait! #(s/includes? (str (t/display %)) "MAIN  CMS READY")))
              (type! "EXEC GRAPH") (hit 10)
              (is (wait! #(seq (:graphics %))))
              (is (= 5 (count (:graphics @screen))))

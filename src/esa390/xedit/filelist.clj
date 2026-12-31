@@ -96,7 +96,7 @@
               (p/field 22 0 32 4 "===>") (p/field 22 5 0 74 (:command-draft e))
               [17] (t/address (+ (* r 80) col)) [19]
               (p/field 23 0 32 79 (key-legend e))))
-      :filelist e)))
+      :filelist e :status-clock true)))
 
 
 (defn ^{:static true :edit "2026-12-22"} capture

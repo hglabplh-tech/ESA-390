@@ -10,7 +10,7 @@
 (defn ^{:static true :edit "2026-12-21"} show!
   "Displays a real 3270 stream and returns its AID buffer without keeping the volume or CP locked."
   [panel fields]
-  (let [screen (atom (t/write-stream (t/blank) (:stream panel)))
+  (let [screen (atom (assoc (t/write-stream (t/blank) (:stream panel)) :status-clock true))
         input (fn [action & args] (apply swap! screen (case action :text t/type-text :move t/move
                                                       :backspace t/backspace :press t/press :tab t/tab) args))]
     ((check (:panel-driver rx/*io*) "DISPLAY requires Swing") #(deref screen) input fields)

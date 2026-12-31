@@ -23,7 +23,7 @@
         stream (concat [245 194 29 40] (subvec cells 1 79) [29 32]
                        (subvec cells 80 1764) [29 64] (subvec cells 1765 1839)
                        [29 32] (subvec cells 1840) [17] (t/address (+ 1765 (- pos left))) [19])]
-    (assoc (t/write-stream (t/blank) stream) :locked? (= status "RUNNING"))))
+    (assoc (t/write-stream (t/blank) stream) :status-clock true :locked? (= status "RUNNING"))))
 
 
 (defn ^{:static true :edit "2026-12-21"} enter-line

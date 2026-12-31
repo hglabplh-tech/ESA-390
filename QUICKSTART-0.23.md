@@ -21,7 +21,7 @@ Enter one line at a time. At each password prompt enter at least 12 characters. 
     PASSWORD MAIN
     LOGIN MAIN
 
-![VM/CMS sign-on](VMLOGIN.png)
+![VM/CMS sign-on](CMS/panels/VMLOGIN.png)
 
 On a fresh system, as MAIN, provision a CMS developer and a dedicated batch user. Skip creation for existing accounts. For earlier labs see [installation](INSTALL.md) and [disk options](VSE/README.md).
 

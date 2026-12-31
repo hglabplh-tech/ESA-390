@@ -161,7 +161,7 @@ public final class GuestC {
   private static final Set<String> LIB =
       Set.of(
           ("__vastart __savejmp __throwjmp abort isalpha isalnum isdigit isupper islower isspace iscntrl isgraph isprint ispunct isxdigit tolower toupper malloc memalloc malloc24 malloc31 calloc realloc free getmain freemain memset memcpy"
-               + " memmove memcmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
+               + " open creat read write lseek close fsync isatty fileno memmove memcmp memchr memccpy bzero bcopy bcmp ffs isascii toascii isblank labs atol strtol strtoul strnlen strncat strdup strndup stpcpy strchr strrchr index rindex strstr strpbrk strspn strcspn strtok strtok_r strcasecmp strncasecmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
                + " sscanf perror cics_call panel lstopen lstput lstget webreq rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
@@ -273,6 +273,55 @@ public final class GuestC {
 
   /** Guest memory supplied by the supervisor. */
   private Heap heap;
+  /** strtok state belongs to this guest program, never to the host JVM. */
+  private int nextToken;
+
+  /** Compare guest bytes in the C locale without reading past a caller's limit. */
+  private int compareBytes(int x, int y, int count, boolean fold) {
+    for (int i=0; Integer.compareUnsigned(i,count)<0; i++) {
+      int a=heap.get(x+i,1), b=heap.get(y+i,1);
+      if (fold) {
+        if (a>='A' && a<='Z') a+=32;
+        if (b>='A' && b<='Z') b+=32;
+      }
+      if (a!=b || a==0) return a-b;
+    }
+    return 0;
+  }
+
+  /** Scan a bounded byte array, which need not contain a terminator. */
+  private int boundedLength(int p,int limit) {
+    int n=0;
+    while (Integer.compareUnsigned(n,limit)<0 && heap.get(p+n,1)!=0) n++;
+    return n;
+  }
+
+  /** Parse a 32-bit guest long, updating the optional end pointer in guest memory. */
+  private Value parseLong32(int p, int end, int base, boolean unsigned) {
+    String text=heap.string(p);
+    int i=0;
+    while(i<text.length() && " \t\n\r\f\013".indexOf(text.charAt(i))>=0) i++;
+    boolean minus=text.startsWith("-",i);
+    if(minus || text.startsWith("+",i)) i++;
+    if ((base==0 || base==16) && text.regionMatches(true,i,"0x",0,2)
+        && i+2<text.length() && Character.digit(text.charAt(i+2),16)>=0) {
+      i+=2; base=16;
+    }
+    if(base==0) base=text.startsWith("0",i)?8:10;
+    int start=i;
+    long limit=unsigned?4294967295L:(minus?2147483648L:2147483647L), value=0;
+    if(base>=2 && base<=36) {
+      while(i<text.length()) {
+        int d=Character.digit(text.charAt(i),base);
+        if(d<0) break;
+        value=Math.min(limit+1,value*base+d);
+        i++;
+      }
+    }
+    if(end!=0) heap.put(end,4,p+(i==start?0:i));
+    long result=value>limit?(unsigned || !minus?limit:-limit):(minus?-value:value);
+    return unsigned?new Value(UINT,(int)result):word((int)result);
+  }
 
   /** Open streams for the running program. */
   private Streams streams;
@@ -314,7 +363,7 @@ public final class GuestC {
   private void directive(String line) {
     String s = line.replaceAll("\\s+", "");
     if (s.startsWith("#pragma")) s = s.toLowerCase(Locale.ROOT);
-    if (s.matches("#include<(stdio|stdlib|string|stddef|esa390|pthread|semaphore|mvsipc)\\.h>")) return;
+    if (s.matches("#include<(stdio|stdlib|string|strings|stddef|esa390|pthread|semaphore|mvsipc)\\.h>")) return;
     if (s.equals("#pragmaamode(31)")) return;
     if (s.matches("#pragmarmode\\((any|24)\\)")) {
       any = s.contains("any");
@@ -2025,20 +2074,83 @@ public final class GuestC {
       case "strcat":
         heap.string(x, heap.string(x) + heap.string(y));
         break;
-      case "strcmp":
-        return word(heap.string(x).compareTo(heap.string(y)));
-      case "strncmp":
-        {
-          String l = heap.string(x), r = heap.string(y);
-          return word(
-              l.substring(0, Math.min(z, l.length()))
-                  .compareTo(r.substring(0, Math.min(z, r.length()))));
+      case "memchr":
+      case "memccpy": {
+        boolean copy=id.equals("memccpy");
+        int source=copy?y:x, target=(copy?z:y)&255, limit=copy?a[3]:z;
+        for(int i=0;Integer.compareUnsigned(i,limit)<0;i++) {
+          int v=heap.get(source+i,1);
+          if(copy) heap.put(x+i,1,v);
+          if(v==target) return new Value(CHAR.pointer(),x+i+(copy?1:0));
         }
-      case "atoi":
-        {
-          Matcher m = Pattern.compile("^\\s*([+-]?\\d+)").matcher(heap.string(x));
-          return word(m.find() ? Integer.parseInt(m.group(1)) : 0);
+        return new Value(CHAR.pointer(),0);
+      }
+      case "bzero":
+        if(y!=0) {byte[] bytes=heap.read(x,y); Arrays.fill(bytes,(byte)0); heap.write(x,bytes);}
+        return word(0);
+      case "bcopy":
+        if(z!=0) heap.write(y,heap.read(x,z));
+        return word(0);
+      case "bcmp": return word(z==0?0:Arrays.compareUnsigned(heap.read(x,z),heap.read(y,z)));
+      case "ffs": return word(x==0?0:Integer.numberOfTrailingZeros(x)+1);
+      case "isascii": return word(x>=0 && x<128?1:0);
+      case "toascii": return word(x&127);
+      case "isblank": return word(x==9 || x==32?1:0);
+      case "strnlen": return word(boundedLength(x,y));
+      case "strdup":
+      case "strndup": {
+        int n=boundedLength(x,id.equals("strdup")?-1:y);
+        int p=heap.allocate(n+1,high,true);
+        if(p!=0) {
+          if(n>0) heap.write(p,heap.read(x,n));
+          heap.put(p+n,1,0);
         }
+        return new Value(CHAR.pointer(),p);
+      }
+      case "stpcpy":
+      case "strncat": {
+        boolean cat=id.equals("strncat");
+        int start=cat?x+boundedLength(x,-1):x,n=boundedLength(y,cat?z:-1);
+        if(n>0) heap.write(start,heap.read(y,n));
+        heap.put(start+n,1,0);
+        return new Value(CHAR.pointer(),cat?x:start+n);
+      }
+      case "strchr": case "strrchr": case "index": case "rindex": {
+        String text=heap.string(x);
+        int ch=y&255;
+        String token=new String(new byte[]{(byte)ch},esa390.CodePage.cText());
+        int i=ch==0?text.length():(id.equals("index")||id.equals("strchr")?text.indexOf(token):text.lastIndexOf(token));
+        return new Value(CHAR.pointer(),i<0?0:x+i);
+      }
+      case "strstr": {
+        int i=heap.string(x).indexOf(heap.string(y));
+        return new Value(CHAR.pointer(),i<0?0:x+i);
+      }
+      case "strspn": case "strcspn": case "strpbrk": {
+        String text=heap.string(x), set=heap.string(y);
+        int i=0;
+        while(i<text.length() && (set.indexOf(text.charAt(i))>=0)==id.equals("strspn")) i++;
+        return id.equals("strpbrk")?new Value(CHAR.pointer(),i==text.length()?0:x+i):word(i);
+      }
+      case "strtok": case "strtok_r": {
+        boolean reentrant=id.equals("strtok_r");
+        int p=x!=0?x:(reentrant?heap.get(z,4):nextToken);
+        if(p==0) return new Value(CHAR.pointer(),0);
+        String text=heap.string(p), delimiters=heap.string(y);
+        int i=0;
+        while(i<text.length() && delimiters.indexOf(text.charAt(i))>=0) i++;
+        int start=i;
+        while(i<text.length() && delimiters.indexOf(text.charAt(i))<0) i++;
+        int next=0;
+        if(i<text.length()) {heap.put(p+i,1,0); next=p+i+1;}
+        if(reentrant) heap.put(z,4,next); else nextToken=next;
+        return new Value(CHAR.pointer(),start==text.length()?0:p+start);
+      }
+      case "strcmp": case "strncmp": case "strcasecmp": case "strncasecmp":
+        return word(compareBytes(x,y,id.startsWith("strn")?z:-1,id.contains("case")));
+      case "strtol": case "strtoul": return parseLong32(x,y,z,id.equals("strtoul"));
+      case "atoi": case "atol": return parseLong32(x,0,10,false);
+      case "labs":
       case "abs":
         return word(Math.abs(x));
       case "exit":
@@ -2245,6 +2357,7 @@ public final class GuestC {
       }
     };
     heap = memory;
+    nextToken = 0;
     streams = new Streams(heap, device);
     int rc;
     try {

@@ -1,0 +1,99 @@
+FRI   TITLE 'IHIFRIPXP, POWER ROUTINE, REAL**INTEGER, SHORT PRECISION, X00001001
+               ALGOL F LIB'                                             00002001
+*                                                                       00003001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00004001
+*                                                                       00005001
+*        STATUS - LEVEL 2.1                                             00006001
+*                                                                       00007001
+*        FUNCTION/OPERATION - SEE CODE                                  00008001
+*                                                                       00009001
+*        ENTRY POINT -                                                  00010001
+*        IHIFRI - POWER FUNCTION, REAL**INT, SHORT                      00011001
+*                 LA     R1,PARMLIST                                    00012001
+*                 BALR   R14,R15                                        00013001
+*                 DATA PASSED BY NAME                                   00014001
+*        THE MODULE IS ENTERED FROM THE GENERATED OBJECT MODULE         00015001
+*                                                                       00016001
+*        INPUT - N/A                                                    00017001
+*                                                                       00018001
+*        OUTPUT - N/A                                                   00019001
+*                                                                       00020001
+*        EXTERNAL ROUTINES - N/A                                        00021001
+*                                                                       00022001
+*        EXIT - NORMAL - RETURN VIA R14, RESULT IN FPR0                 00023001
+*                                                                       00024001
+*        EXIT - ERROR -                                                 00025001
+*        IF BASE IS ZERO AND EXPONENT NOT POSITIVE GOTO ERROR           00026001
+*        ROUTINE VIA                                                    00027001
+*        B    FSAERR+35*4(R13)                                          00028001
+*                                                                       00029001
+*        TABLES/WORKAREAS - N/A                                         00030001
+*                                                                       00031001
+IHIFRIXP CSECT                                                          00032001
+*                                                                       00033001
+         ENTRY   IHIFRI                                                 00034001
+*                                                                       00035001
+*        FLOATING POINT REGISTERS                                       00036001
+*                                                                       00037001
+FPR0     EQU   0                       REG FOR BASE NO, PASSING RESULT  00038001
+FPR2     EQU   2                       REG FOR FACTOR, COMPUTING RESULT 00039001
+*                                                                       00040001
+*        GENERAL PURPOSE REGISTERS                                      00041001
+*                                                                       00042001
+*        R0                            REG FOR TESTING FOR MINUS EXPN   00043001
+*        R2                            REG FOR EXPONENT IN COMPUTATION  00044001
+*                                                                       00045001
+IHIFRI   SAVE  (14,12),,'IHIFRIXP LEVEL 2.1 &SYSDATE &SYSTIME'          00046001
+*                                                                       00047001
+         USING IHIFRIXP,R15                                             00048001
+         L     R3,0(,R1)               LOAD PLIST OF BASE NO IN R3      00049001
+         LE    FPR0,0(,R3)             LOAD BASE NO INTO FPR0           00050001
+         L     R3,4(,R1)               LOAD PLIST OF EXPONENT IN R3     00051001
+         L     R2,0(,R3)               LOAD EXPONENT INTO R2            00052001
+         LTER  FPR0,FPR0               BASE NO +, - OR ZERO ?           00053001
+         BZ    ERROR                   ZERO, BRANCH TO ERROR            00054001
+         SR    R0,R0                   SET NEGATIVE EXPN SWITCH TO 0    00055001
+         LTR   R2,R2                   EXPONENT +, - OR ZERO ?          00056001
+         BP    PLUS                    +VE, BRANCH TO PLUS              00057001
+         BZ    LOAD1                   ZERO, BRANCH TO LOAD1            00058001
+         LCR   R2,R2                   MINUS, CONVERT TO 2S COMPLIMENT  00059001
+         LA    R0,1                    SET EXP SW TO ONE FOR MINUS EXPN 00060001
+PLUS     LE    FPR2,KFPONE             LOAD FACTOR OF ONE IN FPR2       00061001
+LOOP     SRDL  R2,1                    SHIFT LOW BIT R2 INTO R3         00062001
+         LTR   R3,R3                   LOWORDER BIT OF R2 MAKE R3 NEG ? 00063001
+         BNM   JUMP                    NO, BRANCH TO JUMP               00064001
+         MER   FPR2,FPR0               YES, MULTIPLY FPR2 BY FPR0       00065001
+JUMP     LTR   R2,R2                   EXPONENT +, -, OR ZERO ?         00066001
+         BZ    NEXT                    EXPONENT ZERO, BRANCH TO NEXT    00067001
+         MER   FPR0,FPR0               MULT BASE NO BY DOUBLING ITSELF  00068001
+         B     LOOP                    LOOP TO TEST NEXT EXPN BIT       00069001
+*                                                                       00070001
+NEXT     LTR   R0,R0                   R0 +, - OR ZERO ?                00071001
+         BZ    SWAP                    EXPN ¬ MINUS, BRANCH TO SWAP     00072001
+         LE    FPR0,KFPONE             LOAD ONE IN FPR0 AS DIVIDEND     00073001
+         DER   FPR0,FPR2               DIV BASE REG BY FPR2 (RESULT)    00074001
+         B     EXIT                    EXIT (RESULT IN FPR0)            00075001
+*                                                                       00076001
+SWAP     LER   FPR0,FPR2               LOAD FPR2 INTO FPR0              00077001
+         B     EXIT                    EXIT (RESULT IN FPR0)            00078001
+*                                                                       00079001
+LOAD1    LE    FPR0,KFPONE             LOAD PLUS 1 AS RESULT IN FPR0    00080001
+*                                                                       00081001
+EXIT     RETURN (14,12)                RESTORE CALLERS REGS AND RETURN  00082001
+*                                                                       00083001
+ERROR    LTR   R2,R2                   EXPONENT +, - ZERO ?             00084001
+         BP    EXIT                    EXPN IS POSITIVE, BRANCH TO EXIT 00085001
+         B     FSAERR+35*4(R13)        BASE NO = ZERO AND EXPONENT      00086001
+*                                      ¬> ZERO, UNDEFINED               00087001
+*                                                                       00088001
+*        ADCONS AND CONSTANTS AREA                                      00089001
+*                                                                       00090001
+KFPONE   DC    E'1'                    CONSTANT ONE IN SINGLE PREC FP   00091001
+*                                                                       00092001
+FSAERR   EQU   X'1CC'                                                   00093001
+*                                                                       00094001
+*        REGISTER EQUATES                                               00095001
+*                                                                       00096001
+         IEZREGS                                                        00097001
+*                                                                       00098001
+         END                                                            00099001

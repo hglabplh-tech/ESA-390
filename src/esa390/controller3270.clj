@@ -51,12 +51,13 @@
               (let [c (.readChar in) shift (.readBoolean in) alt (.readBoolean in)]
                 (when-not (<= 0 code 65535) (throw (java.io.IOException. "Invalid key")))
                 (handle (if (zero? code) :text code) (when (zero? code) (str c)) shift alt)))
-            (let [screen (model)]
+            (let [screen (t/host-clock (model))]
               (if (= screen last-screen) (.writeInt out 0)
                 (let [payload (byte-array (map unchecked-byte (stream screen)))
-                      graphics (.getBytes (pr-str (if (= "Cp037" (t/encoding))
+                      graphics (.getBytes (pr-str (if (and (= "Cp037" (t/encoding)) (not (:status-clock screen)))
                                                    (:graphics screen)
-                                                   {:esa390/page (t/encoding) :graphics (:graphics screen)})) "UTF-8")]
+                                                   (cond-> {:esa390/page (t/encoding) :graphics (:graphics screen)}
+                                                     (string? (:status-clock screen)) (assoc :esa390/time (:status-clock screen))))) "UTF-8")]
                   (.writeInt out (alength payload)) (.write out payload)
                   (.writeBoolean out (boolean (:ins? screen)))
                   (.writeInt out (alength graphics)) (.write out graphics)))
@@ -175,9 +176,12 @@
         (let [data (edn/read-string (String. ^bytes (read-frame length) "UTF-8"))
               page (when (map? data) (:esa390/page data))]
           (if page
-            (do (when-not (#{"Cp273" "Cp1141" "Cp1047"} page)
+            (do (when-not (#{"Cp037" "Cp273" "Cp1141" "Cp1047"} page)
                   (throw (java.io.IOException. "Unknown terminal code page")))
-                (assoc screen :ins? insert :graphics (:graphics data) :display-page page))
+                (cond-> (assoc screen :ins? insert :graphics (:graphics data) :display-page page)
+                  (and (string? (:esa390/time data))
+                       (re-matches #"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}" (:esa390/time data)))
+                  (assoc :status-clock (:esa390/time data))))
             (assoc screen :ins? insert :graphics data)))))))
 
 

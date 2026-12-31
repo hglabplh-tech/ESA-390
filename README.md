@@ -1,11 +1,17 @@
-# ESA/390 0.83.7
+# ESA/390 0.83.8
+
+[Install 0.83.8](README-0.83.8.md) · [Release notes](RELEASE-0.83.8.md) · [All versions](RELEASES.md) · [Manage Scheme accounts](SCHEME48-TRUST.md)
+
+[Guest C libraries and ALGOL](UNIX-ALGOL-838.md) | [C90 file ports](guest/io/README.md) | [Scheme 48 headers](guest/s48unix/README.md) | [Verification log](verification/ESA838.txt)
+
+[0.83.8 login panel gallery and installation](LOGIN-838.md)
 
 [Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
 
 
 [Build, extend and restart Scheme 48](SCHEME48-DEVELOPMENT.md)
 
-[ANSI C90 compiler handbook](C90-HANDBOOK.md) · [Regression results](verification/ESA837.txt)
+[ANSI C90 compiler handbook](C90-HANDBOOK.md) · [0.83.8 regression results](verification/ESA838.txt)
 
 [Start here — install the emulator and build Scheme 48](INSTALL-837.md)
 
@@ -43,9 +49,9 @@
 
 [Cumulative HOST and panel installation](INSTALL-USELISTS.md)
 
-![3278-2 login with the four-colour VM logo and UserID and Password fields](VMLOGIN.png)
+![3278-2 login with the four-colour VM logo and UserID and Password fields](CMS/panels/VMLOGIN.png)
 
-The 80 × 24 preview comes from the bundled [VMLOGIN panel](CMS/VMLOGIN.PANEL). The cursor starts at row 19, column 15. A saved local login panel can override this default.
+The 80 × 24 preview comes from the bundled [VMLOGIN panel](CMS/panels/VMLOGIN.PANEL). The cursor starts at row 19, column 15. An identical copy is available as [VMRETRO](CMS/panels/VMRETRO.PANEL) with its [preview](CMS/panels/VMRETRO.png). A saved local login panel can override this default.
 
 [Language lab](LANGUAGE-LAB.md) · [Features](FEATURES.md) · [Command reference](COMMANDS.md) · [Regression results](REGRESSION-0.82.4.md)
 
@@ -209,3 +215,5 @@ See [SVC.md](SVC.md) for all 256 codes and [examples/svc.clj](examples/svc.clj) 
 Read [CMS.md](CMS.md) for the register contract and [examples/cms.clj](examples/cms.clj) for an executable decoding example. CMS is selected per CPU. The default remains the MVS-family profile.
 
 [Documentation index](DOCUMENTATION.md) · [Source index](SOURCES.md)
+
+[Guest C library additions and runtime-only ALGOL F build](UNIX-ALGOL-838.md)

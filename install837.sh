@@ -24,5 +24,5 @@ for path in files+['SHA256SUMS']:
 PY
 cd "$dest"
 shasum -a 256 -c SHA256SUMS >/dev/null
-sh cli.sh RELEASE | grep -Fx 0.83.7
+sh cli.sh RELEASE | grep -Fx 0.83.8
 printf 'Installed in %s\n' "$dest"

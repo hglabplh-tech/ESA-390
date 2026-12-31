@@ -1,0 +1,34 @@
+/* REXX - Build only the ALGOL F library. Never replace existing output.
+   EXEC ALGLIB C B uses B for scratch and publishes on MAIN C.
+   EXEC ALGLIB P B uses A for scratch and publishes privately on B. */
+parse upper arg src work extra
+if extra <> '' then exit 16
+policy = 'NEW'
+if src = '' then src = 'C'
+if work = '' then work = 'B'
+if policy = '' then policy = 'NEW'
+if src <> 'C' & src <> 'P' then exit 16
+if length(work) <> 1 | work = src | work = 'P' | work = 'C' then exit 16
+if policy <> 'NEW' & policy <> 'REPLACE' then exit 16
+if extra <> '' then exit 16
+dest = work
+if src = 'C' then dest = 'C'
+address CMS
+scratch = work
+if src = 'P' & work = 'B' then scratch = 'A'
+rt = 'IHIFSA IHIERM IHIERR IHIFDD IHIFDI IHIFII IHIFRI'
+rt = rt 'IHIFRR IHIGPR IHIIAR IHIIBA IHIIBO IHIIDE IHIIOR'
+rt = rt 'IHIISY IHILAT IHILEX IHILLO IHILOR IHILSC IHILSQ'
+rt = rt 'IHIOAR IHIOBA IHIOBO IHIOIN IHIOST IHIOSY IHIOTA'
+rt = rt 'IHIPTT IHISAT IHISEX IHISLO IHISOR IHISSC IHISSQ'
+rt = rt 'IHISYS'
+do k = 1 to words(rt)
+  unit = word(rt,k)
+  say 'ASSEMBLE' unit
+  'ASSEMBLE' unit src '(LEGACY' unit scratch policy 'DSTABLE IHIENTRY'
+  if rc <> 0 then exit rc
+end
+'GENMOD IHIFSAIN' dest '(LIBRARY' src scratch policy
+if rc <> 0 then exit rc
+say 'LIBRARY COMPLETE ON' dest
+exit 0

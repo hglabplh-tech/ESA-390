@@ -10,7 +10,7 @@ import org.anarres.cpp.*;
 /** Run the macro engine in a bounded JVM. Header requests go back to the guest disk reader. */
 public final class CPreprocessor {
   private static final int LIMIT = 2097152;
-  private static final Set<String> SYSTEM = Set.of("stdio.h","stdlib.h","stddef.h","string.h",
+  private static final Set<String> SYSTEM = Set.of("stdio.h","stdlib.h","stddef.h","string.h","strings.h","unistd.h","fcntl.h",
       "esa390.h","pthread.h","semaphore.h","mvsipc.h","limits.h","float.h","math.h","errno.h","stdint.h","stdarg.h","setjmp.h","signal.h","ctype.h","assert.h","time.h","inttypes.h");
   private CPreprocessor() {}
 
@@ -88,6 +88,8 @@ public final class CPreprocessor {
       String body;
       if(SYSTEM.contains(path)){
         body=switch(path){
+          case "unistd.h" -> "typedef long ssize_t; typedef long off_t;\n#define STDIN_FILENO 0\n#define STDOUT_FILENO 1\n#define STDERR_FILENO 2\n";
+          case "fcntl.h" -> "#define O_RDONLY 0\n#define O_WRONLY 1\n#define O_RDWR 2\n#define O_CREAT 64\n#define O_TRUNC 512\n#define O_APPEND 1024\n";
           case "stdint.h","inttypes.h" -> "typedef signed char int8_t; typedef unsigned char uint8_t; typedef short int16_t; typedef unsigned short uint16_t; typedef int int32_t; typedef unsigned int uint32_t; typedef long intptr_t; typedef unsigned long uintptr_t;\n";
           case "stdarg.h" -> "typedef int va_list;\n#define va_start(ap,last) ((ap)=__vastart())\n#define va_end(ap) ((ap)=0)\n#define va_arg(ap,T) __vaarg(ap,T)\n";
           case "setjmp.h" -> "typedef int jmp_buf;\n#define setjmp(b) __savejmp(&(b))\n#define longjmp(b,n) __throwjmp(&(b),(n))\n";

@@ -12,3 +12,5 @@ The application build is optional. It builds the emulator only. See the
 [CMS rebuild](CMS-BUILD.md) for installing and building the compiler.
 The [previous release](README-0.83.0.md) describes the guest boot examples.
 No VM version migration from 0.83.0 is required.
+
+[Release notes](RELEASE-0.83.1.md) · [All versions](RELEASES.md)

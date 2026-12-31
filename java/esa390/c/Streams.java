@@ -93,6 +93,10 @@ public final class Streams {
   /** Next independent stream identifier. */
   private int serial = 4;
 
+  /** A POSIX descriptor names a guest stream. It never contains an OS handle. */
+  private record Descriptor(int handle, int access, boolean append) {}
+  private final Map<Integer,Descriptor> descriptors=new HashMap<>();
+
   /** Last device diagnostic for perror. */
   private String error = "No error";
 
@@ -103,6 +107,7 @@ public final class Streams {
 
     /** Validated access flags. */
     final String mode;
+    boolean positional;
 
     /** Byte buffer and logical length can differ after extending writes. */
     byte[] data;
@@ -193,7 +198,7 @@ public final class Streams {
       if (name.matches("TERM3270|CONSOLE") && !dirty) {
         pos = size = 0;
       }
-      if (mode.startsWith("a")) pos = size;
+      if (mode.startsWith("a") && !positional) pos = size;
       long end = (long) pos + bytes.length;
       if (end > room() + data.length) throw new IllegalArgumentException("Stream quota exceeded");
       if (end > data.length)
@@ -228,6 +233,9 @@ public final class Streams {
   public Streams(Heap h, Device d) {
     heap = h;
     driver = d;
+    descriptors.put(0,new Descriptor(1,0,false));
+    descriptors.put(1,new Descriptor(2,1,false));
+    descriptors.put(2,new Descriptor(3,1,false));
     files.put(1, new File("STDIN", "r"));
     files.put(2, new File("STDOUT", "w"));
     files.put(3, new File("STDERR", "w"));
@@ -424,6 +432,61 @@ public final class Streams {
     File f = null;
     try {
       switch (op) {
+        case "open": case "creat": {
+          String name=heap.string(x).toUpperCase(Locale.ROOT);
+          if (!name.matches("[A-Z0-9@$#]{1,8} [A-Z0-9@$#]{1,8} [A-Z]|DD:[A-Z@$#][A-Z0-9@$#]{0,7}"))
+            throw new IllegalArgumentException("Expected CMS file id or DD:name");
+          int flags=op.equals("creat")?577:a[1], access=flags&3;
+          boolean truncate=(flags&512)!=0, create=(flags&64)!=0, append=(flags&1024)!=0;
+          if ((flags & ~1603)!=0 || access==3 || (access==0 && (truncate||create||append)) ||
+              files.size()>=64 || descriptors.size()>=64)
+            throw new IllegalArgumentException("Unsupported guest open flags or descriptor limit");
+          // Never retry a failed access as a truncating open. The CMS adapter
+          // validates write permission and returns existing data for append.
+          String mode=access==0?"rb":truncate&&create?(access==1?"wb":"wb+"):create?"ab+":"rb+";
+          File opened=new File(name,mode);
+          opened.positional=!append;
+          if (truncate) {opened.size=0; opened.data=new byte[0]; opened.dirty=true;}
+          if (create && opened.size==0) opened.dirty=true;
+          int fd=3;
+          while(descriptors.containsKey(fd)) fd++;
+          descriptors.put(fd,new Descriptor(serial,access,append));
+          files.put(serial++,opened);
+          return fd;
+        }
+        case "fileno": {
+          File existing=files.get(x);
+          if(existing==null) return -1;
+          for(var entry:descriptors.entrySet()) if(entry.getValue().handle()==x) return entry.getKey();
+          int fd=3;
+          while(descriptors.containsKey(fd)) fd++;
+          int mode=existing.mode.contains("+")?2:existing.mode.startsWith("r")?0:1;
+          descriptors.put(fd,new Descriptor(x,mode,existing.mode.startsWith("a")));
+          return fd;
+        }
+        case "read": case "write": case "close": case "lseek": case "fsync": case "isatty": {
+          Descriptor desc=descriptors.get(x);
+          if(desc==null || (f=files.get(desc.handle()))==null) return op.equals("isatty")?0:-1;
+          if(op.equals("isatty")) return f.name.matches("STDIN|STDOUT|STDERR|CONSOLE|TERM3270")?1:0;
+          if(op.equals("close")) return call("fclose",new int[]{desc.handle()},worker);
+          if(op.equals("fsync")) {f.flush();return 0;}
+          if(op.equals("lseek")) {
+            if(f.tcp!=null || f.name.matches("STDIN|STDOUT|STDERR|CONSOLE|TERM3270|RDR|PUN|PRT")) return -1;
+            return call("fseek",new int[]{desc.handle(),a[1],a[2]},worker)==0?f.pos:-1;
+          }
+          int count=a[2];
+          boolean reading=op.equals("read");
+          if(count<0 || count>LIMIT || (reading?desc.access()==1:desc.access()==0)) return -1;
+          if(count==0) return 0;
+          if(reading) {
+            if(worker && f.name.matches("STDIN|CONSOLE|TERM3270")) return -1;
+            byte[] data=f.take(count);
+            if(data.length!=0)heap.write(a[1],data);
+            return data.length;
+          }
+          if(desc.append()) f.pos=f.size;
+          return f.send(heap.read(a[1],count));
+        }
         case "fopen":
           {
             String name = heap.string(x).toUpperCase(Locale.ROOT), mode = heap.string(a[1]);
@@ -466,6 +529,7 @@ public final class Streams {
         return op.equals("fread") || op.equals("fgets") ? 0 : -1;
       if (op.equals("fclose")) {
         files.remove(id);
+        descriptors.values().removeIf(d -> d.handle()==id);
         if(f.tcp!=null)f.tcp.close();else f.flush();
         return 0;
       }

@@ -1,0 +1,87 @@
+*                                                                       00001001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00002001
+*                                                                       00003001
+*        STATUS - LEVEL 2.1                                             00004001
+*                                                                       00005001
+*********************************************************************** 00006001
+*                                                                       00007001
+*        TYPE CONVERSION ROUTINES                                       00008001
+*                                                                       00009001
+*        FSACONV                                                        00010001
+*                                                                       00011001
+*********************************************************************** 00012001
+*                                                                       00013001
+*        PERFORM CONVERSION BETWEEN INTEGER AND REAL TYPE               00014001
+*        FOR EITHER SINGLE OR DOUBLE PRECISION                          00015001
+*                                                                       00016001
+*        CALLING SEQUENCES -                                            00017001
+*                                                                       00018001
+*        REAL TO INTEGER CONVERSION                                     00019001
+*        BAL   R8,CNVRDI(R13)           REAL NUMBER IN FPR0             00020001
+*                                       RETURN WITH INTEGER IN R14      00021001
+*                                                                       00022001
+*        INTEGER TO REAL CONVERSION                                     00023001
+*        BAL   R8,CNVIRD(R13)           INTEGER NUMBER IN R14           00024001
+*                                       RETURN WITH REAL NO IN FPR0     00025001
+*                                                                       00026001
+*        ALGOL ENTIER FUNCTION                                          00027001
+*        BAL   R8,ENTIER(R13)           REAL NUMBER IN FPR0             00028001
+*                                       RETURN WITH INTEGER IN R14      00029001
+*                                                                       00030001
+*        INTEGER TO REAL CONVERSION                                     00031001
+*                                                                       00032001
+         USING FSAREA,R13                                               00033001
+CONVIR   EQU   *                                                        00034001
+CNVIRD   EQU   *-FSAREA                                                 00035001
+         X     R14,CNVCNST1+4                                           00036001
+         ST    R14,CNVBUF1+4                                            00037001
+         LD    FPR0,CNVBUF1                                             00038001
+         SD    FPR0,CNVCNST1                                            00039001
+CNVINST  EQU   *                        ***                             00040001
+         STD   FPR0,CNVBUF2               *                             00041001
+         MVC   CNVBUF2+1(3),CNVCNST1+1    *                             00042001
+         AD    FPR0,CNVBUF2               *                             00043001
+         BR    R8                         *                             00044001
+*                                         * FOR LONG PRECISION, THESE   00045001
+*        REAL TO INTEGER CONVERSION       * ARE REPLACED AT EXECUTION   00046001
+*                                         * TIME BY THE INSTRUCTIONS    00047001
+*                                         * AT CNVINSTD                 00048001
+ENTIER   EQU   *-FSAREA                   *                             00049001
+         STE   FPR0,CNVBUF3               *                             00050001
+         LD    FPR0,CNVBUF3               *                             00051001
+         B     ENTIER1                    *                             00052001
+*                                         *                             00053001
+CNVRDI   EQU   *-FSAREA                   *                             00054001
+         STE   FPR0,CNVBUF3               *                             00055001
+         LD    FPR0,CNVBUF3               *                             00056001
+*                                       ***                             00057001
+         AD    FPR0,CNVCNST2                                            00058001
+ENTIER1  STD   FPR0,CNVBUF4                                             00059001
+         CE    FPR0,CNVCNST3                                            00060001
+         BNL   ERROR40(R13)                                             00061001
+         AW    FPR0,CNVCNST1                                            00062001
+         BP    LABEL1                                                   00063001
+         CLC   CNVBUF4(8),CNVCNST4                                      00064001
+         BH    ERROR40(R13)                                             00065001
+LABEL1   STD   FPR0,CNVBUF2                                             00066001
+         L     R14,CNVBUF2+4                                            00067001
+         X     R14,CNVCNST1+4                                           00068001
+         SD    FPR0,CNVCNST1                                            00069001
+         CD    FPR0,CNVBUF4                                             00070001
+         BNHR  R8                                                       00071001
+         BCTR  R14,R8                                                   00072001
+*                                                                       00073001
+         DC    0D'0'                                                    00074001
+CNVBUF1  DC    X'4E00000000000000'                                      00075001
+CNVBUF2  DC    D'0'                                                     00076001
+CNVBUF3  DC    X'0000000000000000'                                      00077001
+CNVBUF4  DC    D'0'                                                     00078001
+CNVCNST1 DC    X'4E00000080000000'                                      00079001
+CNVCNST2 DC    X'4080000000000000'                                      00080001
+CNVCNST4 DC    X'C880000000000000'                                      00081001
+CNVCNST3 DC    X'48800000'                                              00082001
+*                                                                       00083001
+         DC    0F'0'                                                    00084001
+*                                                                       00085001
+*        END OF SYMLIB PART OF FIXED STORAGE AREA                       00086001
+*                                                                       00087001

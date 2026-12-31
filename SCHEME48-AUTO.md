@@ -1,6 +1,8 @@
-# Automatic Scheme 48 sessions for ESA/390 0.83.7
+# Automatic Scheme 48 sessions for ESA/390 0.83.8
 
-Install the full package into a new directory, or overlay the patch onto a clean copy of 0.83.7. Keep your disks and state outside the installation. Do not copy over uncommitted changes. The schema and minidisk formats are unchanged. The older verification/ESA837.txt covers the original baseline. The prior automatic-session checks are in verification/S48-AUTO.txt. See verification/SCHEME48-RUN.txt for the latest run.
+[0.83.8 Scheme 48 trust](SCHEME48-TRUST.md) covers GRANT userid HOST SCHEME48, REVOKE userid HOST SCHEME48 and QUERY HOST SCHEME48 userid. These use host interpreter privileges independently of transfer grants.
+
+Install the full package into a new directory, or overlay the GuestIO patch onto a clean extracted Retro 0.83.8 copy. Keep your disks and state outside the installation. Do not copy over uncommitted changes. The schema and minidisk formats are unchanged. The older verification/ESA837.txt covers the original baseline. The prior automatic-session checks are in verification/S48-AUTO.txt. See verification/ESA838.txt for the latest run.
 
 ## Host preparation
 
@@ -26,7 +28,7 @@ If a previous EXEC is present, first save that one under a new host filename. On
     DOWNLOAD SCHEME48 EXEC C UTF8 "/absolute/backup/SCHEME48-before-auto.EXEC"
     UPLOAD SCHEME48 EXEC C UTF8 REPLACE "/absolute/project/scheme48/deck/SCHEME48.EXEC"
 
-On HGLABPLH check TYPE SCHEME48 EXEC P. The header should say Private Scheme 48 connection. The test layout has MAIN 193 C linked read-only to HGLABPLH 195 P. If the link is already defined and not accessed, issue ACCESS 195 P. Never format an existing disk. Check for an older private EXEC on A or B before using the shared copy. No GENMOD is needed for the bare command.
+On HGLABPLH check TYPE SCHEME48 EXEC P. The first line should mention SCHEME48 and the optional filename. The test layout has MAIN 193 C linked read-only to HGLABPLH 195 P. If the link is already defined and not accessed, issue ACCESS 195 P. Never format an existing disk. Check for an older private EXEC on A or B before using the shared copy. No GENMOD is needed for the bare command.
 
     SCHEME48
     (define x 40)
@@ -35,7 +37,7 @@ On HGLABPLH check TYPE SCHEME48 EXEC P. The header should say Private Scheme 48 
 
 ## Trust and lifetime
 
-MAIN and HGLABPLH are the default authorized identities in the launchers. To restrict them set ESA390_S48_USERS before starting the emulator, for example export ESA390_S48_USERS=MAIN. Authorization applies to the host capability ADDRESS S48LOCAL, including calls from other EXECs. Only run trusted EXECs under those identities. Scheme has the permissions of the host account. Separate interpreters do not provide filesystem isolation. Use a dedicated low-privilege OS account. The automatic helper requires a POSIX host with Python support for select on pipes.
+MAIN and HGLABPLH are the default authorized identities in the launchers. Explicit account grants and denials take precedence. To change the defaults set ESA390_S48_USERS before starting the emulator, for example export ESA390_S48_USERS=MAIN. Authorization applies to the host capability ADDRESS S48LOCAL, including calls from other EXECs. Only run trusted EXECs under those identities. Scheme has the permissions of the host account. Separate interpreters do not provide filesystem isolation. Use a dedicated low-privilege OS account. The automatic helper requires a POSIX host with Python support for select on pipes.
 
 OPEN creates a new host process with a one-use 256-bit secret over a private pipe. The helper connects back to a temporary IPv4 loopback listener. The launcher checks the secret and closes the listener. EVAL exchanges one expression and result at a time. CLOSE and the EXEC cleanup path release the worker. There is no idle input timer. Use one expression at a time. Ordinary multiline lists and strings show a continuation marker. Use the native host REPL for comma commands. The legacy session.py listener is unnecessary. The native guest VM port remains incomplete.
 
@@ -44,14 +46,14 @@ OPEN creates a new host process with a one-use 256-bit secret over a private pip
 From the project directory with a working s48ref, use the shipped JAR and disposable states.
 
     . ./scheme48/auto-env.sh
-    java -cp 'ESA390-0.83.7.jar:test:CICS/test' clojure.main scheme48/parallel.clj
+    java -cp 'ESA390-0.83.8.jar:test:CICS/test' clojure.main scheme48/parallel.clj
     sh regression837.sh tape "$PWD/s48ref"
 
 For source-level development see [the Scheme 48 workshop](SCHEME48-DEVELOPMENT.md).
 
 ## Interactive or file execution
 
-This update applies to ESA837-Scheme48-Auto-Full.zip. The project version stays 0.83.7. Rebuild if you have an older target JAR. Update SCHEME48 EXEC on MAIN C as described above. An existing CMS disk is never updated by extracting this ZIP. No disk migration or GENMOD is required.
+File mode is included in the 0.83.8 GuestIO distribution. Rebuild if you have an older target JAR. Update SCHEME48 EXEC on MAIN C as described above. An existing CMS disk is never updated by extracting this ZIP. No disk migration or GENMOD is required.
 
 | Command | Action |
 |---|---|

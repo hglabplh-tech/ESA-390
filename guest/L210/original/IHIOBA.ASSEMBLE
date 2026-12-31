@@ -1,0 +1,73 @@
+AOB      TITLE 'IHIOBARR, OUTBARRAY, ALGOL F LIB'                       00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        TRANSFER BOOLEAN VALUES FROM ARRAY DEFINED BY SECOND           00008001
+*        ACTUAL PARAMETER TO AN OUTPUT BUFFER BY CALLING                00009001
+*        OUTBOOLEAN REPEATEDLY                                          00010001
+*                                                                       00011001
+*        ENTRY POINTS -                                                 00012001
+*        IHIOBARR - FROM GENERATED OBJECT MODULE                        00013001
+*                   LA   R1,PARMLIST                                    00014001
+*                   BALR R14,R15                                        00015001
+*                   DATA PASSED BY NAME                                 00016001
+*                                                                       00017001
+*        INPUT - N/A                                                    00018001
+*                                                                       00019001
+*        OUTPUT - N/A                                                   00020001
+*                                                                       00021001
+*        EXTERNAL ROUTINES -                                            00022001
+*        IHIIOR - EVALUATE DATASET NUMBER                               00023001
+*                                                                       00024001
+*        IHIOBO - INBOOLEAN                                             00025001
+*                                                                       00026001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00027001
+*                                                                       00028001
+*        EXIT - ERROR - N/A                                             00029001
+*                                                                       00030001
+*        TABLES/WORK AREAS - N/A                                        00031001
+*                                                                       00032001
+IHIOBARR CSECT                                                          00033001
+*                                                                       00034001
+         SAVE  (14,12),,'IHIOBARR LEVEL 2.1 &SYSDATE &SYSTIME'          00035001
+         LR    R7,R15                                                   00036001
+         USING IHIOBARR,R7                                              00037001
+         LR    R12,R13                 R12 -> FSA                       00038001
+         LA    R13,ASAVE(,R12)         R13 -> SECOND FSA SAVEAREA       00039001
+*                                                                       00040001
+*        EVALUATE DATASET NUMBER                                        00041001
+*                                                                       00042001
+         L     R15,VIORREC             R15 -> IHIIOREC ROUTINE          00043001
+         BALR  R14,R15                 CALL IHIIOREC                    00044001
+         L     R1,4(,R1)                                                00045001
+         L     R4,12(,R1)              R4 -> SOURCEEND+1                00046001
+         L     R2,8(,R1)               R2 -> SOURCE                     00047001
+*                                                                       00048001
+*        CALL ROUTINE OUTBOOLEAN                                        00049001
+*                                                                       00050001
+OUTBY1   L     R15,VOBOAR              R15 -> IHIOBOAR ROUTINE          00051001
+         BALR  R14,R15                 CALL IHIOBOAR                    00052001
+         LA    R2,1(,R2)               INCREASE SOURCE ADDR BY ONE      00053001
+         CR    R2,R4                                                    00054001
+         BL    OUTBY1                  LOOP, MORE VALUE TO WRITE        00055001
+         LR    R13,R12                                                  00056001
+*                                                                       00057001
+         RETURN (14,12)                RESTORE REGS AND RETURN          00058001
+*                                                                       00059001
+*        EXTERNAL ADDRS                                                 00060001
+*                                                                       00061001
+VIORREC  DC    V(IHIIOREV)                                              00062001
+VOBOAR   DC    V(IHIOBOAR)                                              00063001
+*                                                                       00064001
+FAS      DSECT                                                          00065001
+*                                                                       00066001
+         COPY  FSAREA                                                   00067001
+*                                                                       00068001
+*        REGISTER EQUATES                                               00069001
+*                                                                       00070001
+         IEZREGS                                                        00071001
+*                                                                       00072001
+         END                                                            00073001

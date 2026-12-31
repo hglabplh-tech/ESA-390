@@ -14,7 +14,7 @@ As MAIN use the following sequence. NEW creates a copy and opens XEDIT. Change s
 
 LOGINPANEL EDIT SITE A1 reopens the source. Publish again after editing. Only MAIN with its operator delegation can publish. CP persists a validated snapshot for future CP guest windows across restarts. Already opened windows are unchanged. MSG OPERATOR SET LOGIN SCREEN TO DEFAULT restores the packaged source. Keep a working MAIN session until a new panel has been checked. The second-stage TSO logon has its own identity and panel.
 
-See [VMLOGIN.PANEL](CMS/VMLOGIN.PANEL). Keep exactly two editable fields. USER is eight cells with CURSOR. PASS is HIDDEN with 12–54 cells, no preset, no case conversion. Key bindings are disallowed. Reserve an attribute cell on either side of every field. Screen coordinates begin at 1.
+See [VMLOGIN.PANEL](CMS/panels/VMLOGIN.PANEL). Keep exactly two editable fields. USER is eight cells with CURSOR. PASS is HIDDEN with 12–54 cells, no preset, no case conversion. Key bindings are disallowed. Reserve an attribute cell on either side of every field. Screen coordinates begin at 1.
 
 ## CMS
 
@@ -84,3 +84,20 @@ codes separate from the byte used to represent a character on disk.
 Pass the selected code page to ebcdic-key. Punctuation and national
 characters can differ between pages. Typed punctuation remains a character.
 The 3270 protocol still uses its existing AID names. See [FILELIST](FILELIST.md).
+
+## Host clock on the terminal status line
+
+After logon, the right end of the status line shows the VM host's local date
+and time in reverse green. CMS, FILELIST, XEDIT and the ISPF menu and editor
+use the same display. The date belongs to the terminal, outside the 24 by 80
+guest cells. It does not change PF bindings, file timestamps, the cursor or
+Read Modified data. The times in FILELIST columns marked UTC remain UTC.
+Use the bundled 0.83.8 controller and display together. The server sends the
+formatted time in the existing terminal metadata envelope. The login panel
+uses OPT ACTDATE in its first row instead.
+
+For a disposable MAIN session that captures all four examples in a fresh
+working directory, run the following from the extracted project root. This
+writes the four example PNGs in the project directory.
+
+    java -Djava.awt.headless=true -cp ESA390-0.83.8.jar:test:CICS/test clojure.main verification/status838.clj

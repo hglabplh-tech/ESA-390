@@ -1,0 +1,294 @@
+LOR      TITLE 'IHILOREA, OUTREAL LONG PRECISION, ALGOL F LIB'          00001001
+*                                                                       00002001
+*        COMPONENT ID - 360S-LM-532 ALGOL F LIBRARY                     00003001
+*                                                                       00004001
+*        STATUS - LEVEL 2.1                                             00005001
+*                                                                       00006001
+*        FUNCTION/OPERATION -                                           00007001
+*        CONVERT BINARY ARITHMETIC VALUE, FROM SECOND ACTUAL            00008001
+*        PARAMETER, TO ZONED DECIMAL FORM AND TRANSFER TO AN            00009001
+*        OUTPUT BUFFER                                                  00010001
+*                                                                       00011001
+*        ENTRY POINTS -                                                 00012001
+*        IHILOREL - FROM GENERATED OBJECT MODULE                        00013001
+*                   LA   R1,PARMLIST                                    00014001
+*                   BALR R14,R15                                        00015001
+*                   DATA PASSED BY NAME                                 00016001
+*        IHILORAR - FROM ARRAY MODULE IHIOAR                            00017001
+*                   LA   R7,DATA                                        00018001
+*                   BALR R14,R15                                        00019001
+*                                                                       00020001
+*        INPUT - N/A                                                    00021001
+*                                                                       00022001
+*        OUTPUT - N/A                                                   00023001
+*                                                                       00024001
+*        EXTERNAL ROUTINES -                                            00025001
+*        IHIIOR - EVALUATE DATA SET NUMBER                              00026001
+*               - OPEN DATASET                                          00027001
+*               - CHANGE TO NEXT OUTPUT RECORD                          00028001
+*        IHIFSA - CNVIRD - CONVERT INTEGER TO REAL LONG                 00029001
+*        IHIPTT - POWER OF TEN TABLE LONG PREC                          00030001
+*                                                                       00031001
+*        EXIT - NORMAL - RELOAD REGISTERS AND RETURN VIA R14            00032001
+*                                                                       00033001
+*        EXIT - ERROR - TOO LONG RECORD NO 38                           00034001
+*                       BRANCH TO IHIFSA                                00035001
+*                       L    R13,IHIFSA                                 00036001
+*                       B    FSAERR+XX*4(R13) XX ERROR NO               00037001
+*                                                                       00038001
+*        TABLES/WORK AREAS - N/A                                        00039001
+*                                                                       00040001
+IHILOREA CSECT                                                          00041001
+*                                                                       00042001
+         ENTRY IHILOREL                                                 00043001
+         ENTRY IHILORAR                                                 00044001
+*                                                                       00045001
+         USING DSTABLE,R5                                               00046001
+*                                                                       00047001
+FPR0     EQU   0                   FLOATING POINT NUMBER                00048001
+*                                                                       00049001
+*        R5                            -> DSTABLE ENTRY                 00050001
+*        R7                            -> SOURCE                        00051001
+*        R4                            =  CHARACTER POINTER             00052001
+*        R8                            =  BLANK COUNTER                 00053001
+*        R2                               EXPONENT > EIGHT              00054001
+*        R3                               EXPONENT < EIGHT              00055001
+*        R9                               DECIMAL EXPONENT              00056001
+*        R8                               BLANK COUNTER                 00057001
+*        R15                           -> POWER TEN TABLE               00058001
+*                                                                       00059001
+*        DISPLACEMENTS IN ADRLST IN IHIFSA                              00060001
+*                                                                       00061001
+CI       EQU   0             DISPLACEMENT FOR - IHIIORCI                00062001
+CL       EQU   4                                IHIIORCL                00063001
+EV       EQU   8                                IHIIOREV                00064001
+NX       EQU   12                               IHIIORNX                00065001
+OP       EQU   16                               IHIIOROP                00066001
+OQ       EQU   20                               IHIIOROQ                00067001
+*                                                                       00068001
+IHILORAR SAVE  (14,12),,'IHILORAR LEVEL 2.1 &SYSDATE &SYSTIME'          00069001
+*                                                                       00070001
+         USING IHILORAR,R15                                             00071001
+         LR    R10,R13                 CHAIN SAVE AREAS                 00072001
+         LA    R13,SAVEAREA                                             00073001
+         ST    R10,4(,R13)                                              00074001
+         ST    R13,8(,R10)                                              00075001
+         LA    R10,COMMON                                               00076001
+         DROP  R15                                                      00077001
+         USING COMMON,R10                                               00078001
+         B     SOUFLPA                                                  00079001
+*                                                                       00080001
+         DROP  R10                                                      00081001
+*                                                                       00082001
+IHILOREL SAVE  (14,12),,'IHILOREL LEVEL 2.1 &SYSDATE &SYSTIME'          00083001
+*                                                                       00084001
+         USING IHILOREL,R15                                             00085001
+         LR    R12,R13                 R12 -> FSA                       00086001
+         LA    R13,SAVEAREA                                             00087001
+         ST    R12,4(,R13)                                              00088001
+         ST    R13,8(,R12)                                              00089001
+         LA    R10,COMMON                                               00090001
+         DROP  R15                                                      00091001
+         USING COMMON,R10                                               00092001
+*                                                                       00093001
+*        EVALUATE DATASET NUMBER (EVDSN)                                00094001
+*                                                                       00095001
+COMMON   L     R15,IORLST(,R12)                                         00096001
+         L     R15,EV(,R15)                                             00097001
+         BALR  R14,R15                                                  00098001
+SOUFLP   L     R7,4(,R1)               R7 -> SOURCE                     00099001
+SOUFLPA  OI    DSF,DS2+DS3             DS2, DS3 = 1                     00100001
+         NI    DSF,255-DS7             DS7 = 0                          00101001
+         LTR   R7,R7                                                    00102001
+         BP    REAL1                                                    00103001
+*                                                                       00104001
+*        CALL CONVERSION ROUTINE (LOADED IN FSA)                        00105001
+*                                                                       00106001
+         STM   R14,R13,8(R13)          SAVE REGS                        00107001
+         LR    R2,R13                  R2 -> SAVEAREA                   00108001
+         L     R14,0(,R7)              INTEGER INTO R14                 00109001
+         LA    R7,ACNVIRD(R12)                                          00110001
+         LR    R13,R12                 R13 -> FSA                       00111001
+         BALR  R8,R7                                                    00112001
+         LM    R14,R13,8(R2)           RESTORE REGS                     00113001
+         B     REAL1A                  NUMBER IN FPRO AFTER CONVERSION  00114001
+*                                                                       00115001
+REAL1    LD    FPR0,0(,R7)             NUMBER IN FPR0                   00116001
+REAL1A   TM    DSF,DS0                 DATASET OPEN ?                   00117001
+         BO    NOCLO                   YES, BRANCH                      00118001
+         OI    DSF,DS6                 DS6 = 1 OPEN FOR OUTPUT          00119001
+         L     R15,IORLST(,R12)                                         00120001
+         L     R15,OP(,R15)                                             00121001
+         BALR  R14,R15                                                  00122001
+NOCLO    L     R4,R                    CHARACTER POINTER                00123001
+         LA    R8,22(,R4)                                               00124001
+         C     R8,RE                   BUFFER CAN ACCEPT 22 DIGITS ?    00125001
+         BNH   NONEXREC                YES, BRANCH                      00126001
+         L     R8,RE                                                    00127001
+         SR    R8,R4                                                    00128001
+         BNP   CALLNXT                 NO, REQUEST NEW RECORD           00129001
+BLANKS   MVI   0(R4),C' '              BLANK IN BUFFER                  00130001
+         LA    R4,1(,R4)               INCR R                           00131001
+         BCT   R8,BLANKS                                                00132001
+CALLNXT  L     R15,IORLST(,R12)                                         00133001
+         L     R15,NX(,R15)                                             00134001
+         BALR  R14,R15                 GET NEXT RECORD                  00135001
+         L     R4,R                                                     00136001
+         LA    R8,22(,R4)                                               00137001
+         C     R8,RE                                                    00138001
+         BH    ORLERR                  TOO SHORT RECORD LENGTH          00139001
+         OI    DSF,DS3                                                  00140001
+NONEXREC LA    R9,16                                                    00141001
+         LTDR  FPR0,FPR0               NUMBER IS ZERO ?                 00142001
+         BNZ   NOT0                    NO, BRANCH                       00143001
+         MVI   0(R4),C' '              NUMBER IS ZERO                   00144001
+         MVC   1(21,R4),0(R4)                                           00145001
+         MVI   1(R4),C'0'                                               00146001
+         B     TERMIN                                                   00147001
+*                                                                       00148001
+NOT0     MVI   0(R4),C'+'              ZONE IS INSERTED                 00149001
+         BP    EXPLOOP                                                  00150001
+         MVI   0(R4),C'-'                                               00151001
+         LCDR  FPR0,FPR0                                                00152001
+EXPLOOP  STD   FPR0,CHAR                                                00153001
+         SR    R3,R3                                                    00154001
+         IC    R3,CHAR                                                  00155001
+         MVI   SE,0                                                     00156001
+         S     R3,KF78                                                  00157001
+         BP    EXPLOAA                                                  00158001
+         BZ    EXP0                    EXPONENT = 78                    00159001
+         MVI   SE,X'80'                                                 00160001
+         LCR   R3,R3                                                    00161001
+EXPLOAA  MH    R3,LOG2                                                  00162001
+         AH    R3,ROUND                                                 00163001
+         SRL   R3,14                                                    00164001
+         C     R3,KF78                                                  00165001
+         BNH   EXPLOBB                                                  00166001
+         L     R3,KF78                 EXPONENT = 78                    00167001
+EXPLOBB  TM    SE,X'80'                                                 00168001
+         L     R15,VPTTAB              R15 -> POWER TEN TABLE           00169001
+         BZ    EXPLOCC                                                  00170001
+         SR    R9,R3                                                    00171001
+         B     EXPLODD                                                  00172001
+*                                                                       00173001
+EXPLOCC  LA    R15,128(,R15)                                            00174001
+         AR    R9,R3                                                    00175001
+EXPLODD  LR    R2,R3                                                    00176001
+         SR    R3,R3                   CLEAR REGISTER                   00177001
+         SRDA  R2,3                                                     00178001
+         SLA   R2,3                                                     00179001
+TESTEXP1 BZ    EXP1LS8                                                  00180001
+         C     R2,KF72                                                  00181001
+         BL    EXP1LS8A                EXPONENT NEGATIVE                00182001
+         MD    FPR0,128(,R15)                                           00183001
+         S     R2,KF72                                                  00184001
+         B     TESTEXP1                                                 00185001
+*                                                                       00186001
+EXP1LS8A MD    FPR0,56(R2,R15)                                          00187001
+EXP1LS8  SRL   R3,26                   EXPONENT MULTIPLIED EIGHT        00188001
+         LTR   R3,R3                                                    00189001
+         BZ    EXPLOOP                                                  00190001
+         MD    FPR0,0(R3,R15)                                           00191001
+         B     EXPLOOP                                                  00192001
+*                                                                       00193001
+EXP0     CD    FPR0,TENP16             NUMBER >= 10**16 ?               00194001
+         BNL   DIG17                   YES, BRANCH                      00195001
+EXP0AA   MVI   CHAR,0                                                   00196001
+         LM    R2,R3,CHAR                                               00197001
+         D     R2,TENP9I                                                00198001
+*                                                                       00199001
+*        TRANSFORM NUMBER TO DECIMAL FORM                               00200001
+*        EDIT OUTPUT NUMBER IN I/O BUFFER                               00201001
+*                                                                       00202001
+         CVD   R3,BUFF                 QUOTE CONVERTED                  00203001
+         UNPK  1(9,R4),BUFF+3(5)                                        00204001
+         OI    9(R4),X'F0'                                              00205001
+         CVD   R2,BUFF                                                  00206001
+         UNPK  10(9,R4),BUFF+3(5)                                       00207001
+         OI    18(R4),X'F0'                                             00208001
+         CLI   2(R4),C'0'              LEADING ZERO ?                   00209001
+         BNE   TRANSAA                                                  00210001
+         BCTR  R9,0                                                     00211001
+         MVC   2(16,R4),3(R4)                                           00212001
+TRANSAA  MVC   1(1,R4),2(R4)                                            00213001
+         MVI   2(R4),C'.'              DECIMAL POINT INSERTED           00214001
+         MVI   18(R4),C''''            APOSTROPHE INSERTED              00215001
+DECEXP   CVD   R9,BUFF                                                  00216001
+         UNPK  19(3,R4),BUFF+6(2)                                       00217001
+         LTR   R9,R9                                                    00218001
+         BNM   DECEXPAA                                                 00219001
+         MVI   19(R4),C'-'             EXPONENT SIGN IS NEGATIVE        00220001
+         B     DECEXPBB                                                 00221001
+*                                                                       00222001
+DECEXPAA MVI   19(R4),C'+'                                              00223001
+DECEXPBB OI    21(R4),X'F0'            ZONE INSERTED EXPONENT           00224001
+*                                                                       00225001
+*        TERMINATION ROUTINE INSERT BLANKS                              00226001
+*        IF RECORD END CALL NEXTREC                                     00227001
+*                                                                       00228001
+TERMIN   LA    R4,22(,R4)                                               00229001
+         SR    R8,R8                                                    00230001
+         IC    R8,K                                                     00231001
+TERMINAA C     R4,RE                                                    00232001
+         BE    RECEND                                                   00233001
+         MVI   0(R4),C' '                                               00234001
+         LA    R4,1(,R4)                                                00235001
+         BCT   R8,TERMINAA                                              00236001
+         C     R4,RE                                                    00237001
+         BE    RECEND                                                   00238001
+         ST    R4,R                                                     00239001
+TERMINBB L     R13,SAVEAREA+4                                           00240001
+*                                                                       00241001
+         RETURN (14,12)                                                 00242001
+*                                                                       00243001
+RECEND   L     R15,IORLST(,R12)                                         00244001
+         L     R15,NX(,R15)                                             00245001
+         BALR  R14,R15                                                  00246001
+         B     TERMINBB                                                 00247001
+*                                                                       00248001
+*        NUMBER >= 10**16                                               00249001
+*                                                                       00250001
+DIG17    AW    FPR0,FIVE                                                00251001
+         STD   FPR0,CHAR                                                00252001
+         CD    FPR0,TWOP56B                                             00253001
+         BL    EXP0AA                                                   00254001
+         MVC   1(18,R4),TWOP56         NUMBER > 16**14                  00255001
+         B     DECEXP                                                   00256001
+*                                                                       00257001
+ORLERR   LR    R13,R12                                                  00258001
+         B     FSAERR+38*4(R12)                                         00259001
+*                                                                       00260001
+VPTTAB   DC    V(IHIPTTAB)                                              00261001
+*                                                                       00262001
+ACNVIRD  EQU   X'120'                                                   00263001
+*                                                                       00264001
+*        CONSTANTS AND STORAGE                                          00265001
+*                                                                       00266001
+SAVEAREA DC    18F'0'                                                   00267001
+*                                                                       00268001
+KF72     DC    F'72'                                                    00269001
+KF78     DC    F'78'                                                    00270001
+LOG2     DC    H'19728'                                                 00271001
+ROUND    DC    H'8192'                                                  00272001
+TENP9I   DC    F'1000000000'                                            00273001
+BUFF     DC    D'0'                                                     00274001
+CHAR     DC    D'0'                                                     00275001
+FIVE     DC    X'4E00000000000005'                                      00276001
+TWOP56B  DC    X'4F10000000000000'                                      00277001
+TENP16   DC    DE16'1'                                                  00278001
+SE       DC    X'00'                                                    00279001
+TWOP56   DC    C'7.205759403792794'''                                   00280001
+*                                                                       00281001
+         LTORG                                                          00282001
+*                                                                       00283001
+         DSTABLE DSECT=YES                                              00284001
+*                                                                       00285001
+FAS      DSECT                                                          00286001
+*                                                                       00287001
+         COPY  FSAREA                                                   00288001
+*                                                                       00289001
+*        REGISTER EQUATES                                               00290001
+*                                                                       00291001
+         IEZREGS                                                        00292001
+*                                                                       00293001
+         END                                                            00294001

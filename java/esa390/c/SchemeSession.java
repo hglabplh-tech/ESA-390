@@ -23,8 +23,13 @@ public final class SchemeSession implements AutoCloseable {
 
     /** The key travels over the child pipe, never in arguments or guest variables. */
     public SchemeSession(String user) throws IOException {
-        if (Arrays.stream(option("ESA390_S48_USERS","MAIN").split(","))
-                .noneMatch(x -> user.equalsIgnoreCase(x.trim())))
+        this(user, Arrays.stream(option("ESA390_S48_USERS","MAIN").split(","))
+                .anyMatch(x -> user.equalsIgnoreCase(x.trim())));
+    }
+
+    /** CP supplies its policy decision for the authenticated guest account. */
+    public SchemeSession(String user, boolean authorized) throws IOException {
+        if (!authorized || user == null || user.isBlank())
             throw new IOException("Scheme 48 access denied");
         String base = option("ESA390_S48_ROOT","");
         if (base.isBlank()) throw new IOException("Start through the ESA launcher");

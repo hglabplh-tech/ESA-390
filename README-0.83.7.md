@@ -21,3 +21,5 @@ The existing checked runtime uses SVC 254. Link input may include actual guest a
 Use [INSTALL-837.md](INSTALL-837.md) for a fresh VM or an existing offline state copy. See the [baseline inventory](verification/BASELINE837.txt), [compiler handbook](C90-HANDBOOK.md), [Scheme workshop](SCHEME48-DEVELOPMENT.md) and [porting diagnostics](SCHEME48-PORT.md).
 
 The final build protects startup reads of LASTING GLOBALV with the existing CP monitor. Concurrent ACCESS operations can otherwise attempt a second lock on the same backing volume. PROFILE execution stays outside this critical section. No disk format change is involved. The graphical tests now select the named CLI window and include three repeated concurrent MAIN and OPERATOR login checks.
+
+[Release notes](RELEASE-0.83.7.md) · [All versions](RELEASES.md)

@@ -52,4 +52,5 @@ PY
     (throw (ex-info "Unexpected external or missing volume. No VM started." {}))))'
 printf 'Recovered VM state: %s\n' "$state"
 cd "$here"
+. ./scheme48/auto-env.sh
 exec "$jvm" -jar "$jar" --state-dir "$state"

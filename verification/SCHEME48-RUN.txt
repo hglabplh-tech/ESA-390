@@ -1,0 +1,260 @@
+ESA/390 0.83.7 Scheme 48 interactive and file execution
+Linux x86-64, OpenJDK 21, Xvfb desktop. No macOS or physical IBM test.
+The baseline for this patch is ESA837-Scheme48-Auto-Full.zip. All disk tests use disposable states.
+The final all run includes the 54 namespaces, C90 extensions and graphics and tape checks.
+The extra scheme48 stage exercises real host interpreters using Scheme 48 1.9.3.
+RC 8 and Scheme diagnostics in negative tests are expected. Timeouts and programmer errors
+are distinct from the tested idle period. The file loader is not a native guest VM.
+The first runner was edited while active. These logs use the finished script.
+
+70b55405398569ccb866c6186dff7766faa66bbb4158aaa88dfaeaf5555fa281  ESA837-Scheme48-Auto-Full.zip
+a6ddcbc27689dfa35261a21d36baf19a345ae513828a6c33c95cb1341d21559e  s48run/ESA390-0.83.7.jar
+ec9efbffbddb456300d53a498c225e9446387786c9e1aaa1ac6c11513f1877d2  s48run/scheme48/ESA837-Scheme48.het
+b465cdd913bce63c8f90e0af122b286fdc2858dfd24ed8847906a9093a46c3c2  s48run/scheme48/deck/SCHEME48.EXEC
+
+--- s48-build.log ---
+[1/3] Compiling Java
+[2/3] Compiling Clojure and packaging target/ESA390-0.83.7.jar
+Compiling cics.languages
+Compiling esa390.batch-languages
+Compiling esa390.mvs.station
+Compiling esa390.es9000
+:verified
+Built target/ESA390-0.83.7.jar
+
+
+--- s48-all-final.log ---
+Desktop probe passed for /workspace/scratch/7bf286409fd2/gui/usr/lib/jvm/java-21-openjdk-amd64
+[0.002s][warning][perf,memops] Cannot use file /tmp/hsperfdata_agent/64 because it is locked by another process (errno = 11)
+
+Testing cics.region-test
+
+Testing esa390.batch-languages-test
+
+Testing esa390.boot-test
+New password
+Confirm password
+
+Testing esa390.c-console-test
+
+Testing esa390.cards-test
+
+Testing esa390.cics-install-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.cobol-test
+
+Testing esa390.codepage-test
+
+Testing esa390.command-test
+New password
+Confirm password
+
+Testing esa390.core-test
+
+Testing esa390.cp-test
+
+Testing esa390.dasd-test
+
+Testing esa390.desktop-test
+
+Testing esa390.disconnect-test
+
+Testing esa390.eprop-test
+
+Testing esa390.execio-test
+
+Testing esa390.extensions-test
+
+Testing esa390.fortran-test
+
+Testing esa390.host-io-test
+
+Testing esa390.host-transfer-test
+
+Testing esa390.install-test
+
+Testing esa390.ispf-test
+New password
+Confirm password
+
+Testing esa390.keyboard-test
+
+Testing esa390.language-edges-test
+
+Testing esa390.language-lab-test
+
+Testing esa390.list-guest-test
+
+Testing esa390.list-test
+
+Testing esa390.macro828-test
+
+Testing esa390.module-test
+
+Testing esa390.mvs-test
+
+Testing esa390.os829-test
+
+Testing esa390.panel-test
+
+Testing esa390.pli18-test
+
+Testing esa390.pli19-test
+
+Testing esa390.pli-test
+
+Testing esa390.release51-test
+
+Testing esa390.release65-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rights-test
+
+Testing esa390.rxenv-test
+
+Testing esa390.services-test
+
+Testing esa390.state-test
+
+Testing esa390.stream-test
+
+Testing esa390.svc202-test
+
+Testing esa390.system-test
+
+Testing esa390.tcpip-test
+
+Testing esa390.terminal-focus-test
+3270: saved login panel rejected. Using VMLOGIN.PANEL. clojure.lang.ExceptionInfo
+
+Testing esa390.transfer-test
+New password
+Confirm password
+
+Testing esa390.tso-test
+
+Testing esa390.vm-version-test
+
+Testing esa390.vse-test
+
+Testing esa390.windows-test
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+New password
+Confirm password
+
+Testing esa390.xedit-test
+
+Ran 257 tests containing 10931 assertions.
+0 failures, 0 errors.
+CC CTAB835 A :ok
+CC CNUM835 A :ok
+CC CMAIN835 A (CPP :ok
+CC CMAIN835 A (OBJECT :ok
+CC CLIB835 A (OBJECT :ok
+CLINK DEMO835 A CMAIN835 CLIB835 :ok
+CRUN CTAB835 A {:rc 0, :response [10]}
+CRUN CNUM835 A {:rc 0, :response [4 4 4 8 4 0.125 1.2500]}
+CRUN DEMO835 A {:rc 0, :response [12 1]}
+CLINK DEMO835 A CMAIN835 Unresolved object total near <end> (token 149)
+CLINK DEMO835 A CMAIN835 CLIB835 CLIB835 Duplicate object __unit_434c4942383335_bias near = (token 237)
+CRUN CBIG835 A {:rc 0, :response [11000]}
+Rejected: Unknown label absent near <end> (token 10)
+Rejected: Duplicate case near break (token 19)
+Rejected: Conflicting function f near { (token 12)
+Rejected: Unknown functions [unknown] near <end> (token 13)
+C90 integration passed
+float 83 guest encodings matched :EH R4
+double 83 guest encodings matched :DH R4
+CC CVAR837 A :ok
+CC CABI837 A (OBJECT :ok
+CC CDAT837 A (OBJECT :ok
+CLINK CHECK837 A CABI837 CDAT837 ASM=ADD837:2 :ok
+ENTRY  INDEX  SYMBOL
+ENTRY  1  ADD837
+ENTRY  2  main
+DATA   4  p
+DATA   4  value
+
+CRUN CVAR837 A {:rc 0, :response [42]}
+CRUN CHECK837 A {:rc 0, :response [42]}
+MVS {:rc 0, :lines [42]}
+DOS/VSE {:rc 0, :lines [JOB CVAR837 VOLUME D001 STEP1 CC RC=0 C OBJECT CVAR837 STEP2 LNKEDT RC=0 INSTALLED CVAR837 STEP3 CVAR837 RC=0 42 EOJ CVAR837 RC=0]}
+{:rc 0, :result 0, :output [40 42], :variables {RC 0, CMDRESULT.1 40 42, CMDRESULT.0 1}, :steps 248, :language :rexx}
+CRUN DEMOCTR A {:rc 0, :response [40 42]}
+GUI RELEASE and HELP passed
+Running robot-filelist on a graphical desktop with java.awt.Robot
+{:test 1, :pass 5, :fail 0, :error 0}
+Running five-foreground-windows on a graphical desktop with java.awt.Robot
+{:test 1, :pass 21, :fail 0, :error 0}
+Concurrent logon trial 1
+New password
+Confirm password
+New password
+Confirm password
+Concurrent logon trial 2
+New password
+Confirm password
+New password
+Confirm password
+Concurrent logon trial 3
+New password
+Confirm password
+New password
+Confirm password
+{:test 3, :pass 30, :fail 0, :error 0}
+Byte comparison passed for 38 C sources, 44 headers and initial.image-32
+Preflight {:rc 0, :members 93, :free 486243, :committed false}
+Restore {:rc 0, :members 93, :free 486243, :committed true}
+Member names, VM source, image bytes and conflict refusal passed
+Build 0 [S48CLI TEXT A S48CLI MODULE A]
+LOADMOD {:rc 0, :entry 0}
+
+
+--- s48-mode-final.log ---
+UPLOAD OK   SCHEME48 EXEC C   UTF8   857 bytes   <project>/scheme48/deck/SCHEME48.EXEC
+40 [Scheme 48> ; no values returned Scheme 48> 41 Scheme 48>] 0
+100 [Scheme 48> ; no values returned Scheme 48> 101 Scheme 48> 200 Scheme 48>] 0
+Interactive recovery [Scheme 48> ... Scheme 48> ; no values returned Scheme 48>  warning: argument type error [diagnose-call-error]          (car 1)          (procedure wants: (:pair))          (arguments are: (:exact-integer))  assertion-violation: argument of wrong type [car]                      (car 1) Scheme 48> Use Scheme expressions or ;quit Scheme 48> 42 Scheme 48>] 0
+SCHEME48 HELLO48 S48 C 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 S48 P 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 S48 0 [CMS Scheme 48 42]
+SCHEME48 EMPTY48 SCM P 0 []
+SCHEME48 HELLO48 S48 C 8 [Mode not accessed]
+SCHEME48 MISSING 8 [Scheme CMS file not found]
+SCHEME48 BAD48 8 [ warning: argument type error [diagnose-call-error]          (car 1)          (procedure wants: (:pair))          (arguments are: (:exact-integer))  assertion-violation: argument of wrong type [car]                      (car 1)]
+SCHEME48 X Y Z EXTRA 8 [Usage: SCHEME48 [fn [ft [fm]]]]
+PASS MAIN C and HGLABPLH P with independent interpreters and denied OTHER
+Byte comparison passed for 38 C sources, 44 headers and initial.image-32
+Preflight {:rc 0, :members 93, :free 486243, :committed false}
+Restore {:rc 0, :members 93, :free 486243, :committed true}
+Member names, VM source, image bytes and conflict refusal passed
+Build 0 [S48CLI TEXT A S48CLI MODULE A]
+LOADMOD {:rc 0, :entry 0}
+Guest console [Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>] {:rc 0, :response [Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>]}
+
+
+--- s48-idle.log ---
+Waiting 305 seconds with no input
+PASS after 305 seconds
+

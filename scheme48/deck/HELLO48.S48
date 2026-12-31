@@ -1,0 +1,7 @@
+; Invoke with SCHEME48 HELLO48 on the shared CMS disk.
+(define (twice x)
+  (+ x x))
+(display "CMS Scheme 48")
+(newline)
+(display (twice 21))
+(newline)

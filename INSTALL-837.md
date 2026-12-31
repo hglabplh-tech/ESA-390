@@ -1,5 +1,8 @@
 # Install ESA/390 with Scheme 48
 
+[Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
+
+
 [Build, extend and restart Scheme 48](SCHEME48-DEVELOPMENT.md)
 
 Extract the ZIP into a **new empty directory**. Use a simple path without spaces for the upstream makefiles. All shell examples start in that directory. The supplied JAR runs without building Scheme 48. No VM state, user accounts or personal disks are bundled.
@@ -40,18 +43,11 @@ Use a C compiler, make, tar, shasum and Python 3. The upstream archive is includ
 
 The script checks the original files, creates a new s48ref directory and runs the upstream build. It also regenerates 32-bit VM and collector sources and a bootstrap image in that work tree. The original archive and CMS deck stay untouched. To repeat, pass a fresh directory as the first argument and use that path below. The helper uses the ordinary host image.
 
-## 3. Start the emulator and the helper
+## 3. Start the emulator
 
-Use an offline **copy** of your VM state for the first run. Check whether disk definitions contain absolute paths to live volumes before starting. Never open the same disks in two machines. Substitute your actual state path. To run your rebuilt emulator, use target/ESA390-0.83.7.jar instead.
+    sh start.sh --state-dir "$STATE"
 
-    STATE="/absolute/path/to/your/test-state"
-    test -d "$STATE" && java -Desa390.tcpip.allow=127.0.0.1:7048 -jar ESA390-0.83.7.jar --state-dir "$STATE"
-
-That allowlist enables only the loopback session for this launch. In a second terminal at the project root, start the helper immediately before using the client.
-
-    python3 scheme48/session.py "$PWD/s48ref/scheme48vm" "$PWD/s48ref/scheme48.image"
-
-The key appears in clear text. Only use this with trusted users. Scheme expressions run with the host account's permissions. The helper serves one session. Restart it after exit or timeout.
+Use an offline test copy with independent disk paths. The Scheme helper starts automatically.
 
 ## 4. Install the CMS client
 
@@ -59,7 +55,7 @@ Find the tape location by running this in the host shell.
 
     echo "$PWD/scheme48/ESA837-Scheme48.het"
 
-In MAIN use a disposable, empty writable work A disk. Substitute the absolute tape path printed above. Check that the preview reports 92 members and RC 0 before continuing.
+In MAIN use a disposable, empty writable work A disk. Substitute the absolute tape path printed above. Check that the preview reports 93 members and RC 0 before continuing.
 
     TAPE MOUNT /absolute/path/to/scheme48/ESA837-Scheme48.het
     TAPE UNPACK A (CHECK
@@ -72,7 +68,7 @@ Then run these CMS commands one at a time. Stop on any nonzero return code.
     LOADMOD S48CLI
     S48CLI
 
-Enter the helper key, then try these lines.
+Try these lines.
 
     (define Answer 40)
     (+ Answer 2)
@@ -97,7 +93,7 @@ Use a dedicated desktop with no production VM running. Robot generates real keys
     sh regression837.sh all >regression.log 2>&1
     echo "$?"
 
-RC 0 indicates success. For individual stages replace all with suite, compiler, graphics or tape. For a live Scheme session test after building the host VM, stop any helper on port 7048 and run the following.
+RC 0 indicates success. For individual stages replace all with suite, compiler, graphics or tape. For a live Scheme session test after building the host VM, run the following.
 
     sh regression837.sh tape "$PWD/s48ref"
 

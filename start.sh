@@ -15,5 +15,6 @@ file="target/$name"
 if [ ! -s "$file" ]; then file="$name"; fi
 echo "[3/3] $file"
 file="$PWD/$file"
+. ./scheme48/auto-env.sh
 cd "$origin"
 exec java -jar "$file" "$@"

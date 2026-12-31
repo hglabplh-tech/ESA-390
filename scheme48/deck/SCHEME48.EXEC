@@ -1,22 +1,36 @@
-/* REXX - Scheme 48 interactive client. Keep expression case intact. */
-say 'Scheme 48 local session key?'
-parse pull key
-if length(key) <> 32 then exit 8
+/* REXX - SCHEME48 [filename [filetype [filemode]]] */
+parse upper arg source
+if words(source) > 3 then do
+  say 'Usage: SCHEME48 [fn [ft [fm]]]'
+  exit 8
+end
+address S48LOCAL 'OPEN' with output stem status.
+if rc <> 0 then do
+  say status.1
+  exit 8
+end
+if strip(source) <> '' then do
+  address S48LOCAL 'FILE' source with output stem answer.
+  resultcode = rc
+  do j=1 to answer.0
+    say answer.j
+  end
+  address S48LOCAL 'CLOSE'
+  exit resultcode
+end
 do forever
   say 'Scheme 48>'
   parse pull expr
   if strip(expr) = ';quit' then leave
-  if strip(expr) <> '' then do
-    address TCPIP 'XFER 127.0.0.1:7048' key expr with output stem answer.
-    if rc <> 0 then do
-      say 'Scheme 48 session unavailable'
-      exit 8
-    end
+  if left(strip(expr),1) = ',' then say 'Use Scheme expressions or ;quit'
+  else if strip(expr) <> '' then do
+    address S48LOCAL 'EVAL' expr with output stem answer.
+    resultcode = rc
     do j=1 to answer.0
       say answer.j
     end
-    if answer.1 = 'SESSION CLOSED' then exit 8
+    if resultcode <> 0 then exit 8
   end
 end
-address TCPIP 'XFER 127.0.0.1:7048' key ';quit' with output stem done.
+address S48LOCAL 'CLOSE'
 exit rc

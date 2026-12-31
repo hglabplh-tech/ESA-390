@@ -17,12 +17,19 @@ case "${1:-all}" in
        for t in cli-gui filelist-robot robot logins837; do
          java -Djava.awt.headless=false -cp "admin:$cp" clojure.main verification/$t.clj
        done ;;
+  scheme48)
+       . ./scheme48/auto-env.sh
+       export S48_HOME="${2:-${S48_HOME:-$PWD/s48ref}}"
+       java -cp "$cp" clojure.main scheme48/parallel.clj
+       sh regression837.sh tape "$S48_HOME" ;;
   tape)
        python3 scheme48/verify.py scheme48/scheme48-1.9.3.tgz
        if [ "$#" -gt 1 ]; then
+          . ./scheme48/auto-env.sh
+          export S48_HOME="$2"
           java -Desa390.tcpip.allow=127.0.0.1:7048 -cp "$cp" clojure.main scheme48/tape-test.clj scheme48/ESA837-Scheme48.het "$2"
        else
           java -cp "$cp" clojure.main scheme48/tape-test.clj scheme48/ESA837-Scheme48.het
        fi ;;
-  *) echo 'Usage: sh regression837.sh [all|suite|compiler|graphics|tape [host-build-dir]]' >&2; exit 2 ;;
+  *) echo 'Usage: sh regression837.sh [all|suite|compiler|graphics|scheme48|tape [host-build-dir]]' >&2; exit 2 ;;
 esac

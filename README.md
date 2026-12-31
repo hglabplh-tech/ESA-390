@@ -1,5 +1,8 @@
 # ESA/390 0.83.7
 
+[Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
+
+
 [Build, extend and restart Scheme 48](SCHEME48-DEVELOPMENT.md)
 
 [ANSI C90 compiler handbook](C90-HANDBOOK.md) · [Regression results](verification/ESA837.txt)

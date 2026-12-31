@@ -38,19 +38,14 @@
                           (into-array java.nio.file.OpenOption [java.nio.file.StandardOpenOption/CREATE_NEW]))))
          (println "LOADMOD" (select-keys (cmd "LOADMOD S48CLI") [:rc :entry]))
          (when home
-           (let [proc (.start (ProcessBuilder. ^java.util.List ["python3" "scheme48/session.py"
-                           (str home "/scheme48vm") (str home "/scheme48.image")]))]
-             (try
-               (let [key (last (s/split (.readLine (io/reader (.getInputStream proc))) #" "))
-                     lines (atom [key "(define Answer 40)" "(+ Answer 2)" "(* Answer 3)" ";quit"])
-                     output (atom [])
-                     result (binding [rx/*io* {:input (fn [] (let [x (first @lines)]
-                                                         (assert x "Extra read")
-                                                         (swap! lines rest) x))
-                                               :echo #(swap! output conj %)}]
-                              (cmd "S48CLI"))]
-                 (println "Guest console" @output (select-keys result [:rc :response]))
-                 (assert (every? (set @output) ["42" "120"]))
-                 (assert (.waitFor proc 5 java.util.concurrent.TimeUnit/SECONDS)))
-               (finally (.destroyForcibly proc)))))))))))
+           (let [lines (atom ["(define Answer 40)" "(+ Answer 2)" "(* Answer 3)" ";quit"])
+                 output (atom [])
+                 result (binding [rx/*io* {:input (fn [] (let [x (first @lines)]
+                                                           (assert x "Extra read")
+                                                           (swap! lines rest) x))
+                                           :echo #(swap! output conj %)}]
+                          (cmd "S48CLI"))]
+             (println "Guest console" @output (select-keys result [:rc :response]))
+             (assert (zero? (:rc result)))
+             (assert (every? (set @output) ["42" "120"]))))))))))
 (shutdown-agents)

@@ -1016,6 +1016,7 @@
         lang (case op ("XEDIT" "REXX") :rexx "EXEC2" :exec2
                    (if (re-find #"^\s*/\*" source) :rexx :exec2))
         external rx/*io*
+        scheme (atom nil)
         host-selection (atom {})
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :cards (:execio-cards (session cp tok))
@@ -1023,11 +1024,35 @@
             :list-sink (:list-sink callback) :list-input (:list-input callback)
             :rx-request (:request callback)
             :address-dispatch (fn [name line]
+                                (if (= "S48LOCAL" name)
+                                  (let [uid (:uid (session cp tok))]
+                                    (try
+                                      (cond
+                                        (and (= line "OPEN") (nil? @scheme))
+                                        (do (reset! scheme (esa390.c.SchemeSession. uid)) {:rc 0})
+                                        (and @scheme (s/starts-with? line "FILE "))
+                                        (let [[fnm ft mode extra] (s/split (s/upper-case (s/trim (subs line 5))) #"\s+" 4)
+                                              _ (ensure! (nil? extra) "SCHEME48 [fn [ft [fm]]]")
+                                              n (name! fnm) t (name! (or ft "S48"))
+                                              fm (list-mode mode)
+                                              source (locking cp
+                                                       (let [disk (if (= fm "*") (file-mode cp tok n t) fm)]
+                                                         (ensure! disk "Scheme CMS file not found")
+                                                         (cms-command cp tok (str "TYPE " n " " t " " disk))))]
+                                          (ensure! (string? source) "Expected CMS text")
+                                          {:rc 0 :output (.loadSource ^esa390.c.SchemeSession @scheme source)})
+                                        (= line "CLOSE")
+                                        (do (when-let [worker @scheme] (.close ^esa390.c.SchemeSession worker))
+                                            (reset! scheme nil) {:rc 0})
+                                        (and @scheme (s/starts-with? line "EVAL "))
+                                        {:rc 0 :output [(.evaluate ^esa390.c.SchemeSession @scheme (subs line 5))]}
+                                        :else {:rc 8 :output ["Invalid Scheme request"]})
+                                      (catch Exception e {:rc 8 :output [(or (.getMessage e) "Scheme 48 unavailable")]})))
                                 (env/dispatch tok (:environments (session cp tok)) name line
                                               #(c-driver cp tok %1 %2) (:system-environments cp)
                                               (fn [member image request]
                                                 (run-script cp tok "REXX" member (:command request)
-                                                            nil {:image image :request request}))))
+                                                            nil {:image image :request request})))))
             :host-command (fn [line]
                             ((requiring-resolve 'esa390.host-transfer/issue) cp tok line host-selection))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
@@ -1077,9 +1102,11 @@
                              (cms-command cp tok (str "TYPE " id))))))
             :write-file (fn [id data] (locking cp (cms-command cp tok (str "WRITE " id) data)))}]
     (binding [*script-level* (inc *script-level*) env/*scope* (env/enter tok) rx/*io* (merge external io)]
-      (let [r (script/execute lang source (if args (s/split args #"\s+") []) #(command! cp tok %))]
+      (try
+       (let [r (script/execute lang source (if args (s/split args #"\s+") []) #(command! cp tok %))]
         (when (= lang :exec2) (doseq [x (:output r)] ((:say io) x)))
-        r))))
+        r)
+       (finally (when-let [worker @scheme] (.close ^esa390.c.SchemeSession worker)))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} startup!

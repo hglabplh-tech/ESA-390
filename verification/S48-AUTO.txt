@@ -1,0 +1,36 @@
+ESA/390 0.83.7 Scheme 48 automatic sessions. Linux JDK 21. Targeted tests only.
+[1/3] Compiling Java
+[2/3] Compiling Clojure and packaging target/ESA390-0.83.7.jar
+Compiling cics.languages
+Compiling esa390.batch-languages
+Compiling esa390.mvs.station
+Compiling esa390.es9000
+:verified
+Built target/ESA390-0.83.7.jar
+
+Testing esa390.tcpip-test
+
+Testing esa390.rexx-test
+
+Testing esa390.rxenv-test
+
+Ran 18 tests containing 235 assertions.
+0 failures, 0 errors.
+UPLOAD OK   SCHEME48 EXEC C   UTF8   517 bytes   <project>/scheme48/deck/SCHEME48.EXEC
+40 [Scheme 48> ; no values returned Scheme 48> 41 Scheme 48>] 0
+100 [Scheme 48> ; no values returned Scheme 48> 101 Scheme 48> 200 Scheme 48>] 0
+PASS MAIN C and HGLABPLH P with independent interpreters and denied OTHER
+Byte comparison passed for 38 C sources, 44 headers and initial.image-32
+Preflight {:rc 0, :members 92, :free 486819, :committed false}
+Restore {:rc 0, :members 92, :free 486819, :committed true}
+Member names, VM source, image bytes and conflict refusal passed
+Build 0 [S48CLI TEXT A S48CLI MODULE A]
+LOADMOD {:rc 0, :entry 0}
+Guest console [Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>] {:rc 0, :response [Scheme 48> ; no values returned Scheme 48> 42 Scheme 48> 120 Scheme 48>]}
+==> IPL1  24 BYTES   /   IPL2  144 BYTES   /   PSW 00080000 00000400
+CP READY  /  CMS AVAILABLE
+==> CPU 00    RUNNING
+DASD 0249  ONLINE    IPL COMPLETE    ENTRY 00000400
+CONTROL PROGRAM ACTIVE    3278-2 AVAILABLE
+==> POWER OFF
+==> 

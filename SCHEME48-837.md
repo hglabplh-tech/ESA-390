@@ -1,5 +1,8 @@
 # Scheme 48 1.9.3 under CMS
 
+[Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
+
+
 [Build, extend and restart Scheme 48](SCHEME48-DEVELOPMENT.md)
 
 [0.83.7 installation](README-0.83.7.md) · [Compiler options](C90-837.md) · [Regression evidence](verification/ESA837.txt)
@@ -40,7 +43,7 @@ Remaining requirements include platform event handling and clock services, integ
 
 ## Install on MAIN and run a persistent Scheme session
 
-The subdirectory scheme48 contains the CMS deck, compiler map, upstream notices, scripts and bootstrap data. The emulator JAR remains in the project root. This client runs a real Scheme 48 interpreter on the local host through the existing ADDRESS TCPIP facility. It does not run the incomplete guest VM. The linked S48CLI MODULE is a CMS launcher that invokes SCHEME48 EXEC through SVC 202.
+The subdirectory scheme48 contains the CMS deck, compiler map, upstream notices, scripts and bootstrap data. The emulator JAR remains in the project root. This client runs a real Scheme 48 interpreter on the local host through the private S48LOCAL environment. It does not run the incomplete guest VM. The linked S48CLI MODULE is a CMS launcher that invokes SCHEME48 EXEC through SVC 202.
 
 ### Prepare a host session
 
@@ -48,15 +51,7 @@ You need Python 3 and a matching runnable Scheme 48 VM and usual image on the sa
 
     sh scheme48/build-host.sh
 
-On a Mac with a compatible Scheme 48 installation, substitute its actual VM executable and image paths. Start the ESA/390 instance once with a loopback allowlist. Preserve any other required entries in your existing allowlist. Do not start a second VM against a running state.
-
-    ESA390_TCPIP_ALLOWED=127.0.0.1:7048 java -jar ESA390-0.83.7.jar --state-dir "$STATE"
-
-In a separate terminal, from the project root, start the single-session helper.
-
-    python3 scheme48/session.py "$PWD/s48ref/scheme48vm" "$PWD/s48ref/scheme48.image"
-
-The helper prints a fresh key. Use a private, trusted development session. The key input is visible. Treat the interpreter as code execution under the host account. Use a low-privilege account and keep untrusted users away from this session. The listener binds to loopback only, expires after five minutes idle and closes on a bad key or ;quit. Each accepted request goes to the same running interpreter. Start the helper again for the next session. Never expose this port to a network.
+Use sh start.sh --state-dir "$STATE" to start one VM. See the automatic session guide above.
 
 ### Restore the decks
 
@@ -80,7 +75,7 @@ The complete tape holds the source deck, generated configuration, map, REXX and 
     LOADMOD S48CLI
     S48CLI
 
-MODULE runs ASSEMBLE with NEW, LOAD, and GENMOD with NEW. It will not replace an existing TEXT or MODULE member. LOADMOD checks the saved module. The S48CLI command invokes the linked launcher. Enter the key when prompted. Use one complete expression per line and preserve case. For example
+MODULE runs ASSEMBLE with NEW, LOAD, and GENMOD with NEW. It will not replace an existing TEXT or MODULE member. LOADMOD checks the saved module. The S48CLI command invokes the linked launcher. Enter one expression at a time and preserve case. For example
 
     (define Answer 40)
     (+ Answer 2)
@@ -93,6 +88,4 @@ The two expressions print 42 and 120. The client preserves state until ;quit. Th
 
     python3 scheme48/verify.py scheme48/scheme48-1.9.3.tgz
     java -cp 'ESA390-0.83.7.jar:test:CICS/test' clojure.main scheme48/all.clj
-    java -Desa390.tcpip.allow=127.0.0.1:7048 -cp 'ESA390-0.83.7.jar:test:CICS/test' clojure.main scheme48/tape-test.clj scheme48/ESA837-Scheme48.het "$PWD/s48ref"
-
-The last check starts its own helper on port 7048. Stop your interactive helper first. The harness uses only a new temporary state. It checks the source names, VM source, image, duplicate rejection and module. Omit the reference directory argument to test the tape and module without a host interpreter.
+    sh regression837.sh tape "$PWD/s48ref"

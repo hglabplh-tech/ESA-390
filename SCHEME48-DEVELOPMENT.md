@@ -1,5 +1,8 @@
 # Developing Scheme 48 extensions with ESA/390
 
+[Automatic Scheme 48 sessions and shared C/P installation](SCHEME48-AUTO.md)
+
+
 Use the full host command processor for development. Publish a development image to the loopback helper to use your new procedures and syntax from CMS. All shell examples start in the installed project directory. Keep source under version control. Rebuild images for a different host or VM version.
 
 ## Build from the bundled distribution
@@ -48,13 +51,14 @@ In the shell, reopen the saved environment.
 
 Enter (twice (add-two 19)) and then ,exit. To serve this same image to CMS, run the following in a trusted, low-privilege host account.
 
-    sh scheme48/workshop.sh cms
+    export S48_IMAGE="$S48_WORK/work.image"
+    sh start.sh --state-dir "$STATE"
 
-Keep its temporary key private. The helper uses loopback port 7048. Each session opens a new interpreter. Interactive changes in CMS vanish on exit. Repeat the dump with a new filename and deliberately select the desired image before starting a new helper. To select a different image directly use python3 scheme48/session.py with absolute VM and image arguments.
+Each invocation starts a separate interpreter. Changes in memory end with the session.
 
 ## Install the CMS launcher once
 
-Follow [INSTALL-837.md](INSTALL-837.md) for the emulator startup allowlist. On an empty disposable work A disk use the absolute path to the supplied tape. Stop on any nonzero RC. Run the preview separately and confirm 92 members before unpacking.
+Follow [INSTALL-837.md](INSTALL-837.md) for the emulator startup allowlist. On an empty disposable work A disk use the absolute path to the supplied tape. Stop on any nonzero RC. Run the preview separately and confirm 93 members before unpacking.
 
     TAPE MOUNT /absolute/path/to/scheme48/ESA837-Scheme48.het
     TAPE UNPACK A (CHECK
@@ -70,16 +74,16 @@ The MODULE target in [S48MAKE.EXEC](scheme48/deck/S48MAKE.EXEC) executes the fol
     LOAD S48CLI
     GENMOD S48CLI A (NEW
 
-GENMOD saves the assembled launcher. LOADMOD loads the saved module. The launcher invokes SCHEME48 EXEC through SVC 202. Keep the EXEC accessible on the CMS search path. To start again after an IPL, access the disk, start a fresh helper and run LOADMOD S48CLI followed by S48CLI. You can also invoke EXEC SCHEME48 directly. No reassembly is required for a changed Scheme package.
+GENMOD saves the assembled launcher. LOADMOD loads the saved module. The launcher invokes SCHEME48 EXEC through SVC 202. Keep the EXEC accessible on the CMS search path. To start again after an IPL, access the disk, run LOADMOD S48CLI followed by S48CLI. You can also invoke EXEC SCHEME48 directly. No reassembly is required for a changed Scheme package.
 
-Enter the new key and try the development image.
+Try the development image.
 
     (define Answer (twice 20))
     (add-two Answer)
     (* Answer 3)
     ;quit
 
-Expect 42 and 120. The CMS prompt accepts complete one-line expressions. Use the host REPL for comma commands, loading source, debugging and dumping images. The standard image has no vm-workshop bindings until you load the package. A session gives access to the host account, so do not offer it as a public service.
+Expect 42 and 120. The CMS prompt accepts one expression at a time, including ordinary multiline lists. Use the host REPL for comma commands, loading source, debugging and dumping images. The standard image has no vm-workshop bindings until you load the package. A session gives access to the host account, so do not offer it as a public service.
 
 ## Separate native CMS port experiment
 

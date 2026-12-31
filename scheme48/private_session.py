@@ -101,6 +101,11 @@ def main(vm, image, port):
                         failed, data = load_file(child, text)
                         conn.sendall(struct.pack("!i", ~len(data) if failed else len(data)) + data)
                         return
+                    if text.strip() == b";abort":
+                        pending = b""
+                        data = b"Input cleared."
+                        conn.sendall(struct.pack("!I", len(data)) + data)
+                        continue
                     if not pending and text.lstrip().startswith(b";"):
                         conn.sendall(struct.pack("!i", 0))
                         continue
@@ -112,7 +117,8 @@ def main(vm, image, port):
                         continue
                     if incomplete(text):
                         pending = text + b"\n"
-                        conn.sendall(struct.pack("!I", 3) + b"...")
+                        data = b"Incomplete Scheme form. Continue typing or enter ;abort to clear."
+                        conn.sendall(struct.pack("!I", len(data)) + data)
                         continue
                     child.stdin.write(text + b"\n")
                     child.stdin.flush()

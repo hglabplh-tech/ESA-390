@@ -1,0 +1,377 @@
+/* REXX - CMSGUI for ESA390 0.83.8. Install both members together.
+   ListControl handles PF7 and PF8 and returns the other keys in AID.
+   The first field takes a command and operands. Options are literal.
+   Example: LISTFILE * * in field one, A in field two.
+   PF2 selects a recipient before composing a message.
+   No command output or selection is ever executed as REXX code. */
+parse source sys how member ft mode
+if length(mode) <> 1 then mode = 'A'
+panelname = 'CMSGUI' mode
+item.0 = 0
+liststatus = 'Tab to command input and press Enter. PF1 for help.'
+picking = 0
+confirm = 0
+accessmode = 0
+pendingtext = ''
+pendingid = ''
+do forever
+  call ListControl panelname
+  k = aid
+  if k = 'PF3' then exit 0
+  if k <> 'ENTER' then accessmode = 0
+  if k <> 'ENTER' & k <> 'PF2' then do
+    pendingtext = ''
+    pendingid = ''
+  end
+  if k = 'PF10' & confirm = 1 & translate(strip(field.cmdparms)) = 'YES' then do
+    address CP 'LOGOFF'
+    exit rc
+  end
+  if confirm = 1 then do
+    confirm = 0
+    liststatus = 'Logoff cancelled.'
+    iterate
+  end
+  if k = 'PF10' then do
+    confirm = 1
+    liststatus = 'Type YES in Command + Params and press PF10 to log off. Enter cancels.'
+    iterate
+  end
+  /* Only accept a real prefix mark, never the default cursor selection. */
+  if picking = 1 & k = 'ENTER' then do
+    liststatus = 'Type S beside one connected user and press Enter.'
+    if listsel.0 <> 1 then iterate
+    idx = listsel.1
+    rownum = 8 + idx - listtop
+    if translate(strip(value('FIELD.SEL' || rownum))) <> 'S' then iterate
+    recipient = userids.idx
+    if terms.idx = 'DSC' then do
+      liststatus = recipient 'is disconnected. Select another user.'
+      iterate
+    end
+    if recipient = 'ALL' then iterate
+    /* Keep the actual userid protected. Aliases may contain spaces. */
+    address PANEL 'CLEAR'
+    address PANEL 'OUTPUT HEAD 1 2 77 COLOR(WHITE),BGCOLOR(BLUE),BRIGHT CMS GUI - H.G.P.    /    CP MSG'
+    address PANEL 'OUTPUT L1 3 3 18 COLOR(ORANGE) Command + Params:'
+    address PANEL 'OUTPUT CMDPARMS 3 23 54 COLOR(WHITE) CP MSG'
+    address PANEL 'OUTPUT L2 4 3 18 COLOR(ORANGE) Command Options:'
+    address PANEL 'OUTPUT OPTS 4 23 54 COLOR(WHITE),HILITE(USCORE)' recipient
+    address PANEL 'OUTPUT L3 5 3 18 COLOR(ORANGE) Message Text:'
+    address PANEL 'FIELD MSGTXT 5 23 54 COLOR(WHITE),HILITE(USCORE),CURSOR'
+    address PANEL 'OUTPUT WHO 8 3 74 COLOR(TURQ)' left(persons.idx,74)
+    address PANEL 'OUTPUT INFO 21 3 74 COLOR(YELLOW) Type message text and press Enter. No message has been sent.'
+    if recipient = 'OPERATOR' then address PANEL 'SET INFO Warning: OPERATOR can execute messages as privileged commands.'
+    address PANEL 'OUTPUT KEYS 23 2 77 COLOR(YELLOW),BGCOLOR(BLUE) Enter Send    PF2 Send    PF3 Cancel'
+    do forever
+      address PANEL 'DISPLAY'
+      if rc <> 0 then exit rc
+      if aid = 'PF3' then do
+        liststatus = 'Message cancelled. S selects another user.'
+        leave
+      end
+      if aid <> 'ENTER' & aid <> 'PF2' then iterate
+      body = strip(field.msgtxt)
+      if body = '' then iterate
+      address CP 'MSG' recipient body with output stem sent.
+      mrc = rc
+      liststatus = 'MSG to' recipient 'RC=' || mrc
+      if mrc <> 0 & sent.0 > 0 then liststatus = liststatus sent.1
+      leave
+    end
+    iterate
+  end
+  picking = 0
+  if k = 'PF2' then do
+    call PersonsExec
+    prc = result
+    item.0 = persons.0
+    do j = 1 to persons.0
+      item.j.id = j
+      item.j.txtline = left(persons.j,63)
+    end
+    liststatus = 'PERSONS RC=' || prc
+    if prc = 0 then do
+      picking = 1
+      liststatus = 'MSG: type S beside one connected user and press Enter. PF3 exits.'
+    end
+    iterate
+  end
+  if k = 'PF12' | k = 'PF5' | k = 'PF11' then do
+    call DiskRows
+    if result = 0 & k = 'PF11' then do
+      accessmode = 1
+      liststatus = 'ACCESS: mark ONE free disk with a mode letter, then Enter. PF12 cancels.'
+    end
+    iterate
+  end
+  if accessmode = 1 & k = 'ENTER' then do
+    /* Ignore the implicit cursor selection. Require an actual typed letter. */
+    liststatus = 'Mark one FREE row with an unused letter A-Z. PF12 cancels.'
+    if listsel.0 <> 1 then iterate
+    idx = listsel.1
+    rownum = 8 + idx - listtop
+    letter = translate(strip(value('FIELD.SEL' || rownum)))
+    if length(letter) <> 1 | pos(letter,'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = 0 then iterate
+    target = diskaddr.idx
+    call DiskRows
+    if result <> 0 then do
+      accessmode = 0
+      iterate
+    end
+    if pos(letter,usedmodes) > 0 then do
+      liststatus = 'Mode' letter 'is already in use. No change. Choose another letter.'
+      iterate
+    end
+    if wordpos(target,freeaddrs) = 0 then do
+      liststatus = 'Disk' target 'is not free. No change. PF12 cancels.'
+      iterate
+    end
+    address CMS 'ACCESS' target letter with output stem feedback.
+    arc = rc
+    accessmode = 0
+    call DiskRows
+    if result = 0 then do
+      liststatus = 'ACCESS' target letter 'RC=' || arc
+      if arc <> 0 & feedback.0 > 0 then liststatus = liststatus feedback.1
+    end
+    iterate
+  end
+  if k = 'PF1' then do
+    item.0 = 12
+    item.1.txtline = 'Command + Params: TYPE PROFILE EXEC A or CP QUERY USERID'
+    item.2.txtline = 'Options: append literally, including ( when required.'
+    item.3.txtline = 'MSG or SEND: Userid in Options, then Message Text.'
+    item.4.txtline = 'PF4 connected users. PF5 disk assignments.'
+    item.5.txtline = 'PF6 CMS list: optional pattern, e.g. * EXEC A'
+    item.6.txtline = 'PF9 HOST DIR: optional pattern, e.g. *.txt'
+    item.7.txtline = 'PF7/PF8 page. Tab through marks to reach command input.'
+    item.8.txtline = 'Enter on a row shows its text. PF3 returns to CMS.'
+    item.9.txtline = 'PF10, type YES, then PF10 to log off. Enter cancels.'
+    item.10.txtline = 'PF11: type a free mode in the disk prefix. Enter accesses.'
+    item.11.txtline = 'PF12: FREE means defined but not accessed. No formatting.'
+    item.12.txtline = 'PF2: S selects a recipient. Enter sends from Message Text.'
+    do i = 1 to item.0
+      item.i.id = i
+    end
+    liststatus = 'CMSGUI help'
+    iterate
+  end
+  cmd = strip(field.cmdparms)
+  options = strip(field.opts)
+  msg = strip(field.msgtxt)
+  if (k = 'ENTER' & (translate(cmd) = 'MSG' | translate(cmd) = 'SEND' | pendingtext <> '' | pendingid <> '')) then do
+    if options = '' then options = pendingid
+    if msg = '' then msg = pendingtext
+    pendingid = ''
+    pendingtext = ''
+    if words(options) <> 1 | length(options) > 8 | translate(options) = 'ALL' then do
+      pendingtext = msg
+      liststatus = 'Userid? Enter one Userid in Command Options. Message retained. PF1 cancels.'
+      iterate
+    end
+    if msg = '' then do
+      pendingid = options
+      liststatus = 'Enter Message Text for' options 'and press Enter. PF1 cancels.'
+      iterate
+    end
+    cmd = 'CP MSG' translate(options) msg
+    options = ''
+    msg = ''
+    k = 'ENTER'
+  end
+  if k = 'ENTER' & cmd = '' then do
+    liststatus = 'Enter a command or press PF1 for help.'
+    if listsel.0 > 0 then do
+      n = listsel.1
+      liststatus = item.n.txtline
+    end
+    iterate
+  end
+  if k = 'PF4' then cmd = 'PERSONS'
+  else if k = 'PF6' then do
+    if cmd = '' then cmd = '* * *'
+    cmd = 'LISTFILE' cmd
+  end
+  else if k = 'PF9' then do
+    if cmd = '' then cmd = '*'
+    cmd = 'HOST DIR' cmd
+  end
+  else if k <> 'ENTER' then do
+    liststatus = 'Unassigned key' k
+    iterate
+  end
+  if k = 'PF4' | k = 'PF5' then options = ''
+  if k <> 'ENTER' then msg = ''
+  line = cmd
+  if options <> '' then line = line options
+  if msg <> '' then line = line msg
+  env = 'CMS'
+  first = translate(word(line,1))
+  if first = 'CP' | first = 'CMS' | first = 'HOST' then do
+    env = first
+    line = strip(substr(line,length(first)+1))
+  end
+  if translate(space(line)) = 'Q DISK' | translate(space(line)) = 'QUERY DISK' then do
+    call DiskRows
+    iterate
+  end
+  op = translate(word(line,1))
+  if op = 'GRANT' | op = 'REVOKE' then env = 'CP'
+  if (op = 'Q' | op = 'QUERY') & wordpos(translate(word(line,2)),'GRANT GRANTS RIGHTS HOST') > 0 then env = 'CP'
+  if op = 'ACCESS' then do
+    liststatus = 'Use PF11 to access a disk without replacing an active mode.'
+    iterate
+  end
+  if op = 'LOGOFF' | op = 'LOG' then do
+    liststatus = 'Use PF10 to request logoff.'
+    iterate
+  end
+  if op = 'CMSGUI' | (op = 'EXEC' & translate(word(line,2)) = 'CMSGUI') then do
+    liststatus = 'CMSGUI is already running.'
+    iterate
+  end
+  if op = 'FILELIST' then line = 'LISTFILE' substr(line,9)
+  /* PF4 and the typed command share the internal entry point. */
+  request = translate(space(line))
+  if env = 'CMS' & (request = 'PERSONS' | request = 'EXEC PERSONS') then do
+    call PersonsExec
+    savedrc = result
+    out.0 = persons.0
+    do i = 1 to persons.0
+      out.i = persons.i
+    end
+  end
+  else do
+    out.0 = 0
+    if env = 'CP' then address CP line with output stem out.
+    else if env = 'HOST' then address HOST line with output stem out.
+    else address CMS line with output stem out.
+    savedrc = rc
+  end
+  item.0 = 0
+  do i = 1 to out.0
+    rest = out.i
+    do forever
+      n = item.0 + 1
+      item.n.id = i
+      item.n.txtline = left(rest,63)
+      item.0 = n
+      if length(rest) <= 63 then leave
+      rest = substr(rest,64)
+    end
+  end
+  liststatus = env op 'RC=' || savedrc ' Lines=' || out.0
+  if env = 'CP' & op = 'MSG' & savedrc = 0 then liststatus = 'MSG to' word(line,2) 'RC=' || savedrc '  PF2 selects another user.'
+end
+
+PersonsExec:
+  procedure expose persons. userids. terms.
+  /* The caller receives a row count, formatted lines and a numeric RC. */
+  drop persons.
+  persons.0 = 0
+  address CP 'QUERY NAMES' with output stem online.
+  qrc = rc
+  if qrc <> 0 then do
+    persons.0 = 1
+    persons.1 = 'CP QUERY NAMES failed, RC=' || qrc
+    do j = 1 to online.0
+      n = j + 1
+      persons.n = online.j
+      persons.0 = n
+    end
+    return qrc
+  end
+  shared = 'P'
+  if translate(userid()) = 'MAIN' then shared = 'C'
+  count = 0
+  do pass = 1 to 2
+    fm = shared
+    if pass = 2 then fm = 'A'
+    address CMS 'STATE PERSONS DATA' fm with output stem checkfile.
+    if rc = 0 then do
+      address CMS 'EXECIO * DISKR PERSONS DATA' fm '(STEM rec. FINIS'
+      readrc = rc
+      if readrc <> 0 then do
+        persons.0 = 1
+        persons.1 = 'Cannot read PERSONS DATA' fm 'RC=' || readrc
+        return readrc
+      end
+      do j = 1 to rec.0
+        row = strip(rec.j)
+        if row <> '' & left(row,1) <> '*' then do
+          parse var row uid nickname
+          if strip(nickname) <> '' then do
+            count = count + 1
+            ids.count = translate(uid)
+            aliases.count = strip(nickname)
+          end
+        end
+      end
+    end
+  end
+  do i = 1 to online.0
+    remaining = online.i
+    do while strip(remaining) <> ''
+      parse var remaining entry ',' remaining
+      parse var entry uid '-' terminal
+      uid = translate(strip(uid))
+      terminal = translate(strip(terminal))
+      label = uid
+      do j = 1 to count
+        if ids.j = uid then label = aliases.j
+      end
+      n = persons.0 + 1
+      userids.n = uid
+      terms.n = terminal
+      if terminal = 'DSC' then persons.n = label '- disconnected'
+      else persons.n = label 'TERM-' || terminal
+      persons.0 = n
+    end
+  end
+  return 0
+
+DiskRows:
+  procedure expose item. diskaddr. usedmodes freeaddrs liststatus
+  /* Join CP definitions to the live CMS mode list by virtual address. */
+  item.0 = 0
+  usedmodes = ''
+  freeaddrs = ''
+  address CP 'QUERY DISK' with output stem defs.
+  err = rc
+  if err <> 0 then do
+    liststatus = 'CP QUERY DISK RC=' || err
+    return err
+  end
+  address CMS 'QUERY ACCESSED' with output stem live.
+  err = rc
+  if err <> 0 | live.0 < 1 then do
+    liststatus = 'CMS QUERY ACCESSED failed. Access disabled.'
+    return 8
+  end
+  do j = 2 to live.0
+    fm = left(strip(word(live.j,1),'L','*'),1)
+    usedmodes = usedmodes || fm
+    dev = word(live.j,2)
+    if symbol('MOUNT.' || dev) = 'VAR' then mount.dev = mount.dev fm
+    else mount.dev = fm
+  end
+  /* CP returns one record per definition, including unaccessed devices. */
+  if word(defs.1,1) <> 'VDEV' then do
+    liststatus = 'Unexpected CP disk format. ACCESS disabled.'
+    return 8
+  end
+  do j = 2 to defs.0
+    parse var defs.j dev vol perm blocks
+    blocks = strip(blocks)
+    n = item.0 + 1
+    diskaddr.n = dev
+    item.n.id = dev
+    state = 'FREE'
+    if symbol('MOUNT.' || dev) = 'VAR' then state = 'FM=' || mount.dev
+    else freeaddrs = freeaddrs dev
+    item.n.txtline = left(state,12) left(vol,10) perm ' Blocks=' || blocks
+    item.0 = n
+  end
+  liststatus = 'Q DISK RC=0   Defined=' || item.0 ' Free=' || words(freeaddrs) ' PF11 to access'
+  return 0

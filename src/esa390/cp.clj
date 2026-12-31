@@ -249,6 +249,23 @@
     (with-meta entries {:console-text (s/join "\n" (map #(s/join ", " %) (partition-all 4 entries)))})))
 
 
+(defn- query-response
+  "Keep structured API results while sharing the same records with REXX and the console."
+  [value rows]
+  (let [lines (vec rows)]
+    (vary-meta value assoc :query-lines lines :console-text (s/join "\n" lines))))
+
+(defn- grant-report
+  "Show only effective permissions already authorized for this caller."
+  [db uid]
+  (let [{:keys [full direct via-operator grants] :as result} (rights/describe-user db uid)]
+    (query-response result
+      (concat [(str "USERID " uid "  FULL AUTHORITY " (if full "YES" "NO"))
+               (str "HOST SCHEME48 " (if (hp/scheme-trusted? db uid) "TRUSTED" "DENIED"))]
+              (map #(str "DIRECT " %) direct)
+              (map #(str "VIA OPERATOR " %) via-operator)
+              (if (seq grants) (map #(str "GRANT " %) grants) ["NO EXPLICIT GRANTS"])))))
+
 (defn ^{:static true :edit "2026-12-20"} admin!
   "Checks the management operands and changes the CP configuration."
   [cp line]
@@ -265,15 +282,15 @@
         (hp/command? line)
         (let [[next result] (hp/execute (.getParent (:path cp)) db line)]
           (when-not (= next db) (commit! cp next))
-          result)
+          (if (and (map? result) (:grants result)) (grant-report next (:user result)) result))
         (#{"GRANT" "REVOKE"} op)
         (let [next (cond-> (rights/change db op sub args)
                      (and (= op "REVOKE") (= ["ALL"] (vec args))) (hp/clean-user sub)
                      (and (= op "REVOKE") (= ["ALL"] (vec args))) (assoc-in [:users sub :scheme48-trusted] false))]
           (commit! cp next)
-          (rights/describe-user next sub))
+          (grant-report next sub))
         :else (case [op sub]
-        ["QUERY" "RIGHTS"] (do (arity! args 1) (rights/describe-user db u))
+        ["QUERY" "RIGHTS"] (do (arity! args 1) (grant-report db u))
         ["INSTALL" "CICS"]
         (do (arity! args 1)
             (ensure! (= :vse (:system (user db u))) "CICS requires an installed VSE user")
@@ -754,13 +771,16 @@
   "Runs authorized operator jobs without a screen, checks the sender via the MSG route and puts the response with RC in its MSG queue."
   [cp tok actor body]
   (let [reply (try
-                {:rc 0 :result (operator! cp actor (s/replace-first (s/trim body) #"(?i)^(CP|ADMIN)\s+" "") "MSG")}
+                (let [v (operator! cp actor (s/replace-first (s/trim body) #"(?i)^(CP|ADMIN)\s+" "") "MSG")
+                      reply {:rc 0 :result v}]
+                  (if-let [rows (:query-lines (meta v))]
+                    (query-response reply rows) reply))
                 (catch Exception e
                   (log/record! cp actor "ERROR" "MSG OPERATOR REJECTED")
                   {:rc 8 :error (.getMessage e)}))]
     (when (get @(:live cp) tok)
       (swap! (:live cp) update-in [tok :msg] conj
-             {:from "OPERATOR" :to actor :type :msg :text (pr-str reply) :time (System/currentTimeMillis)}))
+             {:from "OPERATOR" :to actor :type :msg :text (or (:console-text (meta reply)) (pr-str reply)) :time (System/currentTimeMillis)}))
     reply))
 
 
@@ -1260,7 +1280,7 @@
                   "LANGUAGE" @(:language me)
                   "IO" (hio/status)
                   "RIGHTS" (if (or (nil? rest) (= uid (s/upper-case rest)))
-                             (rights/describe-user db uid) (operator! cp uid line))
+                             (grant-report db uid) (operator! cp uid line))
                   ("PHASES" "JOBS")
                   (let [id (s/upper-case (or rest uid)) target (user db id)]
                     (ensure! (or (= id uid) (get-in target [:vse :senders uid])) "Not authorized")
@@ -1273,7 +1293,10 @@
                   "PROFILE" (:profile me)
                   ("USER" "USERS" "DIRECTORY" "NAMES" "TIME") (operator! cp uid line)
                   "STORAGE" {:bytes (count (:memory cpu)) :max (:max spec)}
-                  "DISK" (:disks spec)
+                  "DISK" (query-response (:disks spec {})
+                           (cons "VDEV LABEL    STAT BLOCKS"
+                             (for [[addr disk] (sort (:disks spec))]
+                               (format "%-4s %-8s %-4s %s" addr (:volume disk) (:mode disk) (:length disk)))))
                   ("RDR" "READER" "PUN" "PUNCH" "PRT" "PRINTER") (spool! cp uid line)
                   "USERID" uid
                   "SMSG" (:accept? me)

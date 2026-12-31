@@ -1,0 +1,47 @@
+:cursor 0   Tab to command input and press Enter. PF1 for help.                           
+:cursor 561   CP Q RC=0  Lines=3                                                            
+{"SAVEDRC" "0", "LINE" "Q GRANTS DEV", "OUT.1" "USERID DEV  FULL AUTHORITY NO"}
+:cursor 0   Tab to command input and press Enter. PF1 for help.                           
+:cursor 561   MSG: type S beside one connected user and press Enter. PF3 exits.             
+:cursor 641   Type S beside one connected user and press Enter.                             
+:cursor 359   Type message text and press Enter. No message has been sent.                  
+:received "Hello from CMSGUI"
+:cursor 561   MSG to DEV RC=0                                                               
+{"PERSONS.0" "3", "PERSONS.1" "Developer TERM-2001", "PERSONS.2" "Harry TERM-2000", "PERSONS.3" "Test User - disconnected"}
+[]
+:cursor 0   Tab to command input and press Enter. PF1 for help.                           
+:cursor 561   Q DISK RC=0   Defined=3  Free=1  PF11 to access                               
+:cursor 561   ACCESS: mark ONE free disk with a mode letter, then Enter. PF12 cancels.      
+:cursor 561   Mark one FREE row with an unused letter A-Z. PF12 cancels.                    
+:cursor 561   Mode A is already in use. No change. Choose another letter.                   
+{}
+"MODE  ADDRESS  ACCESS  VOLUME\n*A1    191      RW      SCR\n C1    193      RW      SCR"
+:cursor 0   Tab to command input and press Enter. PF1 for help.                           
+:cursor 182   ACCESS: mark ONE free disk with a mode letter, then Enter. PF12 cancels.      
+:cursor 561   ACCESS 194 K RC=0                                                             
+{}
+"MODE  ADDRESS  ACCESS  VOLUME\n*A1    191      RW      SCR\n C1    193      RW      SCR\n K1    194      RW      SCR"
+ CMS GUI - H.G.P.                                                               
+                                                                                
+  Command + Params:                                                             
+  Command Options:                                                              
+  Message Text:                                                                 
+                                                Rows 1 to 3 of 3                
+    ID        Command Output                                                    
+    191       FM=A         SCR        RW  Blocks=122                            
+    193       FM=C         SCR        RW  Blocks=200                            
+    194       FM=K         SCR        RW  Blocks=150                            
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ACCESS 194 K RC=0                                                             
+ PF1 Help   PF2 Pick MSG   PF3 Exit   PF4 Persons   PF5 QDisk   PF6 Filelist    
+ PF7 Up   PF8 Down   PF9 Host DIR   PF10 Logoff   PF11 Access   PF12 Q Disk     
+ Enter Run   PF2 Pick recipient   S + Enter Select   Type message, Enter Send   

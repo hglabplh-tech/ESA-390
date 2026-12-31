@@ -18,6 +18,7 @@ if strip(source) <> '' then do
   address S48LOCAL 'CLOSE'
   exit resultcode
 end
+say 'Enter a Scheme expression, ;abort to clear input, or ;quit to exit.'
 do forever
   say 'Scheme 48>'
   parse pull expr

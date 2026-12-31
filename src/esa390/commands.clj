@@ -76,7 +76,9 @@
   "Canonicalize user-directory and logged-on-list aliases before CP authorization."
   [line]
   (let [v (s/upper-case (s/trim (or line "")))]
-    (cond (re-matches #"(?:Q|QUERY)\s+USERS?\s+\S+" v) (str "QUERY USER " (last (s/split v #"\s+")))
+    (cond (re-matches #"(?:Q|QUERY) GRANTS?(?:\s+\S+)?" v)
+          (s/replace-first v #"(?:Q|QUERY) GRANTS?" "QUERY RIGHTS")
+          (re-matches #"(?:Q|QUERY)\s+USERS?\s+\S+" v) (str "QUERY USER " (last (s/split v #"\s+")))
           (re-matches #"Q\s+DIRECTORY(?:\s+\S+)?" v) (str "QUERY" (subs v 1))
           (re-matches #"LIST\s+USERS" v) "QUERY USERS"
           (re-matches #"(?:Q|QUERY|LIST)\s+(?:ONLINE|LOGGEDON|LOGGED\s+ON)(?:\s+USERS)?" v) "QUERY NAMES"

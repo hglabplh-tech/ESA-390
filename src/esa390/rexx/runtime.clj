@@ -101,6 +101,7 @@
               named (or explicit stem (when host? @command-return))
               target (or named trap (when host? "CMDRESULT."))
               data (cond (:error result) (:error result)
+                         (:query-lines (meta result)) (:query-lines (meta result))
                          (or (nil? result) (= result :ok)) nil
                          (and (map? result) (:rc result)) (or (:output result) (:response result) (:lines result) (:message result) (:text result))
                          :else result)
@@ -111,7 +112,7 @@
           (when (and (nil? named) (nil? trap) (some? data) (not (:language result))
                      ;; A metadata-only message is available in the stem, but was not echoed
                      ;; in earlier versions (notably XEDIT's per-command status messages).
-                     (or (:error result) (not (and (map? result) (:rc result)))
+                     (or (:query-lines (meta result)) (:error result) (not (and (map? result) (:rc result)))
                          (:output result) (:response result)))
             (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
         (p/assign vars "RC" (get result :rc 0))))))

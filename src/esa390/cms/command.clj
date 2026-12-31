@@ -62,7 +62,21 @@
       "TIME" (str (java.time.Instant/now))
       "DATE" (str (java.time.LocalDate/now))
       ("STORAGE" "VMSIZE") (device "QUERY STORAGE")
-      "DISK" (device "QUERY DISK")
+      "DISK" (let [mode (or more "*")
+                   disks (into (sorted-map)
+                           (for [[fm [dev disk]] (:modes me)
+                                 :let [access (if (contains? (:read-modes me) fm) "R" (:mode disk))]
+                                 :when (or (= mode "*") (= mode fm)
+                                           (and (= mode "R/W") (= access "RW")))]
+                             [dev [fm disk access]]))
+                   rows (vec (cons "LABEL    VDEV M STAT BLOCKS"
+                               (for [[dev [fm disk access]] disks]
+                                 (format "%-8s %-4s %s %-4s %s" (:volume disk) dev fm
+                                         (if (= access "RW") "R/W" "R/O") (:length disk)))))]
+               (when-not (or (#{"*" "R/W"} mode) (contains? (:modes me) mode))
+                 (throw (ex-info (str "Disk mode " mode " not accessed") {:rc 8})))
+               (with-meta (into {} (for [[dev [_ disk]] disks] [dev disk]))
+                 {:query-lines rows :console-text (s/join "\n" rows)}))
       ("DISKS" "ACCESSED") (native! "QUERY DISKS")
       "SEARCH" (s/join " " (sort (keys (:modes me))))
       ("EXEC" "EXECLOAD") (native! "EXECLIST")

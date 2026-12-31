@@ -1,0 +1,26 @@
+UPLOAD OK   SCHEME48 EXEC C   UTF8   931 bytes   PROJECT/scheme48/deck/SCHEME48.EXEC
+HOST SCHEME48 HGLABPLH TRUSTED
+Q DISK LABEL    VDEV M STAT BLOCKS
+SCR      195  P R/O  4092
+CP Q DISK VDEV LABEL    STAT BLOCKS
+195  SCR      R    4092
+Q GRANTS USERID HGLABPLH  FULL AUTHORITY NO
+HOST SCHEME48 TRUSTED
+NO EXPLICIT GRANTS
+CP QUERY RIGHTS HGLABPLH USERID HGLABPLH  FULL AUTHORITY NO
+HOST SCHEME48 TRUSTED
+NO EXPLICIT GRANTS
+:stems [0 2 SCR      195  P R/O  4092 0 3 HOST SCHEME48 TRUSTED 8 Disk mode Z not accessed]
+40 [Enter a Scheme expression, ;abort to clear input, or ;quit to exit. Scheme 48> ; no values returned Scheme 48> 41 Scheme 48>] 0
+100 [Enter a Scheme expression, ;abort to clear input, or ;quit to exit. Scheme 48> ; no values returned Scheme 48> 101 Scheme 48> 200 Scheme 48>] 0
+Interactive recovery [Enter a Scheme expression, ;abort to clear input, or ;quit to exit. Scheme 48> Incomplete Scheme form. Continue typing or enter ;abort to clear. Scheme 48> Input cleared. Scheme 48> 42 Scheme 48> Incomplete Scheme form. Continue typing or enter ;abort to clear. Scheme 48> ; no values returned Scheme 48>  warning: argument type error [diagnose-call-error]          (car 1)          (procedure wants: (:pair))          (arguments are: (:exact-integer))  assertion-violation: argument of wrong type [car]                      (car 1) Scheme 48> Use Scheme expressions or ;quit Scheme 48> 42 Scheme 48>] 0
+SCHEME48 HELLO48 S48 C 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 S48 P 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 0 [CMS Scheme 48 42]
+SCHEME48 HELLO48 S48 0 [CMS Scheme 48 42]
+SCHEME48 EMPTY48 SCM P 0 []
+SCHEME48 HELLO48 S48 C 8 [Mode not accessed]
+SCHEME48 MISSING 8 [Scheme CMS file not found]
+SCHEME48 BAD48 8 [ warning: argument type error [diagnose-call-error]          (car 1)          (procedure wants: (:pair))          (arguments are: (:exact-integer))  assertion-violation: argument of wrong type [car]                      (car 1)]
+SCHEME48 X Y Z EXTRA 8 [Usage: SCHEME48 [fn [ft [fm]]]]
+PASS MAIN C and HGLABPLH P with independent interpreters and denied OTHER

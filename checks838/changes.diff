@@ -1,0 +1,208 @@
+--- a/src/esa390/cp.clj
++++ b/src/esa390/cp.clj
+@@ -249,6 +249,23 @@
+     (with-meta entries {:console-text (s/join "\n" (map #(s/join ", " %) (partition-all 4 entries)))})))
+ 
+ 
++(defn- query-response
++  "Keep structured API results while sharing the same records with REXX and the console."
++  [value rows]
++  (let [lines (vec rows)]
++    (vary-meta value assoc :query-lines lines :console-text (s/join "\n" lines))))
++
++(defn- grant-report
++  "Show only effective permissions already authorized for this caller."
++  [db uid]
++  (let [{:keys [full direct via-operator grants] :as result} (rights/describe-user db uid)]
++    (query-response result
++      (concat [(str "USERID " uid "  FULL AUTHORITY " (if full "YES" "NO"))
++               (str "HOST SCHEME48 " (if (hp/scheme-trusted? db uid) "TRUSTED" "DENIED"))]
++              (map #(str "DIRECT " %) direct)
++              (map #(str "VIA OPERATOR " %) via-operator)
++              (if (seq grants) (map #(str "GRANT " %) grants) ["NO EXPLICIT GRANTS"])))))
++
+ (defn ^{:static true :edit "2026-12-20"} admin!
+   "Checks the management operands and changes the CP configuration."
+   [cp line]
+@@ -265,15 +282,15 @@
+         (hp/command? line)
+         (let [[next result] (hp/execute (.getParent (:path cp)) db line)]
+           (when-not (= next db) (commit! cp next))
+-          result)
++          (if (and (map? result) (:grants result)) (grant-report next (:user result)) result))
+         (#{"GRANT" "REVOKE"} op)
+         (let [next (cond-> (rights/change db op sub args)
+                      (and (= op "REVOKE") (= ["ALL"] (vec args))) (hp/clean-user sub)
+                      (and (= op "REVOKE") (= ["ALL"] (vec args))) (assoc-in [:users sub :scheme48-trusted] false))]
+           (commit! cp next)
+-          (rights/describe-user next sub))
++          (grant-report next sub))
+         :else (case [op sub]
+-        ["QUERY" "RIGHTS"] (do (arity! args 1) (rights/describe-user db u))
++        ["QUERY" "RIGHTS"] (do (arity! args 1) (grant-report db u))
+         ["INSTALL" "CICS"]
+         (do (arity! args 1)
+             (ensure! (= :vse (:system (user db u))) "CICS requires an installed VSE user")
+@@ -754,13 +771,16 @@
+   "Runs authorized operator jobs without a screen, checks the sender via the MSG route and puts the response with RC in its MSG queue."
+   [cp tok actor body]
+   (let [reply (try
+-                {:rc 0 :result (operator! cp actor (s/replace-first (s/trim body) #"(?i)^(CP|ADMIN)\s+" "") "MSG")}
++                (let [v (operator! cp actor (s/replace-first (s/trim body) #"(?i)^(CP|ADMIN)\s+" "") "MSG")
++                      reply {:rc 0 :result v}]
++                  (if-let [rows (:query-lines (meta v))]
++                    (query-response reply rows) reply))
+                 (catch Exception e
+                   (log/record! cp actor "ERROR" "MSG OPERATOR REJECTED")
+                   {:rc 8 :error (.getMessage e)}))]
+     (when (get @(:live cp) tok)
+       (swap! (:live cp) update-in [tok :msg] conj
+-             {:from "OPERATOR" :to actor :type :msg :text (pr-str reply) :time (System/currentTimeMillis)}))
++             {:from "OPERATOR" :to actor :type :msg :text (or (:console-text (meta reply)) (pr-str reply)) :time (System/currentTimeMillis)}))
+     reply))
+ 
+ 
+@@ -1260,7 +1280,7 @@
+                   "LANGUAGE" @(:language me)
+                   "IO" (hio/status)
+                   "RIGHTS" (if (or (nil? rest) (= uid (s/upper-case rest)))
+-                             (rights/describe-user db uid) (operator! cp uid line))
++                             (grant-report db uid) (operator! cp uid line))
+                   ("PHASES" "JOBS")
+                   (let [id (s/upper-case (or rest uid)) target (user db id)]
+                     (ensure! (or (= id uid) (get-in target [:vse :senders uid])) "Not authorized")
+@@ -1273,7 +1293,10 @@
+                   "PROFILE" (:profile me)
+                   ("USER" "USERS" "DIRECTORY" "NAMES" "TIME") (operator! cp uid line)
+                   "STORAGE" {:bytes (count (:memory cpu)) :max (:max spec)}
+-                  "DISK" (:disks spec)
++                  "DISK" (query-response (:disks spec {})
++                           (cons "VDEV LABEL    STAT BLOCKS"
++                             (for [[addr disk] (sort (:disks spec))]
++                               (format "%-4s %-8s %-4s %s" addr (:volume disk) (:mode disk) (:length disk)))))
+                   ("RDR" "READER" "PUN" "PUNCH" "PRT" "PRINTER") (spool! cp uid line)
+                   "USERID" uid
+                   "SMSG" (:accept? me)
+--- a/src/esa390/commands.clj
++++ b/src/esa390/commands.clj
+@@ -76,7 +76,9 @@
+   "Canonicalize user-directory and logged-on-list aliases before CP authorization."
+   [line]
+   (let [v (s/upper-case (s/trim (or line "")))]
+-    (cond (re-matches #"(?:Q|QUERY)\s+USERS?\s+\S+" v) (str "QUERY USER " (last (s/split v #"\s+")))
++    (cond (re-matches #"(?:Q|QUERY) GRANTS?(?:\s+\S+)?" v)
++          (s/replace-first v #"(?:Q|QUERY) GRANTS?" "QUERY RIGHTS")
++          (re-matches #"(?:Q|QUERY)\s+USERS?\s+\S+" v) (str "QUERY USER " (last (s/split v #"\s+")))
+           (re-matches #"Q\s+DIRECTORY(?:\s+\S+)?" v) (str "QUERY" (subs v 1))
+           (re-matches #"LIST\s+USERS" v) "QUERY USERS"
+           (re-matches #"(?:Q|QUERY|LIST)\s+(?:ONLINE|LOGGEDON|LOGGED\s+ON)(?:\s+USERS)?" v) "QUERY NAMES"
+--- a/src/esa390/cms/command.clj
++++ b/src/esa390/cms/command.clj
+@@ -62,7 +62,21 @@
+       "TIME" (str (java.time.Instant/now))
+       "DATE" (str (java.time.LocalDate/now))
+       ("STORAGE" "VMSIZE") (device "QUERY STORAGE")
+-      "DISK" (device "QUERY DISK")
++      "DISK" (let [mode (or more "*")
++                   disks (into (sorted-map)
++                           (for [[fm [dev disk]] (:modes me)
++                                 :let [access (if (contains? (:read-modes me) fm) "R" (:mode disk))]
++                                 :when (or (= mode "*") (= mode fm)
++                                           (and (= mode "R/W") (= access "RW")))]
++                             [dev [fm disk access]]))
++                   rows (vec (cons "LABEL    VDEV M STAT BLOCKS"
++                               (for [[dev [fm disk access]] disks]
++                                 (format "%-8s %-4s %s %-4s %s" (:volume disk) dev fm
++                                         (if (= access "RW") "R/W" "R/O") (:length disk)))))]
++               (when-not (or (#{"*" "R/W"} mode) (contains? (:modes me) mode))
++                 (throw (ex-info (str "Disk mode " mode " not accessed") {:rc 8})))
++               (with-meta (into {} (for [[dev [_ disk]] disks] [dev disk]))
++                 {:query-lines rows :console-text (s/join "\n" rows)}))
+       ("DISKS" "ACCESSED") (native! "QUERY DISKS")
+       "SEARCH" (s/join " " (sort (keys (:modes me))))
+       ("EXEC" "EXECLOAD") (native! "EXECLIST")
+--- a/src/esa390/rexx/runtime.clj
++++ b/src/esa390/rexx/runtime.clj
+@@ -101,6 +101,7 @@
+               named (or explicit stem (when host? @command-return))
+               target (or named trap (when host? "CMDRESULT."))
+               data (cond (:error result) (:error result)
++                         (:query-lines (meta result)) (:query-lines (meta result))
+                          (or (nil? result) (= result :ok)) nil
+                          (and (map? result) (:rc result)) (or (:output result) (:response result) (:lines result) (:message result) (:text result))
+                          :else result)
+@@ -111,7 +112,7 @@
+           (when (and (nil? named) (nil? trap) (some? data) (not (:language result))
+                      ;; A metadata-only message is available in the stem, but was not echoed
+                      ;; in earlier versions (notably XEDIT's per-command status messages).
+-                     (or (:error result) (not (and (map? result) (:rc result)))
++                     (or (:query-lines (meta result)) (:error result) (not (and (map? result) (:rc result)))
+                          (:output result) (:response result)))
+             (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
+         (p/assign vars "RC" (get result :rc 0))))))
+--- a/scheme48/private_session.py
++++ b/scheme48/private_session.py
+@@ -101,6 +101,11 @@
+                         failed, data = load_file(child, text)
+                         conn.sendall(struct.pack("!i", ~len(data) if failed else len(data)) + data)
+                         return
++                    if text.strip() == b";abort":
++                        pending = b""
++                        data = b"Input cleared."
++                        conn.sendall(struct.pack("!I", len(data)) + data)
++                        continue
+                     if not pending and text.lstrip().startswith(b";"):
+                         conn.sendall(struct.pack("!i", 0))
+                         continue
+@@ -112,7 +117,8 @@
+                         continue
+                     if incomplete(text):
+                         pending = text + b"\n"
+-                        conn.sendall(struct.pack("!I", 3) + b"...")
++                        data = b"Incomplete Scheme form. Continue typing or enter ;abort to clear."
++                        conn.sendall(struct.pack("!I", len(data)) + data)
+                         continue
+                     child.stdin.write(text + b"\n")
+                     child.stdin.flush()
+--- a/scheme48/deck/SCHEME48.EXEC
++++ b/scheme48/deck/SCHEME48.EXEC
+@@ -18,6 +18,7 @@
+   address S48LOCAL 'CLOSE'
+   exit resultcode
+ end
++say 'Enter a Scheme expression, ;abort to clear input, or ;quit to exit.'
+ do forever
+   say 'Scheme 48>'
+   parse pull expr
+--- a/CMS/CMSGUI.EXEC
++++ b/CMS/CMSGUI.EXEC
+@@ -217,6 +217,8 @@
+     iterate
+   end
+   op = translate(word(line,1))
++  if op = 'GRANT' | op = 'REVOKE' then env = 'CP'
++  if (op = 'Q' | op = 'QUERY') & wordpos(translate(word(line,2)),'GRANT GRANTS RIGHTS HOST') > 0 then env = 'CP'
+   if op = 'ACCESS' then do
+     liststatus = 'Use PF11 to access a disk without replacing an active mode.'
+     iterate
+@@ -354,12 +356,14 @@
+     if symbol('MOUNT.' || dev) = 'VAR' then mount.dev = mount.dev fm
+     else mount.dev = fm
+   end
+-  raw = ''
+-  do j = 1 to defs.0
+-    raw = raw defs.j
+-  end
+-  do while pos(':volume',raw) > 0
+-    parse var raw '"' dev '"' ':volume "' vol '"' ':length ' blocks ',' ':mode "' perm '"' '}' raw
++  /* CP returns one record per definition, including unaccessed devices. */
++  if word(defs.1,1) <> 'VDEV' then do
++    liststatus = 'Unexpected CP disk format. ACCESS disabled.'
++    return 8
++  end
++  do j = 2 to defs.0
++    parse var defs.j dev vol perm blocks
++    blocks = strip(blocks)
+     n = item.0 + 1
+     diskaddr.n = dev
+     item.n.id = dev

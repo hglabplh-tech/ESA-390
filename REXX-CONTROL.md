@@ -109,3 +109,5 @@ and share a budget of one million internal instruction dispatches.
 
 See the [IBM REXX/VM Reference](https://www.ibm.com/support/pages/zvm/library/730pdfs/73631401.pdf)
 under CALL, PROCEDURE and RETURN.
+
+See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).

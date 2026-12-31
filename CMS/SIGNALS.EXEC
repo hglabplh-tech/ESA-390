@@ -1,0 +1,81 @@
+/* REXX - SIGNALS [ALL|ERROR|FAILURE|NOVALUE|SYNTAX|NOTREADY|HALT]
+   Read-only demonstrations. The default excludes interactive HALT.
+   Each procedure has its own trap table. SIGNAL replaces the current
+   continuation. CALL returns to the instruction after the command. */
+parse upper arg choice
+choice = strip(choice)
+if choice = '' then choice = 'ALL'
+if wordpos(choice,'ALL ERROR FAILURE NOVALUE SYNTAX NOTREADY HALT') = 0 then do
+  say 'SIGNALS ALL | ERROR | FAILURE | NOVALUE | SYNTAX | NOTREADY | HALT'
+  exit 8
+end
+if choice = 'ALL' | choice = 'ERROR' then call demoerr
+if choice = 'ALL' | choice = 'FAILURE' then call demofail
+if choice = 'ALL' | choice = 'NOVALUE' then call demovar
+if choice = 'ALL' | choice = 'SYNTAX' then call demomath
+if choice = 'ALL' | choice = 'NOTREADY' then call demoio
+if choice = 'HALT' then call demohalt
+say 'Demonstration complete.'
+exit 0
+
+demoerr: procedure
+  call on error name commanderr
+  address CMS 'QUERY DISK INVALID' with output stem response.
+  call off error
+  say 'Resumed after CALL ON ERROR.'
+  return
+commanderr:
+  say condition() condition('C') 'RC='rc 'line='sigl condition('S')
+  say 'Command was' condition('D')
+  return
+
+demofail: procedure
+  signal on failure
+  address CP 'ZZBADCP' with output stem response.
+  return
+failure:
+  say condition() condition('C') 'RC='rc 'line='sigl condition('D')
+  return
+
+demovar: procedure
+  signal on novalue name missing
+  drop counter
+  say counter
+  return
+missing:
+  say condition() condition('C') 'line='sigl condition('D')
+  say 'Trap state after transfer is' condition('S')
+  return
+
+demomath: procedure
+  signal on syntax
+  divisor = 0
+  quotient = 42 / divisor
+  return
+syntax:
+  say condition() condition('C') 'RC='rc 'line='sigl
+  say errortext(rc)
+  say sourceline(sigl)
+  return
+
+demoio: procedure
+  signal on notready
+  /* No file is written. If the file exists, read its first line only. */
+  record = linein('ZZNOSIG DATA A')
+  say 'ZZNOSIG DATA A exists. No read error occurred.'
+  return
+notready:
+  say condition() condition('C') 'line='sigl condition('D')
+  return
+
+demohalt: procedure
+  signal on halt
+  say 'Press Ctrl+Break in the active CMS window during the loop.'
+  do i = 1 to 80000
+    nop
+  end
+  say 'Loop finished without a halt request.'
+  return
+halt:
+  say condition() condition('C') 'line='sigl
+  return

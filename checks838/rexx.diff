@@ -1,0 +1,882 @@
+--- /dev/null
++++ b/checks838/test-rexx.sh
+@@ -0,0 +1 @@
++java -Djava.awt.headless=true -cp 'target/ESA390-0.83.8.jar:test:runtime/cpp/*:runtime/http/*:.' clojure.main -e "(require 'esa390.rexx-conditions-test 'esa390.execio-test 'esa390.rxenv-test 'esa390.panel-test 'esa390.rexx-test 'esa390.rexx-compiler-test)(let [r (clojure.test/run-tests 'esa390.rexx-conditions-test 'esa390.execio-test 'esa390.rxenv-test 'esa390.panel-test 'esa390.rexx-test 'esa390.rexx-compiler-test)] (shutdown-agents) (System/exit (if (clojure.test/successful? r) 0 1)))"
+--- /dev/null
++++ b/test/esa390/rexx_conditions_test.clj
+@@ -0,0 +1,109 @@
++(ns esa390.rexx-conditions-test
++  (:require [esa390.es9000 :as es] [clojure.test :refer :all] [esa390.rexx.runtime :as rx]
++            [esa390.cms.script :as script] [esa390.rexx.compiler :as compiler]
++            [esa390.cp :as cp] [esa390.accounts :as a] [esa390.cp-test :refer [sandbox]]))
++
++(defn- run-lines
++  "Return only SAY records. Simulate a command error or a negative host failure."
++  [text]
++  (:output (script/execute :rexx text [] #(hash-map :rc (case % "BAD" 8 "UNKNOWN" -3 0)))))
++
++(deftest signal-transfer
++  (is (= ["SIGNAL NOVALUE X 3 OFF"] (run-lines "/* REXX */\nsignal on novalue\nsay x\nexit 9\nnovalue: say condition() condition('C') condition('D') sigl condition('S')")))
++  (is (= ["ERROR BAD 8 3"] (run-lines "signal on error name fail\ndo i=1 to 4\n'BAD'\nend\nexit 9\nfail: say condition('C') condition('D') rc sigl")))
++  (is (= ["FAILURE -3"] (run-lines "signal on failure; 'UNKNOWN'; exit 9; failure: say condition('C') rc")))
++  (is (= ["ERROR -3"] (run-lines "signal on error; 'UNKNOWN'; exit 9; error: say condition('C') rc")))
++  (is (= ["SYNTAX 42"] (run-lines "signal on syntax; x=1/0;exit 9;syntax: say condition('C') rc")))
++  (is (= ["41"] (run-lines "signal on syntax; x='abc'+2;exit 9;syntax: say rc")))
++  (is (= ["X" "OK"] (run-lines "signal on novalue; signal off novalue; say x; signal value 'DONE';exit 9;done: say 'OK'")))
++  (is (= ["A.Z"] (run-lines "signal on novalue; say a.z; exit 9;novalue: say condition('D')")))
++  (is (= ["foo"] (run-lines "signal on novalue; a.='foo'; say a.z; exit;novalue: say 'bad'")))
++  (binding [rx/*io* {:read-file (constantly nil)}]
++    (is (= ["NOTREADY NO DATA A"] (run-lines "signal on notready; x=linein('NO DATA A');exit 9;notready: say condition('C') condition('D')"))))
++  (binding [rx/*io* {:halt-requested? (let [calls (atom 0)] #(= 2 (swap! calls inc)))}]
++    (is (= ["HALT"] (run-lines "signal on halt; exit 9; halt: say condition('C')")))))
++
++(deftest call-and-resume
++  (is (= ["CALL DELAY 8" "NEXT" "CALL DELAY 8"]
++         (run-lines "call on error name handler; 'BAD'; say 'NEXT'; 'BAD'; exit;handler: say condition() condition('S') rc; 'BAD'; return")))
++  (is (= ["OK"] (run-lines "call on failure; call off failure; 'UNKNOWN'; say 'OK'; exit; failure: say 'bad'")))
++  (is (= ["LOCAL" "X"] (run-lines "call p;say x;exit;p: procedure;signal on novalue name local;say x;local: say 'LOCAL';return")))
++  (is (= ["OK"] (run-lines "/*%INCLUDE UNKNOWN */ say 'OK'"))))
++
++(deftest expansion
++  (let [resolver (fn [dd n] (case n "A" "/*%include LIB(B) */" "B" (when (= dd "LIB") "say 42") "C" "/*%include C */" nil))]
++    (is (= "say 42\n exit" (compiler/expand "/*%INCLUDE A */ exit" resolver) ) "inline split")
++    (is (= "say '/*%include C */'" (compiler/expand "say '/*%include C */'" resolver)))
++    (is (thrown? Exception (compiler/expand "/*%include C */" resolver)))
++    (is (thrown? Exception (compiler/expand "/*%include MISSING */" resolver)))))
++
++(deftest cms-compiled
++  (sandbox (fn [root]
++    (with-open [h (cp/open! root)]
++      (cp/admin! h "INSTALL CMS MAIN AB")
++      (let [tok (a/login h "MAIN") c #(cp/command! h tok %)]
++        (c "WRITE TCOND EXEC A /* REXX */\nsignal on novalue\nsay absent\nexit 9\n/*%INCLUDE HANDLER */")
++        (c "WRITE HANDLER COPY A novalue: say condition('D'); exit 0")
++        (c "WRITE HANDLER REXXINCL A novalue: exit 7")
++        (is (= 0 (:rc (c "REXXC TCOND A TCOM"))))
++        (c "ASSEMBLE TCOM")
++        (c "ERASE HANDLER COPY A")
++        (is (= ["ABSENT"] (:response (c "RUN TCOM")))))))))
++
++(deftest mvs-include
++  (sandbox
++   (fn [root]
++     (with-open [h (cp/open! root)]
++       (let [main (a/login h "MAIN")
++             _ (cp/command! h main "MSG OPERATOR CREATE USER MVSG 1M")
++             _ (cp/command! h main "MSG OPERATOR INSTALL MVS MVSG 250 MVS001 4 MAIN")
++             g (a/login h "MVSG")
++             call #(cp/tso! h "MVSG" %1 %2 %3 %4)
++             pw (char-array "Temporary12345")]
++         (cp/command! h g "IPL 250")
++         (call :init g "ADMIN" pw)
++         (let [m (atom {:cp h :phase :running})
++               c #(es/issue! m % (fn [f] (f pw)))]
++           (c "TSO MVSG ADMIN")
++           (c "ALLOC FI(SRC) DA(DEMO.EXEC) NEW RECFM(V) LRECL(80)")
++           (c "APPEND DEMO.EXEC /*%INCLUDE HANDLER */")
++           (c "FREE FI(SRC)")
++           (c "ALLOC FI(INC) DA(DEMO.HANDLER) NEW RECFM(V) LRECL(80)")
++           (c "APPEND DEMO.HANDLER signal on syntax")
++           (c "APPEND DEMO.HANDLER say 2/0")
++           (c "APPEND DEMO.HANDLER syntax: say condition('C') rc")
++           (c "APPEND DEMO.HANDLER exit 0")
++           (c "FREE FI(INC)")
++           (is (= "DEMO.ASM\nREADY" (c "REXXC DEMO.EXEC DEMO.ASM")))
++           (is (= "SYNTAX 42\nRC 0\nREADY" (c "RXRUN DEMO.ASM")))))))))
++
++(deftest guest-examples
++  (sandbox (fn [root]
++    (with-open [h (cp/open! root)]
++      (cp/admin! h "INSTALL CMS MAIN AB")
++      (let [tok (a/login h "MAIN") c #(cp/command! h tok %)]
++        (doseq [member ["SIGNALS.EXEC" "SIGINC.EXEC" "SIGBODY.COPY"]]
++          (cp/write-member! h tok (str (clojure.string/replace member "." " ") " A") (slurp (str "CMS/" member))))
++        (let [result (c "SIGNALS") text (clojure.string/join "\n" (:output result))]
++          (println text)
++          (is (= 0 (:rc result)))
++          (doseq [line ["CALL ERROR RC=8" "SIGNAL FAILURE RC=-3" "SIGNAL NOVALUE" "SIGNAL SYNTAX RC=42" "SIGNAL NOTREADY" "quotient = 42 / divisor"]]
++            (is (clojure.string/includes? text line))))
++        (binding [rx/*io* {:halt-requested? (let [n (atom 0)] #(= 100 (swap! n inc)))}]
++          (is (some #(clojure.string/includes? % "SIGNAL HALT") (:output (c "SIGNALS HALT")))))
++        (c "REXXC SIGINC A SIGRUN")
++        (c "ASSEMBLE SIGRUN")
++        (is (= ["NOVALUE MISSINGVAR line=4"] (:response (c "RUN SIGRUN")))))))))
++
++(deftest physical-lines
++  (is (= ["5"] (run-lines "/* header\ncontinued */\nsignal on novalue\n\nsay missing\nnovalue: say sigl"))))
++
++(deftest more-conditions
++  (is (= ["BAD"] (run-lines "signal on novalue;parse var bad a;exit;novalue: say condition('D')")))
++  (is (= ["FAILURE" "AFTER"] (run-lines "call on failure; 'UNKNOWN'; say 'AFTER'; exit; failure: say condition('C');return")))
++  (is (= ["43"] (run-lines "signal on syntax; say nofunction();exit;syntax: say rc")))
++  (is (= ["OFF" "ON"] (run-lines "signal on novalue; say never;novalue: say condition('S');signal on novalue;say condition('S')")))
++  (binding [rx/*io* {:read-file (constantly nil) :write-file (fn [& _] (throw (java.io.IOException. "Read only")))}]
++    (is (= ["NOTREADY" "AFTER"] (run-lines "call on notready; x=lineout('TEST DATA A','X'); say 'AFTER';exit;notready: say condition('C');return"))))
++  (binding [rx/*io* {:halt-requested? (let [n (atom 0)] #(= 2 (swap! n inc)))}]
++    (is (= ["HALT" "AFTER"] (run-lines "call on halt; nop; say 'AFTER';exit;halt: say condition('C');return")))))
+--- /dev/null
++++ b/CMS/SIGNALS.EXEC
+@@ -0,0 +1,81 @@
++/* REXX - SIGNALS [ALL|ERROR|FAILURE|NOVALUE|SYNTAX|NOTREADY|HALT]
++   Read-only demonstrations. The default excludes interactive HALT.
++   Each procedure has its own trap table. SIGNAL replaces the current
++   continuation. CALL returns to the instruction after the command. */
++parse upper arg choice
++choice = strip(choice)
++if choice = '' then choice = 'ALL'
++if wordpos(choice,'ALL ERROR FAILURE NOVALUE SYNTAX NOTREADY HALT') = 0 then do
++  say 'SIGNALS ALL | ERROR | FAILURE | NOVALUE | SYNTAX | NOTREADY | HALT'
++  exit 8
++end
++if choice = 'ALL' | choice = 'ERROR' then call demoerr
++if choice = 'ALL' | choice = 'FAILURE' then call demofail
++if choice = 'ALL' | choice = 'NOVALUE' then call demovar
++if choice = 'ALL' | choice = 'SYNTAX' then call demomath
++if choice = 'ALL' | choice = 'NOTREADY' then call demoio
++if choice = 'HALT' then call demohalt
++say 'Demonstration complete.'
++exit 0
++
++demoerr: procedure
++  call on error name commanderr
++  address CMS 'QUERY DISK INVALID' with output stem response.
++  call off error
++  say 'Resumed after CALL ON ERROR.'
++  return
++commanderr:
++  say condition() condition('C') 'RC='rc 'line='sigl condition('S')
++  say 'Command was' condition('D')
++  return
++
++demofail: procedure
++  signal on failure
++  address CP 'ZZBADCP' with output stem response.
++  return
++failure:
++  say condition() condition('C') 'RC='rc 'line='sigl condition('D')
++  return
++
++demovar: procedure
++  signal on novalue name missing
++  drop counter
++  say counter
++  return
++missing:
++  say condition() condition('C') 'line='sigl condition('D')
++  say 'Trap state after transfer is' condition('S')
++  return
++
++demomath: procedure
++  signal on syntax
++  divisor = 0
++  quotient = 42 / divisor
++  return
++syntax:
++  say condition() condition('C') 'RC='rc 'line='sigl
++  say errortext(rc)
++  say sourceline(sigl)
++  return
++
++demoio: procedure
++  signal on notready
++  /* No file is written. If the file exists, read its first line only. */
++  record = linein('ZZNOSIG DATA A')
++  say 'ZZNOSIG DATA A exists. No read error occurred.'
++  return
++notready:
++  say condition() condition('C') 'line='sigl condition('D')
++  return
++
++demohalt: procedure
++  signal on halt
++  say 'Press Ctrl+Break in the active CMS window during the loop.'
++  do i = 1 to 80000
++    nop
++  end
++  say 'Loop finished without a halt request.'
++  return
++halt:
++  say condition() condition('C') 'line='sigl
++  return
+--- /dev/null
++++ b/CMS/SIGINC.EXEC
+@@ -0,0 +1,3 @@
++/* REXX - Compile with REXXC SIGINC A SIGRUN before running. */
++/*%INCLUDE SIGBODY */
++exit 0
+--- /dev/null
++++ b/CMS/SIGBODY.COPY
+@@ -0,0 +1,6 @@
++/* Included at compile time. */
++signal on novalue name unassigned
++say missingvar
++exit 9
++unassigned:
++say condition('C') condition('D') 'line='sigl
+--- /dev/null
++++ b/REXX-CONDITIONS.md
+@@ -0,0 +1,73 @@
++# ESA390 0.83.8 maintenance update — REXX conditions
++
++## Install and try
++
++Use the full distribution in a fresh directory or overlay the patch on the 0.83.8 Query/Scheme48 build after backing up any local source changes. The ZIP contains no VM state. With Java 21, run `sh build.sh --build` at the project root to replace a stale target JAR. Restart using your usual state directory.
++
++As MAIN, adapt the absolute path and upload to an unused name on the shared C disk (P for linked users). No REPLACE option is needed for new files.
++
++    UPLOAD SIGNALS EXEC C UTF8 "/Volumes/INTENSO/all-projects/ESA-390/CMS/SIGNALS.EXEC"
++    SIGNALS
++    SIGNALS NOVALUE
++    SIGNALS SYNTAX
++    SIGNALS HALT
++
++SIGNALS uses local procedures and read-only examples. The default runs five conditions. HALT is separate. During the bounded loop, press Ctrl+Break or Ctrl+Pause in the focused graphical CMS grid. Java must receive a Cancel or Pause key event. This shortcut may not be available on a Mac keyboard. The runtime checks requests between clauses. A blocking read or panel wait must return first.
++
++## Choosing an action
++
++    SIGNAL ON condition [NAME label]
++    SIGNAL OFF condition
++    CALL ON condition [NAME label]
++    CALL OFF condition
++
++The default label is the condition name. One trap applies per condition in a procedure. Entering an internal routine copies the current settings. Changes made inside that routine stay there.
++
++| Condition | Trigger here | SIGNAL | CALL |
++|---|---|---|---|
++| ERROR | Positive command RC, also a negative RC without a FAILURE trap | Yes | Yes |
++| FAILURE | Negative command RC such as unknown CP command (-3) | Yes | Yes |
++| HALT | A host break request at a clause boundary | Yes | Yes |
++| NOTREADY | Stream read past end, missing stream, failed stream I/O or exhausted console input | Yes | Yes |
++| NOVALUE | Reading an unassigned symbol, including a resolved compound name | Yes | No |
++| SYNTAX | Interpreter errors during execution, such as a divide by zero | Yes | No |
++
++SIGNAL abandons queued branches and loops and disables the trap before jumping. Re-enable it explicitly if needed. CALL runs an internal handler with its trap delayed, then resumes at the next clause. A handler that needs the caller's RC and SIGL in a private procedure should use PROCEDURE EXPOSE RC SIGL.
++
++    /* REXX */
++    signal on novalue name missing
++    say price
++    exit 0
++    missing:
++    say condition('C') condition('D') 'at line' sigl
++    say sourceline(sigl)
++    exit 8
++
++CONDITION() or CONDITION('I') gives the action. C gives the condition, D its description, S the current trap state (ON, OFF or DELAY). RC contains the command status for ERROR and FAILURE or the diagnostic number for SYNTAX. Save it before issuing more commands. SIGL is the source line that triggered the trap. An assigned empty string is a value. An unset compound tail is used literally. A stem default supplies a value for its elements.
++
++## Compile-time inclusion
++
++Upload these two members to a writable test disk, for example A.
++
++    UPLOAD SIGINC EXEC A UTF8 "/Volumes/INTENSO/all-projects/ESA-390/CMS/SIGINC.EXEC"
++    UPLOAD SIGBODY COPY A UTF8 "/Volumes/INTENSO/all-projects/ESA-390/CMS/SIGBODY.COPY"
++    REXXC SIGINC A SIGRUN
++    ASSEMBLE SIGRUN
++    RUN SIGRUN
++
++Expect NOVALUE MISSINGVAR line=4. The number refers to the expanded program. Use a fresh target name if SIGRUN already exists.
++
++The compiler recognizes /*%INCLUDE SIGBODY */ in source. The interpreter treats it as a comment. A bare CMS name searches COPY, REXXINCL, then EXEC in the existing accessed-mode search order. A bound file can be selected with FILEDEF LIB DISK SIGBODY COPY A and /*%INCLUDE LIB(SIGBODY) */. Missing members, cycles, more than 32 levels or 512 expansions and programs above the launcher's 65536-byte limit are rejected. Only guest data can be read.
++
++The MVS emulator represents a member as a qualified sequential data set. For DEMO.EXEC, a bare HANDLER first checks the allocated SYSLIB base plus .HANDLER, then DEMO.HANDLER. An explicit DD uses only the allocated base. Full PDS concatenation and CMS collections are outside this subset.
++
++## Compatibility and tests
++
++The target is classic REXX/VM. Other dialects may define additional conditions. Source loading and tokenization failures before execution cannot enter a handler. ERRORTEXT covers the mapped messages (4, 16, 34–36, 40–43). Unmapped runtime syntax failures use 35. This is a subset of IBM diagnostics. EXECIO remains a host command with an RC. Use ERROR or FAILURE for it. No hard stop or VM limit can be recovered through a REXX trap.
++
++See test/esa390/rexx_conditions_test.clj for the isolated CMS and TSO runs and the simulated halt request. See checks838/rexx-regression.log for the focused run. From the project root after building, use sh checks838/test-rexx.sh.
++
++IBM references
++
++- [REXX/VM Reference, Conditions and Condition Traps](https://publibfp.boulder.ibm.com/epubs/pdf/hcse2b20.pdf)
++- [IBM Compiler and Library for REXX on zSeries, control directives, pages 40–42](https://publibfp.boulder.ibm.com/epubs/pdf/h1981605.pdf)
+--- a/REXXC.md
++++ b/REXXC.md
+@@ -90,3 +90,5 @@
+ This checks repeated runs with different arguments and ADDRESS CMS LISTFILE.
+ The totals are 55 and 15. See verification/REXXC.txt for the extension
+ test report. Earlier regression reports describe the input release.
++
++See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).
+--- a/REXX-CONTROL.md
++++ b/REXX-CONTROL.md
+@@ -109,3 +109,5 @@
+ 
+ See the [IBM REXX/VM Reference](https://www.ibm.com/support/pages/zvm/library/730pdfs/73631401.pdf)
+ under CALL, PROCEDURE and RETURN.
++
++See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).
+--- a/REXX-BUILTINS.md
++++ b/REXX-BUILTINS.md
+@@ -127,3 +127,5 @@
+ 
+ The first six results are ---CMS---, AXB, 2, 3C, 1.234573E+04 and
+ 0.333333333333. The last line identifies the signed-on account.
++
++See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).
+--- a/src/esa390/cp.clj
++++ b/src/esa390/cp.clj
+@@ -2137,7 +2137,17 @@
+               _ (ensure! n "REXXC source mode target")
+               id (str dest " ASSEMBLE " m)
+               _ (ensure! (not (some #{id} (cms-command cp tok (str "FILELIST " m)))) "Target exists")
+-              code (rxc/assembly (cms-command cp tok (str "TYPE " n " EXEC " m)))]
++              include (fn [dd member]
++                        (if dd
++                          (when-let [id (get-in (session cp tok) [:cms-options :dd dd])]
++                            (let [[fnm ft] (s/split id #" ")]
++                              (when (and (= member fnm) (#{"COPY" "REXXINCL" "EXEC"} ft))
++                                (cms-command cp tok (str "TYPE " id)))))
++                          (some (fn [ft]
++                                  (when-let [mode (file-mode cp tok member ft)]
++                                    (cms-command cp tok (str "TYPE " member " " ft " " mode))))
++                                ["COPY" "REXXINCL" "EXEC"])))
++              code (rxc/assembly (rxc/expand (cms-command cp tok (str "TYPE " n " EXEC " m)) include))]
+           (asm/assemble code)
+           (cms-command cp tok (str "WRITE " id) code)
+           {:rc 0 :output [id]}))
+--- a/src/esa390/es9000.clj
++++ b/src/esa390/es9000.clj
+@@ -348,6 +348,7 @@
+                      (or (s/blank? cmd) @busy) nil
+                      :else
+                      (do
++                       (when-let [flag (get-in @m [:grid :halt])] (reset! flag false))
+                        (reset! busy true)
+                        (.setEnabled input false)
+                        (.execute worker
+@@ -356,7 +357,9 @@
+                                 before (and old (get-in @(:live (:cp @m)) [old :editor]))
+                                 reply (try
+                                         (binding [rx/*io*
+-                                                  {:echo (fn [x] (SwingUtilities/invokeLater #(append x)))
++                                                  {:halt-requested? (when-let [flag (get-in @m [:grid :halt])]
++                                                                      #(compare-and-set! flag true false))
++                                                   :echo (fn [x] (SwingUtilities/invokeLater #(append x)))
+                                                    :tso-login (when (:remote @m)
+                                                                 (fn [guest auth]
+                                                                   (let [driver (fn [screen input _] ((get-in @m [:grid :panel]) screen input))]
+--- a/src/esa390/rexx/expression.clj
++++ b/src/esa390/rexx/expression.clj
+@@ -2,7 +2,7 @@
+ ;; MAINTENANCE.md
+ (ns esa390.rexx.expression
+   (:refer-clojure :exclude [num])
+-  (:require [esa390.rexx.lists :as lists] [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
++  (:require [esa390.rexx.conditions :as traps] [esa390.rexx.lists :as lists] [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
+   (:import [java.math BigInteger]))
+ 
+ 
+@@ -71,6 +71,14 @@
+   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
+   (bi/validate! f args)
+   (case f
++      "CONDITION" (traps/info ctx x)
++      "ERRORTEXT" (let [n (num x)]
++                    (p/check (<= 0 n 99) "Incorrect arguments to ERRORTEXT")
++                    (get {4 "Program interrupted" 16 "Label not found"
++                          34 "Logical value expected" 35 "Invalid expression"
++                          36 "Unmatched parenthesis" 40 "Incorrect call to routine"
++                          41 "Bad arithmetic conversion" 42 "Arithmetic overflow or division by zero"
++                          43 "Routine not found"} n ""))
+       ("LISTPREFIX" "LISTITEM" "LISTCONTROL" "LISTHEADING" "LISTINIT" "LISTSTYLE" "LISTCOLUMN" "LISTDISPLAY" "LISTUP" "LISTDOWN" "LISTSELECT" "LISTCURSOR") (lists/invoke ctx f args)
+       ("RXREGISTER" "RXENV")
+       (str (if-let [control (:environment-control ctx)]
+@@ -181,7 +189,13 @@
+                         (if (contains? (:labels ctx) x)
+                           ((:internal ctx) (dissoc ctx :subroutine) x actual (if outer? :call :function))
+                           (call ctx x actual)))
+-                      (p/variable? x) (p/value (:vars ctx) x)
++                      (p/variable? x) (let [vars (:vars ctx)]
++                                         (when (traps/active? ctx "NOVALUE")
++                                           (let [id (p/resolve-name vars x) i (.indexOf id ".")]
++                                             (when-not (or (contains? @vars id)
++                                                           (and (pos? i) (contains? @vars (subs id 0 (inc i)))))
++                                               (traps/raise! ctx "NOVALUE" id nil))))
++                                         (p/value vars x))
+                       (or (precedence x) (#{")" ","} x)) (throw (ex-info "Operand expected" {}))
+                       :else x)))
+             (expr [minimum]
+--- a/src/esa390/rexx/builtins.clj
++++ b/src/esa390/rexx/builtins.clj
+@@ -9,10 +9,10 @@
+   "Required leading values and maximum argument slots. Omitted optionals remain nil."
+   (into {}
+         (for [[bounds names] { [0 0] "LISTUP LISTDOWN LISTSELECT RXNAME RXCMD RXWORD DIGITS FUZZ FORM USERID LINESIZE"
+-                               [0 1] "SOURCELINE"
++                               [0 1] "SOURCELINE CONDITION"
+                                [0 2] "XRANGE"
+                                [0 3] "RANDOM"
+-                               [1 1] "LISTCONTROL LISTCURSOR RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
++                               [1 1] "ERRORTEXT LISTCONTROL LISTCURSOR RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
+                                [1 2] "LISTPREFIX TRUNC DATATYPE X2D D2X C2D D2C"
+                                [1 3] "LISTDISPLAY VALUE STRIP SPACE BITAND BITOR BITXOR"
+                                [1 4] "TRANSLATE"
+--- /dev/null
++++ b/src/esa390/rexx/conditions.clj
+@@ -0,0 +1,73 @@
++(ns esa390.rexx.conditions
++  "Per-invocation REXX traps. No process-wide or cross-session state."
++  (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
++
++(def ^:private kinds #{"ERROR" "FAILURE" "HALT" "NOTREADY" "NOVALUE" "SYNTAX"})
++
++(defn configure!
++  "A CALL or SIGNAL setting replaces the previous handler for this condition."
++  [{:keys [handlers]} action switch [kind name label & extra]]
++  (p/check (and (kinds kind) (or (= action "SIGNAL") (not (#{"NOVALUE" "SYNTAX"} kind)))
++                (or (nil? name) (and (= name "NAME") label (nil? extra) (= switch "ON"))))
++           "Invalid condition trap")
++  (if (= switch "OFF")
++    (swap! handlers dissoc kind)
++    (swap! handlers assoc kind {:action action :label (cond (nil? label) kind
++                                                          (p/quoted? label) (p/unquote-text label)
++                                                          :else label)})))
++
++(defn active?
++  "Delayed CALL traps cannot recursively interrupt their own handler."
++  [ctx kind]
++  (when-let [table (:handlers ctx)]
++    (let [entry (get @table kind)] (and entry (not (:delay entry))))))
++
++(defn raise!
++  "Transfer to the clause boundary. Leave untrapped command results intact."
++  [ctx kind description code]
++  (let [kind (if (and (= kind "FAILURE") (not (active? ctx kind))) "ERROR" kind)]
++    (when (active? ctx kind)
++      (throw (ex-info description {::kind kind ::code code})))))
++
++(defn info
++  "Return the current condition, description, instruction or live trap state."
++  [{:keys [handlers condition]} option]
++  (let [{:keys [kind action description]} (when condition @condition)]
++    (case (first (s/upper-case (or option "I")))
++      \C (or kind "") \D (or description "") \I (or action "")
++      \S (if kind (let [entry (get @handlers kind)]
++                    (cond (:delay entry) "DELAY" entry "ON" :else "OFF")) "")
++      (throw (ex-info "Invalid CONDITION option" {})))))
++
++(defn- syntax-code
++  "Map known evaluator diagnostics to REXX error numbers."
++  [e]
++  (let [msg (or (.getMessage e) "")]
++    (cond (instance? NumberFormatException e) 41
++          (instance? ArithmeticException e) 42
++          (re-find #"Unknown label" msg) 16
++          (re-find #"Logical" msg) 34
++          (re-find #"Missing \)" msg) 36
++          (re-find #"(?:Unknown REXX function|Unknown function)" msg) 43
++          (re-find #"Invalid CONDITION|Incorrect arguments" msg) 40
++          :else 35)))
++
++(defn handle!
++  "SIGNAL replaces pending control flow. CALL runs an internal routine and resumes."
++  [{:keys [vars handlers pending labels condition internal lineno] :as ctx} e]
++  (let [kind (or (::kind (ex-data e))
++                 (if (instance? InterruptedException e) "HALT" "SYNTAX"))
++        code (if (= kind "SYNTAX") (syntax-code e) (::code (ex-data e)))
++        {:keys [label action] :as trap} (get @handlers kind)
++        event {:kind kind :description (or (.getMessage e) "") :action action}]
++    (when-not (active? ctx kind) (throw e))
++    (p/check (get labels label) (str "Unknown label " label))
++    (p/assign vars "SIGL" (str lineno))
++    (when code (p/assign vars "RC" (str code)))
++    (if (= action "SIGNAL")
++      (do (swap! handlers dissoc kind)
++          (reset! condition event)
++          (reset! pending (get labels label)))
++      (let [local (assoc ctx :condition (atom event)
++                         :handlers (atom (assoc @handlers kind (assoc trap :delay true))))]
++        (internal local label [] :call)))))
+--- a/src/esa390/rexx/runtime.clj
++++ b/src/esa390/rexx/runtime.clj
+@@ -1,7 +1,7 @@
+ ;; runtime.clj — REXX control flow and ADDRESS.
+ ;; MAINTENANCE.md
+ (ns esa390.rexx.runtime
+-  (:require [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
++  (:require [esa390.rexx.conditions :as traps] [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
+             [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
+             [esa390.interpreter :as vm] [esa390.tcpip :as tcp]))
+ 
+@@ -21,24 +21,38 @@
+           quote (do (.append out x) (recur (next xs) depth (when-not (= x quote) quote)))
+           (= x "/*") (do (.append out " ") (recur (next xs) (inc depth) nil))
+           (= x "*/") (do (p/check (pos? depth) "Unexpected comment end") (recur (next xs) (dec depth) nil))
+-          (pos? depth) (recur (next xs) depth nil)
++          (pos? depth) (do (doseq [_ (re-seq #"\n" x)] (.append out "/*\n*/"))
++                           (recur (next xs) depth nil))
+           :else (do (.append out x) (recur (next xs) depth (when (#{"'" "\""} x) x))))
+         (do (p/check (and (zero? depth) (nil? quote)) "Unclosed REXX comment or quote")
+             (str out))))))
+ 
++
++(def ^:dynamic *line-index*
++  "Optional physical source locations while preparing one EXEC." nil)
++
++(defn- record-clause
++  "Associate the first physical line with the exact string, including repeated clauses."
++  [text n]
++  (let [v (String. ^String (s/trim text))]
++    (when *line-index* (.put ^java.util.IdentityHashMap *line-index* v n))
++    v))
+ 
+ (defn ^{:static true :edit "2026-12-20"} clauses
+   "Separates the program into executable clauses."
+   [source]
+   (let [pieces (re-seq #"(?s)/\*.*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[^'\";/\n]+|." (remove-comments source))]
+-    (loop [xs pieces line "" out []]
++    (loop [xs pieces line "" out [] n 1 start 1]
+       (if-let [x (first xs)]
+-        (cond (s/starts-with? x "/*") (recur (next xs) (str line " ") out)
++        (cond (s/starts-with? x "/*")
++              (let [k (+ n (count (re-seq #"\n" x)))]
++                (recur (next xs) (str line " ") out k (if (s/blank? line) k start)))
+               (and (= x "\n") (s/ends-with? (s/trimr line) ","))
+-              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) " ") out)
+-              (#{";" "\n"} x) (recur (next xs) "" (cond-> out (not (s/blank? line)) (conj (s/trim line))))
+-              :else (recur (next xs) (str line x) out))
+-        (cond-> out (not (s/blank? line)) (conj (s/trim line)))))))
++              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) " ") out (inc n) start)
++              (#{";" "\n"} x) (let [k (if (= x "\n") (inc n) n)]
++                                 (recur (next xs) "" (cond-> out (not (s/blank? line)) (conj (record-clause line start))) k k))
++              :else (recur (next xs) (str line x) out n start))
++        (cond-> out (not (s/blank? line)) (conj (record-clause line start)))))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-22"} return-stem
+@@ -95,6 +109,7 @@
+                        (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
+                        (:route-command ctx) ((:route-command ctx) env line vars)
+                        :else (command (if (= env "CP") (str "CP " line) line)))
++                 (catch InterruptedException ex (throw ex))
+                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
+         (let [host? (or (:custom-address result) (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env))
+               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
+@@ -115,7 +130,10 @@
+                      (or (:query-lines (meta result)) (:error result) (not (and (map? result) (:rc result)))
+                          (:output result) (:response result)))
+             (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
+-        (p/assign vars "RC" (get result :rc 0))))))
++        (let [code (get result :rc 0)]
++          (p/assign vars "RC" code)
++          (when (and (number? code) (not (zero? code)))
++            (traps/raise! ctx (if (neg? code) "FAILURE" "ERROR") line code)))))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-22"} command-clause
+@@ -162,17 +180,17 @@
+             [yes tail] (instruction (prepend (next header) after))
+             [no remaining] (if (= "ELSE" (ffirst tail))
+                              (instruction (prepend (next (first tail)) (next tail))) [nil tail])]
+-        [{:test test :yes yes :no no} remaining])
++        [(with-meta {:test test :yes yes :no no} (meta ts)) remaining])
+       (= op "DO")
+       (loop [xs rest-lines body []]
+         (let [[k id & extra] (p/check (first xs) "DO without END")]
+           (if (and (= k "END") (not= id "="))
+             (do (p/check (and (empty? extra) (or (nil? id) (and (= "=" (first more)) (= a id))))
+                          "Mismatched END")
+-                [{:header (next ts) :body body} (next xs)])
++                [(with-meta {:header (next ts) :body body} (meta ts)) (next xs)])
+             (let [[item tail] (instruction xs)] (recur tail (conj body item))))))
+       (#{"ELSE" "END" "THEN"} op) (throw (ex-info "Unexpected control keyword" {:keyword op}))
+-      :else (let [[item tail] (parts ts #{"ELSE"})] [item (prepend tail rest-lines)]))))
++      :else (let [[item tail] (parts ts #{"ELSE"})] [(with-meta item (meta ts)) (prepend tail rest-lines)]))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-24"} logical?
+@@ -229,6 +247,22 @@
+ 
+ 
+ (declare perform)
++
++(defn- guarded
++  "Catch guest exceptions at one instruction boundary. EXIT and host limits bypass traps."
++  [ctx line]
++  (let [ctx (assoc ctx :lineno (or (:line (meta line)) (:lineno ctx) 1))]
++    (try
++      (when (or (and (traps/active? ctx "HALT") (Thread/interrupted))
++                (when-let [poll (:halt-requested? ctx)] (poll)))
++        (if (traps/active? ctx "HALT")
++          (traps/raise! ctx "HALT" "HALT" nil)
++          (throw (ex-info "REXX halted" {::exit "4"}))))
++      (perform ctx line)
++      (catch Exception e
++        (if (or (::exit (ex-data e)) (re-find #"REXX internal .*limit" (or (.getMessage e) "")))
++          (throw e)
++          (traps/handle! ctx e))))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-24"} exposure
+@@ -272,7 +306,7 @@
+   (loop [[line & more] lines]
+     (when line
+       (let [[_ tag & tail :as tokens] (if (string? line) (p/tokens line) line)]
+-        (if (= tag ":") (recur (prepend tail more)) (cons tokens more))))))
++        (if (= tag ":") (recur (if (seq tail) (cons (with-meta (vec tail) (meta tokens)) more) more)) (cons tokens more))))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-24"} invoke-internal
+@@ -288,14 +322,14 @@
+                   (exposure vars local (drop 2 head)))
+         pending (atom (if private? body lines))
+         returned (atom nil)
+-        frame (assoc ctx :vars local :arguments args :pending pending :returned returned
++        frame (assoc ctx :handlers (atom @(:handlers ctx)) :condition (atom @(:condition ctx)) :vars local :arguments args :pending pending :returned returned
+                      :numeric (atom @(:numeric ctx)) :env (atom @(:env ctx)) :prior (atom @(:prior ctx)) :depth (inc depth))]
+     (try
+       (while (and (nil? @returned) (seq @pending))
+         (p/check (pos? (swap! budget dec)) "REXX internal instruction limit")
+         (let [line (first @pending)]
+           (swap! pending next)
+-          (perform frame line)))
++          (guarded frame line)))
+       (when-not @returned (throw (ex-info "End of EXEC" {::exit "0"})))
+       (let [value (first @returned)]
+         (when (= mode :function) (p/check (some? value) "Function returned no data"))
+@@ -310,7 +344,9 @@
+         insert #(swap! pending (fn [xs] (concat % xs)))]
+     (cond
+       (map? line) (control! ctx insert line)
+-      (= a ":") (when (seq more) (insert [(s/join " " more)]))
++      (= a ":") (when (seq more) (insert [(with-meta (vec more) (meta ts))]))
++      (and (#{"SIGNAL" "CALL"} op) (#{"ON" "OFF"} a))
++      (traps/configure! ctx op a more)
+       (and (= a "=") (p/variable? op)) (p/assign vars op (evalx more))
+       (and (#{"REGISTER" "UNREGISTER" "QUERY" "DROP"} op) (= a "ENVIRONMENT") (:environment-control ctx))
+       (p/assign vars "RC" ((:environment-control ctx) (s/join " " ts)))
+@@ -322,7 +358,7 @@
+         "PUSH" (let [x (evalx tail)] (swap! queue #(into [x] %)))
+         "QUEUE" (swap! queue conj (evalx tail))
+         "DROP" (doseq [id tail] (p/assign vars id nil))
+-        "INTERPRET" (insert (clauses (evalx tail)))
++        "INTERPRET" (insert (map #(with-meta (vec (p/tokens %)) {:line (:lineno ctx)}) (clauses (evalx tail))))
+         "CALL" (p/assign vars "RESULT" (e/evaluate (assoc ctx :subroutine a) (concat [a "("] more [")"])))
+         "PROCEDURE" (throw (ex-info "PROCEDURE must begin an internal routine" {}))
+         "NUMERIC" (let [settings (:numeric ctx)
+@@ -343,7 +379,10 @@
+                                (swap! settings assoc :form form))
+                       (throw (ex-info "Unknown NUMERIC setting" {}))))
+         "NOP" nil
+-        "SIGNAL" (reset! pending (p/check (get labels a) "Unknown label"))
++        "SIGNAL" (let [label (cond (= a "VALUE") (evalx more)
++                                   (p/quoted? a) (p/unquote-text a) :else a)]
++                   (p/assign vars "SIGL" (str (:lineno ctx)))
++                   (reset! pending (p/check (get labels label) "Unknown label")))
+         "RETURN" (if-let [slot (:returned ctx)]
+                    (reset! slot [(when a (evalx tail))])
+                    (reset! stop (if a (evalx tail) "0")))
+@@ -375,17 +414,20 @@
+         saved (when arena @arena)
+         vars (or (:vars saved) (atom {"RC" "0"}))
+         _ (swap! vars assoc "RC" "0")
+-        program (or (:program saved) (vec (clauses source)))
++        index (java.util.IdentityHashMap.)
++        program (or (:program saved)
++                    (binding [*line-index* index]
++                      (mapv #(with-meta (vec (p/tokens %)) {:line (.get index %)}) (clauses source))))
+         resume (or (:resume saved)
+-                   (some (fn [[i line]] (when (= ["RXREADY" ":"] (take 2 (p/tokens line))) (inc i)))
++                   (some (fn [[i line]] (when (= ["RXREADY" ":"] (take 2 line)) (inc i)))
+                          (map-indexed vector program)) 0)
+         stop (atom nil) pending (atom (if saved (drop resume program) program))
+         io *io*
+         tcp-context (tcp/make-context)
+-        ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
++        ctx (merge io {:handlers (atom {}) :condition (atom nil) :numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
+                        :source-lines (vec (s/split-lines source)) :rng (java.util.Random.)
+                        :clauses clauses :internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :rexx-list (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
+-                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
++                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] x]
+                                                                  (when (= tag ":") [k (drop i program)]))) program))
+                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})
+                        :arguments (or (:arguments io) (if (seq argv) [(s/join " " argv)] []))
+@@ -394,11 +436,11 @@
+                        :pull (fn [use-queue]
+                                (if (and use-queue (seq @queue))
+                                  (let [v (first @queue)] (swap! queue #(vec (next %))) v)
+-                                 (or ((get io :input read-line)) (throw (ex-info "End of input" {})))))})
++                                 (or ((get io :input read-line)) (throw (ex-info "End of input" {::traps/kind "NOTREADY"})))))})
+         fetch (fn [cpu _] (cc/put-r cpu 0 (if (or @stop (empty? @pending)) 0 10)))
+         step (fn [cpu _] (let [line (first @pending)]
+                            (swap! pending next)
+-                           (try (perform ctx line)
++                           (try (guarded ctx line)
+                                 (catch Exception e
+                                   (if-let [value (::exit (ex-data e))] (reset! stop value)
+                                     (throw (ex-info (str "REXX " (.getMessage e)) {:clause line} e)))))
+--- a/src/esa390/rexx/compiler.clj
++++ b/src/esa390/rexx/compiler.clj
+@@ -3,6 +3,50 @@
+   (:require [clojure.string :as s] [esa390.cc :as cc]
+             [esa390.rexx.runtime :as rx]))
+ 
++
++(defn expand
++  "Expand compiler comments only. The caller supplies a guest-only member resolver."
++  [text resolve-member]
++  (let [out (StringBuilder.)
++        append! (fn [x]
++                  (when (> (+ (.length out) (count x)) 65536)
++                    (throw (ex-info "Expanded REXX source exceeds 64 KiB" {})))
++                  (.append out ^String x))
++        remaining (atom 512)]
++    (letfn [(scan [src stack]
++              (let [tokens (re-matcher #"(?s)/\*|\*/|'|\"|[^/'\"*]+|." src)]
++                (loop [depth 0 quote nil start 0]
++                  (if (.find tokens)
++                    (let [t (.group tokens)]
++                      (cond
++                        quote (do (append! t) (recur depth (when-not (= quote t) quote) start))
++                        (= t "/*") (recur (inc depth) nil (if (zero? depth) (.start tokens) start))
++                        (and (= t "*/") (pos? depth))
++                        (do
++                          (when (= depth 1)
++                            (let [comment (subs src start (.end tokens))]
++                              (if (re-find #"(?i)^/\*%INCLUDE\b" comment)
++                                (let [[_ dd qualified plain] (re-matches #"(?is)/\*%INCLUDE\s+(?:([A-Z0-9@$#]{1,8})\(([A-Z0-9@$#]{1,8})\)|([A-Z0-9@$#]{1,8}))\s*(?:/\*.*\*/\s*)?\*/" comment)
++                                      member (or qualified plain)
++                                      key [(some-> dd s/upper-case) (some-> member s/upper-case)]]
++                                  (when-not member
++                                    (throw (ex-info "Invalid %INCLUDE directive" {})))
++                                  (when (or (stack key) (>= (count stack) 32) (neg? (swap! remaining dec)))
++                                    (throw (ex-info (str "Recursive or excessive %INCLUDE " member) {})))
++                                  (let [body (apply resolve-member key)]
++                                    (when-not (string? body) (throw (ex-info (str "Missing %INCLUDE " member) {})))
++                                    (when (and (pos? (.length out)) (not= \newline (.charAt out (dec (.length out)))))
++                                      (append! "\n"))
++                                    (scan body (conj stack key))
++                                    (when (and (< (.end tokens) (count src))
++                                               (not= \newline (nth src (.end tokens)))) (append! "\n"))))
++                                (append! comment))))
++                          (recur (dec depth) nil start))
++                        (pos? depth) (recur depth nil start)
++                        :else (do (append! t) (recur 0 (when (#{"'" "\""} t) t) start))))
++                    (when (pos? depth) (throw (ex-info "Unclosed REXX comment" {})))))))]
++      (scan text #{})
++      (str out))))
+ 
+ (defn ^{:static true :edit "2026-12-29"} assembly
+   "Emit short hexadecimal constants so quotes, newlines and case survive both assemblers."
+--- a/src/esa390/rexx/files.clj
++++ b/src/esa390/rexx/files.clj
+@@ -1,7 +1,7 @@
+ ;; files.clj — REXX file accesses.
+ ;; MAINTENANCE.md
+ (ns esa390.rexx.files
+-  (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
++  (:require [esa390.rexx.conditions :as traps] [clojure.string :as s] [esa390.rexx.parse :as p]))
+ 
+ 
+ (defn ^{:static true :edit "2026-12-20"} file-id
+@@ -26,11 +26,19 @@
+ 
+ (defn ^{:static true :edit "2026-12-20"} stream
+   "Processes the REXX stream operation."
+-  [{:keys [read-file write-file positions say pull]} op [name data start]]
++  [{:keys [read-file write-file positions say pull] :as ctx} op [name data start]]
+   (if (s/blank? name)
+     (case op ("LINEOUT" "CHAROUT") (do (say (or data "")) "0")
+           ("LINEIN" "CHARIN") (pull false) (throw (ex-info "Missing stream" {})))
+-    (let [id (file-id name) v (read-file id) lines (if v (vec (s/split v #"\n" -1)) [])
++    (let [id (file-id name)
++          ;; Restrict NOTREADY to actual guest I/O. Invalid arguments remain SYNTAX.
++          io! (fn [f & args]
++                (try (apply f args)
++                     (catch InterruptedException e (throw e))
++                     (catch Exception e
++                       (traps/raise! ctx "NOTREADY" id nil)
++                       (throw e))))
++          v (io! read-file id) lines (if v (vec (s/split v #"\n" -1)) [])
+           txt (or v "") offset (get @positions id 0)
+           seek #(swap! positions assoc id %)
+           close #(swap! positions dissoc id)
+@@ -40,7 +48,7 @@
+         "STREAM" (case (s/upper-case (or data "S"))
+                    "C" (case (s/upper-case start)
+                          ("CLOSE" "RESET" "OPEN" "OPEN READ" "OPEN WRITE") (do (close) "READY")
+-                         "OPEN WRITE REPLACE" (do (write-file id "") (close) "READY")
++                         "OPEN WRITE REPLACE" (do (io! write-file id "") (close) "READY")
+                          "QUERY EXISTS" (if v id "")
+                          "QUERY SIZE" (str (count txt))
+                          "ERROR")
+@@ -50,19 +58,20 @@
+         "LINEIN" (let [pos (if (s/blank? data) offset (index (dec (number data 1))))
+                        end (or (s/index-of txt "\n" pos) (count txt))]
+                    (cond (= start "0") (do (seek pos) "")
+-                         (or (nil? v) (> pos (count txt))) ""
++                         (or (nil? v) (> pos (count txt))) (do (traps/raise! ctx "NOTREADY" id nil) "")
+                          :else (do (seek (inc end)) (subs txt pos end))))
+         "CHARIN" (let [pos (min (count txt) (dec (number data (inc offset))))
+                        n (number start 1) end (min (count txt) (+ n pos))]
++                   (when (< (- end pos) n) (traps/raise! ctx "NOTREADY" id nil))
+                    (seek end) (subs txt pos end))
+         "LINEOUT" (if (nil? data) (do (close) "0")
+                     (let [i (dec (number start (inc (count lines))))]
+                       (p/check (<= 0 i (count lines)) "Invalid record number")
+-                      (write-file id (s/join "\n" (assoc lines i data))) "0"))
++                      (io! write-file id (s/join "\n" (assoc lines i data))) "0"))
+         "CHAROUT" (if (nil? data) (do (close) "0")
+                     (let [pos (dec (number start (inc (count txt))))]
+                       (p/check (<= 0 pos (count txt)) "Invalid character position")
+-                      (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) "0"))))))
++                      (io! write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) "0"))))))
+ 
+ 
+ (defn- ^{:static true :edit "2026-12-24"} positive
+--- a/src/esa390/rexx/parse.clj
++++ b/src/esa390/rexx/parse.clj
+@@ -162,7 +162,7 @@
+         [read-source ts]
+         (case kind
+           "ARG" [#(or (get arguments %) "") tail]
+-          "VAR" [(fn [i] (if (zero? i) (value vars (first tail)) "")) (next tail)]
++          "VAR" [(fn [i] (if (zero? i) (evaluate [(first tail)]) "")) (next tail)]
+           "VALUE" (let [[expr more] (split-with #(not= "WITH" %) tail)
+                         _ (check (seq more) "PARSE VALUE requires WITH") v (evaluate expr)]
+                     [(fn [i] (if (zero? i) v "")) (next more)])
+--- a/src/esa390/cms/grid.clj
++++ b/src/esa390/cms/grid.clj
+@@ -98,6 +98,8 @@
+                                                           (catch Exception _ nil)))))
+         refresh #(.repaint view)
+         timer (Timer. 300 (reify ActionListener (actionPerformed [_ _] (refresh))))
++        ;; A break belongs to the running command in this window only.
++        halt (atom false)
+         finish (fn [value] (when-let [r @request] (reset! request nil) (deliver (:done r) value)))
+         wait! (fn [req]
+                 (let [done (promise)]
+@@ -173,9 +175,12 @@
+             (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (t/shortcut-alt? e))
+               (try (handle :text (str c) false false) (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+         (keyPressed [e]
+-          (try (handle (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e))
++          (try (if (and @busy (nil? @request) (.isControlDown e)
++                        (#{KeyEvent/VK_PAUSE KeyEvent/VK_CANCEL} (.getKeyCode e)))
++                 (reset! halt true)
++                 (handle (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e)))
+                (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
+-    {:visible visible :view view :model model :handle handle :request request
++    {:halt halt :visible visible :view view :model model :handle handle :request request
+      :start (fn [] (when tok (reset! detach (cp/attach-display! cp tok receive))) (.start timer) (.requestFocusInWindow view))
+      :close (fn [] (locking inbox (reset! closed true) (when-let [f @detach] (f)) (reset! inbox [])) (.stop timer) (finish nil))
+      :input #(wait! {}) :panel (fn [screen terminal] (wait! {:screen screen :terminal terminal}))}))
+--- a/src/esa390/mvs/ispf.clj
++++ b/src/esa390/mvs/ispf.clj
+@@ -503,7 +503,15 @@
+                 "EXECIO" (throw (ex-info "Use EXECIO in REXX" {}))
+                 "REXXC"
+                 (let [src (dataset id) dest (dataset (s/upper-case (or args "")))
+-                      rows (s/split-lines (rxc/assembly (source ctx src)))]
++                      ;; This guest models libraries as qualified sequential data sets.
++                      include (fn [dd member]
++                                (let [base (get-in @local [:dd (or dd "SYSLIB") :name])
++                                      parent (second (re-matches #"(.+)\.[^.]+" src))
++                                      candidates (remove nil? [(when base (str base "." member))
++                                                                (when-not dd (if parent (str parent "." member) member))])
++                                      names (disk! ctx #(set (map :name (d/directory %))))]
++                                  (when-let [name (some names candidates)] (source ctx name))))
++                      rows (s/split-lines (rxc/assembly (rxc/expand (source ctx src) include)))]
+                   (disk! ctx
+                     (fn [v]
+                       (check (not (some #(= dest (:name %)) (d/directory v))) "Target exists")

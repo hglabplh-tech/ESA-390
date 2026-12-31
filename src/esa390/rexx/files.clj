@@ -1,7 +1,7 @@
 ;; files.clj — REXX file accesses.
 ;; MAINTENANCE.md
 (ns esa390.rexx.files
-  (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
+  (:require [esa390.rexx.conditions :as traps] [clojure.string :as s] [esa390.rexx.parse :as p]))
 
 
 (defn ^{:static true :edit "2026-12-20"} file-id
@@ -26,11 +26,19 @@
 
 (defn ^{:static true :edit "2026-12-20"} stream
   "Processes the REXX stream operation."
-  [{:keys [read-file write-file positions say pull]} op [name data start]]
+  [{:keys [read-file write-file positions say pull] :as ctx} op [name data start]]
   (if (s/blank? name)
     (case op ("LINEOUT" "CHAROUT") (do (say (or data "")) "0")
           ("LINEIN" "CHARIN") (pull false) (throw (ex-info "Missing stream" {})))
-    (let [id (file-id name) v (read-file id) lines (if v (vec (s/split v #"\n" -1)) [])
+    (let [id (file-id name)
+          ;; Restrict NOTREADY to actual guest I/O. Invalid arguments remain SYNTAX.
+          io! (fn [f & args]
+                (try (apply f args)
+                     (catch InterruptedException e (throw e))
+                     (catch Exception e
+                       (traps/raise! ctx "NOTREADY" id nil)
+                       (throw e))))
+          v (io! read-file id) lines (if v (vec (s/split v #"\n" -1)) [])
           txt (or v "") offset (get @positions id 0)
           seek #(swap! positions assoc id %)
           close #(swap! positions dissoc id)
@@ -40,7 +48,7 @@
         "STREAM" (case (s/upper-case (or data "S"))
                    "C" (case (s/upper-case start)
                          ("CLOSE" "RESET" "OPEN" "OPEN READ" "OPEN WRITE") (do (close) "READY")
-                         "OPEN WRITE REPLACE" (do (write-file id "") (close) "READY")
+                         "OPEN WRITE REPLACE" (do (io! write-file id "") (close) "READY")
                          "QUERY EXISTS" (if v id "")
                          "QUERY SIZE" (str (count txt))
                          "ERROR")
@@ -50,19 +58,20 @@
         "LINEIN" (let [pos (if (s/blank? data) offset (index (dec (number data 1))))
                        end (or (s/index-of txt "\n" pos) (count txt))]
                    (cond (= start "0") (do (seek pos) "")
-                         (or (nil? v) (> pos (count txt))) ""
+                         (or (nil? v) (> pos (count txt))) (do (traps/raise! ctx "NOTREADY" id nil) "")
                          :else (do (seek (inc end)) (subs txt pos end))))
         "CHARIN" (let [pos (min (count txt) (dec (number data (inc offset))))
                        n (number start 1) end (min (count txt) (+ n pos))]
+                   (when (< (- end pos) n) (traps/raise! ctx "NOTREADY" id nil))
                    (seek end) (subs txt pos end))
         "LINEOUT" (if (nil? data) (do (close) "0")
                     (let [i (dec (number start (inc (count lines))))]
                       (p/check (<= 0 i (count lines)) "Invalid record number")
-                      (write-file id (s/join "\n" (assoc lines i data))) "0"))
+                      (io! write-file id (s/join "\n" (assoc lines i data))) "0"))
         "CHAROUT" (if (nil? data) (do (close) "0")
                     (let [pos (dec (number start (inc (count txt))))]
                       (p/check (<= 0 pos (count txt)) "Invalid character position")
-                      (write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) "0"))))))
+                      (io! write-file id (str (subs txt 0 pos) data (subs txt (min (count txt) (+ pos (count data)))))) "0"))))))
 
 
 (defn- ^{:static true :edit "2026-12-24"} positive

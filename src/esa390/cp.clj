@@ -2137,7 +2137,17 @@
               _ (ensure! n "REXXC source mode target")
               id (str dest " ASSEMBLE " m)
               _ (ensure! (not (some #{id} (cms-command cp tok (str "FILELIST " m)))) "Target exists")
-              code (rxc/assembly (cms-command cp tok (str "TYPE " n " EXEC " m)))]
+              include (fn [dd member]
+                        (if dd
+                          (when-let [id (get-in (session cp tok) [:cms-options :dd dd])]
+                            (let [[fnm ft] (s/split id #" ")]
+                              (when (and (= member fnm) (#{"COPY" "REXXINCL" "EXEC"} ft))
+                                (cms-command cp tok (str "TYPE " id)))))
+                          (some (fn [ft]
+                                  (when-let [mode (file-mode cp tok member ft)]
+                                    (cms-command cp tok (str "TYPE " member " " ft " " mode))))
+                                ["COPY" "REXXINCL" "EXEC"])))
+              code (rxc/assembly (rxc/expand (cms-command cp tok (str "TYPE " n " EXEC " m)) include))]
           (asm/assemble code)
           (cms-command cp tok (str "WRITE " id) code)
           {:rc 0 :output [id]}))

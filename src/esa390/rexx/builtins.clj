@@ -9,10 +9,10 @@
   "Required leading values and maximum argument slots. Omitted optionals remain nil."
   (into {}
         (for [[bounds names] { [0 0] "LISTUP LISTDOWN LISTSELECT RXNAME RXCMD RXWORD DIGITS FUZZ FORM USERID LINESIZE"
-                               [0 1] "SOURCELINE"
+                               [0 1] "SOURCELINE CONDITION"
                                [0 2] "XRANGE"
                                [0 3] "RANDOM"
-                               [1 1] "LISTCONTROL LISTCURSOR RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
+                               [1 1] "ERRORTEXT LISTCONTROL LISTCURSOR RXENV RXSET ABS SIGN LENGTH REVERSE X2C C2X B2X X2B SYMBOL"
                                [1 2] "LISTPREFIX TRUNC DATATYPE X2D D2X C2D D2C"
                                [1 3] "LISTDISPLAY VALUE STRIP SPACE BITAND BITOR BITXOR"
                                [1 4] "TRANSLATE"

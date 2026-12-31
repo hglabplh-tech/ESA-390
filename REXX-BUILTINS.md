@@ -127,3 +127,5 @@ exit 0
 
 The first six results are ---CMS---, AXB, 2, 3C, 1.234573E+04 and
 0.333333333333. The last line identifies the signed-on account.
+
+See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).

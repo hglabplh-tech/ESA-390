@@ -98,6 +98,8 @@
                                                           (catch Exception _ nil)))))
         refresh #(.repaint view)
         timer (Timer. 300 (reify ActionListener (actionPerformed [_ _] (refresh))))
+        ;; A break belongs to the running command in this window only.
+        halt (atom false)
         finish (fn [value] (when-let [r @request] (reset! request nil) (deliver (:done r) value)))
         wait! (fn [req]
                 (let [done (promise)]
@@ -173,9 +175,12 @@
             (when-not (or (= c KeyEvent/CHAR_UNDEFINED) (Character/isISOControl c) (t/shortcut-alt? e))
               (try (handle :text (str c) false false) (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
         (keyPressed [e]
-          (try (handle (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e))
+          (try (if (and @busy (nil? @request) (.isControlDown e)
+                        (#{KeyEvent/VK_PAUSE KeyEvent/VK_CANCEL} (.getKeyCode e)))
+                 (reset! halt true)
+                 (handle (.getKeyCode e) nil (.isShiftDown e) (t/shortcut-alt? e)))
                (catch Exception _ (.beep (java.awt.Toolkit/getDefaultToolkit)))))))
-    {:visible visible :view view :model model :handle handle :request request
+    {:halt halt :visible visible :view view :model model :handle handle :request request
      :start (fn [] (when tok (reset! detach (cp/attach-display! cp tok receive))) (.start timer) (.requestFocusInWindow view))
      :close (fn [] (locking inbox (reset! closed true) (when-let [f @detach] (f)) (reset! inbox [])) (.stop timer) (finish nil))
      :input #(wait! {}) :panel (fn [screen terminal] (wait! {:screen screen :terminal terminal}))}))

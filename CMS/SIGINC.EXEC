@@ -1,0 +1,3 @@
+/* REXX - Compile with REXXC SIGINC A SIGRUN before running. */
+/*%INCLUDE SIGBODY */
+exit 0

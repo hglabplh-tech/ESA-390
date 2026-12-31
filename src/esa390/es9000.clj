@@ -348,6 +348,7 @@
                      (or (s/blank? cmd) @busy) nil
                      :else
                      (do
+                       (when-let [flag (get-in @m [:grid :halt])] (reset! flag false))
                        (reset! busy true)
                        (.setEnabled input false)
                        (.execute worker
@@ -356,7 +357,9 @@
                                 before (and old (get-in @(:live (:cp @m)) [old :editor]))
                                 reply (try
                                         (binding [rx/*io*
-                                                  {:echo (fn [x] (SwingUtilities/invokeLater #(append x)))
+                                                  {:halt-requested? (when-let [flag (get-in @m [:grid :halt])]
+                                                                      #(compare-and-set! flag true false))
+                                                   :echo (fn [x] (SwingUtilities/invokeLater #(append x)))
                                                    :tso-login (when (:remote @m)
                                                                 (fn [guest auth]
                                                                   (let [driver (fn [screen input _] ((get-in @m [:grid :panel]) screen input))]

@@ -503,7 +503,15 @@
                 "EXECIO" (throw (ex-info "Use EXECIO in REXX" {}))
                 "REXXC"
                 (let [src (dataset id) dest (dataset (s/upper-case (or args "")))
-                      rows (s/split-lines (rxc/assembly (source ctx src)))]
+                      ;; This guest models libraries as qualified sequential data sets.
+                      include (fn [dd member]
+                                (let [base (get-in @local [:dd (or dd "SYSLIB") :name])
+                                      parent (second (re-matches #"(.+)\.[^.]+" src))
+                                      candidates (remove nil? [(when base (str base "." member))
+                                                                (when-not dd (if parent (str parent "." member) member))])
+                                      names (disk! ctx #(set (map :name (d/directory %))))]
+                                  (when-let [name (some names candidates)] (source ctx name))))
+                      rows (s/split-lines (rxc/assembly (rxc/expand (source ctx src) include)))]
                   (disk! ctx
                     (fn [v]
                       (check (not (some #(= dest (:name %)) (d/directory v))) "Target exists")

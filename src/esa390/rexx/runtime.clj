@@ -1,7 +1,7 @@
 ;; runtime.clj — REXX control flow and ADDRESS.
 ;; MAINTENANCE.md
 (ns esa390.rexx.runtime
-  (:require [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
+  (:require [esa390.rexx.conditions :as traps] [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
             [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
             [esa390.interpreter :as vm] [esa390.tcpip :as tcp]))
 
@@ -21,24 +21,38 @@
           quote (do (.append out x) (recur (next xs) depth (when-not (= x quote) quote)))
           (= x "/*") (do (.append out " ") (recur (next xs) (inc depth) nil))
           (= x "*/") (do (p/check (pos? depth) "Unexpected comment end") (recur (next xs) (dec depth) nil))
-          (pos? depth) (recur (next xs) depth nil)
+          (pos? depth) (do (doseq [_ (re-seq #"\n" x)] (.append out "/*\n*/"))
+                           (recur (next xs) depth nil))
           :else (do (.append out x) (recur (next xs) depth (when (#{"'" "\""} x) x))))
         (do (p/check (and (zero? depth) (nil? quote)) "Unclosed REXX comment or quote")
             (str out))))))
 
 
+(def ^:dynamic *line-index*
+  "Optional physical source locations while preparing one EXEC." nil)
+
+(defn- record-clause
+  "Associate the first physical line with the exact string, including repeated clauses."
+  [text n]
+  (let [v (String. ^String (s/trim text))]
+    (when *line-index* (.put ^java.util.IdentityHashMap *line-index* v n))
+    v))
+
 (defn ^{:static true :edit "2026-12-20"} clauses
   "Separates the program into executable clauses."
   [source]
   (let [pieces (re-seq #"(?s)/\*.*?\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[^'\";/\n]+|." (remove-comments source))]
-    (loop [xs pieces line "" out []]
+    (loop [xs pieces line "" out [] n 1 start 1]
       (if-let [x (first xs)]
-        (cond (s/starts-with? x "/*") (recur (next xs) (str line " ") out)
+        (cond (s/starts-with? x "/*")
+              (let [k (+ n (count (re-seq #"\n" x)))]
+                (recur (next xs) (str line " ") out k (if (s/blank? line) k start)))
               (and (= x "\n") (s/ends-with? (s/trimr line) ","))
-              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) " ") out)
-              (#{";" "\n"} x) (recur (next xs) "" (cond-> out (not (s/blank? line)) (conj (s/trim line))))
-              :else (recur (next xs) (str line x) out))
-        (cond-> out (not (s/blank? line)) (conj (s/trim line)))))))
+              (recur (next xs) (str (subs (s/trimr line) 0 (dec (count (s/trimr line)))) " ") out (inc n) start)
+              (#{";" "\n"} x) (let [k (if (= x "\n") (inc n) n)]
+                                 (recur (next xs) "" (cond-> out (not (s/blank? line)) (conj (record-clause line start))) k k))
+              :else (recur (next xs) (str line x) out n start))
+        (cond-> out (not (s/blank? line)) (conj (record-clause line start)))))))
 
 
 (defn- ^{:static true :edit "2026-12-22"} return-stem
@@ -95,6 +109,7 @@
                        (and (not= env "CP") (re-find #"(?i)^EXECIO\s" line)) {:rc (files/execio ctx ((or (:filedd ctx) identity) line))}
                        (:route-command ctx) ((:route-command ctx) env line vars)
                        :else (command (if (= env "CP") (str "CP " line) line)))
+                 (catch InterruptedException ex (throw ex))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
         (let [host? (or (:custom-address result) (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env))
               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
@@ -115,7 +130,10 @@
                      (or (:query-lines (meta result)) (:error result) (not (and (map? result) (:rc result)))
                          (:output result) (:response result)))
             (if (sequential? data) (doseq [row lines] (say row)) (say (str data)))))
-        (p/assign vars "RC" (get result :rc 0))))))
+        (let [code (get result :rc 0)]
+          (p/assign vars "RC" code)
+          (when (and (number? code) (not (zero? code)))
+            (traps/raise! ctx (if (neg? code) "FAILURE" "ERROR") line code)))))))
 
 
 (defn- ^{:static true :edit "2026-12-22"} command-clause
@@ -162,17 +180,17 @@
             [yes tail] (instruction (prepend (next header) after))
             [no remaining] (if (= "ELSE" (ffirst tail))
                              (instruction (prepend (next (first tail)) (next tail))) [nil tail])]
-        [{:test test :yes yes :no no} remaining])
+        [(with-meta {:test test :yes yes :no no} (meta ts)) remaining])
       (= op "DO")
       (loop [xs rest-lines body []]
         (let [[k id & extra] (p/check (first xs) "DO without END")]
           (if (and (= k "END") (not= id "="))
             (do (p/check (and (empty? extra) (or (nil? id) (and (= "=" (first more)) (= a id))))
                          "Mismatched END")
-                [{:header (next ts) :body body} (next xs)])
+                [(with-meta {:header (next ts) :body body} (meta ts)) (next xs)])
             (let [[item tail] (instruction xs)] (recur tail (conj body item))))))
       (#{"ELSE" "END" "THEN"} op) (throw (ex-info "Unexpected control keyword" {:keyword op}))
-      :else (let [[item tail] (parts ts #{"ELSE"})] [item (prepend tail rest-lines)]))))
+      :else (let [[item tail] (parts ts #{"ELSE"})] [(with-meta item (meta ts)) (prepend tail rest-lines)]))))
 
 
 (defn- ^{:static true :edit "2026-12-24"} logical?
@@ -230,6 +248,22 @@
 
 (declare perform)
 
+(defn- guarded
+  "Catch guest exceptions at one instruction boundary. EXIT and host limits bypass traps."
+  [ctx line]
+  (let [ctx (assoc ctx :lineno (or (:line (meta line)) (:lineno ctx) 1))]
+    (try
+      (when (or (and (traps/active? ctx "HALT") (Thread/interrupted))
+                (when-let [poll (:halt-requested? ctx)] (poll)))
+        (if (traps/active? ctx "HALT")
+          (traps/raise! ctx "HALT" "HALT" nil)
+          (throw (ex-info "REXX halted" {::exit "4"}))))
+      (perform ctx line)
+      (catch Exception e
+        (if (or (::exit (ex-data e)) (re-find #"REXX internal .*limit" (or (.getMessage e) "")))
+          (throw e)
+          (traps/handle! ctx e))))))
+
 
 (defn- ^{:static true :edit "2026-12-24"} exposure
   "Resolve names left to right in the new scope, including indirect lists and stem tails."
@@ -272,7 +306,7 @@
   (loop [[line & more] lines]
     (when line
       (let [[_ tag & tail :as tokens] (if (string? line) (p/tokens line) line)]
-        (if (= tag ":") (recur (prepend tail more)) (cons tokens more))))))
+        (if (= tag ":") (recur (if (seq tail) (cons (with-meta (vec tail) (meta tokens)) more) more)) (cons tokens more))))))
 
 
 (defn- ^{:static true :edit "2026-12-24"} invoke-internal
@@ -288,14 +322,14 @@
                   (exposure vars local (drop 2 head)))
         pending (atom (if private? body lines))
         returned (atom nil)
-        frame (assoc ctx :vars local :arguments args :pending pending :returned returned
+        frame (assoc ctx :handlers (atom @(:handlers ctx)) :condition (atom @(:condition ctx)) :vars local :arguments args :pending pending :returned returned
                      :numeric (atom @(:numeric ctx)) :env (atom @(:env ctx)) :prior (atom @(:prior ctx)) :depth (inc depth))]
     (try
       (while (and (nil? @returned) (seq @pending))
         (p/check (pos? (swap! budget dec)) "REXX internal instruction limit")
         (let [line (first @pending)]
           (swap! pending next)
-          (perform frame line)))
+          (guarded frame line)))
       (when-not @returned (throw (ex-info "End of EXEC" {::exit "0"})))
       (let [value (first @returned)]
         (when (= mode :function) (p/check (some? value) "Function returned no data"))
@@ -310,7 +344,9 @@
         insert #(swap! pending (fn [xs] (concat % xs)))]
     (cond
       (map? line) (control! ctx insert line)
-      (= a ":") (when (seq more) (insert [(s/join " " more)]))
+      (= a ":") (when (seq more) (insert [(with-meta (vec more) (meta ts))]))
+      (and (#{"SIGNAL" "CALL"} op) (#{"ON" "OFF"} a))
+      (traps/configure! ctx op a more)
       (and (= a "=") (p/variable? op)) (p/assign vars op (evalx more))
       (and (#{"REGISTER" "UNREGISTER" "QUERY" "DROP"} op) (= a "ENVIRONMENT") (:environment-control ctx))
       (p/assign vars "RC" ((:environment-control ctx) (s/join " " ts)))
@@ -322,7 +358,7 @@
         "PUSH" (let [x (evalx tail)] (swap! queue #(into [x] %)))
         "QUEUE" (swap! queue conj (evalx tail))
         "DROP" (doseq [id tail] (p/assign vars id nil))
-        "INTERPRET" (insert (clauses (evalx tail)))
+        "INTERPRET" (insert (map #(with-meta (vec (p/tokens %)) {:line (:lineno ctx)}) (clauses (evalx tail))))
         "CALL" (p/assign vars "RESULT" (e/evaluate (assoc ctx :subroutine a) (concat [a "("] more [")"])))
         "PROCEDURE" (throw (ex-info "PROCEDURE must begin an internal routine" {}))
         "NUMERIC" (let [settings (:numeric ctx)
@@ -343,7 +379,10 @@
                                (swap! settings assoc :form form))
                       (throw (ex-info "Unknown NUMERIC setting" {}))))
         "NOP" nil
-        "SIGNAL" (reset! pending (p/check (get labels a) "Unknown label"))
+        "SIGNAL" (let [label (cond (= a "VALUE") (evalx more)
+                                   (p/quoted? a) (p/unquote-text a) :else a)]
+                   (p/assign vars "SIGL" (str (:lineno ctx)))
+                   (reset! pending (p/check (get labels label) "Unknown label")))
         "RETURN" (if-let [slot (:returned ctx)]
                    (reset! slot [(when a (evalx tail))])
                    (reset! stop (if a (evalx tail) "0")))
@@ -375,17 +414,20 @@
         saved (when arena @arena)
         vars (or (:vars saved) (atom {"RC" "0"}))
         _ (swap! vars assoc "RC" "0")
-        program (or (:program saved) (vec (clauses source)))
+        index (java.util.IdentityHashMap.)
+        program (or (:program saved)
+                    (binding [*line-index* index]
+                      (mapv #(with-meta (vec (p/tokens %)) {:line (.get index %)}) (clauses source))))
         resume (or (:resume saved)
-                   (some (fn [[i line]] (when (= ["RXREADY" ":"] (take 2 (p/tokens line))) (inc i)))
+                   (some (fn [[i line]] (when (= ["RXREADY" ":"] (take 2 line)) (inc i)))
                          (map-indexed vector program)) 0)
         stop (atom nil) pending (atom (if saved (drop resume program) program))
         io *io*
         tcp-context (tcp/make-context)
-        ctx (merge io {:numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
+        ctx (merge io {:handlers (atom {}) :condition (atom nil) :numeric (atom {:digits 9 :fuzz 0 :form "SCIENTIFIC"})
                        :source-lines (vec (s/split-lines source)) :rng (java.util.Random.)
                        :clauses clauses :internal invoke-internal :depth 0 :budget (atom 1000000) :tcp-context tcp-context :trap (atom nil) :command-return (atom nil) :rexx-list (atom nil) :panel-return (atom nil) :drawing (atom {:rgb 0x00ffff :shapes []}) :panel-styles (atom {}) :panel-fields (atom []) :panel-keys (atom {}) :queue queue :vars vars :pending pending :stop stop :command command
-                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] (p/tokens x)]
+                       :labels (into {} (keep-indexed (fn [i x] (let [[k tag] x]
                                                                  (when (= tag ":") [k (drop i program)]))) program))
                        :env (atom (or (:default-env io) (:initial-env io) "CMS")) :prior (atom (or (:default-env io) (:initial-env io) "CMS")) :positions (atom {})
                        :arguments (or (:arguments io) (if (seq argv) [(s/join " " argv)] []))
@@ -394,11 +436,11 @@
                        :pull (fn [use-queue]
                                (if (and use-queue (seq @queue))
                                  (let [v (first @queue)] (swap! queue #(vec (next %))) v)
-                                 (or ((get io :input read-line)) (throw (ex-info "End of input" {})))))})
+                                 (or ((get io :input read-line)) (throw (ex-info "End of input" {::traps/kind "NOTREADY"})))))})
         fetch (fn [cpu _] (cc/put-r cpu 0 (if (or @stop (empty? @pending)) 0 10)))
         step (fn [cpu _] (let [line (first @pending)]
                            (swap! pending next)
-                           (try (perform ctx line)
+                           (try (guarded ctx line)
                                 (catch Exception e
                                   (if-let [value (::exit (ex-data e))] (reset! stop value)
                                     (throw (ex-info (str "REXX " (.getMessage e)) {:clause line} e)))))

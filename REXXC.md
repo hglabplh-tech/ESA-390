@@ -90,3 +90,5 @@ java -cp 'ESA390-0.82.9.jar:test:CICS/test' clojure.main verification/rexxc-long
 This checks repeated runs with different arguments and ADDRESS CMS LISTFILE.
 The totals are 55 and 15. See verification/REXXC.txt for the extension
 test report. Earlier regression reports describe the input release.
+
+See [REXX condition handling and compiler inclusion](REXX-CONDITIONS.md).

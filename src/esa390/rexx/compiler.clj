@@ -4,6 +4,50 @@
             [esa390.rexx.runtime :as rx]))
 
 
+(defn expand
+  "Expand compiler comments only. The caller supplies a guest-only member resolver."
+  [text resolve-member]
+  (let [out (StringBuilder.)
+        append! (fn [x]
+                  (when (> (+ (.length out) (count x)) 65536)
+                    (throw (ex-info "Expanded REXX source exceeds 64 KiB" {})))
+                  (.append out ^String x))
+        remaining (atom 512)]
+    (letfn [(scan [src stack]
+              (let [tokens (re-matcher #"(?s)/\*|\*/|'|\"|[^/'\"*]+|." src)]
+                (loop [depth 0 quote nil start 0]
+                  (if (.find tokens)
+                    (let [t (.group tokens)]
+                      (cond
+                        quote (do (append! t) (recur depth (when-not (= quote t) quote) start))
+                        (= t "/*") (recur (inc depth) nil (if (zero? depth) (.start tokens) start))
+                        (and (= t "*/") (pos? depth))
+                        (do
+                          (when (= depth 1)
+                            (let [comment (subs src start (.end tokens))]
+                              (if (re-find #"(?i)^/\*%INCLUDE\b" comment)
+                                (let [[_ dd qualified plain] (re-matches #"(?is)/\*%INCLUDE\s+(?:([A-Z0-9@$#]{1,8})\(([A-Z0-9@$#]{1,8})\)|([A-Z0-9@$#]{1,8}))\s*(?:/\*.*\*/\s*)?\*/" comment)
+                                      member (or qualified plain)
+                                      key [(some-> dd s/upper-case) (some-> member s/upper-case)]]
+                                  (when-not member
+                                    (throw (ex-info "Invalid %INCLUDE directive" {})))
+                                  (when (or (stack key) (>= (count stack) 32) (neg? (swap! remaining dec)))
+                                    (throw (ex-info (str "Recursive or excessive %INCLUDE " member) {})))
+                                  (let [body (apply resolve-member key)]
+                                    (when-not (string? body) (throw (ex-info (str "Missing %INCLUDE " member) {})))
+                                    (when (and (pos? (.length out)) (not= \newline (.charAt out (dec (.length out)))))
+                                      (append! "\n"))
+                                    (scan body (conj stack key))
+                                    (when (and (< (.end tokens) (count src))
+                                               (not= \newline (nth src (.end tokens)))) (append! "\n"))))
+                                (append! comment))))
+                          (recur (dec depth) nil start))
+                        (pos? depth) (recur depth nil start)
+                        :else (do (append! t) (recur 0 (when (#{"'" "\""} t) t) start))))
+                    (when (pos? depth) (throw (ex-info "Unclosed REXX comment" {})))))))]
+      (scan text #{})
+      (str out))))
+
 (defn ^{:static true :edit "2026-12-29"} assembly
   "Emit short hexadecimal constants so quotes, newlines and case survive both assemblers."
   [source]

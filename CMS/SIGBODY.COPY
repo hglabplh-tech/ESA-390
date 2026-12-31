@@ -1,0 +1,6 @@
+/* Included at compile time. */
+signal on novalue name unassigned
+say missingvar
+exit 9
+unassigned:
+say condition('C') condition('D') 'line='sigl

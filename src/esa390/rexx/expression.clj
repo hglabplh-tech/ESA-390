@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.rexx.expression
   (:refer-clojure :exclude [num])
-  (:require [esa390.rexx.lists :as lists] [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
+  (:require [esa390.rexx.conditions :as traps] [esa390.rexx.lists :as lists] [esa390.rexx.builtins :as bi] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.files :as files] [esa390.tcpip :as tcp])
   (:import [java.math BigInteger]))
 
 
@@ -71,6 +71,14 @@
   [{:keys [vars queue env arguments] :as ctx} f [x y z :as args]]
   (bi/validate! f args)
   (case f
+      "CONDITION" (traps/info ctx x)
+      "ERRORTEXT" (let [n (num x)]
+                    (p/check (<= 0 n 99) "Incorrect arguments to ERRORTEXT")
+                    (get {4 "Program interrupted" 16 "Label not found"
+                          34 "Logical value expected" 35 "Invalid expression"
+                          36 "Unmatched parenthesis" 40 "Incorrect call to routine"
+                          41 "Bad arithmetic conversion" 42 "Arithmetic overflow or division by zero"
+                          43 "Routine not found"} n ""))
       ("LISTPREFIX" "LISTITEM" "LISTCONTROL" "LISTHEADING" "LISTINIT" "LISTSTYLE" "LISTCOLUMN" "LISTDISPLAY" "LISTUP" "LISTDOWN" "LISTSELECT" "LISTCURSOR") (lists/invoke ctx f args)
       ("RXREGISTER" "RXENV")
       (str (if-let [control (:environment-control ctx)]
@@ -181,7 +189,13 @@
                         (if (contains? (:labels ctx) x)
                           ((:internal ctx) (dissoc ctx :subroutine) x actual (if outer? :call :function))
                           (call ctx x actual)))
-                      (p/variable? x) (p/value (:vars ctx) x)
+                      (p/variable? x) (let [vars (:vars ctx)]
+                                         (when (traps/active? ctx "NOVALUE")
+                                           (let [id (p/resolve-name vars x) i (.indexOf id ".")]
+                                             (when-not (or (contains? @vars id)
+                                                           (and (pos? i) (contains? @vars (subs id 0 (inc i)))))
+                                               (traps/raise! ctx "NOVALUE" id nil))))
+                                         (p/value vars x))
                       (or (precedence x) (#{")" ","} x)) (throw (ex-info "Operand expected" {}))
                       :else x)))
             (expr [minimum]

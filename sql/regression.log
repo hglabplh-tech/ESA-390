@@ -1,0 +1,32 @@
+
+Testing esa390.batch-languages-test
+
+Testing esa390.rexx-conditions-test
+CALL ERROR RC=8 line=23 DELAY
+Command was QUERY DISK INVALID
+Resumed after CALL ON ERROR.
+SIGNAL FAILURE RC=-3 line=34 ZZBADCP
+SIGNAL NOVALUE line=43 COUNTER
+Trap state after transfer is OFF
+SIGNAL SYNTAX RC=42 line=53
+Arithmetic overflow or division by zero
+  quotient = 42 / divisor
+SIGNAL NOTREADY line=64 ZZNOSIG DATA A
+Demonstration complete.
+
+Testing esa390.rexx-test
+
+Testing esa390.rexx-compiler-test
+
+Testing esa390.cobol-test
+
+Testing esa390.fortran-test
+
+Testing esa390.pli-test
+
+Testing esa390.language-edges-test
+
+Testing cics.region-test
+
+Ran 58 tests containing 517 assertions.
+0 failures, 0 errors.

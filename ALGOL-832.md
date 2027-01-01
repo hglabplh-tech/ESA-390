@@ -79,8 +79,8 @@ tools/guest/mvs.py after changing the guest modules.
 Run these commands in the project root using JDK 21.
 
     sh verification/rebuild831.sh
-    java -cp 'ESA390-0.83.2.jar:test:CICS/test' clojure.main verification/extra832.clj
-    java -cp ESA390-0.83.2.jar clojure.main verification/long832.clj
+    java -cp 'ESA390-0.83.8.jar:test:CICS/test' clojure.main verification/extra832.clj
+    java -cp ESA390-0.83.8.jar clojure.main verification/long832.clj
 
 The first run creates a private state, installs source only and exercises
 both disk layouts. Expect two duplicate-target errors on the deliberate

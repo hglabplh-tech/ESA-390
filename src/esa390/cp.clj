@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.cards :as cards] [esa390.os-phases :as phases] [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.vse.rexx :as vrx] [esa390.vsam :as vsam] [esa390.rexx.vsamio :as vio] [esa390.cards :as cards] [esa390.os-phases :as phases] [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.os-monitor :as os] [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -348,6 +348,7 @@
         (do (arity! args 2)
             (ensure! (not= (dev a) (get-in db [:users u :mvs :address])) "Installed MVS disk")
               (ensure! (not= (dev a) (get-in db [:users u :vse :address])) "Installed VSE disk")
+              (ensure! (not (get-in db [:users u :cms-vsam (dev a)])) "Installed CMS VSAM disk")
               (ensure! (not (get-in db [:users u :vse :vsam-volumes (dev a)])) "Installed VSAM disk")
             (ensure! (= [u (dev a)] (get-in db [:users u :disks (dev a) :source])) "No owned disk")
             (commit! cp (unlink db u (dev a))))
@@ -1039,6 +1040,7 @@
         external rx/*io*
         scheme (atom nil)
         host-selection (atom {})
+        vsam-bindings (atom {})
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
             :cards (:execio-cards (session cp tok))
             :environment-control #(environment-control cp tok % (atom []))
@@ -1081,6 +1083,8 @@
                                               (fn [member image request]
                                                 (run-script cp tok "REXX" member (:command request)
                                                             nil {:image image :request request})))))
+            :vsam-command (fn [line vars]
+                            (locking cp (vio/issue @(:state cp) (:uid (session cp tok)) vsam-bindings vars line)))
             :host-command (fn [line]
                             ((requiring-resolve 'esa390.host-transfer/issue) cp tok line host-selection))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
@@ -1458,6 +1462,14 @@
     {:rc 0 :output [id]}))
 
 
+(defn- vsam-input
+  "Return a read-only CMS DD snapshot. Never treat a VSAM assignment as a CMS file."
+  [cp tok id]
+  (let [[addr ds] (s/split (subs id 5) #" ")]
+    (vio/private-pack @(:state cp) (:uid (session cp tok)) addr
+      (fn [v] (with-open [h (vsam/open v ds)]
+                (s/join "\n" (map vsam/text (vsam/scan h))))))))
+
 (defn- ^{:static true :edit "2026-12-22"} cobol-run!
   "Run one COBOL deck with fresh working storage and the current CMS console."
   [cp tok deck]
@@ -1476,12 +1488,13 @@
                                  (get-in (session cp tok) [:cms-options :dd (subs assignment 3)])
                                  assignment)]
                         (ensure! id "Undefined COBOL FILEDEF")
-                        (when output (assert-writable! cp tok id))
+                        (when output (ensure! (not (s/starts-with? id "VSAM:")) "VSAM input only") (assert-writable! cp tok id))
                         id)))
                   (read [_ id]
                     (locking cp
-                      (when (seq (cms-command cp tok (str "FILELIST " id)))
-                        (cms-command cp tok (str "TYPE " id)))))
+                      (if (s/starts-with? id "VSAM:") (vsam-input cp tok id)
+                        (when (seq (cms-command cp tok (str "FILELIST " id)))
+                        (cms-command cp tok (str "TYPE " id))))))
                   (program [_ member]
                     (locking cp
                       (let [n (name! member)]
@@ -1946,6 +1959,29 @@
   (let [[cmd arg args] (s/split (s/trim line) #"\s+" 3)
         op (s/upper-case cmd)]
     (cond
+      ;; CMS extension. A VSAM volume never receives a CMS file mode.
+      (and (= op "VSAM") (= :cms (:system (session cp tok))))
+      (locking cp
+        (let [uid (:uid (session cp tok)) db @(:state cp)
+              [_ addr action name] (s/split (s/upper-case (s/trim line)) #"\s+" 4)
+              u (user db uid) serial (get-in u [:cms-vsam addr])
+              m (get-in u [:disks addr]) vol (get-in db [:volumes serial])]
+          (ensure! (and serial (:vsam vol) (= serial (:volume m)) (= [uid addr] (:source m))
+                        (= "RW" (:mode m))) "Private CMS VSAM device required")
+          (with-open [v (dasd/mount (:path vol))]
+            (ensure! (= serial (:serial (dasd/label v))) "VSAM volume mismatch")
+            (let [entries (vsam/listcat v)
+                  cat (:name (first (filter #(= :CATALOG (:org %)) entries)))]
+              (ensure! cat "Missing catalog")
+              (cond
+                (and (= action "LISTCAT") (nil? name))
+                (mapv #(str serial " " (clojure.core/name (:org %)) " " (:name %) " " (:catalog %)) entries)
+                (and (= action "DEFINE") (re-find #"^(CLUSTER|AIX|ALTERNATEINDEX|PATH) " (or name "")))
+                (vsam/catalog-command {:system :vse :volumes {serial v} :default-volume serial} {}
+                  (str "DEFINE " name (when (and (s/starts-with? name "CLUSTER ") (not (s/includes? name "CATALOG("))) (str " CATALOG(" cat ")"))))
+                (and (= action "DEFINE") (re-matches #"[A-Z][A-Z0-9.]{0,43}" (or name "")))
+                (vsam/define! v {:name name :catalog cat :org :KSDS :keys [4 0] :average 40 :max 80})
+                :else (ensure! false "VSAM vdev LISTCAT | DEFINE cluster"))))))
       (and (= op "ISPF") (= :cms (:system (session cp tok)))) (do (ensure! (nil? arg) "ISPF") (cms-ispf! cp tok))
       (and (= op "CICS") (= :cms (:system (session cp tok)))) (cms-cics! cp tok line)
       (= :mvs (:system (session cp tok)))
@@ -1992,6 +2028,24 @@
                   (when-not compile? (ensure! (nil? (library [dest out])) "PANEL exists"))
                   (save dest out data)
                   (str dest " " out)))))))
+      (and (= :vse (:system (session cp tok))) (#{"REXXC" "RXRUN"} op))
+      (locking cp
+        (let [uid (:uid (session cp tok)) id (name! (s/upper-case (or arg "")))
+              db @(:state cp) u (user db uid) lib (:c-library u) storage (:storage u)
+              key [id "RXIMAGE"]]
+          (if (= op "REXXC")
+            (let [src (ensure! (get lib [id "EXEC"]) "Missing EXEC")
+                  image (vrx/compile-member src (fn [_ n] (get lib [n "EXEC"])) storage)]
+              (commit! cp (assoc-in db [:users uid :c-library key] image)) :ok)
+            (let [r (vrx/run-image (ensure! (get lib key) "Compile first") args uid {} storage)]
+              {:rc (:rc r) :output (:spool r)}))))
+      (and (= :vse (:system (session cp tok))) (#{"EXEC" "REXX"} op))
+      (locking cp
+        (let [uid (:uid (session cp tok))
+              text (get-in @(:state cp) [:users uid :c-library [(s/upper-case (or arg "")) "EXEC"]])]
+          (ensure! text "Missing VSE EXEC member. Use CEXEC or submit a REXX job from CMS.")
+          (let [result (vrx/run text args uid {})]
+            {:rc (:rc result) :output (:spool result)})))
       (and (= :vse (:system (session cp tok))) (#{"CC" "CRUN" "CSOURCE" "CEXEC" "CLIST"} op))
       (locking cp
         (let [uid (:uid (session cp tok)) id (name! (s/upper-case (or arg "")))
@@ -2323,7 +2377,9 @@
              verb "COMMAND")]
     (try
       (ensure! (not (get-in @(:live cp) [tok :disconnected?])) "Console disconnected")
-      (let [result (route! cp tok line)
+      (let [result (if (and (esa390.sql.Sql/active) (= uid (.user (esa390.sql.Sql/current))))
+                     (route! cp tok line)
+                     (with-open [scope (esa390.sql.Sql/enter uid)] (route! cp tok line)))
             rc (when (map? result) (:rc result))]
         (when (or (number? rc) (#{"WRITE" "ERASE" "SUBMIT" "MSG" "SMSG" "ADMIN" "INSTALL"} op))
           (log/record! cp uid (if (and (number? rc) (>= rc 8)) "ERROR" "INFO")
@@ -2564,7 +2620,12 @@
       (fn [name mode data]
         (locking cp
           (let [me (session cp tok) binary? (s/includes? mode "b")]
-            (if (= name "TAPE181")
+            (if-let [binding (when (s/starts-with? name "DD:")
+                               (let [id (get-in me [:cms-options :dd (subs name 3)])]
+                                 (when (and id (s/starts-with? id "VSAM:")) id)))]
+              (do (ensure! (and (not binary?) (not (cd/writable? mode))) "VSAM text input only")
+                  (cd/raw (vsam-input cp tok binding)))
+              (if (= name "TAPE181")
               (do (ensure! (not (cd/writable? mode)) "Tape is read-only")
                   (let [[next _ bytes] (het/read-file (:tape me))]
                     (swap! (:live cp) assoc-in [tok :tape] next)
@@ -2589,7 +2650,7 @@
                   :else (let [value (cms-command cp tok (str "TYPE " id))]
                           (if (and binary? (s/starts-with? value "ESABIN1 "))
                             (.decode (java.util.Base64/getDecoder) (subs value 8))
-                            (cd/raw value)))))))))})))
+                            (cd/raw value))))))))))})))
 
 
 (defn- ^{:static true :edit "2026-12-27"} svc-command

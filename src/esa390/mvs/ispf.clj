@@ -529,7 +529,9 @@
                                 rx/*io* (merge rx/*io* {:initial-env "MVS" :tcpip-enabled true :default-env "COMMAND" :panel-io show! :route-command host
                                                        :execio #(dd-operation context %1 %2)
                                                        :userid (:uid ctx) :source-id (str "MVS EXEC " id)})]
-                        (let [invoke (bound-fn [text] (script/execute :rexx text (if args [args] []) run))
+                        (let [invoke (bound-fn [text]
+                                       (with-open [scope (esa390.sql.Sql/enter (str (:guest ctx) "/" (:uid ctx)))]
+                                         (script/execute :rexx text (if args [args] []) run)))
                               r (if compiled?
                                   (let [out (atom [])
                                         ;; Preserve the signed REXX code independently of the
@@ -565,4 +567,6 @@
                 ("ISPF" "ISPEXEC") (if-let [[_ name] (re-matches #"DISPLAY\s+PANEL\(([A-Z0-9@$#]+)\)" (s/upper-case (s/trim command)))]
                                     (member-panel ctx name vars) (throw (ex-info "DISPLAY PANEL(name)" {})))
                 (cmd/unknown "TSO environment" env #{}))))]
-    (dispatch line)))
+    (let [ctx (context)]
+      (with-open [scope (esa390.sql.Sql/enter (str (:guest ctx) "/" (:uid ctx)))]
+        (dispatch line)))))

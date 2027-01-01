@@ -1,0 +1,5 @@
+CREATE DATABASE esalab;
+USE esalab;
+CREATE TABLE demo(id INT PRIMARY KEY, amount INT NOT NULL) ENGINE=InnoDB;
+INSERT INTO demo VALUES (1,42);
+SELECT DATABASE(), VERSION(), 'quoted;semicolon';

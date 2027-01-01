@@ -8,7 +8,7 @@
         :url "https://github.com/hglabplh-tech/ESA-390"
         :connection "scm:git:https://github.com/hglabplh-tech/ESA-390.git"}
 
-  :dependencies [[org.clojure/clojure "1.11.1"]]
+  :dependencies [[org.clojure/clojure "1.11.1"] [org.mariadb.jdbc/mariadb-java-client "3.5.7"]]
   :source-paths ["src" "CICS/src"]
   :resource-paths ["runtime/cpp/jcpp-1.4.14.jar" "runtime/cpp/slf4j-api-1.7.36.jar" "runtime/cpp/slf4j-nop-1.7.36.jar" "runtime/http/kwik-0.13.jar" "CMS" "native" "examples" "CICS" "VSE" "MVS"]
   :test-paths ["test" "CICS/test"]

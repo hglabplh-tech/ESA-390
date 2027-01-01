@@ -1,5 +1,7 @@
 # ESA/390 0.83.7 command reference
 
+[Access lab for this maintenance build](ACCESS-LAB.md) covers VSE REXXC and RXRUN, VSAMIO, alternate keys, CMS FILEDEF VSAM and transaction examples on CMS, MVS and DOS/VSE.
+
 [0.83.8 Scheme 48 trust](SCHEME48-TRUST.md) covers GRANT userid HOST SCHEME48, REVOKE userid HOST SCHEME48 and QUERY HOST SCHEME48 userid. These use host interpreter privileges independently of transfer grants.
 
 [0.83.7 installation](README-0.83.7.md) · [0.83.6 changes](README-0.83.6.md) · [C90 and assembler](C90-837.md) · [Scheme 48](SCHEME48-837.md)

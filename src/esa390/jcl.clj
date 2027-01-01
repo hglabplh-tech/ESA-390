@@ -135,12 +135,16 @@
                                                  len (assoc :lrecl len)
                                                  full (assoc :track (num start) :tracks (num size))))
                                 nil steps))
-              "EXEC" (if-let [[_ target] (re-matches #"LNKEDT(?:,PHASE=([A-Z0-9@$#]{1,8}))?" arg)]
+              "EXEC" (if-let [[_ tool member parms] (re-matches #"(REXX|REXXC|RXRUN)=([A-Z0-9@$#]{1,8})(?:,PARM='([^']*)')?" arg)]
+                       (recur (next rows) units {} nil
+                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm tool
+                                           :member member :parms parms :files files}))
+                       (if-let [[_ target] (re-matches #"LNKEDT(?:,PHASE=([A-Z0-9@$#]{1,8}))?" arg)]
                        (do (check (empty? files) "Unexpected file bindings on LNKEDT" line)
                            (recur (next rows) units {} nil
                                   (conj steps {:step (str "STEP" (inc (count steps))) :pgm "LNKEDT"
                                                :link true :phase target})))
-                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC|PLI|FORTVS|COBOL|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
+                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC|PLI|FORTVS|COBOL|CICSPLI|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
                        (do (check (or (= language "ASSEMBLY") (and (nil? phase) (nil? cics))) "Use CC followed by LNKEDT" line)
                            (check (empty? files) "Unexpected file bindings on compile step" line)
                            (recur (next rows) units {} nil
@@ -149,7 +153,7 @@
                        (let [[_ pgm] (re-matches #"(?:PGM=)?([A-Z0-9@$#]+)(?:,SIZE=AUTO)?" arg)]
                        (check pgm "Bad EXEC" line)
                        (recur (next rows) units {} nil
-                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (do (check (not (files "SYSIN")) "Duplicate SYSIN binding" line) (assoc files "SYSIN" {:data data})) files)})))))
+                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (do (check (not (files "SYSIN")) "Duplicate SYSIN binding" line) (assoc files "SYSIN" {:data data})) files)}))))))
               (throw (ex-info "Unsupported VSE card" {:card line})))))))))
 
 

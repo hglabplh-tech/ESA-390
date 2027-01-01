@@ -1,0 +1,19 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. ACCESSB.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT IN-FILE ASSIGN TO F
+               ORGANIZATION IS SEQUENTIAL.
+       DATA DIVISION.
+       FILE SECTION.
+       FD IN-FILE.
+       01 IN-REC PIC X(11).
+       PROCEDURE DIVISION.
+       MAIN.
+           OPEN INPUT IN-FILE.
+           READ IN-FILE AT END GO TO DONE.
+           DISPLAY IN-REC.
+       DONE.
+           CLOSE IN-FILE.
+           STOP RUN.

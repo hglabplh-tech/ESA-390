@@ -1,0 +1,21 @@
+/* REXX - DEMO is a DLBL in the VSE job. */
+parse arg who
+say 'HELLO' who
+row.1 = '0001FIRST'
+'VSAMIO WRITE FILENAME DEMO STEM ROW. OPEN_UPDATE'
+if rc <> 0 then signal failed
+'VSAMIO READ FILENAME DEMO STARTKEY 0001 STEM ROW.'
+if rc <> 0 then signal failed
+say row.1
+row.1 = '0001SECOND'
+'VSAMIO UPDATE FILENAME DEMO STEM ROW.'
+if rc <> 0 then signal failed
+'VSAMIO READ FILENAME DEMO STARTKEY 0001 STEM ROW.'
+if rc <> 0 then signal failed
+say row.1
+'VSAMIO DELETE FILENAME DEMO STARTKEY 0001 CLOSE'
+if rc <> 0 then signal failed
+exit 0
+failed:
+say 'VSAMIO RC' rc
+exit 8

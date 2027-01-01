@@ -25,7 +25,9 @@
   [host token device ccw]
   (locking host
     (require! (not (:busy (get @(:live host) token))))
-    (let [spec (get (cp/command! host token "QUERY DISK") device)
+    (let [;; A channel addresses a CP device even without a CMS file mode.
+          spec (get (cp/command! host token "CP QUERY DISK") device)
+          _ (require! (and spec (pos? (:length spec))))
           read #(cp/peek-memory host token %1 %2)]
       (loop [pc ccw ext nil loc nil calls []]
         (require! (and (< (count calls) 256) (zero? (mod pc 8))))

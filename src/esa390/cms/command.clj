@@ -13,7 +13,7 @@
 
 
 (def native
-  (cmd/words "ISPF CICS COBOL COBOL72 FCOBOL FORTVS FORTRAN FORT77 PLI PL1 PLILINK CC CLINK CRUN LOGINPANEL CD DISK PWD COPY COPYFILE ICONV REN RENAME STATE DELETE TYPE ERASE WRITE ACCESS RELEASE CMSFORMAT FILELIST EXECLOAD EXECDROP EXECLIST NOTE TAPE LISTFILE LISTFILES LIST FILE FLVIEW PANELC PANELD X XEDIT EXEC EXEC2 REXXC REXX LOAD LOADMOD MODUL MODULE GENMOD ASSEMBLE START RUN SUBMIT RECEIVE"))
+  (cmd/words "VSAM ISPF CICS COBOL COBOL72 FCOBOL FORTVS FORTRAN FORT77 PLI PL1 PLILINK CC CLINK CRUN LOGINPANEL CD DISK PWD COPY COPYFILE ICONV REN RENAME STATE DELETE TYPE ERASE WRITE ACCESS RELEASE CMSFORMAT FILELIST EXECLOAD EXECDROP EXECLIST NOTE TAPE LISTFILE LISTFILES LIST FILE FLVIEW PANELC PANELD X XEDIT EXEC EXEC2 REXXC REXX LOAD LOADMOD MODUL MODULE GENMOD ASSEMBLE START RUN SUBMIT RECEIVE"))
 
 
 (def spool (cmd/words "PRINT PUNCH SPOOL READ HOLD FREE PURGE TRANSFER DRAIN"))
@@ -214,8 +214,12 @@
             (do (if (= a "*") (change! assoc :dd {}) (change! update :dd dissoc a)) :ok)
             (nil? more) (get-in state [:dd a])
             :else (let [[kind spec] (cmd/split-line more)]
-                    (check (and (re-matches #"[A-Z0-9@$#]{1,8}" a) (= kind "DISK")) "FILEDEF dd DISK name type mode")
-                    (change! assoc-in [:dd a] (id (s/split (or spec "") #"\s+") (:current-mode me "A"))) :ok))
+                    (check (re-matches #"[A-Z0-9@$#]{1,8}" a) "Invalid DD")
+                    (if (= kind "VSAM")
+                      (do (check (re-matches #"[0-9A-F]{3} [A-Z0-9@$#.-]{1,44}" (or spec "")) "FILEDEF dd VSAM vdev cluster")
+                          (change! assoc-in [:dd a] (str "VSAM:" spec)))
+                      (do (check (= kind "DISK") "FILEDEF dd DISK name type mode")
+                          (change! assoc-in [:dd a] (id (s/split (or spec "") #"\s+") (:current-mode me "A"))))) :ok))
       "LISTIO" (:dd state {})
       "GLOBAL" (if tail (do (change! assoc-in [:global a] more) :ok) (:global state {}))
       "GLOBALV" (let [[name value] (s/split (or (second (cmd/split-line tail)) "") #"\s+" 2)

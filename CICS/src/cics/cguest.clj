@@ -14,6 +14,7 @@
         pairs (mapv (fn [[_ k v]] [(s/upper-case k) v]) (re-seq pattern raw))
         opts (into {} pairs)
         verb (-> raw (s/replace pattern " ") s/trim s/upper-case (s/replace #"\s+" " "))
+        verb (case verb "COMMIT" "SYNCPOINT" "ROLLBACK" "SYNCPOINT ROLLBACK" verb)
         resp (opts "RESP") data (or (opts "FROM") (opts "INTO")) key (opts "RIDFLD")
         n (or (parse-long (or (opts "LENGTH") "0")) -1)
         id (count @sites)]
@@ -39,7 +40,7 @@
                                     (s/replace (s/upper-case v) "\"" "'"))
                                 (throw (ex-info "Unsupported CICS option" {:name k}))) ")"))
             call (str "cics_call(" id "," (or data 0) "," n "," (or key 0) "," (if (opts "INTO") 1 0) ")")]
-        (swap! sites conj {:length n :key? (boolean key) :input? (boolean (opts "INTO")) :send? send?
+        (swap! sites conj {:verb verb :length n :key? (boolean key) :input? (boolean (opts "INTO")) :send? send?
                            :code (when-not send? (str "CG" id " EXEC CICS " verb " " (s/join " " args)
                                                       " NOHANDLE END-EXEC\n SVC 253"))})
         (if resp (str resp " = " call ";") (str "{int cg_status=" call "; if(cg_status) exit(cg_status);}"))))))
@@ -105,7 +106,8 @@
 (defn ^{:static true :edit "2026-12-21"} execute-sites
   "Run one translated guest in a fresh assembler service context."
   [sites tx runner]
-  (let [program (image sites tx) state (atom (boot program tx)) out (atom [])
+  (with-open [sql (esa390.sql.Sql/task)]
+   (let [program (image sites tx) state (atom (boot program tx)) out (atom [])
         emit (fn [line] (check (< (count @out) 4000) "CICS output limit") (swap! out conj line))
         {:keys [CGBUF CGKEY]} (:symbols program)
         service (fn [i data key]
@@ -119,6 +121,8 @@
                             end (reset! state (resume program cpu (keyword (str "CG" i))))
                             rc (cc/reg end 15)]
                         (check (:boundary end) (str "CICS task stopped RC " rc))
+                        (when (and (zero? rc) (s/starts-with? (get-in sites [i :verb] "") "SYNC"))
+                          (.sync sql (not (s/ends-with? (get-in sites [i :verb]) "ROLLBACK"))))
                         (when (and input? (zero? rc))
                           (let [raw (byte-array (map unchecked-byte (cc/read-b end CGBUF length)))]
                             (System/arraycopy (.getBytes (String. raw "Cp037") (esa390.CodePage/cText)) 0 data 0 length)))
@@ -127,7 +131,9 @@
     (let [rc (runner emit service)
           end (resume program @state (if (zero? rc) :CGDONE :ABORT))]
       (check (:halted? end) "CICS task failed to terminate")
-      {:rc (if (zero? rc) (cc/reg end 15) rc) :spool @out})))
+      (let [status (if (zero? rc) (cc/reg end 15) rc)]
+        (.sync sql (zero? status))
+        {:rc status :spool @out})))))
 
 
 (defn ^{:static true :edit "2026-12-21"} -main

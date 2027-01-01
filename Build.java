@@ -86,12 +86,13 @@ class Build {
         Manifest manifest=new Manifest();
         var attrs=manifest.getMainAttributes();
         attrs.putValue("Manifest-Version","1.0");
-        attrs.putValue("Class-Path","runtime/cpp/jcpp-1.4.14.jar runtime/cpp/slf4j-api-1.7.36.jar runtime/cpp/slf4j-nop-1.7.36.jar runtime/http/agent15-4.0.jar runtime/http/flupke-0.9.6.jar runtime/http/hkdf-2.0.0.jar runtime/http/io.whitfin.siphash-2.0.1.jar runtime/http/kwik-0.13.jar runtime/http/qpack-2.1.jar");
+        attrs.putValue("Class-Path","runtime/jdbc/mariadb-java-client-3.5.7.jar runtime/cpp/jcpp-1.4.14.jar runtime/cpp/slf4j-api-1.7.36.jar runtime/cpp/slf4j-nop-1.7.36.jar runtime/http/agent15-4.0.jar runtime/http/flupke-0.9.6.jar runtime/http/hkdf-2.0.0.jar runtime/http/io.whitfin.siphash-2.0.1.jar runtime/http/kwik-0.13.jar runtime/http/qpack-2.1.jar");
         attrs.putValue("Main-Class","esa390.es9000");
         attrs.putValue("Implementation-Version",setting("defproject esa390"));
         attrs.putValue("Implementation-Title","ESA 390");
         attrs.putValue("Implementation-Vendor","Harald Glab-Plhak");
         Files.createDirectories(jar.getParent().resolve("runtime/http"));
+        Files.createDirectories(jar.getParent().resolve("runtime/jdbc"));
         Files.createDirectories(jar.getParent().resolve("runtime/cpp"));
         for(String dep:attrs.getValue("Class-Path").split(" "))
             Files.copy(Path.of(dep),jar.getParent().resolve(dep),StandardCopyOption.REPLACE_EXISTING);

@@ -20,7 +20,7 @@ public final class Vsam implements AutoCloseable {
         /** Variable relative records. */
         VRRDS,
         /** Linear pages. */
-        LDS
+        LDS, AIX, PATH
     }
     /**
      * Catalog attributes and record key layout.
@@ -93,7 +93,7 @@ public final class Vsam implements AutoCloseable {
      */
     private static void validate(Spec s) throws Feedback {
         check(s.average>0 && s.average<=s.max && s.max<=32748,16,"Bad RECORDSIZE");
-        if(s.org==Org.KSDS)
+        if(s.org==Org.KSDS || s.org==Org.AIX)
             check(s.keyLength>=1 && s.keyLength<=255 && s.keyOffset>=0 &&
                   s.keyOffset<=s.max-s.keyLength,16,"Bad KEYS");
         else check(s.keyLength==0 && s.keyOffset==0,16,"KEYS requires KSDS");
@@ -162,7 +162,15 @@ public final class Vsam implements AutoCloseable {
         synchronized(v) {
             validate(s);
             check(!DEFAULT.equals(s.name),16,"MASTER is reserved");
-            if(!DEFAULT.equals(s.catalog))
+            if(s.org==Org.AIX) {
+                try(Vsam base=new Vsam(v,s.catalog)) {
+                    check(base.spec.org==Org.KSDS || base.spec.org==Org.ESDS,16,"Invalid alternate base");
+                    check(s.max==base.spec.max,16,"Invalid alternate geometry");
+                    validateAlternate(s,base.scan());
+                }
+            } else if(s.org==Org.PATH) {
+                check(readHeader(v,s.catalog).spec.org==Org.AIX,16,"Expected alternate index");
+            } else if(!DEFAULT.equals(s.catalog))
                 check(readHeader(v,s.catalog).spec.org==Org.CATALOG,8,"Unknown catalog");
             int w=Math.max(128,s.max+12);
             byte[] hdr=header(s,UUID.randomUUID(),w);
@@ -179,7 +187,7 @@ public final class Vsam implements AutoCloseable {
      */
     public static void drop(Volume v,String name) throws IOException {
         synchronized(v) {
-            if(readHeader(v,name).spec.org==Org.CATALOG)
+            readHeader(v,name);
                 for(Spec s:list(v)) check(!s.catalog.equals(name),16,"Catalog not empty");
             v.delete(name);
         }
@@ -195,7 +203,7 @@ public final class Vsam implements AutoCloseable {
         synchronized(v) {
             Header h=readHeader(v,name);
             spec=h.spec; generation=h.id; width=v.info(name).lrecl();
-            check(spec.org!=Org.CATALOG,16,"Cannot open a catalog for data");
+            check(spec.org!=Org.CATALOG && spec.org!=Org.AIX && spec.org!=Org.PATH,16,"Cannot open a catalog for data");
         }
     }
     /**
@@ -247,12 +255,30 @@ public final class Vsam implements AutoCloseable {
         }
         return rows;
     }
+    /** Rebuild unique key projections before publishing any base change. */
+    private static void validateAlternate(Spec a, Collection<Row> rows) throws Feedback {
+        Set<byte[]> keys=new TreeSet<>(Arrays::compareUnsigned);
+        int end=a.keyOffset+a.keyLength;
+        for(Row row:rows) {
+            check(row.data.length>=end,16,"Record shorter than alternate key");
+            check(keys.add(Arrays.copyOfRange(row.data,a.keyOffset,end)),12,"Duplicate alternate key");
+        }
+    }
+
+    /** Empty a cluster only on an explicit OPEN_WRITE. */
+    public void clear() throws IOException {
+        synchronized(v) {var rows=load(); rows.clear(); save(rows); rewind();}
+    }
+
     /**
      * Persist the revised entries in the backing volume.
      * @param rows records indexed by encoded access key
      * @throws IOException if the backing operation fails or the stored data is invalid
      */
     private void save(NavigableMap<byte[],Row> rows) throws IOException {
+        if(spec.org==Org.KSDS || spec.org==Org.ESDS)
+            for(Spec a:list(v)) if(a.org==Org.AIX && a.catalog.equals(spec.name))
+                validateAlternate(a,rows.values());
         List<byte[]> out=new ArrayList<>();
         out.add(header(spec,generation,width));
         for(Row r:rows.values()) out.add(ByteBuffer.allocate(width).putLong(r.address)

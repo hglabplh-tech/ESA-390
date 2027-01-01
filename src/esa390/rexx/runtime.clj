@@ -1,7 +1,7 @@
 ;; runtime.clj — REXX control flow and ADDRESS.
 ;; MAINTENANCE.md
 (ns esa390.rexx.runtime
-  (:require [esa390.rexx.conditions :as traps] [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
+  (:require [esa390.jdbc :as jdbc] [esa390.rexx.conditions :as traps] [esa390.graphics :as graphics] [esa390.rexx.panel :as panel] [clojure.string :as s] [esa390.rexx.parse :as p] [esa390.rexx.expression :as e]
             [esa390.rexx.files :as files] [esa390.cc :as cc] [esa390.svc :as svc]
             [esa390.interpreter :as vm] [esa390.tcpip :as tcp]))
 
@@ -87,7 +87,19 @@
         line (or body line)
         result (try
                  (when (and explicit (or stem dest)) (throw (ex-info "Choose WITH OUTPUT or PIPE STEM, not both" {})))
-                 (cond (= env "RXENV") {:rc (if-let [control (:environment-control ctx)] (control line) 12)}
+                 (cond (and (= "VSE" (:initial-env ctx)) (#{"VSE" "COMMAND" "JCL"} env)
+                            (re-find #"(?i)^VSAMIO\s" line))
+                       ((:vsam-command ctx) line vars)
+                       (and (= "VSE" (:initial-env ctx)) (#{"VSE" "COMMAND"} env))
+                       (if (re-find #"(?i)^EXECIO\s" line)
+                         {:rc ((:execio ctx) ctx line)} ((:route-command ctx) env line vars))
+                       (and (:vsam-command ctx) (not= "VSE" (:initial-env ctx))
+                            (or (= env "VSAM")
+                                (and (#{"CMS" "COMMAND"} env) (re-find #"(?i)^VSAMIO\s" line))))
+                       ((:vsam-command ctx) (if (and (= env "VSAM") (re-find #"^(READ|WRITE|UPDATE|DELETE)\s" line))
+                                              (str "VSAMIO " line) line) vars)
+                       (#{"DSNREXX" "SQL" "DB2"} env) (jdbc/rexx! vars line)
+                       (= env "RXENV") {:rc (if-let [control (:environment-control ctx)] (control line) 12)}
                        (= env "HOST")
                        (if-let [host (:host-command ctx)]
                          (let [name (when dest (return-stem dest))

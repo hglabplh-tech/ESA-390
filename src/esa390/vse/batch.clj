@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.vse.batch
   "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
-  (:require [esa390.pli :as pli] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+  (:require [esa390.vse.rexx :as vrx] [esa390.pli :as pli] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
             [clojure.string :as s]))
 
@@ -76,6 +76,25 @@
                    :devices (merge {address serial "DISK" serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
+                          (and (#{"REXXC" "RXRUN" "REXX"} pgm) (:member step))
+                          (let [id (:member step) storage (:storage spec) uid (:submitter spec)
+                                text (when-not (= pgm "RXRUN") (read-phase id "EXEC"))
+                                key [id "RXIMAGE"]]
+                            (case pgm
+                              "REXXC"
+                              (do (check (empty? (:files step)) "No DLBL on REXXC")
+                                  (swap! members assoc key (vrx/compile-member text (fn [_ n] (read-phase n "EXEC")) storage))
+                                  {:pgm pgm :rc 0 :spool [(str "LINKED " id)]})
+                              "RXRUN"
+                              (let [image (check (@members key) "Missing compiled REXX member")
+                                    run #(vrx/run-image image (:parms step) uid (:files %) storage)]
+                                (jcl/step! (assoc-in env [:programs pgm] run) step))
+                              (let [run #(vrx/run text (:parms step) uid (:files %))
+                                    r (jcl/step! (assoc-in env [:programs pgm] run) step)]
+                                (when (and (zero? (:rc r)) (not (contains? @members [id "EXEC"])))
+                                  (swap! members assoc [id "EXEC"] text))
+                                r)))
+
                           (#{"COBOL" "FORTVS"} pgm)
                           (let [deck (if (= "FORTVS" pgm) (bl/fortran (read-phase compile "FORTRAN"))
                                          (bl/compile-cobol (read-phase compile "COBOL") #(read-phase % "COPY")))]
@@ -89,7 +108,7 @@
                           (and link (seq @decks))
                           (let [entry @first-deck target (or phase entry)]
                             (check (and (empty? @objects) (not (builtin target)) (not (jcl/programs target))
-                                        (not (#{"IDCAMS" "ASSEMBLY" "CC" "PLI" "FORTVS" "CICSF77" "CICSCBL" "COBOL" "CICS" "LNKEDT"} target))
+                                        (not (#{"IDCAMS" "ASSEMBLY" "CC" "PLI" "FORTVS" "CICSPLI" "CICSF77" "CICSCBL" "COBOL" "CICS" "LNKEDT"} target))
                                         (not (get-in spec [:cics :programs target]))
                                         (not (some #{target} (vals (get-in spec [:cics :transactions])))))
                                    "Invalid language link target")
@@ -101,6 +120,9 @@
                             (reset! first-deck nil) (reset! decks {})
                             {:pgm pgm :rc 0 :spool [(str "INSTALLED " target)]})
 
+                          (= "CICSPLI" pgm)
+                          (do (check (get-in spec [:cics :owner]) "Install CICS first")
+                              (assoc (lang/execute-pli (read-phase compile "PLI")) :pgm pgm))
                           (= "CICSF77" pgm)
                           (do (check (get-in spec [:cics :owner]) "Install CICS first")
                               (assoc (lang/execute-fortran (read-phase compile "FORTRAN")) :pgm pgm))
@@ -140,7 +162,7 @@
                           (let [phase (or phase (ffirst @objects))]
                             (check phase "LNKEDT requires object decks")
                             (check (not (or (builtin phase) (jcl/programs phase)
-                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC" "PLI" "FORTVS" "CICSF77" "CICSCBL" "COBOL"} phase))) "Reserved phase name")
+                                            (#{"IDCAMS" "ASSEMBLY" "LNKEDT" "CC" "PLI" "FORTVS" "CICSPLI" "CICSF77" "CICSCBL" "COBOL"} phase))) "Reserved phase name")
                             (check (not (get-in spec [:cics :programs phase])) "Name belongs to a CICS C program")
                             (when-not cics
                               (check (not (some #{phase} (vals (get-in spec [:cics :transactions]))))
@@ -172,7 +194,7 @@
                                                      (sup/phase (or (:image installed) (read-phase pgm)) (:storage spec) (:c-execs installed)))))
                                        step))))
               rc (reduce (fn [highest step]
-                           (let [{:keys [rc pgm spool written]} (perform step)]
+                           (let [{:keys [rc pgm spool written]} (with-open [scope (esa390.sql.Sql/enter (when (esa390.sql.Sql/active) (.user (esa390.sql.Sql/current))))] (perform step))]
                              (swap! log conj (str (:step step) " " pgm " RC=" rc (when written (str " RECORDS=" written))))
                              (swap! log into (map s/trimr spool))
                              (if (>= rc 8) (reduced rc) (max highest rc)))) 0 steps)

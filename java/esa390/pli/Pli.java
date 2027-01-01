@@ -422,7 +422,7 @@ public final class Pli {
     boolean valid =
         switch (name) {
           case "RXREGISTER" -> n == 4 || n == 5;
-          case "WEBREQ", "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
+          case "CICSSYNC", "SQLRUN", "SQLGET", "WEBREQ", "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
                   "PANELVALUE",
                   "PANELNAME",
                   "PANELGET",
@@ -435,7 +435,7 @@ public final class Pli {
                   "FIXED",
                   "TRUNCATE" ->
               n == 1;
-          case "LSTPUT", "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
+          case "SQLBIND", "LSTPUT", "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
           case "DECIMAL", "DEC", "BIN", "BINARY" -> n >= 1 && n <= 3;
           case "RXWORD", "RXCMD", "RXNAME", "PANELCOUNT", "PANELAID", "PANELRC", "HEAPUSED", "HEAPFREE", "NULL", "PI" -> n == 0;
           case "SUBSTR", "INDEX" -> n == 2 || n == 3;
@@ -558,6 +558,7 @@ public final class Pli {
    * @param objectOnly allow unresolved external declarations
    */
   public Pli(String source, boolean objectOnly) {
+    source=esa390.sql.Embedded.translate(source,"PLI");
     check(source.length() <= 65536, "source too long");
     Matcher m = TOKEN.matcher(source);
     for (int i = 0; i < source.length(); ) {
@@ -2552,6 +2553,10 @@ public final class Pli {
       return Integer.parseInt(f.vm.device.invoke("rxenv", "RXENV", str(a[0]))[0]);
     if (name.equals("RXCMD") || name.equals("RXNAME"))
       return f.vm.device.invoke(name.equals("RXCMD") ? "rxcmd" : "rxname", "RXENV", "")[0];
+    if (name.equals("CICSSYNC")) return f.vm.device.cics(integer(a[0]),new byte[0],new byte[0]);
+    if (name.equals("SQLRUN")) return esa390.sql.Sql.current().run(str(a[0]));
+    if (name.equals("SQLBIND")) {esa390.sql.Sql.current().bind(str(a[0]),str(a[1]).stripTrailing());return 0;}
+    if (name.equals("SQLGET")) return esa390.sql.Sql.current().get(str(a[0]));
     if (name.equals("LSTPUT"))
       return Integer.parseInt(f.vm.device.invoke("lstput", "LIST", str(a[0]) + (char)0 + str(a[1]))[0]);
     if (name.equals("LSTOPEN")) return Integer.parseInt(f.vm.device.invoke("lstopen", "LIST", str(a[0]))[0]);

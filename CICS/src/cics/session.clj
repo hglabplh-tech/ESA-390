@@ -109,7 +109,7 @@
           (when (>= depth 32) (throw (ex-info "Immediate chain exceeds 32 tasks" {:next id})))
           (let [member (cp/cics-directory! cp tok "START" id nil)
                 _ (swap! m update :transaction dissoc :pending)
-                result (run-member! cp tok (regions user) id comm member)
+                result (with-open [scope (esa390.sql.Sql/enter user)] (run-member! cp tok (regions user) id comm member))
                 target (:next result)]
             (if (and target (:immediate? result))
               (recur target (:commarea result) (inc depth))

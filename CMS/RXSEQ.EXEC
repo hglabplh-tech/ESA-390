@@ -1,0 +1,5 @@
+/* REXX */
+'EXECIO * DISKR INPUT (STEM L. FINIS'
+if rc <> 0 then exit 8
+say strip(l.1)
+exit 0

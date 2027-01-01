@@ -1,5 +1,7 @@
 # ESA/390 0.83.8 — Guest I/O, host clocks and Scheme 48 administration
 
+[Access lab for this maintenance build](ACCESS-LAB.md) covers VSE REXXC and RXRUN, VSAMIO, alternate keys, CMS FILEDEF VSAM and transaction examples on CMS, MVS and DOS/VSE.
+
 The cumulative package includes the Retro login panels, HostClock changes, guest libraries and live Scheme 48 authorization. The project version remains 0.83.8. The patch baseline is ESA390-0.83.8-Retro-Full.zip.
 
 ## Installation and verification

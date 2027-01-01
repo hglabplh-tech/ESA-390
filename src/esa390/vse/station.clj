@@ -23,19 +23,19 @@
 
 
 (defn ^{:static true :edit "2026-12-22"} install-vsam
-  "Provision an additional private DOS VSAM pack on an unused VSE virtual device."
+  "Provision an additional private VSAM pack on an unused CMS or VSE device."
   [db root [uid addr serial cylinders catalog :as args]]
   (let [u (get-in db [:users uid]) n (parse-long (or cylinders ""))
         path (str (io/file root (str serial ".vsam")))]
-    (check (and (= 5 (count args)) (:vse u) (= :vse (:system u))
+    (check (and (= 5 (count args)) (or (= :cms (:system u)) (and (:vse u) (= :vse (:system u))))
                 (re-matches #"[0-9A-F]{3}" (or addr "")) (not (get-in u [:disks addr]))
                 (re-matches #"[A-Z0-9]{1,6}" (or serial "")) (not (get-in db [:volumes serial]))
-                (< (count (get-in u [:vse :vsam-volumes])) 16)
+                (< (count (if (= :cms (:system u)) (:cms-vsam u) (get-in u [:vse :vsam-volumes]))) 16)
                 n (<= 1 n 1024)) "INSTALL VSAM userid address serial cylinders catalog")
     (vs/format-vse! path serial n catalog)
     (-> db (assoc-in [:volumes serial] {:kind :jcl :path path :vm-version ver/current :units 1 :vsam true})
         (assoc-in [:users uid :disks addr] {:volume serial :start 0 :length 1 :mode "RW" :source [uid addr]})
-        (assoc-in [:users uid :vse :vsam-volumes addr] serial))))
+        (assoc-in (if (= :cms (:system u)) [:users uid :cms-vsam addr] [:users uid :vse :vsam-volumes addr]) serial))))
 
 
 (defn- ^{:static true :edit "2026-12-22"} extra-volumes
@@ -96,8 +96,8 @@
         _ (check (not (get-in user [:drained :reader])) "VSE reader drained")
         [staged in] (spool/add db uid target :reader (s/split-lines text) "J" false 1)
         id (:id in)
-        result (batch/execute (assoc user :vsam-mounts (extra-volumes db target)) (get-in db [:volumes id-vol :path])
-                              (s/join "\n" (get-in staged [:spool id :lines])) phase)
+        result (with-open [scope (esa390.sql.Sql/enter uid)] (batch/execute (assoc user :submitter uid :vsam-mounts (extra-volumes db target)) (get-in db [:volumes id-vol :path])
+                              (s/join "\n" (get-in staged [:spool id :lines])) phase))
         rows (vec (take 10001 (cards (:lines result))))
         overflow (> (count rows) 10000)
         [out meta] (spool/add (update staged :spool dissoc id) target uid :reader

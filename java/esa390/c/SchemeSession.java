@@ -43,10 +43,12 @@ public final class SchemeSession implements AutoCloseable {
         new SecureRandom().nextBytes(key);
         try (ServerSocket listener=new ServerSocket(0,2,InetAddress.getByName("127.0.0.1"))) {
             listener.setSoTimeout(10000);
-            child=new ProcessBuilder(option("ESA390_S48_PYTHON","python3"),"-I","-u",
+            ProcessBuilder worker=new ProcessBuilder(option("ESA390_S48_PYTHON","python3"),"-I","-u",
                 root.resolve("scheme48/private_session.py").toString(),
                 vm.toString(),image.toString(),Integer.toString(listener.getLocalPort()))
-                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+                 .redirectError(ProcessBuilder.Redirect.INHERIT);
+            worker.environment().keySet().removeIf(k->k.startsWith("ESA390_DB_")||k.startsWith("ESA390_SQL_"));
+            child=worker.start();
             try (OutputStream pipe=child.getOutputStream()) { pipe.write(key); }
             socket=listener.accept();
             socket.setSoTimeout(10000);

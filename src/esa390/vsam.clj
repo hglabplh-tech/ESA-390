@@ -149,7 +149,7 @@
     v))
 
 
-(defn- ^{:static true :edit "2026-12-20"} catalog-command
+(defn ^{:static true :edit "2026-12-20"} catalog-command
   "Performs the catalog operation."
   [env files line]
   (let [v (select-volume env line)
@@ -157,6 +157,17 @@
         cat (param line "CATALOG")
         params (fn [x] (mapv #(nth % 1) (re-seq #"([A-Z]+)\s*\(" x)))]
     (cond
+      (re-find #"^DEFINE (?:AIX|ALTERNATEINDEX)\b" line)
+      (let [base (param line "RELATE") spec (first (filter #(= base (:name %)) (listcat v)))]
+        (check (and name spec (numbers line "KEYS") (re-find #"\bUNIQUEKEY\b" line)) "Unique AIX needs NAME RELATE KEYS UNIQUEKEY")
+        (define! v {:org :AIX :name name :catalog base :keys (numbers line "KEYS") :max (:max spec)})
+        [(str "DEFINED AIX " name)])
+      (re-find #"^DEFINE PATH\b" line)
+      (do (define! v {:org :PATH :name name :catalog (param line "PATHENTRY")}) [(str "DEFINED PATH " name)])
+      (re-find #"^BLDINDEX\b" line)
+      (let [a (param line "OUTDATASET") b (param line "INDATASET")]
+        (check (some #(and (= a (:name %)) (= b (:catalog %)) (= :AIX (:org %))) (listcat v)) "Unknown alternate")
+        [(str "ACTIVE " a)])
       (re-find #"^DEFINE (?:USERCATALOG|MASTERCATALOG|CLUSTER)\b" line)
       (let [cluster? (s/starts-with? line "DEFINE CLUSTER")
             org (cond (not cluster?) :CATALOG

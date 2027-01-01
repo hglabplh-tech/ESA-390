@@ -124,6 +124,7 @@
                                                                                254 (cd/service (cd/batch files emit true lookup namespace) cancelled?)}))))]
                   {:system :mvs :volumes volumes :default-volume serial
                    :programs (merge cobol fortran {"CC" (partial cc-job :c) "PLI" (partial cc-job :pli)
+                              "CICSPLI" (fn [{:keys [files]}] (lang/execute-pli (bl/source files "SYSIN")))
                               "CICSF77" (fn [{:keys [files]}] (lang/execute-fortran (bl/source files "SYSIN")))
                               "CICSCBL" (fn [{:keys [files]}] (lang/execute (bl/source files "SYSIN")))
                               "CICS" (fn [{:keys [files]}]
@@ -144,9 +145,10 @@
                                                    (= "LOADER" (:pgm step)))
                                              (assoc-in job [:programs (:pgm step)] (partial binary-step storage emit pending))
                                              job)))
-                                  r (if disk?
+                                  r (with-open [scope (esa390.sql.Sql/enter (when (esa390.sql.Sql/active) (.user (esa390.sql.Sql/current))))]
+                                      (if disk?
                                       (on-volume #(jcl/step! (bind % nil) step))
-                                      (jcl/step! (bind {} named-ipc) step))]
+                                      (jcl/step! (bind {} named-ipc) step)))]
                               (doseq [line (:spool r)] (emit line))
                               (dissoc r :spool))) steps)]
         {:rc (apply max (map :rc results)) :steps results}))))
@@ -171,7 +173,8 @@
     (.submit ^java.util.concurrent.ExecutorService pool
       ^Runnable (fn []
                   (let [result (try (check (not (cancelled?)) "Job cancelled")
-                                    (run-job (assoc spec :config (:config @state {}) :named-ipc generation) type source emit cancelled?)
+                                    (with-open [scope (esa390.sql.Sql/enter (get-in spec [:mvs :sender]))]
+                                      (run-job (assoc spec :config (:config @state {}) :named-ipc generation) type source emit cancelled?))
                                     (catch Exception e {:rc 16 :error (.getMessage e)}))]
                     (swap! state update-in [:jobs id]
                            #(merge % {:active false} (if (:cancel %) {:rc 16 :error "Cancelled"} result))))))

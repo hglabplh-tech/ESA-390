@@ -159,6 +159,7 @@
    (when-not (and (#{:cms :mvs :vse} target) (string? source) (<= 1 (count source) 2097152))
      (throw (ex-info "Invalid C program or target" {})))
    (cond
+     (re-find #"(?i)\bEXEC\s+SQL\b" source) (runtime-source (if (needs-cpp? source) (preprocess source (constantly nil)) source) target)
      native? (gcc-source source true target)
      (needs-cpp? source) (runtime-source (preprocess source (constantly nil)) target)
      (or (> (count source) 65536) (re-find #"\b(?:float|double|unsigned|long|short|goto|switch|do|typedef|extern|static)\b" source))

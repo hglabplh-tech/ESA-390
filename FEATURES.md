@@ -1,5 +1,7 @@
 # ESA/390 0.83.7 features
 
+[Access lab for this maintenance build](ACCESS-LAB.md) covers VSE REXXC and RXRUN, VSAMIO, alternate keys, CMS FILEDEF VSAM and transaction examples on CMS, MVS and DOS/VSE.
+
 ## 0.83.8 cumulative additions
 
 * [Host clocks and VMLOGIN](LOGIN-838.md)

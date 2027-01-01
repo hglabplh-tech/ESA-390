@@ -83,3 +83,22 @@
   "Print translated source and its call table for COBOL or FORTRAN."
   [path]
   (prn ((if (re-find #"(?i)\.(fortran|f|f77)$" path) preprocess-fortran preprocess) (slurp path))))
+
+(defn execute-pli
+  "Run PL/I SQL tasks through the same syncpoint, return and abend services as the other languages."
+  [text]
+  (let [sites (atom [])
+        code (s/replace text #"(?is)/\*.*?\*/|'(?:''|[^'])*'|\bEXEC\s+CICS\s+([^;]+);"
+               (fn [[whole body]]
+                 (if-not body whole
+                   (let [op (s/upper-case (s/trim body))]
+                     (check (re-matches #"RETURN|ABEND|COMMIT|ROLLBACK|SYNCH?POINT(?: COMMIT| ROLLBACK)?" op)
+                            "PL/I transaction supports syncpoint, return and abend")
+                     (case (cg/translate! op sites)
+                       :return "RETURN(0);" :abort "RETURN(12);"
+                       (str "SQLCODE=CICSSYNC(" (dec (count @sites)) ");"))))))
+        program (esa390.pli.Pli. code)]
+    (cg/execute-sites @sites "PLTX"
+      (fn [emit service]
+        (.run program (esa390.cdevices/device {:emit emit :cics service})
+              (reify java.util.function.BooleanSupplier (getAsBoolean [_] false)) 1048576)))))

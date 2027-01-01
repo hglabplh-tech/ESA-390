@@ -1,0 +1,23 @@
+/* REXX - Dynamic SQL on a named MariaDB connection */
+address dsnrexx
+'CONNECT LAB'
+if sqlcode <> 0 then signal failed
+stmt = 'SELECT amount FROM demo WHERE id = ?'
+'EXECSQL DECLARE C1 CURSOR FOR S1'
+'EXECSQL PREPARE S1 FROM :stmt'
+if sqlcode <> 0 then signal failed
+key = 1
+'EXECSQL OPEN C1 USING :key'
+if sqlcode <> 0 then signal failed
+'EXECSQL FETCH C1 INTO :amount'
+if sqlcode <> 0 then signal failed
+say 'AMOUNT' amount
+'EXECSQL FETCH C1 INTO :amount'
+if sqlcode <> 100 then signal failed
+'EXECSQL CLOSE C1'
+'EXECSQL COMMIT'
+'DISCONNECT'
+exit 0
+failed:
+say sqlcode sqlstate sqlerrmc
+exit 8

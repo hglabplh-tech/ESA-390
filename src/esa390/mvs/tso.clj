@@ -5,7 +5,7 @@
             [esa390.mvs.supervisor :refer [check]] [clojure.string :as s]))
 
 
-(defn- ^{:static true :edit "2026-12-20"} profile
+(defn ^{:static true :edit "2026-12-20"} profile
   "Generates a check value for the password length that can be displayed in the 3270 field."
   [id chars special]
   (check (re-matches #"[A-Z@$#][A-Z0-9@$#]{0,7}" (or id "")) "Invalid userid")
@@ -50,7 +50,7 @@
         (check (nil? extra) "Unexpected operands")
         (case op
           "HELP" "PROFILE TIME LISTUSER SUBMIT STATUS OUTPUT CANCEL PASSWORD LOGOFF | SPECIAL: ADDUSER ALTUSER DELUSER"
-          "TIME" (str (java.time.Instant/now))
+          "TIME" (esa390.GuestClock/time)
           "PROFILE" (dissoc me :credential :identity)
           "LISTUSER" (do (check (or admin (nil? a) (= a uid)) "SPECIAL required")
                          (mapv #(dissoc % :credential :identity)

@@ -1,4 +1,4 @@
-# MariaDB administration from MAIN on ESA/390 0.84.5
+# MariaDB administration from authorized CMS accounts on ESA/390 0.84.5
 
 The optional SQL administration build adds ADDRESS MARIADB to CMS REXX. The ordinary
 DSNREXX, SQL and DB2 paths retain their four-statement policy. No asynchronous queue,
@@ -143,7 +143,7 @@ DDL can cause implicit commits. This session is outside CICS synchronization.
 ## Security and practical limits
 
 Administration is off by default. Launching with admin credentials enables it for
-delegated MAIN CMS during the lifetime of that JVM. Scripts running as MAIN can use
+delegated MAIN and explicitly [authorized users](../ADMIN-GUIDE.md) during the lifetime of that JVM. Their scripts can use
 this power, including scripts loaded from disks. Only use trusted code and disks.
 Do not start a shared, untrusted teaching system with unrestricted DBA credentials.
 The optional FACILITY resource ESA.MARIADB.ADMIN requires ALTER when protected.

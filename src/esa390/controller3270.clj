@@ -211,7 +211,7 @@
   "Launch a dedicated terminal and return its frame promise, decoded screen reader and port."
   [host sock]
   (let [port (.getPort sock) keys (java.util.concurrent.ArrayBlockingQueue. 256)
-        screen (atom (t/blank)) ready (promise)]
+        screen (atom (t/blank)) ready (promise) closing (atom false) stopped (promise)]
     (SwingUtilities/invokeLater
      (fn []
        (let [title (str "ESA/390  " host "  " port)
@@ -254,7 +254,14 @@
              (windowOpened [_] (focus!))
              (windowActivated [_] (focus!))
              (windowDeiconified [_] (focus!))
-             (windowClosed [_] (.removeKeyEventDispatcher manager dispatcher) (.close sock))))
+             (windowClosed [_]
+               (.removeKeyEventDispatcher manager dispatcher)
+               ;; The polling thread owns the socket. Drain the pending reply before
+               ;; close so the controller never writes into a discarded frame.
+               (when (compare-and-set! closing false true)
+                 (daemon (fn []
+                           ;; Bound teardown even when a remote peer stops replying.
+                           (when-not (deref stopped 3000 false) (.close sock))))))))
          (.setDefaultCloseOperation frame JFrame/DISPOSE_ON_CLOSE)
          (.setContentPane frame view) (.pack frame) (.setLocationByPlatform frame true)
          (icon/install! frame) (.setVisible frame true) (focus!)
@@ -264,14 +271,16 @@
             (try
               (with-open [socket sock]
                 (let [in (DataInputStream. (.getInputStream sock)) out (DataOutputStream. (.getOutputStream sock))]
-                  (while (not (.isClosed sock))
-                    (when-let [new (exchange in out (.poll keys 100 java.util.concurrent.TimeUnit/MILLISECONDS))]
-                      (reset! screen new) (.repaint view)))))
+                  (while (not (or @closing (.isClosed sock)))
+                    (let [event (.poll keys 100 java.util.concurrent.TimeUnit/MILLISECONDS)]
+                      (when-not @closing
+                        (when-let [new (exchange in out event)]
+                          (reset! screen new) (.repaint view)))))))
               (catch Exception e
                 (when (and (.isDisplayable frame) (not (::closed (ex-data e)))) (report-failure! (str "terminal port " port) e)))
-              (finally (reset! screen (t/blank)) (.repaint view)
+              (finally (deliver stopped true) (reset! screen (t/blank)) (.repaint view)
                        (SwingUtilities/invokeLater #(.setTitle frame (str title "  DISCONNECTED"))))))))))
-    {:frame ready :screen #(deref screen) :port port}))
+    {:frame ready :screen #(deref screen) :port port :stopped stopped}))
 
 
 (defn ^{:static true :edit "2026-12-21"} client!

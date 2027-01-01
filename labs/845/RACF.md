@@ -1,5 +1,7 @@
 # Basic RACF administration for ESA/390 0.84.5
 
+See [delegation and password recovery](../../ADMIN-GUIDE.md) for MariaDB, CICS registration and VSE local profiles.
+
 Run these commands at the MAIN **CMS** prompt with the standard OPERATOR delegation.
 RACF is an emulator command prefix. A CMS EXEC can issue the same strings with ADDRESS CMS.
 Only HELP and the caller's own LISTUSER are public. Use the existing CP or TSO secure
@@ -19,7 +21,7 @@ optional input. Supply each option once and put no spaces inside parentheses.
 | Command after RACF | Purpose |
 |---|---|
 | HELP | List the command names |
-| ADDUSER id [DFLTGRP(group)] [REVOKE] | Enroll an existing CP ID or guest/TSO ID. Default SYS1 |
+| ADDUSER id [DFLTGRP(group)] [REVOKE] | Enroll an existing CP ID or guest/TSO or guest/VSE ID. Default SYS1 |
 | ALTUSER id [DFLTGRP(group)] [REVOKE or RESUME] | Change group or block/restore checked access. Previous membership remains |
 | LISTUSER [id or *] | View one profile or all profiles |
 | DELUSER id | Remove only the security profile. First resume and remove ownership and permits |
@@ -60,13 +62,13 @@ Deleting profiles or disabling a class may reopen access.
 | TCICSTRN | Four-character transaction, READ. Applies to console starts, CMS CICS START, DIAL dispatch, CECI/CECS entry and enabling CEDF |
 | ACICSPCT | EXEC CICS START target, READ at scheduling and dispatch |
 | DATASET | TSO/ISPF private volume data via the editor's disk service. READ for metadata and records, UPDATE for store, ALTER for creation and deletion |
-| FACILITY | ESA.LOGON READ for CP logon and guest AUTOLOG, ESA.TSO READ for TSO, ESA.CICS.REGISTER UPDATE for MAIN registration |
+| FACILITY | ESA.LOGON READ for CP logon and guest AUTOLOG, ESA.TSO READ for TSO, ESA.CICS.REGISTER UPDATE for registration. [Delegation](../../ADMIN-GUIDE.md) also uses ESA.CICS.REGISTER.guest UPDATE and ESA.MARIADB.ADMIN ALTER |
 
-Profiles are system-wide. HELO matches both regions. TSO identities are qualified
+Profiles are system-wide. HELO matches both regions. TSO and local VSE identities are qualified
 by guest, for example MVSG/ADMIN. DATASET names are the actual guest names, without
 an automatic user prefix. Enrolling a user creates no new login. Existing TSO SPECIAL
 commands and CP privileges remain separate. ADMIN creates guests and CICSREG registers programs.
-Unenrolled users are subject to matching UACC. MAIN can be named directly in PERMIT.
+Unenrolled users are subject to matching UACC for ordinary checks. Delegation needs explicit enrollment and an access entry. MAIN can be named directly in PERMIT.
 
 ## Worked example
 

@@ -33,6 +33,8 @@
   [m cmd]
   (let [{:keys [cp transaction tok]} @m
         manage (fn [& args] (apply cp/cics-directory! cp (:tok transaction) args))
+        _ (when-let [verb (re-find #"^(?:CEDA|CEMT)" cmd)]
+            (manage "ADMIN-CHECK" verb nil))
         cmd (-> cmd (s/replace #"\s+" " ") (s/replace #"\bTRANS\(" "TRANSACTION(")
                 (s/replace #"(TRANSACTION\([A-Z0-9]{4}\)(?: PROGRAM\([A-Z0-9@$#]{1,8}\))? )PANEL\(" "$1MAPSET(")
                 (s/replace #"(CEDA (?:DEFINE|ALTER|DELETE|VIEW) )PANEL\(" "$1MAPSET("))

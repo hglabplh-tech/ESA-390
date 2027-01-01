@@ -1,3 +1,5 @@
+[Administration, reset and delegation](ADMIN-GUIDE.md) · [SET and QUERY ZONE and CODEPAGE](ZONE.md) · [World zones](TIME-ZONES.md)
+
 [MARIA, ADDRESS MARIADB and the database utilities](guestdb-direct/README.md)
 
 # ESA/390 0.84.5
@@ -169,8 +171,10 @@ Start with `QUERY STATE`. Verify the directory before IPL. Local UPLOAD reads a 
 | `QUERY STORAGE \| QUERY DISK` | Show storage limits or assigned minidisks. |
 | `QUERY IO \| QUERY TIME` | Inspect host I/O status or time. |
 | `QUERY LANGUAGE \| QUERY EMSG \| QUERY SMSG` | Inspect language, diagnostics or special message acceptance. |
-| `QUERY CODEPAGE [LIST]` | Report the current code page or supported pages. |
-| `SET CODEPAGE page` | Save the system code page. Observe the restart indication. |
+| `QUERY ZONE [LIST [prefix]]` | Read the clock ID, offset and time, or list matching identifiers. Example `CP QUERY ZONE LIST Australia/`. |
+| `SET ZONE identifier` | MAIN or privileged operator. Immediate and persistent. Example `CP SET ZONE Europe/Dublin`. CLOCK and TIMEZONE are synonyms for ZONE on SET and QUERY. See [examples](ZONE.md). |
+| `QUERY CODEPAGE [LIST]` | Show the active and pending EBCDIC pages or list CP037, CP273, CP1047 and CP1141. |
+| `SET CODEPAGE page` | MAIN or privileged operator. Example `CP SET CODEPAGE CP1141`. Reopen the VM state to activate a changed page. |
 | `SET EMSG {ON\|OFF\|CODE\|TEXT}` | Choose the diagnostic display. |
 | `SET SMSG {ON\|OFF} \| Z SMSG {ON\|OFF}` | Enable or disable special messages. |
 | `DEFINE STORAGE size` | Reset virtual storage within the directory limit. Save work first. |

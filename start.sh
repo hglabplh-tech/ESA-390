@@ -16,5 +16,20 @@ if [ ! -s "$file" ]; then file="$name"; fi
 echo "[3/3] $file"
 file="$PWD/$file"
 . ./scheme48/auto-env.sh
-cd "$origin"
-exec java -jar "$file" "$@"
+if [ "${1:-}" = --terminal ]; then
+  cd "$origin"
+  exec java -jar "$file" "$@"
+fi
+. ./guestdb-direct/auto-env.sh
+if [ "${ESA390_LAN_TLS:-0}" = 1 ]; then
+  . ./lan/tls.sh
+  trap 'rm -f "$tls_args" "${db_tmp:-}"' EXIT
+  cd "$origin"
+  java "@$tls_args" -jar "$file" "$@"
+elif [ -n "$db_tmp" ]; then
+  cd "$origin"
+  java -jar "$file" "$@"
+else
+  cd "$origin"
+  exec java -jar "$file" "$@"
+fi

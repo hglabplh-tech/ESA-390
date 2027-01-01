@@ -226,7 +226,7 @@
   "Expand definitions, COPY and conditional assembly in a fresh compilation context."
   ([source copies library] (expand-report source copies library {}))
   ([source copies library options]
-  (let [now (or (:date-time options) (java.time.LocalDateTime/now))
+  (let [now (or (:date-time options) (java.time.LocalDateTime/now (esa390.GuestClock/clock)))
         clock (fn [pattern] (.format now (java.time.format.DateTimeFormatter/ofPattern pattern)))
         system {"&SYSDATE" (clock "MM/dd/yy") "&SYSDATC" (clock "yyyyMMdd") "&SYSTIME" (clock "HH.mm")
                 "&SYSPARM" (str (:sysparm options "")) "&SYSID" "ESA390"

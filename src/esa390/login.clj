@@ -97,7 +97,7 @@
       ("" "LOGIN" "LOGON" "LOGOFF") nil
       "HELP" "QUERY SYSTEM   QUERY TIME   QUERY USERID   LOGON"
       ("Q SYSTEM" "QUERY SYSTEM") "ES9000 VM/CP"
-      ("Q TIME" "QUERY TIME") (str (java.time.LocalTime/now))
+      ("Q TIME" "QUERY TIME") (str (java.time.LocalTime/now (esa390.GuestClock/clock)))
       ("Q USERID" "QUERY USERID") "NOT LOGGED ON"
       (if (commands/cp-line? cmd) "RC 8 AUTHENTICATION REQUIRED" "RC -3 UNKNOWN CP COMMAND"))))
 

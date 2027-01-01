@@ -64,7 +64,7 @@
             (reset! (:archive runtime) false)
             (throw (ex-info "Workers still active, backup cancelled" {})))
           (store/finish! runtime @state)
-          (finally (esa390.CodePage/close) (.close ^HostIO channel)))))))
+          (finally (esa390.GuestClock/close) (esa390.CodePage/close) (.close ^HostIO channel)))))))
 
 
 (def ^{:static true :edit "2026-12-20"} defaults
@@ -120,6 +120,8 @@
                      (update data :host-transfer #(merge {:upload-dirs {} :download-dirs {}} %))
                      data)]
           (esa390.CodePage/open (get data :codepage "037"))
+          (try (esa390.GuestClock/open (get data :clock-zone "HOST"))
+               (catch Exception e (esa390.CodePage/close) (throw e)))
           (try
             (when (or (not= (:host-transfer directory) (:host-transfer data)) (not= (:ipl-installed directory) (:ipl-installed data)))
               (store/write! file data))
@@ -130,7 +132,7 @@
               (let [host (assoc host :system-environments (atom {}) :vsam-servers (atom {}) :cics-tasks (atom {}))]
                 (td/watch! (:live host))
                 (if boot (assoc host :boot boot :sysprof (system-profile! host)) host)))
-            (catch Exception e (esa390.CodePage/close) (throw e)))))
+            (catch Exception e (esa390.GuestClock/close) (esa390.CodePage/close) (throw e)))))
       (catch Exception e (.close ch) (throw e))))))
 
 
@@ -335,7 +337,7 @@
         (do (ensure! (not-any? #(or (= u %) (s/starts-with? % (str u "/"))) (keys (get-in db [:racf :users]))) "Remove RACF profile first")
              (arity! args 1) (user db u) (ensure! (not (online cp u)) "User still online")
             (let [clean (reduce #(unlink %1 u %2) db (keys (:disks (user db u))))]
-              (commit! cp (-> clean (hp/clean-user u) (update :mvs-accounts dissoc u) (update :users dissoc u) (update :notes dissoc u)
+              (commit! cp (-> clean (hp/clean-user u) (update :mvs-accounts dissoc u) (update :vse-accounts dissoc u) (update :users dissoc u) (update :notes dissoc u)
                                 (update :spool #(into {} (remove (fn [[_ f]] (= u (:owner f))) %)))
                                 (update :users (fn [users] (into {} (for [[k spec] users :let [spec (if (:vse spec) (update-in spec [:vse :senders] disj u) spec)]]
                                    [k (if (= u (get-in spec [:spool-options :punch :to]))
@@ -766,7 +768,7 @@
                (.notifyAll cp)
                {:forced victim})
       (= cmd "QUERY NAMES") (query-names cp)
-      (= cmd "QUERY TIME") (str (java.time.Instant/now))
+      (= cmd "QUERY TIME") (esa390.GuestClock/time)
       (= cmd "QUERY USERID") (if (= route "DIRECT") actor "OPERATOR")
       :else (admin! cp cmd))))
 
@@ -1049,11 +1051,17 @@
             :maria-admin
             (fn [text vars]
               (let [me (session cp tok) db @(:state cp)]
-                (ensure! (and (= :cms (:system me)) (= "MAIN" (:uid me))
-                              (rights/main-delegated? db "MAIN") (not callback) (not macro?))
-                         "MariaDB administration requires MAIN CMS")
-                (racf/authorize! db "MAIN" "FACILITY" "ESA.MARIADB.ADMIN" "ALTER")
                 (try
+                  (try
+                    (ensure! (and (= :cms (:system me)) (not callback) (not macro?))
+                             "CMS session required")
+                    (if (= "MAIN" (:uid me))
+                      (do (ensure! (rights/main-delegated? db "MAIN") "MAIN delegation required")
+                          (racf/authorize! db "MAIN" "FACILITY" "ESA.MARIADB.ADMIN" "ALTER"))
+                      (racf/require-delegation! db (:uid me) "ESA.MARIADB.ADMIN" "ALTER"))
+                    (catch clojure.lang.ExceptionInfo _
+                      (.close maria)
+                      (throw (java.sql.SQLException. "Access denied" "42501"))))
                   (let [rows (vec (.issue maria text))]
                     (rparse/assign vars "SQLSTATE" "00000")
                     (rparse/assign vars "SQLCODE" 0)
@@ -1288,14 +1296,20 @@
         "Z" (let [flag (if (= upper "SMSG") (s/upper-case (or rest "")) (when-not rest upper))]
               (ensure! (#{"ON" "OFF"} flag) "Z SMSG ON|OFF")
               (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok)
-        "SET" (if (= upper "CODEPAGE")
+        "SET" (cond
+                (#{"CLOCK" "TIMEZONE" "ZONE"} upper)
+                (do (ensure! (or (rights/main-delegated? db uid) (rights/privileged? db uid))
+                             "CP authorization required for SET CLOCK")
+                    (let [zone (esa390.GuestClock/validate rest)]
+                      (esa390.GuestClock/change zone #(commit! cp (assoc db :clock-zone zone)))))
+                (= upper "CODEPAGE")
                 (do
                   (ensure! (or (rights/main-delegated? db uid) (rights/privileged? db uid))
                            "CP authorization required for SET CODEPAGE")
                   (let [page (esa390.CodePage/validate rest)]
                     (commit! cp (assoc db :codepage page))
                     (str "CODEPAGE CP" page (if (= page (esa390.CodePage/id)) " ACTIVE" " SAVED - RESTART REQUIRED"))))
-                (if (= upper "EMSG")
+                :else (if (= upper "EMSG")
                 (let [v (s/upper-case (or rest ""))]
                   (ensure! (#{"ON" "OFF" "CODE" "TEXT"} v) "SET EMSG ON|OFF|CODE|TEXT")
                   (reset! (:emsg me) v) :ok)
@@ -1304,6 +1318,12 @@
                 (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok))))
         "QUERY" (case upper
                   "TDISK" (td/listing me)
+                  ("CLOCK" "TIMEZONE" "ZONE")
+                  (if rest
+                    (let [[_ prefix] (re-matches #"(?i)LIST(?:\s+(\S+))?" rest)]
+                      (ensure! _ "QUERY CLOCK [LIST [prefix]]")
+                      (esa390.GuestClock/list (or prefix "")))
+                    (esa390.GuestClock/query))
                   "CODEPAGE" (if (= "LIST" (some-> rest s/upper-case))
                                (esa390.CodePage/supported)
                                (do (ensure! (nil? rest) "QUERY CODEPAGE [LIST]")
@@ -1993,6 +2013,42 @@
    :cms))
 
 
+(defn- register-cics!
+  "Publish a new registration atomically under the authenticated caller's identity."
+  [cp uid args]
+  (locking cp
+    (let [db @(:state cp)
+          [_ target tx pg group] (re-matches #"([A-Z0-9@$#]{1,8}) ([A-Z0-9]{4}) ([A-Z0-9@$#]{1,8}) ([A-Z0-9@$#]{1,8})"
+                                               (s/upper-case (or args "")))
+          guest (get-in db [:users target]) cat (:cics guest) phases (:phases guest)]
+      (racf/authorize! db uid "FACILITY" "ESA.CICS.REGISTER" "UPDATE")
+      (ensure! (and target (= target (:owner cat)) (#{:mvs :vse} (:system guest)))
+               "CICS REGISTER guest txid module group requires installed CICS")
+      (racf/authorize! db uid "TCICSTRN" "CEDA" "READ")
+      (let [resource (str "ESA.CICS.REGISTER." target)]
+        (if (= uid "MAIN")
+          (do (ensure! (and (rights/main-delegated? db uid)
+                            (case (:system guest)
+                              :mvs (= uid (get-in guest [:mvs :sender]))
+                              :vse (get-in guest [:vse :senders uid]))) "MAIN sender required")
+              (racf/authorize! db uid "FACILITY" resource "UPDATE"))
+          (racf/require-delegation! db uid resource "UPDATE")))
+      (ensure! (not (or (get-in cat [:groups group]) (get-in cat [:transactions tx])
+                        (#{"CEDF" "CECI" "CECS" "CEDA" "CEMT" "CESF" "FULL" "EXIT" "QUIT" "LIST"} tx)))
+               "Group or transaction already in use")
+      (let [next (-> cat (lib/register phases "PROGRAM" group pg nil)
+                     (lib/register phases "TRANSACTION" group tx pg)
+                     (lib/register phases "INSTALL" group nil nil))]
+        (commit! cp (assoc-in db [:users target :cics] next))
+        (str "Installed " tx " in " target)))))
+
+(defn- local-registration!
+  "Local accounts can only target their own region."
+  [cp guest uid line]
+  (let [[_ tx pg group extra] (s/split (s/upper-case (s/trim line)) #"\s+")]
+    (ensure! (and pg (nil? extra)) "CICSREG txid module [group]")
+    (register-cics! cp (str guest "/" uid) (str guest " " tx " " pg " " (or group tx)))))
+
 (defn- ^{:static true :edit "2026-12-20"} process-command!
   "Checks the active session and forwards the command to the responsible CP or guest service."
   [cp tok line]
@@ -2046,25 +2102,7 @@
                 :else (ensure! false "VSAM vdev LISTCAT | DEFINE cluster"))))))
       (and (= op "ISPF") (= :cms (:system (session cp tok)))) (do (ensure! (nil? arg) "ISPF") (cms-ispf! cp tok))
       (and (= op "CICS") (= "REGISTER" (s/upper-case (or arg ""))) (= :cms (:system (session cp tok))))
-      (locking cp
-        (let [db @(:state cp) uid (:uid (session cp tok))
-              [_ target tx pg group] (re-matches #"([A-Z0-9@$#]{1,8}) ([A-Z0-9]{4}) ([A-Z0-9@$#]{1,8}) ([A-Z0-9@$#]{1,8})"
-                                                   (s/upper-case (or args "")))
-              guest (get-in db [:users target]) cat (:cics guest) phases (:phases guest)]
-          (racf/authorize! db uid "FACILITY" "ESA.CICS.REGISTER" "UPDATE")
-          (ensure! (and (rights/main-delegated? db uid) target (= target (:owner cat))
-                        (case (:system guest)
-                          :mvs (= uid (get-in guest [:mvs :sender]))
-                          :vse (get-in guest [:vse :senders uid]) false))
-                   "CICS REGISTER guest txid module group requires authorized MAIN and installed CICS")
-          (ensure! (not (or (get-in cat [:groups group]) (get-in cat [:transactions tx])
-                            (#{"CEDF" "CECI" "CECS" "CEDA" "CEMT" "CESF" "FULL" "EXIT" "QUIT" "LIST"} tx)))
-                   "Group or transaction already in use")
-          (let [next (-> cat (lib/register phases "PROGRAM" group pg nil)
-                         (lib/register phases "TRANSACTION" group tx pg)
-                         (lib/register phases "INSTALL" group nil nil))]
-            (commit! cp (assoc-in db [:users target :cics] next))
-            (str "Installed " tx " in " target))))
+      (locking cp (register-cics! cp (:uid (session cp tok)) args))
       (and (= op "CICS") (= :cms (:system (session cp tok)))) (cms-cics! cp tok line)
       (= :mvs (:system (session cp tok)))
       (locking cp
@@ -3036,6 +3074,11 @@
     (let [uid (:uid (session cp tok)) db @(:state cp) u (user db uid)
           catalog (:cics u)
           _ (ensure! (and (#{:vse :mvs} (:system u)) (= uid (:owner catalog))) "CICS region login required")
+          _ (when (#{"PROGRAM" "TRANSACTION" "INSTALL" "DEFINE" "ALTER" "REMOVE"
+                     "CREATE" "CHANGE" "DROP" "DELETE"} op)
+              (racf/authorize! db uid "TCICSTRN" "CEDA" "READ")
+              (racf/authorize! db uid "FACILITY" "ESA.CICS.REGISTER" "UPDATE")
+              (racf/authorize! db uid "FACILITY" (str "ESA.CICS.REGISTER." uid) "UPDATE"))
           directory (:transactions catalog) entry (directory tx)
           programs (:programs catalog {}) maps (:maps catalog {}) links (:links catalog {})
           disabled (:disabled catalog #{})
@@ -3043,6 +3086,7 @@
           valid #(ensure! (re-matches #"[A-Z0-9@$#]{1,8}" (or % "")) "Invalid resource name")
           program? #(or (contains? (:active-loads catalog) %) (programs %) (= :cics (get-in u [:phases % :kind])))]
       (case op
+        "ADMIN-CHECK" (racf/authorize! db uid "TCICSTRN" tx "READ")
         "LIST" directory
         ("PROGRAM" "TRANSACTION" "INSTALL") (save (lib/register catalog (:phases u) op tx phase value))
         "LOADS" (into {} (for [[k v] (:loads catalog)]
@@ -3116,6 +3160,77 @@
           (commit! cp (update-in db target (fnil conj []) (assoc item :from uid))))))))
 
 
+(defn reset-local-password!
+  "Recover an existing local account without changing ownership, grants or revocation.
+   The caller must be the region owner, delegated MAIN or the privileged operator."
+  [cp tok kind guest id chars]
+  (locking cp
+    (let [db @(:state cp) actor (:uid (session cp tok))
+          system (case kind "RESETTSO" :mvs "RESETVSE" :vse)
+          k [(if (= system :mvs) :mvs-accounts :vse-accounts) guest id]
+          old (get-in db k)]
+      (ensure! (or (= guest actor) (rights/main-delegated? db actor)
+                   (and (= actor "OPERATOR") (rights/privileged? db actor))) "Guest owner or administrator required")
+      (racf/authorize! db actor "FACILITY" (str "ESA." kind "." guest) "ALTER")
+      (ensure! (and old (= system (get-in db [:users guest :system]))) "Unknown local account")
+      (let [fresh (tso/profile id chars false)]
+        ;; A TSO identity is also the volume and spool key. Never regenerate it.
+        (commit! cp (assoc-in db k (cond-> (assoc old :credential (:credential fresh))
+                                     (= system :vse) (assoc :identity (:identity fresh))))))
+      (when (= system :mvs)
+        (when-let [state (get-in @(:live cp) [(online cp guest) :mvs-state])]
+          (swap! state (fn [s]
+                         (let [tokens (for [[t u] (:sessions s) :when (= id u)] t)]
+                           (-> s (update :sessions #(apply dissoc % tokens))
+                               (update :command-state #(apply dissoc % tokens))))))))
+      (log/record! cp actor "INFO" (str kind " " guest "/" id))
+      (str guest "/" id " password reset OK"))))
+
+
+(defn vse-user!
+  "Only the signed-on VSE owner may manage local profiles. Rotate leases on every edit."
+  [cp tok action id chars]
+  (locking cp
+    (let [db @(:state cp) me (session cp tok) guest (:uid me)
+          k [:vse-accounts guest] accounts (get-in db k {}) old (accounts id)]
+      (ensure! (= :vse (:system me)) "VSE owner console required")
+      (racf/authorize! db guest "FACILITY" (str "ESA.VSE.USERS." guest) "ALTER")
+      (if (= action "LIST")
+        (mapv #(select-keys % [:id :revoked]) (vals accounts))
+        (do
+          (ensure! (if (= action "ADD") (nil? old) old) "Check local userid")
+          (let [new (case action
+                      ("ADD" "RESET") (assoc (tso/profile id chars false) :revoked (boolean (:revoked old)))
+                      ("REVOKE" "RESUME") (assoc old :revoked (= action "REVOKE") :identity (java.util.UUID/randomUUID))
+                      "DROP" (do (ensure! (not (get-in db [:racf :users (str guest "/" id)]))
+                                          "Remove RACF profile first") nil)
+                      (ensure! false "Unknown VSEUSER operation"))]
+            (commit! cp (assoc-in db k (if new (assoc accounts id new) (dissoc accounts id))))
+            (str guest "/" id " " action " OK")))))))
+
+(defn vse-access!
+  "Bind a restricted VSE console to a live CMS token and local account generation."
+  [cp tok {:keys [guest id generation owner]} line chars]
+  (locking cp
+    (let [db @(:state cp) profile (get-in db [:vse-accounts guest id])
+          actor (str guest "/" id) me (session cp tok)]
+      (ensure! (and (= :cms (:system me)) (= :vse (get-in db [:users guest :system]))
+                    profile (not (:revoked profile))
+                    (if line (and (= owner tok) (= generation (:identity profile)))
+                        (auth/valid? (:credential profile) chars))) "VSE sign-on required")
+      (racf/authorize! db (:uid me) "FACILITY" "ESA.VSE" "READ")
+      (racf/authorize! db actor "FACILITY" "ESA.VSE" "READ")
+      (cond
+        (nil? line) {:guest guest :id id :generation (:identity profile) :owner tok}
+        (= line "USERID") actor
+        (= line "PASSWORD")
+        (let [next (tso/profile id chars false)]
+          (commit! cp (assoc-in db [:vse-accounts guest id] next))
+          "Password changed. Sign on again.")
+        (re-matches #"CICSREG(?:\s.*)?" line) (local-registration! cp guest id line)
+        :else "USERID | CICSREG txid module [group] | PASSWORD | LOGOFF"))))
+
+
 (defn ^{:static true :edit "2026-12-20"} tso!
   "Binds a TSO request to the current guest, only their CP console can create the first account."
   [cp guest action token line chars]
@@ -3153,13 +3268,15 @@
                            [next result] (spool/execute store uid line)]
                        (when-not (= next store) (commit! cp (assoc-in db [:mvs-spool key] next)))
                        result))
-          (tso/access! mvs-state profiles
+          (if (and (= action :command) (re-matches #"(?i)CICSREG(?:\s.*)?" line))
+            (do (ensure! valid? "TSO session ended") (local-registration! cp guest uid line))
+            (tso/access! mvs-state profiles
                        (fn [updated]
                          (doseq [id (keys profiles) :when (not (updated id))]
                            (ensure! (not (get-in db [:racf :users (str guest "/" id)])) "Remove RACF profile first"))
                          (commit! cp (assoc-in db [:mvs-accounts guest] updated)))
                        #(mvs/command! mvs-state (:pool cp) spec (str "S " %))
-                       action token (s/upper-case (s/trim line)) chars))))))
+                       action token (s/upper-case (s/trim line)) chars)))))))
 
 
 (defn- ^{:static true :edit "2026-12-26"} boot-guest!

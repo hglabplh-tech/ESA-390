@@ -1,5 +1,4 @@
 /* REXX - Register a linked CICSLIB member under a new transaction. */
-if translate(userid()) <> 'MAIN' then exit 12
 parse upper arg guest trans module grp extra .
 if module = '' | extra <> '' then do
   say 'EXEC CICSREG guest transid module [newgroup]'

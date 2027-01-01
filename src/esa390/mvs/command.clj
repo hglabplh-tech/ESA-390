@@ -7,7 +7,7 @@
 (def supported (cmd/words "IPL SPAWN SETCPU SETSLICE S START D DISPLAY P STOP C CANCEL Z HELP TIME STATUS JOBS USERID LOG WRITLOG CMDS DEVSERV QUIESCE RESET HALT FORCE MONITOR STOPMN SET MODIFY F DUMP WRITELOG"))
 
 
-(def tso-basic (cmd/words "ADDUSER ALTUSER DELUSER LISTUSER PASSWORD SUBMIT STATUS OUTPUT CANCEL TIME PROFILE"))
+(def tso-basic (cmd/words "CICSREG ADDUSER ALTUSER DELUSER LISTUSER PASSWORD SUBMIT STATUS OUTPUT CANCEL TIME PROFILE"))
 
 
 (def tso-alias {"ALLOCATE" "ALLOC" "LISTC" "LISTCAT" "LISTD" "LISTDS" "LISTA" "LISTALC"
@@ -51,7 +51,7 @@
                                 (swap! state update :console-log #(vec (take-last 200 (conj (or % []) text)))) :ok)
                             (:console-log @state [])))
       "USERID" uid
-      "TIME" (str (java.time.Instant/now))
+      "TIME" (esa390.GuestClock/time)
       ("JOBS" "STATUS") (station/command! state pool spec "D JOBS")
       (if (supported op) (station/command! state pool spec line)
         (cmd/unknown "MVS" op cmd/mvs-reference)))))
@@ -65,7 +65,7 @@
     (case arg
       "USERID" (:guest ctx)
       "SYSTEM" "MVS"
-      "TIME" (str (java.time.Instant/now))
+      "TIME" (esa390.GuestClock/time)
       "STORAGE" {:bytes (:storage ctx)}
       (throw (ex-info "CP query not authorized from TSO" {:rc 8})))))
 

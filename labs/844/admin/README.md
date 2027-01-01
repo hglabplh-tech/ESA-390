@@ -44,8 +44,8 @@ Substitute the returned IDs. Wait for completion and RC 0 before continuing.
 Expect HELLO VM and RC 0. On either region console enter CICS, FULL, then HELO and Enter.
 PF3 exits FULL. EXEC CICSREG guest txid module [newgroup] defaults the group to txid.
 It uses the emulator extension CICS REGISTER guest txid module group, which requires
-delegated MAIN as a permitted sender. Missing modules, existing groups and existing
-transactions are rejected before catalog publication. Return codes follow ADMIN.
+delegated MAIN as a permitted sender or an [explicit region permit](../../../ADMIN-GUIDE.md). Missing modules, existing groups and existing
+transactions are rejected before catalog publication. CICSREG uses RC 4 for usage and 8 for registration errors.
 
 Alternatively, on the region console use the following **instead of** CICSREG.
 

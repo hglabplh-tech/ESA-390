@@ -52,7 +52,7 @@
 (defn- ^{:static true :edit "2026-12-20"} timer
   "Forms the two time formats with the local counters of the virtual machine."
   [extended? ticks]
-  (let [now (ZonedDateTime/now)
+  (let [now (ZonedDateTime/now (esa390.GuestClock/clock))
         fmt #(.format now (DateTimeFormatter/ofPattern % java.util.Locale/ROOT))]
     (str (fmt "MM/dd/yyHH:mm:ss") (binary ticks 8) (binary ticks 8)
          (when extended? (str (fmt "MM/dd/yyyy") (binary 0 6) (fmt "yyyy-MM-dd")

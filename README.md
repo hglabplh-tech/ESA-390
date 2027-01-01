@@ -1,6 +1,10 @@
+[LAN client and optional MariaDB startup](LAN-START.md)
+
+[Administration, reset and delegation](ADMIN-GUIDE.md) · [SET and QUERY ZONE and CODEPAGE](ZONE.md) · [World zones](TIME-ZONES.md)
+
 # ESA/390 0.84.5
 
-[Direct MariaDB administration from CMS MAIN](guestdb-direct/README.md)
+[Direct MariaDB administration from CMS](guestdb-direct/README.md)
 
 [Mac database setup](MAC-MARIADB.md) · [License](LICENSE) · [Code of conduct](CODE_OF_CONDUCT.md) · [Copyright © 2026, 2027 Harald Glab-Plhak and ESA/390 contributors](COPYRIGHT)
 

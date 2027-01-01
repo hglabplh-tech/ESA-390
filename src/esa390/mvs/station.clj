@@ -205,7 +205,7 @@
                               (:config (swap! state assoc-in [:config (if (= op "SETCPU") :cpus :quantum)] v)))
       ("DISPLAY" "D") (case a
                         "MONITOR" (:job-log @state [])
-                        ("T" "TIME") (str (java.time.Instant/now))
+                        ("T" "TIME") (esa390.GuestClock/time)
                         ("TS" "TSO") (vec (sort (vals (:sessions @state))))
                         ("M" "MACHINES") (merge {:system "MVS" :serial (:serial disk) :storage (:storage spec)} (:config @state))
                         ("AS" "ASIDS") (mapv #(select-keys % [:id :name :owner :active]) jobs)

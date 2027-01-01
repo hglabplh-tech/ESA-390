@@ -101,7 +101,7 @@
     (when-let [f (:trace-os c)] (f pc data (:gpr cpu)))
     (case op
       "WTO" (do ((:wto c) (subs data 4)) c)
-      "TIME" (let [now (java.time.LocalDateTime/now)
+      "TIME" (let [now (java.time.LocalDateTime/now (esa390.GuestClock/clock))
                    fmt #(Long/parseLong (.format now (java.time.format.DateTimeFormatter/ofPattern %)) 16)]
                (-> c (cc/put-r 0 (if (= "DEC" x) (fmt "HHmmssSS") (quot (.toNanoOfDay (.toLocalTime now)) 10000000)))
                    (cc/put-r 1 (bit-or 15 (bit-shift-left (fmt "yyDDD") 4)))))

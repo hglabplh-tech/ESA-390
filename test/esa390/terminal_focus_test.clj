@@ -524,5 +524,7 @@
                (await! #(= 41 (count (:lines (buf)))) "YES did not remove exactly one file")
                (is (= (vec (rest before)) (snapshot)))))
            (finally
-             (when frame (es/edt! #(.dispose ^JFrame frame)))
+             (when frame
+               (es/edt! #(.dispose ^JFrame frame))
+               (is (true? (deref (:stopped win) 2000 false)) "FILELIST terminal drained"))
              (es/stop! m))))))))

@@ -84,7 +84,7 @@
   (locking m
     (let [{:keys [tok cp lease]} @m]
       (when (and tok lease (not (cp/attached? cp tok lease)))
-        (swap! m dissoc :tok :lease :uid :system :transaction)
+        (swap! m dissoc :tok :lease :uid :system :transaction :vse-login)
         (throw (ex-info "Console disconnected" {}))))
     (let [{:keys [phase dir cp tok image cics]} @m
           input (s/trim line) cmd (s/upper-case input)
@@ -92,6 +92,24 @@
           pwd (commands/password-request cmd)
           new-pass (partial confirm-password! secret)]
       (cond
+        (:vse-login @m)
+        (let [send #(cp/vse-access! cp tok (:vse-login @m) cmd %)]
+          (case cmd
+            "LOGOFF" (do (swap! m dissoc :vse-login) "VSE LOGOFF")
+            "PASSWORD" (let [r (new-pass "VSE" send)] (swap! m dissoc :vse-login) r)
+            (send nil)))
+        (and tok (not (:tso @m)) (not (:transaction @m)) (#{"RESETTSO" "RESETVSE"} op))
+        (do (check (and secret a b (re-matches #"[A-Z@$#][A-Z0-9@$#]{0,7}" b))
+                   "Use RESETTSO or RESETVSE guest userid")
+            (new-pass b #(cp/reset-local-password! cp tok op a b %)))
+        (and tok (not (:tso @m)) (not (:transaction @m)) (= op "VSELOGON"))
+        (do (check (and a b secret) "VSELOGON guest userid")
+            (let [login (secret #(cp/vse-access! cp tok {:guest a :id b} nil %))]
+              (swap! m assoc :vse-login login)
+              (str "VSE " a "/" b " READY")))
+        (and tok (not (:tso @m)) (not (:transaction @m)) (= op "VSEUSER"))
+        (let [send #(cp/vse-user! cp tok a b %)]
+          (if (#{"ADD" "RESET"} a) (new-pass b send) (send nil)))
         (and (not (:guest? @m)) (= op "NET3270"))
         (do (check (and cp (nil? tok)) "Use the operator console after IPL")
             (case a
@@ -289,6 +307,7 @@
   "Separates only the sessions belonging to the window, even with waiting terminal input."
   [m]
   (let [{:keys [cp tok transaction worker]} @m]
+    (swap! m dissoc :vse-login)
     (when (:tso @m) (tso-command! m "LOGOFF" nil))
     (when cp
       (locking cp

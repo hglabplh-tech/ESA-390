@@ -34,7 +34,7 @@
 
 (defn- identity? [db id]
   (let [[guest user] (s/split id #"/" 2)]
-    (if user (get-in db [:mvs-accounts guest user]) (get-in db [:users guest]))))
+    (if user (or (get-in db [:mvs-accounts guest user]) (get-in db [:vse-accounts guest user])) (get-in db [:users guest]))))
 
 (defn- options
   "Reject unknown, conflicting or duplicated operands before changing policy."
@@ -87,7 +87,7 @@
             add? (= verb "ADDUSER") old (users a)
             group (or (o "DFLTGRP") (:default old) "SYS1")]
         (require-group group)
-        (check (and a (identity? db a) (not (groups a)) (= add? (nil? old))) "Use an existing CP or guest/TSO ID and the correct ADD or ALT verb")
+        (check (and a (identity? db a) (not (groups a)) (= add? (nil? old))) "Use an existing CP or guest/local ID and the correct ADD or ALT verb")
         (check (not (and (o "REVOKE") (or (o "RESUME") (#{"MAIN" "OPERATOR" "SYSLOG" "EPROP"} a)))) "Invalid or reserved REVOKE")
         (save (assoc-in p [:users a]
                         {:default group :groups (conj (:groups old #{}) group)
@@ -131,3 +131,13 @@
             (check (known owner) "Unknown owner")
             (save (assoc-in p k {:owner owner :acl (:acl old {}) :uacc (level (or (o "UACC") (:uacc old) "NONE"))})))))
       (throw (ex-info "Use RACF HELP" {:rc 8})))))
+
+(defn require-delegation!
+  "New powers require a named user and an exact, active profile. UACC cannot delegate."
+  [db uid resource intent]
+  (let [p (:racf db) u (get-in p [:users uid])
+        acl (get-in p [:profiles "FACILITY" resource :acl])
+        level (or (get acl uid) (apply max-key ranks "NONE" (keep #(get acl %) (:groups u))))]
+    (check (and u (contains? (:active p) "FACILITY") (>= (ranks level) (ranks intent)))
+           (str "ICH408I USER(" uid ") " resource " explicit " intent " grant required"))
+    (authorize! db uid "FACILITY" resource intent)))

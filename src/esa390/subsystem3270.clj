@@ -196,7 +196,7 @@
 
 (defn host-clock
   "Resolve the reserved protected template on a copy. The VM host supplies local civil time."
-  ([screen] (host-clock screen (java.time.Clock/systemDefaultZone)))
+  ([screen] (host-clock screen (esa390.GuestClock/clock)))
   ([screen clock]
    (cond
      (and (= 32 (get-in screen [:fields 58]))

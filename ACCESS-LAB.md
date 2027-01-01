@@ -1,6 +1,6 @@
-# ESA/390 0.83.8 • VSAMIO, VSE REXXC and SQL transaction lab
+# ESA/390 0.84.1 • VSAMIO, VSE REXXC and SQL transaction lab
 
-This update applies to ESA838-VSE-REXX-Full. Keep a backup of your state. Extract the full distribution to a clean directory, or apply the patch at the project root after saving local changes. Use Java 21 and run **sh build.sh --build**. Existing packs require no conversion. New AIX and PATH definitions and compiled VSE members require this build. Do not mount a pack containing these new entries with an older release. Keep a separate test state. The examples are supplied as source files, without an automatic installation onto your disks.
+This update applies to ESA840-Full. Keep a backup of your state. Extract the full distribution to a clean directory, or apply the patch at the project root after saving local changes. Use Java 21 and run **sh build.sh --build**. See RELEASE-0.84.1.md for CICS checkpoint compatibility. New AIX and PATH definitions and compiled VSE members require this build. Do not mount a pack containing these new entries with an older release. Keep a separate test state. The examples are supplied as source files, without an automatic installation onto your disks.
 
 ## CMS private VSAM pack
 
@@ -69,7 +69,7 @@ Use the original RXHELLO JCL first if the interpreted source is absent locally. 
 * KSDS accepts a key length of 1 through 255 and a zero-based offset within the record. A cluster has a fixed key layout. Different clusters can have different layouts. VSE READ uses equal-or-greater positioning with optional prefix keys. Hexadecimal keys use X'F1F0F1'. The comparison uses unsigned Cp037 bytes.
 * ESDS uses insertion order and one-based STARTREC. Updates preserve the original length. ESDS deletion is rejected.
 * RRDS uses a 12-character prefix, one space followed by ten decimal digits and a space. The prefix is not part of the stored data. STARTREC skips empty slots. NUMBERED with unequal average and maximum selects the emulator's variable relative organization.
-* AIX requires UNIQUEKEY, RELATE and KEYS. PATH names an AIX through PATHENTRY. The emulator persists the definitions, validates alternate uniqueness on base writes and derives the sorted view when accessed. BLDINDEX verifies an active relationship. It does not construct an independent on-disk B-tree. Both KSDS and ESDS may have unique alternate keys. Nonunique indexes and chaining paths are unsupported.
+* AIX accepts UNIQUEKEY or NONUNIQUEKEY, RELATE and KEYS. See [duplicate keys](RELEASE-0.84.0.md). Chained paths are unsupported.
 * READ fills the numbered stem and count. WRITE and UPDATE use the explicit number or stem.0, otherwise one record. With RECORDS * and absent stem.0 the first missing or empty input ends processing. A request is capped at 10,000 rows. Use smaller requests and check PROCESSED. Separate calls retain logical position until CLOSE. Cursor positions are not transaction locks. Concurrent writers can change the order.
 * KEYLEN, KEYPOS, FILETYPE, RECLEN and PROCESSED take output variable names. RECORDS 0 can open or close without transferring rows. Use OPEN_READ or OPEN_UPDATE. **VSE OPEN_WRITE clears the base file**, including with RECORDS 0. Never use it to append. A failed operation may have already written earlier records. SQL rollback cannot restore VSAM records.
 * For VSE DELETE, verify an exact key by reading and comparing it before deleting. STARTKEY is a lower bound. Never issue RECORDS * on a production DELETE. Use the disposable lab only.
@@ -96,7 +96,7 @@ Use the original RXHELLO JCL first if the interpreted source is absent locally. 
 |25|Invalid STARTKEY|
 |26|Invalid STARTREC|
 
-This table describes tested emulator behavior. RC 7 uses a simulated lock exception. RC 16 uses the lab resource bound. The adapter does not provide password authentication, cross-partition CICS access, full native VSAM feedback, or certified compatibility with all IBM return codes. Valid PASSWORD and CICS_APPLID requests fail closed. For the reference see [IBM REXX/VSE Reference, chapter 10](https://publibfp.dhe.ibm.com/epubs/pdf/iesrre31.pdf#page=195).
+The [IBM REXX/VSE Reference, chapter 10](https://publibfp.dhe.ibm.com/epubs/pdf/iesrre31.pdf#page=200) supplies the RC categories. The lock exception test simulates contention. Storage limits model RC 16. Password authentication is unavailable and valid PASSWORD requests fail closed with RC 8. See [CICS_APPLID](RELEASE-0.84.1.md) for the supported region.
 
 ## SQL exercises
 
@@ -134,7 +134,7 @@ Use a fresh extraction of the complete project and a dedicated desktop. Robot se
     sh examples/access/check.sh
     sh regression837.sh all
 
-The existing regression runner still carries the name regression837.sh. It selects ESA390-0.83.8.jar at the project root. To test a local code change, copy the freshly built target JAR over the root JAR in the scratch extraction first.
+The existing regression runner still carries the name regression837.sh. It selects ESA390-0.84.1.jar at the project root. To test a local code change, copy the freshly built target JAR over the root JAR in the scratch extraction first.
 
 The optional SQL runner is only for a freshly initialized local test instance on TCP 33919. It uses testapp, alias LAB and the guest IDs MAIN and MVSG/ADMIN. It resets amounts for keys 2 through 6. Set ESA390_DB_LAB in the environment. Initialize schema.sql on this scratch server, then run
 

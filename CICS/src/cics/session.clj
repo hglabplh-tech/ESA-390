@@ -97,6 +97,17 @@
         [op tx phase more] (s/split cmd #"\s+" 4)]
     (when more (throw (ex-info "Wrong CICS operands" {})))
     (case op
+      ("ICVA" "ICVP")
+      (let [app (or tx user) r (regions user) registry (:vsam-servers cp)]
+        (check (and r (nil? phase) (re-matches #"[A-Z0-9]{1,8}" app)) "Invalid CICS application")
+        (swap! registry
+               (fn [servers]
+                 (let [entry (get servers app)]
+                   (check (or (and (= op "ICVA") (nil? entry))
+                              (identical? r (:region (meta entry)))) "Application unavailable")
+                   (if (= op "ICVP") (dissoc servers app)
+                     (assoc servers app (with-meta (partial region/vsam-request r) {:region r}))))))
+        (str op " " app " OK"))
       ("QUIT" "EXIT" "CESF" "LOGOFF") (do (when-not own? (cp/command! cp tok "LOGOFF"))
                                          (swap! m dissoc :transaction) "CICS session ended")
       ("CREATE" "CHANGE" "DROP" "DELETE" "LIST") (cp/cics-directory! cp tok op tx phase)

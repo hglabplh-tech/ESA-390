@@ -2,7 +2,7 @@
 # C90-835.md
 set -eu
 cd "$(dirname "$0")/.."
-jar=${ESA_C_JAR:-ESA390-0.83.8.jar}
+jar=${ESA_C_JAR:-ESA390-0.84.1.jar}
 for suite in compiler835 numbers835; do
   java -cp "$jar:test:CICS/test" clojure.main "verification/$suite.clj"
 done

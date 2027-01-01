@@ -12,11 +12,17 @@ public final class Embedded {
     public static String translate(String source,String lang){
         boolean cob=lang.equals("COBOL"),c=lang.equals("C");
         String atom="'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"";
-        String stmt="\\bEXEC\\s+SQL\\s+("+ (cob?"[\\s\\S]*?":"(?:'(?:''|[^'])*'|[^;'])*") +")"+(cob?"\\s+END-EXEC\\b":";");
+        String stmt="\\bEXEC\\s+(SQL|VSAM)\\s+("+ (cob?"[\\s\\S]*?":"(?:'(?:''|[^'])*'|[^;'])*") +")"+(cob?"\\s+END-EXEC\\b":";");
         Pattern re=Pattern.compile("(?is)/\\*.*?\\*/|"+(c?"//[^\\n]*|":"")+atom+"|"+stmt);
         return re.matcher(source).replaceAll(m->{
             if(m.group(1)==null)return Matcher.quoteReplacement(m.group());
-            String sql=normalize(m.group(1));
+            String sql=normalize(m.group(2));
+            if(m.group(1).equalsIgnoreCase("VSAM")){
+                if(cob)return "VSMCALL '"+HexFormat.of().formatHex(sql.getBytes(StandardCharsets.UTF_8))+"'";
+                return Matcher.quoteReplacement(nativeCode(source,sql,c).replace("SQLCODE","VSAMRC")
+                    .replace("sqlrun(","vsmrun(").replace("sqlbind","vsmbind").replace("sqltext(","vsmtext(")
+                    .replace("SQLRUN(","VSMRUN(").replace("SQLBIND(","VSMBIND(").replace("SQLGET(","VSMGET("));
+            }
             if(sql.matches("(?i)(BEGIN|END) DECLARE SECTION"))return "";
             if(sql.equalsIgnoreCase("INCLUDE SQLCA"))
                 return cob?"77 SQLCODE PIC S9(9)":c?"int SQLCODE;":"DCL SQLCODE FIXED BIN(31);";

@@ -1,0 +1,27 @@
+/* REXX - Dynamic SQL on a named MariaDB connection */
+address dsnrexx
+'CONNECT LAB'
+if sqlcode <> 0 then signal failed
+key = 2
+'EXECSQL INSERT INTO labrow (id, amount) VALUES (:key, 42)'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT amount INTO :amount FROM labrow WHERE id = :key'
+if sqlcode <> 0 then signal failed
+say 'BEFORE' amount
+'EXECSQL UPDATE labrow SET amount = 57 WHERE id = :key'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT amount INTO :amount FROM labrow WHERE id = :key'
+if sqlcode <> 0 then signal failed
+say 'AFTER' amount
+'EXECSQL DELETE FROM labrow WHERE id = :key'
+if sqlcode <> 0 then signal failed
+'EXECSQL COMMIT'
+if sqlcode <> 0 then signal failed
+'DISCONNECT'
+if sqlcode <> 0 then signal failed
+exit 0
+failed:
+say sqlcode sqlstate sqlerrmc
+'EXECSQL ROLLBACK'
+'DISCONNECT'
+exit 8

@@ -3,7 +3,7 @@
 (ns esa390.jcl
   "Restricted MVS JCL and DOS/VSE Job Control. No shell or host path evaluation."
   (:refer-clojure :exclude [run! num])
-  (:require [esa390.vsam :as vsam] [clojure.string :as s] [esa390.dasd :as d] [esa390.vse :as vse]))
+  (:require [esa390.rexx.vsamio :as vio] [esa390.vsam :as vsam] [clojure.string :as s] [esa390.dasd :as d] [esa390.vse :as vse]))
 
 
 (defn- ^{:static true :edit "2026-12-20"} check
@@ -236,7 +236,7 @@
     (check run "Unknown program" pgm)
     (let [result (try
                    (doseq [[k f] files] (swap! bound assoc k (bind-file env f)))
-                   (let [r (run (assoc spec :files @bound :system (:system env)))]
+                   (let [r (with-open [scope (vio/job-scope @bound)] (run (assoc spec :files @bound :system (:system env))))]
                      (check (map? r) "Program must return a result map" pgm)
                      (merge {:step step :pgm pgm :rc 0} r))
                    (catch Exception x

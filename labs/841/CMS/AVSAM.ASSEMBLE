@@ -1,0 +1,14 @@
+AVSAM  CSECT
+* Execute the VCRUD VSAM example using CMS SVC 202.
+         USING AVSAM,12
+         LA 1,PLIST
+         SVC 202
+         DC AL4(ERROR)
+         LHI 4,0
+         SVC 246
+ERROR    LR 4,15
+         SVC 246
+PLIST    DC CL8'EXEC'
+         DC CL8'VCRUD'
+         DC X'FFFFFFFFFFFFFFFF'
+         END AVSAM

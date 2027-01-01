@@ -164,7 +164,7 @@ public final class GuestC {
                + " open creat read write lseek close fsync isatty fileno memmove memcmp memchr memccpy bzero bcopy bcmp ffs isascii toascii isblank labs atol strtol strtoul strnlen strncat strdup strndup stpcpy strchr strrchr index rindex strstr strpbrk strspn strcspn strtok strtok_r strcasecmp strncasecmp strlen strcpy strncpy strcat strcmp strncmp atoi abs exit fopen"
                + " fclose fflush ferror feof clearerr ftell rewind fseek fread fwrite getc fgetc"
                + " getchar fgets putchar putc fputc puts fputs printf fprintf sprintf scanf fscanf"
-               + " sscanf perror sqlrun sqlbinds sqlbindi sqlint sqltext cics_call panel lstopen lstput lstget webreq rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
+               + " sscanf perror vsmrun vsmbinds vsmbindi vsmtext sqlrun sqlbinds sqlbindi sqlint sqltext cics_call panel lstopen lstput lstget webreq rxregister rxenv rxword rxset rexx rexx_stem guest_command system return_count pthread_create"
                + " pthread_join mvs_attach mvs_wait mvs_spawn mvs_waitpid pli_call asm_call pthread_self pthread_mutex_init pthread_mutex_destroy"
                + " pthread_mutex_lock pthread_mutex_trylock pthread_mutex_unlock mvs_lock mvs_unlock"
                + " mvs_poll mvs_getpid mvs_taskid mvs_sleep mvs_yield mvs_kill mvs_suspend mvs_resume mvs_status"
@@ -1730,6 +1730,15 @@ public final class GuestC {
           heap.put(a[3], 4, result[0]);
           return word(0);
         }
+      case "vsmrun": return word(esa390.dasd.Keyed.current().run(heap.string(x)));
+      case "vsmbinds": case "vsmbindi":
+        esa390.dasd.Keyed.current().bind(heap.string(x),id.equals("vsmbinds")?heap.string(y):Integer.toString(y));
+        return word(0);
+      case "vsmtext": {
+        String v=esa390.dasd.Keyed.current().get(heap.string(x));
+        if(v.length()>=z)return word(16);
+        heap.string(y,v);return word(0);
+      }
       case "sqlrun": return word(esa390.sql.Sql.current().run(heap.string(x)));
       case "sqlbindi": case "sqlbinds":
         esa390.sql.Sql.current().bind(heap.string(x),id.equals("sqlbinds")?heap.string(y):Integer.toString(y));

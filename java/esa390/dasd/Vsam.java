@@ -20,7 +20,7 @@ public final class Vsam implements AutoCloseable {
         /** Variable relative records. */
         VRRDS,
         /** Linear pages. */
-        LDS, AIX, PATH
+        LDS, AIX, PATH, NONUNIQUE
     }
     /**
      * Catalog attributes and record key layout.
@@ -93,7 +93,7 @@ public final class Vsam implements AutoCloseable {
      */
     private static void validate(Spec s) throws Feedback {
         check(s.average>0 && s.average<=s.max && s.max<=32748,16,"Bad RECORDSIZE");
-        if(s.org==Org.KSDS || s.org==Org.AIX)
+        if(s.org==Org.KSDS || s.org==Org.AIX || s.org==Org.NONUNIQUE)
             check(s.keyLength>=1 && s.keyLength<=255 && s.keyOffset>=0 &&
                   s.keyOffset<=s.max-s.keyLength,16,"Bad KEYS");
         else check(s.keyLength==0 && s.keyOffset==0,16,"KEYS requires KSDS");
@@ -162,14 +162,15 @@ public final class Vsam implements AutoCloseable {
         synchronized(v) {
             validate(s);
             check(!DEFAULT.equals(s.name),16,"MASTER is reserved");
-            if(s.org==Org.AIX) {
+            if(s.org==Org.AIX || s.org==Org.NONUNIQUE) {
                 try(Vsam base=new Vsam(v,s.catalog)) {
                     check(base.spec.org==Org.KSDS || base.spec.org==Org.ESDS,16,"Invalid alternate base");
                     check(s.max==base.spec.max,16,"Invalid alternate geometry");
                     validateAlternate(s,base.scan());
                 }
             } else if(s.org==Org.PATH) {
-                check(readHeader(v,s.catalog).spec.org==Org.AIX,16,"Expected alternate index");
+                Org related=readHeader(v,s.catalog).spec.org;
+                check(related==Org.AIX || related==Org.NONUNIQUE,16,"Expected alternate index");
             } else if(!DEFAULT.equals(s.catalog))
                 check(readHeader(v,s.catalog).spec.org==Org.CATALOG,8,"Unknown catalog");
             int w=Math.max(128,s.max+12);
@@ -203,7 +204,7 @@ public final class Vsam implements AutoCloseable {
         synchronized(v) {
             Header h=readHeader(v,name);
             spec=h.spec; generation=h.id; width=v.info(name).lrecl();
-            check(spec.org!=Org.CATALOG && spec.org!=Org.AIX && spec.org!=Org.PATH,16,"Cannot open a catalog for data");
+            check(spec.org!=Org.CATALOG && spec.org!=Org.AIX && spec.org!=Org.NONUNIQUE && spec.org!=Org.PATH,16,"Cannot open a catalog for data");
         }
     }
     /**
@@ -261,7 +262,7 @@ public final class Vsam implements AutoCloseable {
         int end=a.keyOffset+a.keyLength;
         for(Row row:rows) {
             check(row.data.length>=end,16,"Record shorter than alternate key");
-            check(keys.add(Arrays.copyOfRange(row.data,a.keyOffset,end)),12,"Duplicate alternate key");
+            check(a.org==Org.NONUNIQUE || keys.add(Arrays.copyOfRange(row.data,a.keyOffset,end)),12,"Duplicate alternate key");
         }
     }
 
@@ -277,7 +278,7 @@ public final class Vsam implements AutoCloseable {
      */
     private void save(NavigableMap<byte[],Row> rows) throws IOException {
         if(spec.org==Org.KSDS || spec.org==Org.ESDS)
-            for(Spec a:list(v)) if(a.org==Org.AIX && a.catalog.equals(spec.name))
+            for(Spec a:list(v)) if((a.org==Org.AIX || a.org==Org.NONUNIQUE) && a.catalog.equals(spec.name))
                 validateAlternate(a,rows.values());
         List<byte[]> out=new ArrayList<>();
         out.add(header(spec,generation,width));

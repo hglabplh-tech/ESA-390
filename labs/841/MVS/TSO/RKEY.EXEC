@@ -1,0 +1,9 @@
+/* REXX - use a dedicated scratch KSDS created by VSAM DEFINE LAB.KEY */
+address MVS
+'VSAM PUT LAB.KEY 0199REXX'
+if rc <> 0 then exit rc
+'VSAM GET LAB.KEY 0199'
+if rc <> 0 then exit rc
+say cmdresult.1
+'VSAM ERASE LAB.KEY 0199'
+exit rc

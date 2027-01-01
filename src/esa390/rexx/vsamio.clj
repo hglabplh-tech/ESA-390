@@ -23,12 +23,12 @@
           (check (or flag (seq more)) rc)
           (recur (if flag more (next more)) (assoc o k (or flag (first more)))))
         (let [o (update o "FILENAME" #(s/upper-case (or % "")))]
-          (check (re-matches #"[A-Z@$#][A-Z0-9@$#]{0,6}" (o "FILENAME")) 23)
+          (check (re-matches #"[A-Z@$#][A-Z0-9@$#]{0,7}" (o "FILENAME")) 23)
           (check (or (and (= op "DELETE") (nil? (o "STEM")))
                      (re-matches #"(?i)[a-z@$#][\w@$#]*\." (or (o "STEM") ""))) 22)
           (check (<= (count (filter o ["OPEN_READ" "OPEN_UPDATE" "OPEN_WRITE"])) 1) 20)
           (doseq [k ["PASSWORD" "CICS_APPLID"] :when (o k)] (check (<= 1 (count (o k)) 8) 24))
-          (check (not (or (o "PASSWORD") (o "CICS_APPLID"))) 8)
+          (check (not (o "PASSWORD")) 8)
           (doseq [k ["PROCESSED" "RECLEN" "KEYPOS" "KEYLEN" "FILETYPE"] :when (o k)]
             (check (re-matches #"(?i)[a-z@$#][\w@$#]*" (o k)) 20))
           o)))))
@@ -47,7 +47,7 @@
 (defn- projection "Resolve a PATH or AIX to its current base and effective key." [v ds]
   (let [catalog (into {} (map (juxt :name identity) (vs/listcat v)))
         obj (catalog ds) ix (if (= :PATH (:org obj)) (catalog (:catalog obj)) obj)
-        alt (= :AIX (:org ix)) base (if alt (catalog (:catalog ix)) ix)]
+        alt (#{:AIX :NONUNIQUE} (:org ix)) base (if alt (catalog (:catalog ix)) ix)]
     (check (#{:KSDS :ESDS :RRDS :VRRDS} (:org base)) 8)
     [base (:keys ix) alt]))
 
@@ -62,7 +62,8 @@
 
 (defn- perform "Process one request and preserve the cursor for the next command."
   [v ds state vars o cms?]
-  (let [[base [len off] alt] (projection v ds)
+  (let [live? (instance? clojure.lang.Atom v)
+        [base [len off] alt] (if live? [{:org :KSDS :max 32 :average 32} [4 0] nil] (projection v ds))
         {:keys [org max average]} base
         rr (#{:RRDS :VRRDS} org) keyed (pos? len) op (:op o)
         read? (= op "READ") write? (= op "WRITE") del? (= op "DELETE")
@@ -87,14 +88,19 @@
     (check (not (and del? (= org :ESDS))) 8)
     (when (and cms? del? (pos? n))
       (check (and (= n 1) (if keyed (= len (count key)) rec)) 25))
-    (with-open [h (vs/open v (:name base))]
+    (check (or live? (:region o) (<= (count dd) 7)) 23)
+    (with-open [h (if live? (reify java.io.Closeable (close [_])) (vs/open v (:name base)))]
       (let [project #(slice-key (:data %) len off)
-            rows (vec (cond->> (vs/scan h) alt (sort-by project)))
+            rows (vec (cond->> (if live? (map (fn [[k b]] {:key k :data b}) @v) (vs/scan h)) alt (sort-by project)))
             idx (cond key (count (take-while #(neg? (compare (subvec (project %) 0 (count key)) key)) rows))
                       (and rr rec) (count (take-while #(< (:address %) rec) rows))
                       rec (dec rec) reopen 0 :else (or prior 0))
             selected (vec (take n (drop idx rows)))
             truncated (atom false) done (atom 0)
+            progress (fn []
+                       (swap! done inc)
+                       (when-let [id (o "PROCESSED")]
+                         (p/assign vars (s/upper-case id) @done)))
             result (fn [rc]
                      (doseq [[k value] {"PROCESSED" @done "FILETYPE" (if alt (if (= org :KSDS) "KSDP" "ESDP") (name org))
                                         "RECLEN" max "KEYPOS" off "KEYLEN" len}]
@@ -104,7 +110,11 @@
         (check (not (and (empty? rows) (= access "OPEN_READ") (or reopen (nil? mode)))) 4)
         (when (or key (and rr rec))
           (check (< idx (count rows)) 3)
-          (when cms? (check (if key (= (project (rows idx)) key) (= rec (:address (rows idx)))) 3)))
+          (when (or cms? (:exact o)) (check (if key (= (project (rows idx)) key) (= rec (:address (rows idx)))) 3)))
+        ;; Never guess which base record a duplicate alternate key identifies.
+        (when (and (= alt :NONUNIQUE) del?)
+          (check (and key (= len (count key)) (= n 1)
+                      (= 1 (count (filter #(= key (project %)) rows)))) 3))
         (when (= reopen "OPEN_WRITE")
           (check (and (not alt) write? (not cms?)) 12))
         (cond
@@ -112,7 +122,7 @@
                       (mapv #(str (when rr (format " %010d " (:address %))) (vs/text %)) selected) false)
                     (reset! done (count selected)))
           del? (doseq [row selected]
-                 (vs/erase! h (if (= org :KSDS) (:key row) (:address row))) (swap! done inc))
+                 (if live? (swap! v dissoc (:key row)) (vs/erase! h (if (= org :KSDS) (:key row) (:address row)))) (progress))
           :else
           (let [records (inputs vars stem n)]
             (when (= reopen "OPEN_WRITE") (.clear h))
@@ -123,7 +133,9 @@
                     _ (check (seq data) 8)
                     k (when keyed (slice-key data len off))
                     old (when-not write?
-                          (cond keyed (first (filter #(= k (project %)) rows))
+                          (cond keyed (let [matches (filter #(= k (project %)) rows)]
+                                        (when (= alt :NONUNIQUE) (check (= 1 (count matches)) 3))
+                                        (first matches))
                                 rr (first (filter #(= adr (:address %)) rows))
                                 :else (get selected @done)))
                     _ (when-not write? (check old 3))
@@ -132,9 +144,12 @@
                     data (vec (take width (concat data (cond
                               (and old (or (= org :ESDS) (= org :RRDS))) (drop (count data) (:data old))
                               (= average max) (repeat 64)))))]
-                (if write? (vs/put! h (or adr 0) data)
-                  (vs/update! h (if (= org :KSDS) (:key old) (:address old)) data))
-                (swap! done inc)))))
+                (cond live? (do (when write?
+                                  (check (not (contains? @v k)) 9))
+                                (swap! v assoc k data))
+                      write? (vs/put! h (or adr 0) data)
+                  :else (vs/update! h (if (= org :KSDS) (:key old) (:address old)) data))
+                (progress)))))
         (if (o "CLOSE") (swap! state dissoc dd)
           (swap! state assoc dd [(if (or write? del?) idx (+ idx @done)) access]))
         (result (cond @truncated 1 (and (or del? read?) (< @done n) (not all)) 2 :else 0))))))
@@ -145,10 +160,37 @@
     (catch java.nio.channels.OverlappingFileLockException _ {:rc 7})
     (catch Exception e {:rc (or (:rc (ex-data e)) 8)})))
 
+(def ^:dynamic *server* nil)
+
+(defn- remote
+  "Keep the application binding until CLOSE, never fall back to a local DD on failure."
+  [state vars o app]
+  (check *server* 8)
+  (let [dd (o "FILENAME")
+        app (s/upper-case app)
+        previous (get @state [:app dd])
+        _ (check (or (nil? previous) (= previous app)) 24)
+        cursor (atom (if previous @state (dissoc @state dd)))
+        result (*server* app cursor vars o)]
+    (when (#{0 1 2} (:rc result))
+      (reset! state (if (o "CLOSE") (dissoc @cursor [:app dd]) (assoc @cursor [:app dd] app))))
+    result))
+
+(defn- request
+  "Initialize the progress counter even when opening or locating a record fails."
+  [line vars]
+  (let [o (parse line)]
+    (when-let [id (o "PROCESSED")] (p/assign vars (s/upper-case id) 0))
+    o))
+
 (defn batch "Run against a DLBL already resolved by the job step." [files state vars line]
-  (guarded (fn [] (let [o (parse line) {:keys [volume name vsam]} (files (o "FILENAME"))]
-                    (check (and volume vsam) 8)
-                    (perform volume name state vars o false)))))
+  (guarded (fn [] (let [o (request line vars) {:keys [volume name vsam]} (files (o "FILENAME"))]
+                    (if-let [app (or (o "CICS_APPLID") (get @state [:app (o "FILENAME")]))]
+                      (remote state vars o app)
+                      (do (check (<= (count (o "FILENAME")) 7) 23)
+                          (check (and volume vsam) 8)
+                          (check (or (= "READ" (:op o)) (not= "SHR" (:status (files (o "FILENAME"))))) 12)
+                          (perform volume name state vars o false)))))))
 
 (defn private-pack "Recheck the current CMS user's private RW mapping." [db uid addr f]
   (let [u (get-in db [:users uid]) serial (get-in u [:cms-vsam addr])
@@ -164,5 +206,51 @@
       (if-let [[_ dd addr ds] (re-matches #"DLBL\s+([A-Z][A-Z0-9]{0,6})\s+([0-9A-F]{3})\s+(\S+)" line)]
         (private-pack db uid addr
           (fn [v] (projection v ds) (swap! state #(-> % (assoc [:file dd] [addr ds]) (dissoc dd))) {:rc 0}))
-        (let [o (parse line) [addr ds] (get @state [:file (o "FILENAME")])]
-          (private-pack db uid addr #(perform % ds state vars o true)))))))
+        (let [o (request line vars) [addr ds] (get @state [:file (o "FILENAME")])]
+          (if-let [app (or (o "CICS_APPLID") (get @state [:app (o "FILENAME")]))]
+            (remote state vars o app)
+            (do (check (<= (count (o "FILENAME")) 7) 23)
+                (private-pack db uid addr #(perform % ds state vars o true)))))))))
+
+(defn keyed-scope
+  "Bind EXEC VSAM to one resolver. DELETE always requires a full exact key."
+  [resolve-dd]
+  (esa390.dasd.Keyed.
+    (reify java.util.function.Function
+      (apply [_ request]
+        (let [[dd op key data] request
+              vars (atom (if data {"REC.1" data} {}))
+              result (guarded
+                       (fn []
+                         (resolve-dd dd op
+                           (fn [v name]
+                             (let [[base [len off] alt] (projection v name)]
+                               (check (pos? len) 25)
+                               (when key (check (= len (count (bytes-of key))) 25))
+                               (when data
+                                 (check (<= (+ off len) (count (bytes-of data)) (:max base)) 8))
+                               (perform v name (atom {}) vars
+                                        (cond-> {:op op :exact true "STEM" "REC." "FILENAME" dd "CLOSE" true}
+                                          key (assoc "STARTKEY" (str "X'" (.formatHex (java.util.HexFormat/of)
+                                                                           (.getBytes ^String key "Cp037")) "'")))
+                                        false))))))]
+          (into-array String [(str (:rc result)) (get @vars "REC.1" "")]))))))
+
+(defn job-scope
+  "Allow access exclusively through mounted job definitions, honoring DISP=SHR."
+  [files]
+  (keyed-scope
+    (fn [dd op f]
+      (let [{:keys [volume name status]} (files dd)]
+        (check (and volume name) 8)
+        (check (or (= op "READ") (not= status "SHR")) 12)
+        (f volume name)))))
+
+(defn region-io
+  "Stage changes on a private page copy. A CICS open never resets the cluster."
+  [data ds state vars o]
+  (guarded #(perform data ds state vars
+                     (cond-> (assoc o :region true)
+                       (o "OPEN_WRITE") (dissoc "OPEN_WRITE")
+                       (o "OPEN_WRITE") (assoc "OPEN_UPDATE" true)
+                       (= "DELETE" (:op o)) (assoc :exact true)) false)))

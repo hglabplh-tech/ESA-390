@@ -1,5 +1,7 @@
 # CICS starter region · 0.13.0
 
+[0.84.1 multi-file setup and compatibility](../RELEASE-0.84.1.md)
+
 [C transactions and STREAM bindings](../CICS-C.md)
 
 This is an original, table-driven transaction monitor in the project's assembler. It uses its own control blocks and calling conventions. The examples follow the roles of the early control tables. They do not load IBM CICS modules. All paths below are relative to the project root.
@@ -70,12 +72,12 @@ R8 maps the shared page at 8192. R9 and R11 point at the private page and EIB at
 | 32 | Eight 80-byte task slots, each TCA plus UOW and padding |
 | 672 | Four 32-byte resource lock records |
 | 800 | Last seven journal entries |
-| 1024 | Fourteen file slots with 4-byte keys embedded in 32-byte records |
+| 1024 | Reserved checkpoint window. A task maps a single requested key in its private window |
 | 1536 | TS page for 15 records |
 | 2048 | TD page for 15 records |
 | 2560 | CWA, first 256 bytes usable |
 
-The example config has two terminal IDs. SIT limits task count and instructions. Priority, tracing, reentrancy and wait counters are descriptive fields. Geometry is deliberately fixed to one file and two queues. disk-region persists the FCT cluster DEMO.CLIENTS in a dedicated ESADASD volume and checks the old KSDS contents before replacing them. open-region keeps everything in memory. In disk-region, the KSDS, queues, CWA, file status and journal survive a restart. See [recovery](../STATE.md). There is no crash-safe multi-volume recovery. Use a single live region per image. Do not mix external writers with region ownership.
+The example config has two terminal IDs. SIT limits task count and instructions. Priority, tracing, reentrancy and wait counters are descriptive fields. Two queues remain fixed. Cross-partition access uses the entire FCT. disk-region persists the FCT cluster DEMO.CLIENTS in a dedicated ESADASD volume and checks the old KSDS contents before replacing them. open-region keeps everything in memory. In disk-region, the KSDS, queues, CWA, file status and journal survive a restart. See [recovery](../STATE.md). There is no crash-safe multi-volume recovery. Use a single live region per image. Do not mix external writers with region ownership.
 
 Historical background: [IBM CICS/VS Resource Definition Guide, 1984](https://www.bitsavers.org/pdf/ibm/370/CICS_VS/SC33-0149-2_CICS_VS_Version_1_Release_6_Resource_Definition_Guide_Apr84.pdf) and [IBM control tables](https://www.ibm.com/docs/en/cics-ts/6.x?topic=macros-defining-control-tables-cics).
 

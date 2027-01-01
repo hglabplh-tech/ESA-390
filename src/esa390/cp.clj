@@ -127,7 +127,7 @@
                   host (->CP file (atom data) (atom {}) ch lock
                              (java.util.concurrent.Executors/newFixedThreadPool 4) runtime)]
               (log/record! host nil "INFO" "CP-START")
-              (let [host (assoc host :system-environments (atom {}))]
+              (let [host (assoc host :system-environments (atom {}) :vsam-servers (atom {}))]
                 (if boot (assoc host :boot boot :sysprof (system-profile! host)) host)))
             (catch Exception e (esa390.CodePage/close) (throw e)))))
       (catch Exception e (.close ch) (throw e))))))
@@ -2377,9 +2377,18 @@
              verb "COMMAND")]
     (try
       (ensure! (not (get-in @(:live cp) [tok :disconnected?])) "Console disconnected")
-      (let [result (if (and (esa390.sql.Sql/active) (= uid (.user (esa390.sql.Sql/current))))
+      (let [resolve-dd (fn [dd _ f]
+                         (locking cp
+                           (let [id (get-in (session cp tok) [:cms-options :dd dd])
+                                 [_ addr ds] (re-matches #"VSAM:([A-F0-9]{3}) (.+)" (or id ""))]
+                             (vio/private-pack @(:state cp) uid addr #(f % ds)))))
+            result (binding [vio/*server* (fn [app state vars o]
+                                            (if-let [server (get @(:vsam-servers cp) (s/upper-case app))]
+                                              (server uid state vars o) {:rc 8}))]
+                     (with-open [access (vio/keyed-scope resolve-dd)]
+                      (if (and (esa390.sql.Sql/active) (= uid (.user (esa390.sql.Sql/current))))
                      (route! cp tok line)
-                     (with-open [scope (esa390.sql.Sql/enter uid)] (route! cp tok line)))
+                     (with-open [scope (esa390.sql.Sql/enter uid)] (route! cp tok line)))))
             rc (when (map? result) (:rc result))]
         (when (or (number? rc) (#{"WRITE" "ERASE" "SUBMIT" "MSG" "SMSG" "ADMIN" "INSTALL"} op))
           (log/record! cp uid (if (and (number? rc) (>= rc 8)) "ERROR" "INFO")

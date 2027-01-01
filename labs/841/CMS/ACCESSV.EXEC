@@ -1,0 +1,24 @@
+/* REXX - run once on a new private pack. */
+address CMS
+'VSAM 291 DEFINE CLUSTER (NAME(LAB.KEY) INDEXED KEYS(3 1) RECORDSIZE(8 40))'
+if rc <> 0 then signal failed
+'VSAM 291 DEFINE AIX (NAME(LAB.ALT) RELATE(LAB.KEY) KEYS(2 4) UNIQUEKEY)'
+if rc <> 0 then signal failed
+'VSAM 291 DEFINE PATH (NAME(LAB.PATH) PATHENTRY(LAB.ALT))'
+if rc <> 0 then signal failed
+address VSAM
+'DLBL BASE 291 LAB.KEY'
+if rc <> 0 then signal failed
+'DLBL ALT 291 LAB.PATH'
+if rc <> 0 then signal failed
+row.1 = 'A101ZZFIRST'
+row.2 = 'A102AAOTHER'
+'WRITE FILENAME BASE STEM ROW. RECORDS 2 CLOSE'
+if rc <> 0 then signal failed
+'READ FILENAME ALT STEM ROW. STARTKEY AA CLOSE'
+if rc <> 0 then signal failed
+say row.1
+exit 0
+failed:
+say 'ERROR' rc
+exit 8

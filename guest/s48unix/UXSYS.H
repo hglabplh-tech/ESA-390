@@ -123,7 +123,7 @@ int uname(struct utsname *out) {
     if (!out) return -1;
     strcpy(out->sysname,"VM/ESA");
     strcpy(out->nodename,"CMS");
-    strcpy(out->release,"0.83.8");
+    strcpy(out->release,"0.84.1");
     strcpy(out->version,"Educational System");
     strcpy(out->machine,"ESA390");
     return 0;

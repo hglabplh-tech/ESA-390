@@ -1,0 +1,14 @@
+/* REXX - run once on an empty test region with ICVA LAB1 active. */
+address VSAM
+do i=1 to 32
+  row.i=right(i,6,'0') || 'ORDER'
+end
+'WRITE FILENAME ORDERS STEM ROW. RECORDS 32 CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+msg.1='ORDERS CREATED'
+'WRITE FILENAME EVENTS STEM MSG. CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+'READ FILENAME ORDERS STARTKEY 000032 STEM DATA. CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+say data.1
+exit 0

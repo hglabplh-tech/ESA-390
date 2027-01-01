@@ -67,7 +67,7 @@ public final class Cobol72 {
         default String program(String name) { return null; }
     }
     /** Recognized procedure verbs. */
-    private static final Set<String> VERBS = Set.of("SQLCALL","CICSCALL","MOVE","DISPLAY","ACCEPT","ADD","SUBTRACT",
+    private static final Set<String> VERBS = Set.of("VSMCALL","SQLCALL","CICSCALL","MOVE","DISPLAY","ACCEPT","ADD","SUBTRACT",
         "MULTIPLY","DIVIDE","COMPUTE","IF","PERFORM","GO","STOP","OPEN","READ","WRITE","CLOSE","SET","CALL","GOBACK","EXIT");
     /** COBOL lexical pattern. */
     private static final Pattern TOKEN = Pattern.compile("'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[+-]?\\d+(?:\\.\\d+)?|[A-Za-z][A-Za-z0-9-]*|>=|<=|<>|[.,()=<>+*/$-]");
@@ -1020,6 +1020,15 @@ public final class Cobol72 {
                     return m->{if(from!=null)m.put(record,from.get(m));m.write(f);};
                 }
                 case "CLOSE": {String f=file();return m->m.close(f);}
+                case "VSMCALL": {
+                    String sql=new String(java.util.HexFormat.of().parseHex(unquote(take())),StandardCharsets.UTF_8);
+                    return m->{
+                        int code=esa390.dasd.Keyed.current().execute(sql,
+                            id->render(m.get(m.scalar(id))).stripTrailing(),
+                            (id,value)->m.put(m.scalar(id),value));
+                        m.put(m.scalar(m.p.fields.containsKey("VSAMRC")?"VSAMRC":"RETURN-CODE"),new BigDecimal(code));
+                    };
+                }
                 case "SQLCALL": {
                     String sql=new String(java.util.HexFormat.of().parseHex(unquote(take())),StandardCharsets.UTF_8);
                     return m->{

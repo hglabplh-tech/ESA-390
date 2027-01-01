@@ -111,23 +111,13 @@ APPEND   L 4,0(3)
          AHI 4,1
          ST 4,0(3)
          B DIRTY
-* 14 slots, occupied fullword followed by 32 bytes including key.
+* Map just the requested key into the private task window.
 FILEIO   L 4,KEYPTR
-         LHI 5,14
-         LHI 6,0
-SCAN     CLI 3(3),0
-         BNE OCCUPY
-         LR 6,3
-         B MORE
-OCCUPY   CLC 4(4,3),0(4)
-         BE MATCH
-MORE     LA 3,36(3)
-         BCT 5,SCAN
+         SVC 236
+         CLI 3(3),0
+         BNE MATCH
          CHI 0,2
          BNE MISSING
-         LTR 6,6
-         BZ INVALID
-         LR 3,6
          MVC 0(4,3),ONE
          B REPLACE
 MATCH    CHI 0,1
@@ -139,10 +129,11 @@ MATCH    CHI 0,1
          CHI 0,3
          BNE REPLACE
          XC 0(36,3),0(3)
-         B DIRTY
+         B STAGE
 REPLACE  CLC 0(4,1),0(4)
          BNE INVALID
          MVC 4(32,3),0(1)
+STAGE    SVC 235
          B DIRTY
 FETCH    MVC 0(32,1),4(3)
          B SUCCESS

@@ -15,7 +15,7 @@
                   (println (:rc result) line)
                   (assert (= expected (:rc result)))))]
       (doseq [[rc line] [[21 "XYZ"] [20 "READ BAD"] [22 "READ FILENAME K"]
-                         [23 "READ STEM S."] [24 "READ FILENAME K STEM S. PASSWORD TOOLONGPW"]
+                         [23 "READ STEM S."] [23 "READ FILENAME ABCDEFGH STEM T."] [24 "READ FILENAME K STEM S. PASSWORD TOOLONGPW"]
                          [25 "READ FILENAME E STEM S. STARTKEY 1"] [26 "READ FILENAME K STEM S. STARTREC 1"]
                          [16 "READ FILENAME K STEM S. RECORDS 10001"]
                          [4 "READ FILENAME K STEM T."] [8 "READ FILENAME Z STEM T."]

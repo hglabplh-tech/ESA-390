@@ -1,0 +1,28 @@
+/* REXX - run on new lab clusters only. */
+signal on syntax name failed
+row.1 = 'A101ZZFIRST'
+row.2 = 'A102AAOTHER'
+row.0 = 2
+'VSAMIO WRITE FILENAME BASE STEM ROW. RECORDS * CLOSE'
+if rc <> 0 then signal failed
+'VSAMIO READ FILENAME ALT STEM R. STARTKEY AA KEYLEN KL CLOSE'
+if rc <> 0 then signal failed
+say 'ALT' r.1 kl
+'VSAMIO READ FILENAME BASE STEM R. STARTKEY 101 KEYLEN KL CLOSE'
+if rc <> 0 then signal failed
+say 'BASE' r.1 kl
+'VSAMIO WRITE FILENAME SEQ STEM ROW. RECORDS 2 CLOSE'
+if rc <> 0 then signal failed
+'VSAMIO READ FILENAME SEQ STARTREC 2 STEM R. CLOSE'
+if rc <> 0 then signal failed
+say 'ESDS' r.1
+slot.1 = ' 0000000007 SEVENTH!'
+'VSAMIO WRITE FILENAME REL STEM SLOT. CLOSE'
+if rc <> 0 then signal failed
+'VSAMIO READ FILENAME REL STARTREC 5 STEM R. CLOSE'
+if rc <> 0 then signal failed
+say 'RRDS' r.1
+exit 0
+failed:
+say 'ERROR' rc
+exit 8

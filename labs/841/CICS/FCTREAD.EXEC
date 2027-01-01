@@ -1,0 +1,8 @@
+/* REXX - a second partition reads both files through the same region. */
+'VSAMIO READ FILENAME ORDERS STEM O. RECORDS * CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+say o.0 o.32
+'VSAMIO READ FILENAME EVENTS STEM E. CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+say e.1
+exit 0

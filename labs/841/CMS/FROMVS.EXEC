@@ -1,0 +1,33 @@
+/* VSE - read the previous assembler step's record and use SQL bindings. */
+'VSAMIO READ FILENAME SRC STARTKEY 0002 STEM REC. CLOSE'
+if rc <> 0 then exit rc
+key = substr(rec.1,1,4) + 0
+amt = substr(rec.1,5,4) + 0
+if key <> 2 | amt <> 42 then exit 12
+address dsnrexx
+'CONNECT LAB'
+if sqlcode <> 0 then signal failed
+'EXECSQL UPDATE txlab SET amount = :amt WHERE id = :key'
+if sqlcode <> 0 then signal failed
+'EXECSQL COMMIT'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT amount INTO :amount FROM txlab WHERE id = :key'
+if sqlcode <> 0 then signal failed
+say 'BEFORE' amount
+'EXECSQL UPDATE txlab SET amount = 57 WHERE id = :key'
+if sqlcode <> 0 then signal failed
+'EXECSQL ROLLBACK'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT amount INTO :amount FROM txlab WHERE id = :key'
+if sqlcode <> 0 then signal failed
+say 'AFTER' amount
+'EXECSQL COMMIT'
+if sqlcode <> 0 then signal failed
+'DISCONNECT'
+if sqlcode <> 0 then signal failed
+exit 0
+failed:
+say sqlcode sqlstate sqlerrmc
+'EXECSQL ROLLBACK'
+'DISCONNECT'
+exit 8

@@ -3,6 +3,6 @@
 set -eu
 umask 077
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-jar="$base/ESA390-0.83.8.jar"
-if test -f "$base/target/ESA390-0.83.8.jar"; then jar="$base/target/ESA390-0.83.8.jar"; fi
+jar="$base/ESA390-0.84.1.jar"
+if test -f "$base/target/ESA390-0.84.1.jar"; then jar="$base/target/ESA390-0.84.1.jar"; fi
 exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" -Dfile.encoding=UTF-8 "-Desa.admin.home=$base/admin" -cp "$base/admin:$jar" clojure.main -m esa390.admin.cli "$@"

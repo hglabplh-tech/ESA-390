@@ -7,4 +7,4 @@ if [ "${1:-}" = --upgrade-831 ]; then upgrade=yes; shift; fi
 state=$(cd "$1" && pwd -P)
 cd "$(dirname "$0")"
 shasum -a 256 -c guest/CMS.SHA256 >/dev/null
-exec java -Desa390.upgrade831="$upgrade" -cp ESA390-0.83.8.jar clojure.main tools/guest/install.clj "$state" guest/compiler guest/cmsbuild
+exec java -Desa390.upgrade831="$upgrade" -cp ESA390-0.84.1.jar clojure.main tools/guest/install.clj "$state" guest/compiler guest/cmsbuild

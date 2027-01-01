@@ -1,0 +1,9 @@
+/* REXX - run with ICVA LAB1 active on an empty test region */
+address VSAM
+r.1='0001HELLO'
+'WRITE FILENAME CUSTOMER STEM R. CICS_APPLID LAB1 OPEN_UPDATE'
+if rc <> 0 then exit rc
+'READ FILENAME CUSTOMER STEM T. STARTKEY 0001 CLOSE'
+if rc <> 0 then exit rc
+say t.1
+exit 0

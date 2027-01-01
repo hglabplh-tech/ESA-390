@@ -1,0 +1,3 @@
+// JOB FCTREAD
+// EXEC REXX=FCTREAD
+/&

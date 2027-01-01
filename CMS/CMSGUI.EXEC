@@ -1,4 +1,4 @@
-/* REXX - CMSGUI for ESA390 0.83.8. Install both members together.
+/* REXX - CMSGUI for ESA390 0.84.1. Install both members together.
    ListControl handles PF7 and PF8 and returns the other keys in AID.
    The first field takes a command and operands. Options are literal.
    Example: LISTFILE * * in field one, A in field two.

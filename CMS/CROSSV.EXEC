@@ -1,0 +1,5 @@
+/* REXX - read the test record from another VSE partition */
+'VSAMIO READ FILENAME CUSTOMER STARTKEY 0001 STEM T. CICS_APPLID LAB1 CLOSE'
+if rc <> 0 then exit rc
+say t.1
+exit 0

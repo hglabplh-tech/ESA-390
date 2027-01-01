@@ -1,5 +1,7 @@
 # CICS 0.34 | Task lifecycle and storage
 
+[0.84.1 multi-file setup and compatibility](../RELEASE-0.84.1.md)
+
 [C transactions and STREAM bindings](../CICS-C.md)
 
 Recompile installed CICS phases with CICBUILD after upgrading. The assembler kernel is linked into each image. Mixing old and new phases would let old code ignore the new file state.

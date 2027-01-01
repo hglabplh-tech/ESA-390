@@ -180,7 +180,7 @@ public final class Fortran77 {
           "GOTO",
           "CONTINUE",
           "RETURN",
-          "SQLCALL", "CICSCALL",
+          "VSMCALL","SQLCALL", "CICSCALL",
           "STOP",
           "CALL",
           "READ",
@@ -275,7 +275,9 @@ public final class Fortran77 {
       try {
         Matcher fm=Pattern.compile("(?is)^\\s*FORMAT\\s*(\\(.*\\))\\s*$").matcher(parts[2]);
         List<String> t;
-        if(parts[2].trim().matches("(?i)EXEC\\s+SQL\\s+.*")){
+        if(parts[2].trim().matches("(?i)EXEC\\s+VSAM\\s+.*")){
+          t=List.of("VSMCALL",parts[2].trim().replaceFirst("(?i)^EXEC\\s+VSAM\\s+",""));
+        } else if(parts[2].trim().matches("(?i)EXEC\\s+SQL\\s+.*")){
           String sql=parts[2].trim().replaceFirst("(?i)^EXEC\\s+SQL\\s+","");
           t=sql.equalsIgnoreCase("INCLUDE SQLCA")?List.of("INTEGER","SQLCODE"):List.of("SQLCALL",sql);
         } else if(fm.matches()) {
@@ -1803,6 +1805,14 @@ public final class Fortran77 {
             internal = null;
           }
           return;
+        case "VSMCALL": {
+          String sql=take();
+          int code=esa390.dasd.Keyed.current().execute(sql,id->show(vars.get(id).data[0].value).stripTrailing(),
+            (id,value)->{Var v=vars.get(id);v.data[0].value=v.cast(v.type.equals("CHARACTER")?value:Double.valueOf(value));});
+          Var status=vars.get("VSAMRC");
+          check(status!=null,"Declare INTEGER VSAMRC");
+          status.data[0].value=Integer.valueOf(code);return;
+        }
         case "SQLCALL": {
           String sql=take();
           int code=esa390.sql.Sql.current().execute(sql,id->show(vars.get(id).data[0].value).stripTrailing(),

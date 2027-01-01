@@ -1,5 +1,7 @@
 # ESA/390 0.11.0 · VSAM and execution guide
 
+0.84.0 supports NONUNIQUEKEY, ICVA and ICVP. See [examples](RELEASE-0.84.0.md).
+
 ## Run the round trip
 
 Use JDK 17+ and Clojure CLI from the project directory. The VM ZIP has the same code as the Complete ZIP. The Complete ZIP also contains the historical corpus.

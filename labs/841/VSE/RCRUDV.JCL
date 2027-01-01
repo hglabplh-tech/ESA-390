@@ -1,0 +1,3 @@
+// JOB RCRUD
+// EXEC REXX=RCRUD
+/&

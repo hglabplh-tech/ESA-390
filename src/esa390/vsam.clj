@@ -159,14 +159,15 @@
     (cond
       (re-find #"^DEFINE (?:AIX|ALTERNATEINDEX)\b" line)
       (let [base (param line "RELATE") spec (first (filter #(= base (:name %)) (listcat v)))]
-        (check (and name spec (numbers line "KEYS") (re-find #"\bUNIQUEKEY\b" line)) "Unique AIX needs NAME RELATE KEYS UNIQUEKEY")
-        (define! v {:org :AIX :name name :catalog base :keys (numbers line "KEYS") :max (:max spec)})
+        (check (and name spec (= 2 (count (numbers line "KEYS")))
+                    (<= (count (re-seq #"\b(?:NONUNIQUEKEY|UNIQUEKEY)\b" line)) 1)) "AIX needs NAME RELATE KEYS and consistent uniqueness")
+        (define! v {:org (if (re-find #"\bNONUNIQUEKEY\b" line) :NONUNIQUE :AIX) :name name :catalog base :keys (numbers line "KEYS") :max (:max spec)})
         [(str "DEFINED AIX " name)])
       (re-find #"^DEFINE PATH\b" line)
       (do (define! v {:org :PATH :name name :catalog (param line "PATHENTRY")}) [(str "DEFINED PATH " name)])
       (re-find #"^BLDINDEX\b" line)
       (let [a (param line "OUTDATASET") b (param line "INDATASET")]
-        (check (some #(and (= a (:name %)) (= b (:catalog %)) (= :AIX (:org %))) (listcat v)) "Unknown alternate")
+        (check (some #(and (= a (:name %)) (= b (:catalog %)) (#{:AIX :NONUNIQUE} (:org %))) (listcat v)) "Unknown alternate")
         [(str "ACTIVE " a)])
       (re-find #"^DEFINE (?:USERCATALOG|MASTERCATALOG|CLUSTER)\b" line)
       (let [cluster? (s/starts-with? line "DEFINE CLUSTER")

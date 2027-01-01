@@ -4,6 +4,8 @@
 
 | Version | Installation | Changes |
 |---|---|---|
+| 0.84.1 | [README](README-0.84.1.md) | [CICS file control](RELEASE-0.84.1.md) |
+| 0.84.0 | [README](README-0.84.0.md) | [Keyed guest access and CICS](RELEASE-0.84.0.md) |
 | 0.83.1 | [README](README-0.83.1.md) | [CMS guest ALGOL F build](RELEASE-0.83.1.md) |
 | 0.83.2 | [README](README-0.83.2.md) | [ALGOL runtime and HTTP](RELEASE-0.83.2.md) |
 | 0.83.3 | [README](README-0.83.3.md) | [ListControl prefixes](RELEASE-0.83.3.md) |

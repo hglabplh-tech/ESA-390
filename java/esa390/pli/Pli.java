@@ -422,7 +422,7 @@ public final class Pli {
     boolean valid =
         switch (name) {
           case "RXREGISTER" -> n == 4 || n == 5;
-          case "CICSSYNC", "SQLRUN", "SQLGET", "WEBREQ", "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
+          case "CICSSYNC", "VSMRUN", "VSMGET", "SQLRUN", "SQLGET", "WEBREQ", "LSTOPEN", "LSTGET", "RXSET", "RXENV", "PANEL",
                   "PANELVALUE",
                   "PANELNAME",
                   "PANELGET",
@@ -435,7 +435,7 @@ public final class Pli {
                   "FIXED",
                   "TRUNCATE" ->
               n == 1;
-          case "SQLBIND", "LSTPUT", "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
+          case "VSMBIND", "SQLBIND", "LSTPUT", "PICTURE", "PIC", "UNPACKED", "ROUND", "PACKED" -> n == 2;
           case "DECIMAL", "DEC", "BIN", "BINARY" -> n >= 1 && n <= 3;
           case "RXWORD", "RXCMD", "RXNAME", "PANELCOUNT", "PANELAID", "PANELRC", "HEAPUSED", "HEAPFREE", "NULL", "PI" -> n == 0;
           case "SUBSTR", "INDEX" -> n == 2 || n == 3;
@@ -2554,6 +2554,9 @@ public final class Pli {
     if (name.equals("RXCMD") || name.equals("RXNAME"))
       return f.vm.device.invoke(name.equals("RXCMD") ? "rxcmd" : "rxname", "RXENV", "")[0];
     if (name.equals("CICSSYNC")) return f.vm.device.cics(integer(a[0]),new byte[0],new byte[0]);
+    if (name.equals("VSMRUN")) return esa390.dasd.Keyed.current().run(str(a[0]));
+    if (name.equals("VSMBIND")) {esa390.dasd.Keyed.current().bind(str(a[0]),str(a[1]).stripTrailing());return 0;}
+    if (name.equals("VSMGET")) return esa390.dasd.Keyed.current().get(str(a[0]));
     if (name.equals("SQLRUN")) return esa390.sql.Sql.current().run(str(a[0]));
     if (name.equals("SQLBIND")) {esa390.sql.Sql.current().bind(str(a[0]),str(a[1]).stripTrailing());return 0;}
     if (name.equals("SQLGET")) return esa390.sql.Sql.current().get(str(a[0]));

@@ -2,10 +2,10 @@
 # Run from a complete distribution using scratch VM states.
 set -eu
 cd "$(dirname "$0")/../.."
-jar=target/ESA390-0.83.8.jar
+jar=target/ESA390-0.84.1.jar
 test -f "$jar" || sh build.sh --build
 case "${1:-local}" in
-  local) set -- feedback more org cms compiled ;;
+  local) set -- feedback more org cms compiled duplicates key batchkey region ;;
   sql)
     # This profile is intentionally fixed to a disposable server.
     : "${ESA390_DB_LAB:?Set the password for the lab-only testapp account}"

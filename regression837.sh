@@ -2,7 +2,7 @@
 # Use a dedicated test desktop. Robot sends real key events.
 set -eu
 cd "$(dirname "$0")"
-jar=ESA390-0.84.1.jar
+jar=ESA390-0.84.5.jar
 cp="$jar:test:CICS/test"
 case "${1:-all}" in
   all) HEADLESS=false; export HEADLESS; sh verification/suite837.sh

@@ -25,7 +25,7 @@
     {:source src :sites @sites}))
 
 
-(defn- ^{:static true :edit "2026-12-24"} invoke
+(defn ^{:static true :edit "2026-12-24"} invoke
   "Validate guest fields before dispatch and preserve bytes beyond LENGTH."
   [sites service i getter setter]
   (let [{:keys [names length]} (check (get sites i) "Unknown CICS site")
@@ -84,7 +84,7 @@
   [path]
   (prn ((if (re-find #"(?i)\.(fortran|f|f77)$" path) preprocess-fortran preprocess) (slurp path))))
 
-(defn execute-pli
+(defn preprocess-pli
   "Run PL/I SQL tasks through the same syncpoint, return and abend services as the other languages."
   [text]
   (let [sites (atom [])
@@ -96,9 +96,16 @@
                             "PL/I transaction supports syncpoint, return and abend")
                      (case (cg/translate! op sites)
                        :return "RETURN(0);" :abort "RETURN(12);"
-                       (str "SQLCODE=CICSSYNC(" (dec (count @sites)) ");"))))))
-        program (esa390.pli.Pli. code)]
-    (cg/execute-sites @sites "PLTX"
+                       (str "CALL CICSSYNC(" (dec (count @sites)) ");"))))))
+        result {:source code :sites @sites}]
+    result))
+
+(defn execute-pli
+  "Run the integrated PL/I transaction using the separate translator."
+  [text]
+  (let [{:keys [source sites]} (preprocess-pli text)
+        program (esa390.pli.Pli. source)]
+    (cg/execute-sites sites "PLTX"
       (fn [emit service]
         (.run program (esa390.cdevices/device {:emit emit :cics service})
               (reify java.util.function.BooleanSupplier (getAsBoolean [_] false)) 1048576)))))

@@ -1,0 +1,5 @@
+int main(void) {
+    EXEC CICS SYNCPOINT;
+    EXEC CICS SYNCPOINT ROLLBACK;
+    EXEC CICS RETURN;
+}

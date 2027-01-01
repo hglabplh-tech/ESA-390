@@ -1,0 +1,20 @@
+/* REXX - Execute only these definitions as MAIN. */
+address MARIADB
+'CONNECT'
+if rc <> 0 then signal failed
+stmt = 'CREATE INDEX IF NOT EXISTS ix_customer_city ON'
+stmt = stmt 'esawork.customer(city, name)'
+stmt
+if rc <> 0 then signal failed
+say 'OK' stmt
+stmt = 'CREATE INDEX IF NOT EXISTS ix_work_status ON'
+stmt = stmt 'esawork.workitem(status, created_at)'
+stmt
+if rc <> 0 then signal failed
+say 'OK' stmt
+'DISCONNECT'
+if rc <> 0 then signal failed
+exit 0
+failed:
+say 'MariaDB request failed, RC' rc
+exit 8

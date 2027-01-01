@@ -1,0 +1,41 @@
+/* REXX - Provision a new guest through MAIN's existing CP delegation. */
+if translate(userid()) <> 'MAIN' then do
+  say 'Only MAIN may run ADMIN.'
+  exit 12
+end
+parse upper arg os uid vol cyl extra .
+if uid = '' | extra <> '' then signal usage
+if wordpos(uid,'MAIN OPERATOR SYSLOG EPROP') > 0 then signal usage
+if os = 'CMS' then do
+  if vol = '' then vol = 'AB'
+  if wordpos(vol,'AB ABC') = 0 | cyl <> '' then signal usage
+  setup = 'INSTALL CMS' uid vol
+end
+else do
+  if os <> 'MVS' & os <> 'VSE' then signal usage
+  if length(vol) = 0 | length(vol) > 6 then signal usage
+  if verify(vol,'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') <> 0 then signal usage
+  if cyl = '' then cyl = 8
+  if datatype(cyl,'W') = 0 then signal usage
+  if cyl < 1 | cyl > 1024 then signal usage
+  addr = 250
+  if os = 'VSE' then addr = 150
+  setup = 'INSTALL' os uid addr vol cyl 'MAIN'
+end
+address CP 'MSG OPERATOR CREATE USER' uid '1M'
+if rc <> 0 then do
+  say 'CREATE failed. Installation skipped.'
+  exit 8
+end
+address CP 'MSG OPERATOR' setup
+if rc <> 0 then do
+  say 'User created. Check storage before retrying MSG OPERATOR' setup
+  exit 8
+end
+say os 'installed for' uid
+if os <> 'CMS' then say 'IPL' addr
+exit 0
+usage:
+say 'EXEC ADMIN CMS userid [AB|ABC]'
+say 'EXEC ADMIN MVS|VSE userid volser [cylinders]'
+exit 4

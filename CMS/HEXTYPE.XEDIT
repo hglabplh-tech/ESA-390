@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements HEXTYPE. */
+parse arg operand
+address XEDIT 'HEXTYPE' operand
+exit rc

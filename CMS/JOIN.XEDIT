@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements JOIN. */
+parse arg operand
+address XEDIT 'JOIN' operand
+exit rc

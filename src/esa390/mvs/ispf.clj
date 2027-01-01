@@ -1,7 +1,7 @@
 ;; ispf.clj — TSO line environment, REXX bindings and ISPF panels.
 ;; MVS/SESSION.md
 (ns esa390.mvs.ispf
-  (:require [esa390.rexx.compiler :as rxc] [esa390.cdevices :as cd] [esa390.commands :as cmd] [esa390.mvs.command :as cli] [esa390.rexx.files :as files] [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
+  (:require [esa390.rexx.compiler :as rxc] [esa390.cdevices :as cd] [esa390.commands :as cmd] [esa390.mvs.command :as cli] [esa390.rexx.files :as files] [esa390.c90 :as c90] [esa390.cc :as cc] [esa390.xedit.core :as x] [esa390.xedit.host :as xh] [esa390.xedit.panel :as xp] [clojure.string :as s] [esa390.mvs.supervisor :as sup :refer [check]]
             [esa390.subsystem3270 :as t] [esa390.panel-stream :as ps] [esa390.assets :as assets]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.cms.script :as script]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as parse] [clojure.java.io :as io]))
@@ -26,12 +26,12 @@
 
 (defn- ^{:static true :edit "2026-12-21"} disk!
   "Serializes access to the profile volume. Each newly created profile receives its own physical backing file."
-  [{:keys [path runtime writable? cancelled?] :or {writable? true}} f]
+  [{:keys [path runtime writable? cancelled? racf-check] :or {writable? true}} f]
   (locking (or (:gate runtime) (.intern ^String path))
     (when runtime (check (not @(:closing runtime)) "CP stopping"))
     (when cancelled? (check (not (cancelled?)) "TSO session ended"))
     (when-not (.exists (io/file path)) (check writable? "Read-only volume") (d/format! path :mvs "TSO001" 8))
-    (with-open [v (d/mount path writable?)] (f v))))
+    (binding [d/*access* racf-check] (with-open [v (d/mount path writable?)] (f v)))))
 
 
 (defn- ^{:static true :edit "2026-12-21"} source
@@ -102,7 +102,7 @@
   [id original attrs write!]
   (let [driver (check (:panel-driver rx/*io*) "EDIT requires a 3270 terminal")]
     (loop [e (-> (x/init id (when original (s/join "\n" original)))
-                (assoc :ins? false :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs))
+                (assoc :ins? true :ispf true :lrecl (:lrecl attrs) :recfm (:recfm attrs))
                 (assoc-in [:settings :pf] {3 "QUIT" 6 "SAVE" 7 "BACKWARD" 8 "FORWARD" 12 "FILE"}))
            base original]
       (let [screen (atom (assoc (xp/render e) :ispf-editor true))
@@ -117,6 +117,9 @@
             cmd (case aid :clear "QQUIT" :enter (s/upper-case (s/trim line))
                       (if-let [[_ n] (re-matches #"pf([0-9]{1,2})" (name aid))]
                         (get-in next [:settings :pf (parse-long n)] "") ""))
+            raw (if (= aid :enter) (s/trim line) cmd)
+            raw (s/replace-first raw #"(?i)^MACRO\s+" "")
+            cmd (case (s/upper-case raw) "CANCEL" "QUIT" "CANCEL CONFIRM" "QQUIT" (s/upper-case raw))
             rows (:lines next)]
         (if (and (#{"SAVE" "FILE"} cmd) (x/overflow next))
           (recur (assoc next :message (x/overflow next)) base)
@@ -129,7 +132,7 @@
                   (= cmd "FILE") :saved
                   :else (recur (assoc next :original (x/contents next) :message "Saved") rows)))
           "" (recur next base)
-          (let [[op arg] (s/split cmd #"\s+" 2)]
+          (let [[op arg] (xh/split-command raw)]
             (recur (try (x/command next op (or arg "") nil)
                         (catch Exception err (assoc next :message (.getMessage err)))) base))))))))
 

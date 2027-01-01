@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: sh check.sh /path/ESA390-0.84.1.jar "/path/New Archive.zip" NEW_WORK_DIR
+# Usage: sh check.sh /path/ESA390-0.84.5.jar "/path/New Archive.zip" NEW_WORK_DIR
 # This is a dependency and assembly probe. Runs the guest compiler under the ESA monitor.
 set -eu
 umask 077

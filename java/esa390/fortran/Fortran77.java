@@ -280,6 +280,8 @@ public final class Fortran77 {
         } else if(parts[2].trim().matches("(?i)EXEC\\s+SQL\\s+.*")){
           String sql=parts[2].trim().replaceFirst("(?i)^EXEC\\s+SQL\\s+","");
           t=sql.equalsIgnoreCase("INCLUDE SQLCA")?List.of("INTEGER","SQLCODE"):List.of("SQLCALL",sql);
+        } else if(parts[2].trim().startsWith("SQLCALL ")) {
+          t=List.of("SQLCALL",parts[2].trim().substring(8));
         } else if(fm.matches()) {
           new F77Format(fm.group(1));
           t=List.of("FORMAT",fm.group(1));

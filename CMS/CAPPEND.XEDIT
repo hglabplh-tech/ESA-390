@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements CAPPEND. */
+parse arg operand
+address XEDIT 'CAPPEND' operand
+exit rc

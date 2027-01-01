@@ -66,7 +66,7 @@
 
 
 (def cp-queries
-  (words "HOST CODEPAGE USER USERS DIRECTORY NAMES RIGHTS TIME IO VTOC LISTCAT JOBS PHASES VSE USERID SYSTEM DISK STORAGE PROFILE LANGUAGE SMSG EMSG RDR READER PUN PUNCH PRT PRINTER"))
+  (words "TDISK HOST CODEPAGE USER USERS DIRECTORY NAMES RIGHTS TIME IO VTOC LISTCAT JOBS PHASES VSE USERID SYSTEM DISK STORAGE PROFILE LANGUAGE SMSG EMSG RDR READER PUN PUNCH PRT PRINTER"))
 
 
 (def spool-devices (words "PRT PRINTER PUN PUNCH RDR READER"))
@@ -92,11 +92,12 @@
     (case op
       ("Q" "QUERY") (cp-queries arg)
       "Z" (#{"SMSG" "ON" "OFF"} arg)
-      "DEFINE" (#{"HOST" "STORAGE"} arg)
+      "DEFINE" (#{"T3390" "HOST" "STORAGE"} arg)
       "DELETE" (and (= arg "HOST") (boolean (re-find #"(?i)^DELETE\s+HOST\s+(?:UPLOAD|DOWNLOAD)(?:\s|$)" (s/trim line))))
       "DROP" (#{"USER" "DISK"} arg)
       "CHANGE" (= arg "USER")
-      ("ASSIGN" "LINK" "DETACH") (= arg "DISK")
+      "DETACH" (or (= arg "DISK") (re-matches #"[A-F0-9]{3}" (or arg "")))
+      ("ASSIGN" "LINK") (= arg "DISK")
       "INSTALL" (#{"CMS" "MVS" "CICS" "VSE" "DEFAULTS"} arg)
       "SET" (#{"HOST" "PRIVILEGE" "SMSG" "EMSG" "LOGIN" "CODEPAGE"} arg)
       "START" (spool-devices arg)

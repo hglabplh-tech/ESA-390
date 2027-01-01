@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.xedit.core
   "File positions start at 1. Zero and size+1 are sentinels."
-  (:require [clojure.string :as s] [esa390.rexx.parse :as p]))
+  (:require [clojure.string :as s] [esa390.subsystem3270 :as term] [esa390.rexx.parse :as p]))
 
 
 (defn ^{:static true :edit "2026-12-20"} fail
@@ -84,10 +84,12 @@
 (defn- ^{:static true :edit "2026-12-24"} page
   "Allow numbered CMS screens to reach line 100 without padding the file or moving POS beyond EOF."
   [e delta]
-  (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (< (size e) 100)))
+  (if-let [ids (:visible e)]
+    (position e (nth ids (max 0 (min (dec (count ids)) (+ (count (take-while #(< % (:pos e)) ids)) delta)))))
+    (if (or (:page-top e) (and (get-in e [:settings :number]) (not (:ispf e)) (< (size e) 100)))
     (let [top (max 1 (min (max 82 (- (size e) 17)) (+ (first-row e) delta)))]
       (assoc (position e top) :page-top top))
-    (position e (+ (:pos e) delta))))
+    (position e (+ (:pos e) delta)))))
 
 
 (defn ^{:static true :edit "2026-12-20"} snapshot
@@ -107,6 +109,7 @@
   [old new]
   (if (= (:lines old) (:lines new)) new
     (do (check (and (<= (size new) 100000) (<= (count (contents new)) 4194304)) "Buffer limit")
+        (check (not (:visible old)) "Filtered view is read-only. Enter ALL first.")
         (-> new (update :alter inc) (assoc :redo [])
             (update :undo #(vec (take-last 64 (conj % (snapshot old)))))))))
 
@@ -269,6 +272,13 @@
   [e x] (if (= "UPPER" (get-in e [:settings :case])) (s/upper-case x) x))
 
 
+(def standard-macros #{"ALL" "ALTER" "CANCEL" "CAPPEND" "HELP" "HEXTYPE" "JOIN" "MODIFY" "PARSE" "RGTLEFT" "SCHANGE" "SI" "SORT" "SPLIT" "SPLTJOIN" "STATUS" "PREFIXX" "PRFSHIFT" "PRFSHOW"})
+
+(defn- byte-char [v]
+  (if (re-matches #"(?i)[a-f0-9]{2}" v)
+    (String. (byte-array [(unchecked-byte (Integer/parseInt v 16))]) (term/encoding))
+    (do (check (= 1 (count v)) "Expected character or EBCDIC hex byte") v)))
+
 (defn ^{:static true :edit "2026-12-20"} command
   "Processes an XEDIT command line."
   [e op arg vars]
@@ -278,6 +288,37 @@
         span #(do (real! e) (min (- n i) (qty)))
         transform #(let [k (span)] (splice e i k (mapv % (subvec (:lines e) i (+ i k)))))]
     (case op
+      "CAPPEND" (do (real! e) (update-in e [:lines i] str x))
+      "ALTER" (let [[a b extra] (s/split arg #"\s+")]
+                (real! e) (check (and b (nil? extra)) "ALTER old new")
+                (update-in e [:lines i] s/replace (byte-char a) (byte-char b)))
+      "HEXTYPE" (assoc e :message (s/join " " (map #(format "%02X" (bit-and 255 %)) (term/ebcdic (if (seq arg) arg line)))))
+      "STATUS" (assoc e :message (str (:id e) " " (:recfm e) " " (:lrecl e) " Line " (:pos e) "/" n " Column " (:col e)))
+      "MODIFY" (assoc e :message (str "Previous command: " (:last e)))
+      "PARSE" (let [words (s/split (s/trim (if (seq arg) arg line)) #"\s+")]
+                (when vars (doseq [[k v] (map-indexed vector (cons (count words) words))] (p/assign vars (str "WORD." k) v)))
+                (assoc e :message (s/join " | " words)))
+      "RGTLEFT" (assoc e :col (if (> (:col e) 1) 1 (max 1 (- (count line) 72))))
+      "SI" (insert e [(str (re-find #"^\s*" line) x)])
+      "SPLTJOIN" (command e (if (> (:col e) (count line)) "JOIN" "SPLIT") arg vars)
+      "SCHANGE" (if (= "CONFIRM" (s/upper-case arg))
+                  (let [[old proposal] (:proposal e)]
+                    (check (= old (:lines e)) "Preview SCHANGE first")
+                    (assoc (dissoc e :proposal) :lines proposal))
+                  (let [r (change-text e arg)]
+                    (assoc e :proposal [(:lines e) (:lines r)] :message "SCHANGE CONFIRM applies this change")))
+      "ALL" (if (empty? arg) (dissoc e :visible)
+              (let [pat (pattern e (s/replace arg #"^/|/$" ""))
+                    ids (vec (keep-indexed #(when (re-find pat %2) (inc %1)) (:lines e)))]
+                (check (seq ids) "No matching records")
+                (assoc (position e (first ids)) :visible ids :message (str (count ids) " matches. ALL restores all lines."))))
+      "PRFSHOW" (dissoc e :visible)
+      "PREFIXX" (let [ids (filterv #(not (<= (:pos e) % (+ i (qty)))) (or (:visible e) (range 1 (inc n))))]
+                  (real! e) (check (seq ids) "Cannot hide every record")
+                  (assoc (position e (or (first (filter #(> % (:pos e)) ids)) (peek ids))) :visible ids))
+      "PRFSHIFT" (do (real! e) (check (#{"<" ">"} arg) "PRFSHIFT < or >")
+                     (when (= arg "<") (check (s/starts-with? line " ") "Shift would lose data"))
+                     (assoc-in e [:lines i] (if (= arg ">") (str " " line) (subs line 1))))
       "TOP" (position e 0) ("BOT" "BOTTOM") (position e n)
       ("N" "NEXT" "DOWN" "DOW") (position e (+ (:pos e) (offset 1)))
       ("U" "UP") (position e (- (:pos e) (offset 1)))
@@ -295,8 +336,14 @@
       ("D" "DEL" "DELETE") (splice e i (span) [])
       ("DUP" "DUPLICATE") (do (real! e) (insert e (repeat (qty) line)))
       "UPPERCASE" (transform s/upper-case) "LOWERCASE" (transform s/lower-case)
-      "SORT" (let [k (if (empty? arg) (- n i) (span))]
-               (real! e) (splice e i k (sort (subvec (:lines e) i (+ i k)))))
+      "SORT" (let [[cnt dir lo hi extra] (s/split (s/upper-case arg) #"\s+")
+                   k (if (empty? cnt) (- n i) (min (- n i) (amount cnt (- n i))))
+                   a (dec (number (or lo "1"))) b (number (or hi "99999"))
+                   keyfn #(mapv (fn [v] (bit-and 255 v)) (term/ebcdic (subs % (min a (count %)) (min b (count %)))))
+                   cmp (fn [x y] (loop [[p & ps] x [q & qs] y]
+                                   (if (and p (= p q)) (recur ps qs) (compare p q))))]
+               (real! e) (check (and (nil? extra) (<= 0 a (dec b)) (#{nil "A" "D"} dir)) "SORT count A|D [first last]")
+               (splice e i k (sort-by keyfn (if (= dir "D") #(cmp %2 %1) cmp) (subvec (:lines e) i (+ i k)))))
       "JOIN" (do (real! e) (check (< (:pos e) n) "No next line")
                  (splice e i 2 [(str line arg ((:lines e) (inc i)))]))
       "SPLIT" (let [c (dec (offset (:col e)))] (real! e) (check (<= 0 c (count line)) "Column outside line")

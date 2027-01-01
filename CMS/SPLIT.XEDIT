@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements SPLIT. */
+parse arg operand
+address XEDIT 'SPLIT' operand
+exit rc

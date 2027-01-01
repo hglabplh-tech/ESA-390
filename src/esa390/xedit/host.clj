@@ -115,6 +115,7 @@
   (let [v (s/triml line) [cmd arg] (s/split v #"\s" 2)]
     (cond (re-find #"^[-+/:.\d]" v) ["LOCATE" v]
           (re-find #"(?i)^c(?:hange)?[/#!%]" v) ["CHANGE" (s/replace-first v #"(?i)^c(?:hange)?" "")]
+          (re-find #"(?i)^(ALL|SCHANGE)/" v) (let [j (.indexOf v "/")] [(s/upper-case (subs v 0 j)) (subs v j)])
           :else [(s/upper-case cmd) (or arg "")])))
 
 
@@ -145,6 +146,7 @@
                            (putbuf (load-pf host (assoc (first r) :ring (conj (subvec r 1) (dissoc e :ring))))))
         ("SAVE" "S") (save! host e arg false)
         ("FILE" "FF") (save! host e arg true)
+        "CANCEL" (issue! host (if (= "CONFIRM" (s/upper-case arg)) "QQUIT" "QUIT") vars)
         ("QUIT" "QQUIT") (do (when (and (= op "QUIT") (x/dirty? e))
                                (x/fail 12 "Unsaved changes. FILE saves. QQUIT discards."))
                              (close! host e))

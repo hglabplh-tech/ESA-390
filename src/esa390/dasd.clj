@@ -38,21 +38,24 @@
   [^Volume v] (mapv entry (.directory v)))
 
 
+(def ^:dynamic *access* nil)
+
 (defn ^{:static true :edit "2026-12-20"} info
   "Provides the metadata of a file."
-  [^Volume v name] (entry (.info v name)))
+  [^Volume v name] (when *access* (*access* name "READ")) (entry (.info v name)))
 
 
 (defn ^{:static true :edit "2026-12-20"} create!
   "Reserves the contiguous tracks of a file."
   [^Volume v name {:keys [track tracks lrecl recfm] :or {recfm "F" track -1 tracks 1 lrecl 80}}]
   (when-not (#{"F" "V"} recfm) (throw (ex-info "RECFM F or V" {})))
+  (when *access* (*access* name "ALTER"))
   (entry (.create v name (int track) (int tracks) (int lrecl) (= recfm "V"))))
 
 
 (defn ^{:static true :edit "2026-12-20"} delete!
   "Removes the file entry."
-  [^Volume v name] (.delete v name))
+  [^Volume v name] (when *access* (*access* name "ALTER")) (.delete v name))
 
 
 (defn ^{:static true :edit "2026-12-20"} records
@@ -63,7 +66,7 @@
 
 (defn ^{:static true :edit "2026-12-20"} store!
   "Replace the records or attach them."
-  [^Volume v name rows append?] (entry (.store v name (vec rows) append?)))
+  [^Volume v name rows append?] (when *access* (*access* name "UPDATE")) (entry (.store v name (vec rows) append?)))
 
 
 (defn ^{:static true :edit "2026-12-20"} encode

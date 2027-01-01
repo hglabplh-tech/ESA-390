@@ -1,7 +1,7 @@
 ;; station.clj — VSE installation and job transmission.
 ;; MAINTENANCE.md
 (ns esa390.vse.station
-  (:require [esa390.vm-version :as ver] [cics.cguest :as cg] [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
+  (:require [cics.loadlib :as lib] [esa390.vm-version :as ver] [cics.cguest :as cg] [esa390.vse.batch :as batch] [esa390.vse.supervisor :refer [check]]
             [esa390.spool :as spool] [esa390.dasd :as d] [esa390.vsam :as vs] [clojure.string :as s]
             [clojure.java.io :as io]))
 
@@ -105,6 +105,7 @@
         status (cond-> (assoc (select-keys result [:job :rc :target]) :job-id id :reader-id (:id meta) :vse target)
                  overflow (assoc :rc 16 :target nil))]
     [(cond-> (assoc-in out [:spool (:id meta) :vse-result] status)
+       (:published result) (update-in [:users target :cics] lib/publish (:published result))
        (:c-library result) (assoc-in [:users target :c-library] (:c-library result))
        (:library result) (assoc-in [:users target :phases] (:library result))
        (and (:job result) (zero? (:rc result))) (assoc-in [:users target :decks (:job result)] text)

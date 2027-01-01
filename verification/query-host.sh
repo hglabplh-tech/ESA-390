@@ -7,7 +7,7 @@ temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 state="$temp/state directory"
 export TEST_STATE="$state"
-jar=ESA390-0.84.1.jar
+jar=ESA390-0.84.5.jar
 java -cp "$jar" clojure.main -e '
 (require (quote [esa390.lab :as lab]) (quote [esa390.cp :as cp]))
 (with-open [h (cp/open! (lab/create! (System/getenv "TEST_STATE")))]

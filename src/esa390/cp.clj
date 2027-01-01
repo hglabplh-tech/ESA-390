@@ -3,7 +3,7 @@
 (ns esa390.cp
   "Local CP for a trusted host. Session handles are handed to guest front ends."
   (:refer-clojure :exclude [run! io!])
-  (:require [esa390.vse.rexx :as vrx] [esa390.vsam :as vsam] [esa390.rexx.vsamio :as vio] [esa390.cards :as cards] [esa390.os-phases :as phases] [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
+  (:require [esa390.racf :as racf] [cics.loadlib :as lib] [esa390.tdisk :as td] [esa390.vse.rexx :as vrx] [esa390.vsam :as vsam] [esa390.rexx.vsamio :as vio] [esa390.cards :as cards] [esa390.os-phases :as phases] [esa390.live-admin :as live-admin] [esa390.host-policy :as hp] [esa390.rexx.compiler :as rxc] [esa390.keyboard :as kb] [esa390.cc :as guest-cc] [esa390.rxenv :as env] [esa390.pli :as pli] [esa390.vm-version :as ver] [esa390.ipl :as ipl] [cics.cguest :as cg] [esa390.panel-stream :as cstream] [esa390.cdevices :as cd] [esa390.mvs.storage :as space] [esa390.commands :as cmd] [esa390.cms.command :as cli] [esa390.tcpip :as tcp] [esa390.mvs.command :as mvs-console] [esa390.c90 :as c90] [esa390.state :as store] [esa390.login :as signin] [esa390.mvs.tso :as tso] [esa390.mvs.ispf :as ispf] [esa390.mvs.station :as mvs] [esa390.eprop :as eprop] [esa390.rights :as rights] [esa390.host-io :as hio] [esa390.syslog :as log] [esa390.xedit.filelist :as fl] [esa390.cms.disks :as disks] [esa390.vse.station :as station] [esa390.panel-stream :as ps] [esa390.rexx.panel :as rp] [esa390.assets :as assets] [esa390.xedit.host :as xh] [esa390.xedit.core :as xe] [esa390.xedit.panel :as xp]
             [esa390.os-monitor :as os] [esa390.cms.het :as het] [esa390.cms.module :as module] [esa390.cms.decode :as decode]
             [esa390.rexx.runtime :as rx] [esa390.rexx.parse :as rparse] [esa390.rexx.diag :as diag] [esa390.cms.script :as script] [esa390.assembly :as asm] [esa390.subsystem3270 :as term] [esa390.cmsfs :as fs] [esa390.spool :as spool] [esa390.auth :as auth]
             [clojure.edn :as edn] [clojure.string :as s] [clojure.java.io :as io]
@@ -127,7 +127,8 @@
                   host (->CP file (atom data) (atom {}) ch lock
                              (java.util.concurrent.Executors/newFixedThreadPool 4) runtime)]
               (log/record! host nil "INFO" "CP-START")
-              (let [host (assoc host :system-environments (atom {}) :vsam-servers (atom {}))]
+              (let [host (assoc host :system-environments (atom {}) :vsam-servers (atom {}) :cics-tasks (atom {}))]
+                (td/watch! (:live host))
                 (if boot (assoc host :boot boot :sysprof (system-profile! host)) host)))
             (catch Exception e (esa390.CodePage/close) (throw e)))))
       (catch Exception e (.close ch) (throw e))))))
@@ -293,7 +294,7 @@
         ["QUERY" "RIGHTS"] (do (arity! args 1) (grant-report db u))
         ["INSTALL" "CICS"]
         (do (arity! args 1)
-            (ensure! (= :vse (:system (user db u))) "CICS requires an installed VSE user")
+            (ensure! (#{:mvs :vse} (:system (user db u))) "CICS requires installed MVS or VSE")
             (ensure! (not (get-in db [:users u :cics])) "CICS already installed")
             (commit! cp (assoc-in db [:users u :cics] {:transactions {} :owner u})))
         ["INSTALL" "CMS"]
@@ -331,7 +332,8 @@
               (ensure! (not (online cp u)) "Log off before changing directory storage")
               (commit! cp (update-in db [:users u] assoc :storage n :max mx))))
         ["DROP" "USER"]
-        (do (arity! args 1) (user db u) (ensure! (not (online cp u)) "User still online")
+        (do (ensure! (not-any? #(or (= u %) (s/starts-with? % (str u "/"))) (keys (get-in db [:racf :users]))) "Remove RACF profile first")
+             (arity! args 1) (user db u) (ensure! (not (online cp u)) "User still online")
             (let [clean (reduce #(unlink %1 u %2) db (keys (:disks (user db u))))]
               (commit! cp (-> clean (hp/clean-user u) (update :mvs-accounts dissoc u) (update :users dissoc u) (update :notes dissoc u)
                                 (update :spool #(into {} (remove (fn [[_ f]] (= u (:owner f))) %)))
@@ -447,6 +449,7 @@
     (let [u (s/upper-case userid) tok (UUID/randomUUID)
           spec (user @(:state cp) u) c (:credential spec)
           existing (online cp u) lease (UUID/randomUUID)]
+      (racf/authorize! @(:state cp) u "FACILITY" "ESA.LOGON" "READ")
       (ensure! (and c password (auth/valid? c password)) "Authentication failed")
       (if existing
         (do
@@ -858,7 +861,7 @@
                                     (cms-command cp tok (str "FILELIST " m))) m))
                  (sort (keys (:modes (session cp tok)))))]
     (cond fm [fm (cms-command cp tok (str "TYPE " name " EXEC " fm))]
-          (#{"DIAGDEMO" "DIAGALL" "ISPFDEMO" "NOTE" "HETUNZIP" "HELLO" "TOTAL" "COUNT" "RXPANEL" "RECORDS" "PROFILE" "FILELIST"} name)
+          (#{"MARIA" "DBNEW" "DBTABLE" "DBINDEX" "DBALL" "DBTEST" "CICSREG" "ADMIN" "DIAGDEMO" "DIAGALL" "ISPFDEMO" "NOTE" "HETUNZIP" "HELLO" "TOTAL" "COUNT" "RXPANEL" "RECORDS" "PROFILE" "FILELIST"} name)
           ["S" (assets/text (str "CMS/" name (if (= name "COUNT") ".REXX" ".EXEC")))]
           :else (throw (ex-info "CMS EXEC file not found" {:file name})))))
 
@@ -1028,7 +1031,7 @@
         [fm source] (if callback ["*" (:image callback)] (locking cp (if exact-id [(last (s/split exact-id #" ")) (cms-command cp tok (str "TYPE " exact-id))]
                                  (or (get-in (session cp tok) [:resident [name (if macro? "XEDIT" "EXEC")]])
                                    (if macro?
-                                  (if-let [src (or (cached-macro cp tok name) (when (and (#{"FLACT" "FLINIT"} name) (not (file-mode cp tok name "XEDIT"))) (assets/text (str "CMS/" name ".XEDIT"))))] ["A" src]
+                                  (if-let [src (or (cached-macro cp tok name) (when (and (or (xe/standard-macros name) (#{"FLACT" "FLINIT"} name)) (not (file-mode cp tok name "XEDIT"))) (assets/text (str "CMS/" name ".XEDIT"))))] ["A" src]
                                    (let [m (file-mode cp tok name "XEDIT")]
                                     [m (cms-command cp tok (str "TYPE " name " XEDIT " m))]))
                                   (script-source cp tok name))))))
@@ -1038,10 +1041,28 @@
         lang (case op ("XEDIT" "REXX") :rexx "EXEC2" :exec2
                    (if (re-find #"^\s*/\*" source) :rexx :exec2))
         external rx/*io*
+        maria (esa390.sql.MariaAdmin.)
         scheme (atom nil)
         host-selection (atom {})
         vsam-bindings (atom {})
         io {:panel-driver (:panel-driver external) :queue (:input-queue (session cp tok))
+            :maria-admin
+            (fn [text vars]
+              (let [me (session cp tok) db @(:state cp)]
+                (ensure! (and (= :cms (:system me)) (= "MAIN" (:uid me))
+                              (rights/main-delegated? db "MAIN") (not callback) (not macro?))
+                         "MariaDB administration requires MAIN CMS")
+                (racf/authorize! db "MAIN" "FACILITY" "ESA.MARIADB.ADMIN" "ALTER")
+                (try
+                  (let [rows (vec (.issue maria text))]
+                    (rparse/assign vars "SQLSTATE" "00000")
+                    (rparse/assign vars "SQLCODE" 0)
+                    {:rc 0 :output rows})
+                  (catch java.sql.SQLException ex
+                    (let [state (or (.getSQLState ex) "HY000") code (- (max 1 (.getErrorCode ex)))]
+                      (rparse/assign vars "SQLSTATE" state)
+                      (rparse/assign vars "SQLCODE" code)
+                      {:rc 8 :error (str "MariaDB SQLSTATE=" state " SQLCODE=" code)})))))
             :cards (:execio-cards (session cp tok))
             :environment-control #(environment-control cp tok % (atom []))
             :list-sink (:list-sink callback) :list-input (:list-input callback)
@@ -1084,7 +1105,7 @@
                                                 (run-script cp tok "REXX" member (:command request)
                                                             nil {:image image :request request})))))
             :vsam-command (fn [line vars]
-                            (locking cp (vio/issue @(:state cp) (:uid (session cp tok)) vsam-bindings vars line)))
+                            (locking cp (vio/issue (td/view cp tok) (:uid (session cp tok)) vsam-bindings vars line)))
             :host-command (fn [line]
                             ((requiring-resolve 'esa390.host-transfer/issue) cp tok line host-selection))
             :reader #(locking cp (:lines (spool! cp (:uid (session cp tok)) "READ RDR")))
@@ -1138,7 +1159,7 @@
        (let [r (script/execute lang source (if args (s/split args #"\s+") []) #(command! cp tok %))]
         (when (= lang :exec2) (doseq [x (:output r)] ((:say io) x)))
         r)
-       (finally (when-let [worker @scheme] (.close ^esa390.c.SchemeSession worker)))))))
+       (finally (.close maria) (when-let [worker @scheme] (.close ^esa390.c.SchemeSession worker)))))))
 
 
 (defn- ^{:static true :edit "2026-12-20"} startup!
@@ -1241,7 +1262,15 @@
                          [_ n ft fm dest] (re-matches #"(\S+)\s+(JCL|ASSEMBLE)\s+([A-Z])\s+TO\s+(\S+)" operands)]
                      (if (get-in db [:users dest :mvs])
                        (let [[state guest] (mvs-target cp uid dest)]
-                         (mvs/submit! state (:pool cp) guest (name! n) ft
+                         (mvs/submit! state (:pool cp)
+                                      (assoc guest :publish!
+                                        (fn [item cancelled?]
+                                          (locking cp
+                                            (let [[live spec] (mvs-target cp uid dest)]
+                                              (ensure! (and (identical? live state) (not (cancelled?))
+                                                            (= (:mvs spec) (:mvs guest))) "Stale MVS job")
+                                              (commit! cp (update-in @(:state cp) [:users dest :cics] lib/publish item))))))
+                                      (name! n) ft
                                       (cms-command cp tok (str "TYPE " n " " ft " " fm))))
                        (submit-vse! cp tok operands)))
                    (submit-reader! cp tok arg (case (s/upper-case rest) "MVS" :mvs "VSE" :vse)))
@@ -1274,6 +1303,7 @@
                 (ensure! (and (= upper "SMSG") (#{"ON" "OFF"} flag)) "SET SMSG ON|OFF")
                 (swap! (:live cp) assoc-in [tok :accept?] (= flag "ON")) :ok))))
         "QUERY" (case upper
+                  "TDISK" (td/listing me)
                   "CODEPAGE" (if (= "LIST" (some-> rest s/upper-case))
                                (esa390.CodePage/supported)
                                (do (ensure! (nil? rest) "QUERY CODEPAGE [LIST]")
@@ -1305,9 +1335,10 @@
                   "USERID" uid
                   "SMSG" (:accept? me)
                   (throw (ex-info "Unknown QUERY operand" {})))
-        "DEFINE" (let [n (size (s/upper-case (or rest "")))]
+        "DETACH" (if (= "DISK" upper) (operator! cp uid line) (do (ensure! (and (nil? rest) (not (:busy me))) "DETACH addr") (td/detach! cp tok upper)))
+        "DEFINE" (if (= upper "T3390") (td/define! cp tok rest) (let [n (size (s/upper-case (or rest "")))]
                    (ensure! (and (= upper "STORAGE") (<= n (:max spec))) "Storage denied")
-                   (swap! (:live cp) update tok #(-> % (assoc :cpu (fresh n) :diag-segments {}) (dissoc :loaded))) :ok)
+                   (swap! (:live cp) update tok #(-> % (assoc :cpu (fresh n) :diag-segments {}) (dissoc :loaded))) :ok))
         "RECEIVE" (case upper
                     "MVS" (let [[target id] (s/split (s/upper-case (or rest "")) #"\s+")]
                             (mvs/report (first (mvs-target cp uid target)) id))
@@ -1466,7 +1497,7 @@
   "Return a read-only CMS DD snapshot. Never treat a VSAM assignment as a CMS file."
   [cp tok id]
   (let [[addr ds] (s/split (subs id 5) #" ")]
-    (vio/private-pack @(:state cp) (:uid (session cp tok)) addr
+    (vio/private-pack (td/view cp tok) (:uid (session cp tok)) addr
       (fn [v] (with-open [h (vsam/open v ds)]
                 (s/join "\n" (map vsam/text (vsam/scan h))))))))
 
@@ -1743,7 +1774,7 @@
      :macro (fn [name args optional]
               (let [name (s/replace name #"\.XEDIT$" "")]
                (if (and (re-matches #"[A-Z0-9$#@]{1,8}" name)
-                        (or (get-in (session cp tok) [:resident [name "XEDIT"]]) (#{"FLACT" "FLINIT"} name) (cached-macro cp tok name) (file-mode cp tok name "XEDIT")))
+                        (or (get-in (session cp tok) [:resident [name "XEDIT"]]) (or (xe/standard-macros name) (#{"FLACT" "FLINIT"} name)) (cached-macro cp tok name) (file-mode cp tok name "XEDIT")))
                 (let [result (run-script cp tok "XEDIT" name args)]
                   (when (and (getbuf) (seq (:output result)))
                     (putbuf (assoc (getbuf) :message (last (:output result)))))
@@ -1909,11 +1940,20 @@
   [cp tok line]
   (let [[matched action member dest] (re-matches #"CICS(?:\s+(RUN|START)\s+([A-Z0-9@$#]{1,8}))?(?:\s+TO\s+([A-Z0-9@$#]{1,8}))?" (s/upper-case (s/trim line)))
         uid (:uid (session cp tok)) db @(:state cp) target (or dest "VSE")
-        guest (get-in db [:users target])]
-    (ensure! matched "CICS RUN member or CICS START txid [TO vse-user]")
-    (ensure! (and (= :vse (:system guest)) (:cics guest) (get-in guest [:vse :senders uid]))
-             "DOS/VSE CICS unavailable or submitter not authorized")
-    (case action
+        guest (get-in db [:users target])
+        catalog (:cics guest)
+        program (get-in catalog [:transactions member])
+        compiled? (and (= action "START") (contains? (:active-loads catalog) program))]
+    (ensure! matched "CICS RUN member or CICS START txid [TO guest]")
+    (ensure! (and catalog (or (and (= :vse (:system guest)) (get-in guest [:vse :senders uid]))
+                              (and compiled? (= :mvs (:system guest)) (= uid (get-in guest [:mvs :sender])))))
+             "CICS unavailable or submitter not authorized")
+    (when (= action "START") (racf/authorize! db uid "TCICSTRN" member "READ"))
+    (if compiled?
+      (do (ensure! (not (contains? (:disabled catalog) member)) "Transaction disabled")
+          (with-open [scope (esa390.sql.Sql/enter uid)]
+            (lib/execute (get-in catalog [:loads program]) member {:cp cp :guest target})))
+      (case action
       "START" (station/start-cics! db uid target member
                 (fn [stream]
                   (let [fields (:fields (cstream/decode stream))
@@ -1926,7 +1966,7 @@
                     [final-db report] (station/receive next-db uid (str (:reader-id status)) nil)]
                 (commit! cp final-db)
                 (assoc (select-keys status [:rc :vse :job-id]) :output (s/split-lines report))))
-      (str "CICS " target " READY / CICS RUN member | CICS START txid"))))
+      (str "CICS " target " READY / CICS RUN member | CICS START txid")))))
 
 
 (defn- ^{:static true :edit "2026-12-22"} cms-ispf!
@@ -1959,10 +1999,32 @@
   (let [[cmd arg args] (s/split (s/trim line) #"\s+" 3)
         op (s/upper-case cmd)]
     (cond
+      (and (= op "XMACROS") (= :cms (:system (session cp tok))))
+      (locking cp
+        (let [me (session cp tok)]
+          (ensure! (and (= "MAIN" (:uid me)) (= "XMACROS INSTALL C" (s/upper-case (s/trim line)))
+                        (= "193" (get-in me [:modes "C" 0]))) "MAIN: XMACROS INSTALL C requires 193 on C")
+          (mapv (fn [n]
+                  (let [id (str n " XEDIT C")]
+                    (if (seq (cms-command cp tok (str "FILELIST " id))) (str "Kept " id)
+                      (do (cms-command cp tok (str "WRITE " id) (assets/text (str "CMS/" n ".XEDIT")))
+                          (str "Added " id)))))
+                (sort xe/standard-macros))))
+      (and (= op "RACF") (= :cms (:system (session cp tok))))
+      (locking cp
+        (let [db @(:state cp) actor (:uid (session cp tok))
+              [next result] (racf/command db actor (rights/main-delegated? db actor)
+                                          (second (s/split (s/trim line) #"\s+" 2)))]
+          (when (not= next db)
+            ;; Keep the administrator able to recover from a restrictive profile.
+            (racf/authorize! next "MAIN" "FACILITY" "ESA.LOGON" "READ")
+            (commit! cp next)
+            (log/record! cp actor "INFO" (str "RACF " arg)))
+          result))
       ;; CMS extension. A VSAM volume never receives a CMS file mode.
       (and (= op "VSAM") (= :cms (:system (session cp tok))))
       (locking cp
-        (let [uid (:uid (session cp tok)) db @(:state cp)
+        (let [uid (:uid (session cp tok)) db (td/view cp tok)
               [_ addr action name] (s/split (s/upper-case (s/trim line)) #"\s+" 4)
               u (user db uid) serial (get-in u [:cms-vsam addr])
               m (get-in u [:disks addr]) vol (get-in db [:volumes serial])]
@@ -1983,6 +2045,26 @@
                 (vsam/define! v {:name name :catalog cat :org :KSDS :keys [4 0] :average 40 :max 80})
                 :else (ensure! false "VSAM vdev LISTCAT | DEFINE cluster"))))))
       (and (= op "ISPF") (= :cms (:system (session cp tok)))) (do (ensure! (nil? arg) "ISPF") (cms-ispf! cp tok))
+      (and (= op "CICS") (= "REGISTER" (s/upper-case (or arg ""))) (= :cms (:system (session cp tok))))
+      (locking cp
+        (let [db @(:state cp) uid (:uid (session cp tok))
+              [_ target tx pg group] (re-matches #"([A-Z0-9@$#]{1,8}) ([A-Z0-9]{4}) ([A-Z0-9@$#]{1,8}) ([A-Z0-9@$#]{1,8})"
+                                                   (s/upper-case (or args "")))
+              guest (get-in db [:users target]) cat (:cics guest) phases (:phases guest)]
+          (racf/authorize! db uid "FACILITY" "ESA.CICS.REGISTER" "UPDATE")
+          (ensure! (and (rights/main-delegated? db uid) target (= target (:owner cat))
+                        (case (:system guest)
+                          :mvs (= uid (get-in guest [:mvs :sender]))
+                          :vse (get-in guest [:vse :senders uid]) false))
+                   "CICS REGISTER guest txid module group requires authorized MAIN and installed CICS")
+          (ensure! (not (or (get-in cat [:groups group]) (get-in cat [:transactions tx])
+                            (#{"CEDF" "CECI" "CECS" "CEDA" "CEMT" "CESF" "FULL" "EXIT" "QUIT" "LIST"} tx)))
+                   "Group or transaction already in use")
+          (let [next (-> cat (lib/register phases "PROGRAM" group pg nil)
+                         (lib/register phases "TRANSACTION" group tx pg)
+                         (lib/register phases "INSTALL" group nil nil))]
+            (commit! cp (assoc-in db [:users target :cics] next))
+            (str "Installed " tx " in " target))))
       (and (= op "CICS") (= :cms (:system (session cp tok)))) (cms-cics! cp tok line)
       (= :mvs (:system (session cp tok)))
       (locking cp
@@ -2221,7 +2303,7 @@
                    "TYPE" "WRITE" "ERASE" "PUNCH" "PRINT" "SPOOL" "READ" "HOLD" "FREE" "PURGE" "TRANSFER"
                    "GRANT" "REVOKE" "DRAIN" "START" "MSG" "SMSG" "NOTE" "DEFINE" "RECEIVE" "LOGOFF" "CREATE" "CHANGE" "DROP"
                    "ASSIGN" "LINK" "DETACH" "INSTALL"} op))
-           (locking cp (or (get-in (session cp tok) [:resident [op "EXEC"]]) (= op "HETUNZIP") (file-mode cp tok op "EXEC") (file-mode cp tok op "MODULE"))))
+           (locking cp (or (get-in (session cp tok) [:resident [op "EXEC"]]) (#{"HETUNZIP" "MARIA"} op) (file-mode cp tok op "EXEC") (file-mode cp tok op "MODULE"))))
       (cms-run cp tok op (second (s/split (s/trim line) #"\s+" 2)))
       (or (#{"SUBMIT" "RECEIVE" "NOTE"} op) (= :vse (:system (session cp tok)))) (service! cp tok line)
       :else (cmd/unknown "CMS" op cmd/cms-reference))))
@@ -2298,7 +2380,7 @@
                                    (commit! cp db))))
                   :program! (fn [op]
                               (and (re-matches #"[A-Z@$#][A-Z0-9@$#]{0,7}" op)
-                                   (locking cp (or (get-in me [:resident [op "EXEC"]]) (= op "HETUNZIP")
+                                   (locking cp (or (get-in me [:resident [op "EXEC"]]) (#{"HETUNZIP" "MARIA"} op)
                                                    (file-mode cp tok op "EXEC") (file-mode cp tok op "MODULE")))))}]
     (if (#{"MOVEFILE" "SORT" "COPYAPP" "APPEND" "CREATE"} (first (cmd/split-line line)))
       (locking cp (cli/execute! dispatch line))
@@ -2381,7 +2463,7 @@
                          (locking cp
                            (let [id (get-in (session cp tok) [:cms-options :dd dd])
                                  [_ addr ds] (re-matches #"VSAM:([A-F0-9]{3}) (.+)" (or id ""))]
-                             (vio/private-pack @(:state cp) uid addr #(f % ds)))))
+                             (vio/private-pack (td/view cp tok) uid addr #(f % ds)))))
             result (binding [vio/*server* (fn [app state vars o]
                                             (if-let [server (get @(:vsam-servers cp) (s/upper-case app))]
                                               (server uid state vars o) {:rc 8}))]
@@ -2953,26 +3035,32 @@
   (locking cp
     (let [uid (:uid (session cp tok)) db @(:state cp) u (user db uid)
           catalog (:cics u)
-          _ (ensure! (and (= :vse (:system u)) (= uid (:owner catalog))) "DOS/VSE CICS login required")
+          _ (ensure! (and (#{:vse :mvs} (:system u)) (= uid (:owner catalog))) "CICS region login required")
           directory (:transactions catalog) entry (directory tx)
           programs (:programs catalog {}) maps (:maps catalog {}) links (:links catalog {})
           disabled (:disabled catalog #{})
           save #(commit! cp (assoc-in db [:users uid :cics] %))
           valid #(ensure! (re-matches #"[A-Z0-9@$#]{1,8}" (or % "")) "Invalid resource name")
-          program? #(or (programs %) (= :cics (get-in u [:phases % :kind])))]
+          program? #(or (contains? (:active-loads catalog) %) (programs %) (= :cics (get-in u [:phases % :kind])))]
       (case op
         "LIST" directory
+        ("PROGRAM" "TRANSACTION" "INSTALL") (save (lib/register catalog (:phases u) op tx phase value))
+        "LOADS" (into {} (for [[k v] (:loads catalog)]
+                            [k [(:language v) (get-in v [:package :collection]) (count (get-in v [:package :requests]))]]))
         "INQUIRE" (let [rows (case phase
                                "PROGRAM" (merge (into {} (for [[k v] (:phases u) :when (= :cics (:kind v))] [k "ASM"]))
-                                                (zipmap (keys programs) (repeat "C")))
+                                                (zipmap (keys programs) (repeat "C")) (zipmap (:active-loads catalog) (repeat "LOAD")))
                                "MAPSET" (zipmap (keys maps) (repeat "INSTALLED"))
                                "TRANSACTION" (into {} (for [[k v] directory]
                                                        [k {:program v :mapset (links k) :enabled (not (disabled k))}])))]
                     (if tx (ensure! (get rows tx) "Unknown CICS resource") rows))
-        "START" (do (ensure! entry "Unknown transaction")
+        "START" (do (racf/authorize! db uid "TCICSTRN" tx "READ")
+                    (ensure! entry "Unknown transaction")
                     (ensure! (not (disabled tx)) "Transaction disabled")
-                    (let [image (if-let [source (programs entry)] {:c-source source :storage (:storage u)}
-                                  (ensure! (get-in u [:phases entry :image]) "Missing CICS phase"))]
+                    (let [image (if (contains? (:active-loads catalog) entry)
+                                  {:module (ensure! (get-in catalog [:loads entry]) "Missing load module")}
+                                  (if-let [source (programs entry)] {:c-source source :storage (:storage u)}
+                                  (ensure! (get-in u [:phases entry :image]) "Missing CICS phase")))]
                       (assoc image :entry-map (links tx) :entry-stream (maps (links tx)))))
         ("ENABLE" "DISABLE") (do (ensure! entry "Unknown transaction")
                                   (save (assoc catalog :disabled ((if (= op "ENABLE") disj conj) disabled tx))))
@@ -2983,7 +3071,7 @@
           (ensure! (if (= op "DEFINE") (not (contains? resources tx)) (contains? resources tx))
                    "Resource exists or is missing")
           (when-not program (ensure! (not= tx "NONE") "NONE is reserved for unbinding a mapset"))
-          (when program (ensure! (nil? (get-in u [:phases tx])) "Name belongs to a VSE phase"))
+          (when program (ensure! (and (not (contains? (:active-loads catalog) tx)) (nil? (get-in u [:phases tx]))) "Name belongs to a VSE phase"))
           (if (= op "REMOVE")
             (do (ensure! (not (some #{tx} (vals (if program directory links)))) "Resource still in use")
                 (save (assoc catalog kind (dissoc resources tx))))
@@ -3041,9 +3129,12 @@
             uid (get-in @mvs-state [:sessions token])
             profile (get profiles uid)
             valid? (and (:ready @mvs-state) profile (not (:revoked profile)))]
+        (when (or uid (= action :login))
+          (racf/authorize! db (str guest "/" (or uid (s/upper-case (s/trim line)))) "FACILITY" "ESA.TSO" "READ"))
         (case action
           :context (do (ensure! valid? "TSO session ended")
                        {:uid uid :guest guest
+                        :racf-check (fn [ds level] (racf/authorize! @(:state cp) (str guest "/" uid) "DATASET" ds level))
                         :mail #(tso-mail! cp guest token %)
                         :writable? (= "RW" (get-in spec [:disks (get-in spec [:mvs :address]) :mode]))
                         :local (get-in @mvs-state [:command-state token]) :runtime (:runtime cp) :storage (:storage spec)
@@ -3063,7 +3154,10 @@
                        (when-not (= next store) (commit! cp (assoc-in db [:mvs-spool key] next)))
                        result))
           (tso/access! mvs-state profiles
-                       #(commit! cp (assoc-in db [:mvs-accounts guest] %))
+                       (fn [updated]
+                         (doseq [id (keys profiles) :when (not (updated id))]
+                           (ensure! (not (get-in db [:racf :users (str guest "/" id)])) "Remove RACF profile first"))
+                         (commit! cp (assoc-in db [:mvs-accounts guest] updated)))
                        #(mvs/command! mvs-state (:pool cp) spec (str "S " %))
                        action token (s/upper-case (s/trim line)) chars))))))
 
@@ -3074,6 +3168,7 @@
   (locking cp
     (let [[uid option extra] (s/split (s/upper-case (s/trim (or arg ""))) #"\s+")
           spec (user @(:state cp) uid) kind (:system spec) tok (UUID/randomUUID)]
+      (racf/authorize! @(:state cp) uid "FACILITY" "ESA.LOGON" "READ")
       (ensure! (and (#{:vse :mvs} kind) (nil? extra)
                     (or (nil? option) (and (= :mvs kind) (= "TSO" option)))) "AUTOLOG guest [TSO]")
       (ensure! (not (online cp uid)) "Already online")
@@ -3124,3 +3219,29 @@
         (log/record! cp uid "ERROR" "SYSPROF FAILED")
         {:rc 16 :error (.getMessage e)})
       (finally (swap! (:live cp) dissoc tok)))))
+
+(defn dial-cics
+  "Resolve an online CICS guest without borrowing its console lease or SQL identity.
+  Validate the original VM on every dispatch and expose only activated load members."
+  [cp caller target previous tx]
+  (locking cp
+    (let [sender (session cp caller)
+          uid (:uid sender)
+          id (online cp target)
+          vm (get @(:live cp) id)
+          spec (get-in @(:state cp) [:users target])
+          catalog (:cics spec)
+          name (get-in catalog [:transactions tx])]
+      (ensure! (and (= :cms (:system sender)) id (= target (:owner catalog))
+                    (case (:system spec)
+                      :mvs (and (= uid (get-in spec [:mvs :sender])) (:ready @(:mvs-state vm)))
+                      :vse (contains? (get-in spec [:vse :senders]) uid)
+                      false)) "DIAL requires a running CICS guest and authorized CMS sender")
+      (let [connection [id (when (= :mvs (:system spec)) (:named-ipc @(:mvs-state vm)))]]
+        (if (nil? tx) connection
+          (do
+            (racf/authorize! @(:state cp) uid "TCICSTRN" tx "READ")
+            (ensure! (= connection previous) "Guest restarted. Use PF3 and dial again")
+            (ensure! (and (contains? (:active-loads catalog) name)
+                          (not (contains? (:disabled catalog) tx))) "Unknown or disabled transaction")
+            (ensure! (get-in catalog [:loads name]) "Missing load module")))))))

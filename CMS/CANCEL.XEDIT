@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements CANCEL. */
+parse arg operand
+address XEDIT 'CANCEL' operand
+exit rc

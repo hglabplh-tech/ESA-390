@@ -1,0 +1,14 @@
+/* REXX - Read both application tables without modifying them. */
+address dsnrexx
+'CONNECT WORK'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT COUNT(*) INTO :nc FROM customer'
+if sqlcode <> 0 then signal failed
+'EXECSQL SELECT COUNT(*) INTO :nw FROM workitem'
+if sqlcode <> 0 then signal failed
+say 'CUSTOMERS' nc 'WORK ITEMS' nw
+'DISCONNECT'
+exit 0
+failed:
+say sqlcode sqlstate sqlerrmc
+exit 8

@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements SPLTJOIN. */
+parse arg operand
+address XEDIT 'SPLTJOIN' operand
+exit rc

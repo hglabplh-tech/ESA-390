@@ -56,7 +56,7 @@
     {:source code :sites @sites}))
 
 
-(defn- ^{:static true :edit "2026-12-21"} image
+(defn ^{:static true :edit "2026-12-21"} image
   "Link a private transaction and interrupt at each C boundary using a reserved SVC."
   [sites tx]
   (let [member (s/join "\n" (concat ["CGSTART SVC 253"] (keep :code sites)
@@ -105,9 +105,9 @@
 
 (defn ^{:static true :edit "2026-12-21"} execute-sites
   "Run one translated guest in a fresh assembler service context."
-  [sites tx runner]
+  [sites tx runner & [linked]]
   (with-open [sql (esa390.sql.Sql/task)]
-   (let [program (image sites tx) state (atom (boot program tx)) out (atom [])
+   (let [program (or linked (image sites tx)) state (atom (boot program tx)) out (atom [])
         emit (fn [line] (check (< (count @out) 4000) "CICS output limit") (swap! out conj line))
         {:keys [CGBUF CGKEY]} (:symbols program)
         service (fn [i data key]

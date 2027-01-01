@@ -9,7 +9,7 @@ export LAB="$work/lab" L210_LIB="$work/IHIFSAIN.TEXT"
 mkdir "$LAB"
 python3 guest/L210/recover.py "$work/source"
 cp guest/cmsbuild/ALGLIB.EXEC guest/cmsbuild/IHIFSAIN.BIND "$work/source/"
-run_guest_test() { java -Xmx1400m -cp ESA390-0.84.1.jar:test:CICS/test clojure.main "$@"; }
+run_guest_test() { java -Xmx1400m -cp ESA390-0.84.5.jar:test:CICS/test clojure.main "$@"; }
 run_guest_test -e '(require (quote esa390.lab)) (esa390.lab/create! (System/getenv "LAB"))'
 run_guest_test tools/guest/install.clj "$LAB" "$work/source"
 run_guest_test verification/alglib838.clj

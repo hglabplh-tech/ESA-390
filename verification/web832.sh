@@ -16,7 +16,7 @@ kill -0 "$server"
 cd "$project"
 export ESA390_TCPIP_ALLOWED=127.0.0.1:17441,127.0.0.1:17442,127.0.0.1:17443,127.0.0.1:17444
 export ESA390_QUIC_ALLOWED=127.0.0.1:17443,127.0.0.1:17444
-java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.1.jar:test:CICS/test clojure.main verification/web832.clj
-java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.1.jar:test:CICS/test clojure.main verification/web832.clj quic
-java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.1.jar:test:CICS/test clojure.main verification/web832.clj 2
-java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.1.jar:test:CICS/test clojure.main verification/web832.clj 3
+java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.5.jar:test:CICS/test clojure.main verification/web832.clj
+java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.5.jar:test:CICS/test clojure.main verification/web832.clj quic
+java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.5.jar:test:CICS/test clojure.main verification/web832.clj 2
+java -Djavax.net.ssl.trustStore="$tmp/test.jks" -Djavax.net.ssl.trustStorePassword=changeit -cp ESA390-0.84.5.jar:test:CICS/test clojure.main verification/web832.clj 3

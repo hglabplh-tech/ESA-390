@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements SCHANGE. */
+parse arg operand
+address XEDIT 'SCHANGE' operand
+exit rc

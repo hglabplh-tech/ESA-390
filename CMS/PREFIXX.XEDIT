@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements PREFIXX. */
+parse arg operand
+address XEDIT 'PREFIXX' operand
+exit rc

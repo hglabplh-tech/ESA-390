@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements PRFSHOW. */
+parse arg operand
+address XEDIT 'PRFSHOW' operand
+exit rc

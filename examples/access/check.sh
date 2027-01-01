@@ -2,7 +2,7 @@
 # Run from a complete distribution using scratch VM states.
 set -eu
 cd "$(dirname "$0")/../.."
-jar=target/ESA390-0.84.1.jar
+jar=target/ESA390-0.84.5.jar
 test -f "$jar" || sh build.sh --build
 case "${1:-local}" in
   local) set -- feedback more org cms compiled duplicates key batchkey region ;;

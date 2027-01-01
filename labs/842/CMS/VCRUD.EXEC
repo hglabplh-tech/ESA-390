@@ -1,0 +1,22 @@
+/* REXX - private lab KSDS, key 0001 */
+address VSAM
+'DLBL DEMO 291 LAB.TEST'
+if rc <> 0 then signal failed
+row.1 = '0001FIRST'
+'WRITE FILENAME DEMO RECORDS 1 STEM ROW. OPEN_UPDATE'
+if rc <> 0 then signal failed
+address CMS 'VSAMIO READ FILENAME DEMO STARTKEY 0001 STEM ROW.'
+if rc <> 0 then signal failed
+say row.1
+row.1 = '0001SECOND'
+'UPDATE FILENAME DEMO STEM ROW.'
+if rc <> 0 then signal failed
+'READ FILENAME DEMO STARTKEY 0001 STEM ROW.'
+if rc <> 0 then signal failed
+say row.1
+'DELETE FILENAME DEMO STARTKEY 0001 CLOSE'
+if rc <> 0 then signal failed
+exit 0
+failed:
+say 'VSAMIO RC' rc
+exit 8

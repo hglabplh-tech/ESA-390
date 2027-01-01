@@ -1,0 +1,20 @@
+/* REXX - submit one build from the sender's A disk */
+parse upper arg target
+if target = 'VSE' then member = 'BLIPV'
+else if target = 'MVSG' then member = 'BLIPM'
+else do
+  say 'Usage: BLIPJOB MVSG or BLIPJOB VSE'
+  exit 8
+end
+address CMS 'SUBMIT' member 'JCL A TO' target
+status = rc
+if status <> 0 then exit status
+parse var cmdresult.1 tag jobid reader readerid .
+if tag <> 'JOB' then exit 12
+if target = 'VSE' then do
+  if reader <> 'READER' then exit 12
+  address CMS 'RECEIVE VSE' readerid
+  exit rc
+end
+say 'Check completion with RECEIVE MVS MVSG' jobid
+exit 0

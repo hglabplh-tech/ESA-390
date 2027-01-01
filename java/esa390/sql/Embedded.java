@@ -10,6 +10,10 @@ public final class Embedded {
     private static final Pattern HOST=Pattern.compile("'(?:''|[^'])*'|:([a-zA-Z_][a-zA-Z0-9_-]*)");
     static String normalize(String s){return s.trim().replaceAll("[\\r\\n]+[ \\t]*"," ");}
     public static String translate(String source,String lang){
+        return translate(source,lang,null);
+    }
+    /** Capture SQL in encounter order for job-local DBRM preparation. */
+    public static String translate(String source,String lang,List<String> statements){
         boolean cob=lang.equals("COBOL"),c=lang.equals("C");
         String atom="'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"";
         String stmt="\\bEXEC\\s+(SQL|VSAM)\\s+("+ (cob?"[\\s\\S]*?":"(?:'(?:''|[^'])*'|[^;'])*") +")"+(cob?"\\s+END-EXEC\\b":";");
@@ -23,6 +27,7 @@ public final class Embedded {
                     .replace("sqlrun(","vsmrun(").replace("sqlbind","vsmbind").replace("sqltext(","vsmtext(")
                     .replace("SQLRUN(","VSMRUN(").replace("SQLBIND(","VSMBIND(").replace("SQLGET(","VSMGET("));
             }
+            if(statements!=null)statements.add(sql);
             if(sql.matches("(?i)(BEGIN|END) DECLARE SECTION"))return "";
             if(sql.equalsIgnoreCase("INCLUDE SQLCA"))
                 return cob?"77 SQLCODE PIC S9(9)":c?"int SQLCODE;":"DCL SQLCODE FIXED BIN(31);";

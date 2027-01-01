@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements PRFSHIFT. */
+parse arg operand
+address XEDIT 'PRFSHIFT' operand
+exit rc

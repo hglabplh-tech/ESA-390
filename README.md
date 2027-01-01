@@ -1,4 +1,27 @@
-# ESA/390 0.84.1
+# ESA/390 0.84.5
+
+[Direct MariaDB administration from CMS MAIN](guestdb-direct/README.md)
+
+[Mac database setup](MAC-MARIADB.md) · [License](LICENSE) · [Code of conduct](CODE_OF_CONDUCT.md) · [Copyright © 2026, 2027 Harald Glab-Plhak and ESA/390 contributors](COPYRIGHT)
+
+[Install](README-0.84.5.md) · [RACF administration](labs/845/RACF.md) · [MariaDB from CMS](labs/845/mariadb/README.md) · [Release notes](RELEASE-0.84.5.md)
+
+# ESA/390 0.84.4
+
+[Install](README-0.84.4.md) · [CICS LINK, XCTL, START, CECI and CEDF](labs/844/README.md) · [ADMIN and CICSREG](labs/844/admin/README.md) · [XEDIT commands and limits](RELEASE-0.84.4.md)
+
+# ESA/390 0.84.3
+
+[Install 0.84.3](README-0.84.3.md) · [BLIP and CICS full-screen transaction entry](labs/843/README.md) · [Persistent load format and limits](RELEASE-0.84.3.md)
+
+- From an authorized CMS terminal, use `CP DIAL MVSG` or `CP DIAL VSE` for full-screen CICS on an online guest. PF3 returns to CMS. See [the DIAL lab](labs/843/README.md#enter-cics-from-an-existing-cms-session).
+- Publish supported CICS jobs with CICSLIB, register programs and transaction IDs with CEDA, then enter FULL and type BLIP.
+- NEXT and FAST demonstrate deferred and immediate RETURN TRANSID.
+
+[Install 0.84.2](README-0.84.2.md) · [Release notes](RELEASE-0.84.2.md) · [MVS and VSE job examples](labs/842/README.md)
+
+- Separate DSNHPC or ARIPRPx SQL preparation, CICS translation, compilation, link-edit and execution in four languages.
+- CMS private VSAM scratch storage via `CP DEFINE T3390 AS 291 CYL 4` and `CP QUERY TDISK`. **CP DETACH 291 or LOGOFF destroys the scratch disk.**
 
 [VSAM and SQL lab for CMS, DOS/VSE and MVS](labs/841/README.md)
 

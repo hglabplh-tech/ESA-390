@@ -33,6 +33,11 @@
       (let [[data tail] (split-with #(not= "/*" (s/trim %)) more)]
         (check (seq tail) "Missing /*" line)
         (recur (next tail) (conj out [(str "// EXEC " (s/upper-case (second (re-find #"(?i)EXEC\s+(\w+)" line)))) (vec data)])))
+      ;; SQL/DS SYSIPT includes host-language cards. Preserve mixed case and columns.
+      (re-matches #"(?i)//\s+EXEC\s+(?:PGM=)?ARIPRP[BCFP](?:,SIZE=AUTO)?,PARM='PREP=[A-Z0-9@$#]{1,8}'\s*" line)
+      (let [[data tail] (split-with #(not= "/*" (s/trim %)) more)]
+        (check (and (seq data) (seq tail)) "ARIPRP requires SYSIPT ending in /*" line)
+        (recur (next tail) (conj out [(s/upper-case (s/trim line)) (vec data)])))
       ;; A linked VSE phase can consume in-stream SYSIN. Stop at a control
       ;; card so a later step's delimiter cannot swallow the next EXEC.
       (and (re-matches #"(?i)//\s+EXEC\s+(?:PGM=)?(?!LNKEDT\b)[A-Z0-9@$#]+(?:,SIZE=AUTO)?\s*" line)
@@ -57,6 +62,8 @@
   [arg data]
   (cond
     data {:data data}
+    (re-matches #"DSN=&&[A-Z0-9@$#]+(?:,DISP=\((?:NEW|OLD|MOD),(?:PASS|DELETE)\))?" arg)
+    {:temporary (second (re-find #"DSN=(&&[A-Z0-9@$#]+)" arg))}
     (= arg "DUMMY") {:dummy true}
     (= arg "SYSOUT=*") {:spool true}
     :else
@@ -90,9 +97,10 @@
      :steps (reduce (fn [steps [line data]]
                       (let [[_ id kind arg] (re-matches #"//(\S+)\s+(EXEC|DD)\s+(.+)" line)]
                         (case kind
-                       "EXEC" (let [[_ pgm] (re-matches #"PGM=([A-Z0-9@$#]+)" arg)]
+                       "EXEC" (let [[_ pgm parm] (re-matches #"PGM=([A-Z0-9@$#]+)(?:,PARM='HOST\(([A-Z0-9]+)\)')?" arg)]
+                                   (check (or (nil? parm) (= pgm "DSNHPC")) "HOST is for DSNHPC" line)
                                    (check pgm "Expected EXEC PGM" line)
-                                   (conj steps {:step id :pgm pgm :files {}}))
+                                   (conj steps (cond-> {:step id :pgm pgm :files {}} parm (assoc :host parm))))
                           "DD" (do (check (and (seq steps) (not (get-in (peek steps) [:files id])))
                                           "DD before EXEC or duplicate DD" line)
                                    (assoc-in steps [(dec (count steps)) :files id] (dd-spec arg data)))
@@ -135,7 +143,12 @@
                                                  len (assoc :lrecl len)
                                                  full (assoc :track (num start) :tracks (num size))))
                                 nil steps))
-              "EXEC" (if-let [[_ tool member parms] (re-matches #"(REXX|REXXC|RXRUN)=([A-Z0-9@$#]{1,8})(?:,PARM='([^']*)')?" arg)]
+              "EXEC" (if-let [[_ tool member] (re-matches #"(?:PGM=)?(ARIPRP[BCFP])(?:,SIZE=AUTO)?,PARM='PREP=([A-Z0-9@$#]{1,8})'" arg)]
+                       (do (check (and (empty? steps) (empty? files) (seq (second (first rows))))
+                                  "ARIPRP must start the job with SYSIPT" line)
+                           (recur (next rows) units {} nil
+                                  [{:step "STEP1" :pgm tool :compile member :sysipt (second (first rows))}]))
+                       (if-let [[_ tool member parms] (re-matches #"(REXX|REXXC|RXRUN)=([A-Z0-9@$#]{1,8})(?:,PARM='([^']*)')?" arg)]
                        (recur (next rows) units {} nil
                               (conj steps {:step (str "STEP" (inc (count steps))) :pgm tool
                                            :member member :parms parms :files files}))
@@ -144,7 +157,7 @@
                            (recur (next rows) units {} nil
                                   (conj steps {:step (str "STEP" (inc (count steps))) :pgm "LNKEDT"
                                                :link true :phase target})))
-                       (if-let [[_ language name phase cics] (re-matches #"(ASSEMBLY|CC|PLI|FORTVS|COBOL|CICSPLI|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
+                       (if-let [[_ language name phase cics] (re-matches #"(DSNHPC|PREP|DFHEDP1\$|DFHECP1\$|DFHEPP1\$|ASSEMBLY|CC|PLI|FORTVS|COBOL|CICSPLI|CICSF77|CICSCBL|CICS),SOURCE=([A-Z0-9@$#]{1,8})(?:,PHASE=([A-Z0-9@$#]{1,8})(,CICS)?)?" arg)]
                        (do (check (or (= language "ASSEMBLY") (and (nil? phase) (nil? cics))) "Use CC followed by LNKEDT" line)
                            (check (empty? files) "Unexpected file bindings on compile step" line)
                            (recur (next rows) units {} nil
@@ -153,7 +166,7 @@
                        (let [[_ pgm] (re-matches #"(?:PGM=)?([A-Z0-9@$#]+)(?:,SIZE=AUTO)?" arg)]
                        (check pgm "Bad EXEC" line)
                        (recur (next rows) units {} nil
-                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (do (check (not (files "SYSIN")) "Duplicate SYSIN binding" line) (assoc files "SYSIN" {:data data})) files)}))))))
+                              (conj steps {:step (str "STEP" (inc (count steps))) :pgm pgm :files (if-let [data (second (first rows))] (do (check (not (files "SYSIN")) "Duplicate SYSIN binding" line) (assoc files "SYSIN" {:data data})) files)})))))))
               (throw (ex-info "Unsupported VSE card" {:card line})))))))))
 
 
@@ -162,7 +175,10 @@
   [system source]
   (let [rows (cards source)
         job (case system :mvs (mvs rows) :vse (dos rows))]
-    (check (seq (:steps job)) "Job has no EXEC" source) job))
+    (check (seq (:steps job)) "Job has no EXEC" source)
+    (when (some :temporary (mapcat (comp vals :files) (:steps job)))
+      (check (#{"DSNHPC" "DFHEDP1$" "DFHECP1$" "DFHEPP1$" "CICSF77"} (get-in job [:steps 0 :pgm])) "Temporary DD requires a preparation job" source))
+    job))
 
 
 (defn- ^{:static true :edit "2026-12-20"} bind-file

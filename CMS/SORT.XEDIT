@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements SORT. */
+parse arg operand
+address XEDIT 'SORT' operand
+exit rc

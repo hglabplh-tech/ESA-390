@@ -1,5 +1,5 @@
 set -eu
-jar=ESA390-0.84.1.jar
+jar=ESA390-0.84.5.jar
 tests=$(find test CICS/test -name '*test.clj' -print | sort | xargs sed -n 's/^(ns \([^ )]*\).*/\1/p')
 # Only these teaching namespaces are absent from the release JAR. Newer
 # timestamps on extracted sources can otherwise cause Clojure to reload

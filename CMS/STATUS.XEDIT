@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements STATUS. */
+parse arg operand
+address XEDIT 'STATUS' operand
+exit rc

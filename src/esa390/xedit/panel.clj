@@ -38,11 +38,19 @@
          "  C/CC Copy D/DD Del")))
 
 
+(defn- view-start [e]
+  (max 0 (- (count (take-while #(< % (:pos e)) (:visible e))) 8)))
+
+(defn- record-at [e row]
+  (if-let [ids (:visible e)]
+    (get ids (+ (view-start e) (- row 2)) (+ (x/size e) row))
+    (+ (x/first-row e) (- row 2))))
+
 (defn ^{:static true :edit "2026-12-20"} render
   "Draws prefix, text and command fields."
   [e]
   (let [n (x/size e) start (x/first-row e) cfg (:settings e)
-        rows (for [r (range 2 21) :let [i (+ start (- r 2)) tag (prefix-label e i)]]
+        rows (for [r (range 2 21) :let [i (record-at e r) tag (prefix-label e i)]]
                (concat (field r 0 (if (:prefix cfg) 0 32) 5 (if (:prefix cfg) tag ""))
                        (field r 6 (if (= i (:pos e)) 8 0) 73 (shown e i))))]
     (assoc (t/write-stream (t/blank)
@@ -51,7 +59,7 @@
                                        (if (:ispf e) "ISPF" "XEDIT") (:id e) (:pos e) n (:recfm e) (:lrecl e) (:col e) (if (:ins? e) "INS" "OVR") (if (x/dirty? e) "Changed" "Saved")))
               (field 1 0 32 79 (or (x/overflow e) (:message e) "")) (apply concat rows)
               (field 21 0 32 79 (mode-legend e (:ins? e)))
-              (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (max 0 (- (:pos e) start))))) [19]
+              (field 22 0 40 4 "===>") (field 22 5 0 74 "") [17] (t/address (+ 167 (* 80 (if (:visible e) (- (count (take-while #(< % (:pos e)) (:visible e))) (view-start e)) (max 0 (- (:pos e) start)))))) [19]
               (field 23 0 32 79 (x/pf-legend e))))
       :ins? (:ins? e false) :status-clock true :buffer e :draft {})))
 
@@ -83,6 +91,15 @@
     (x/check (<= (count dest) 1) "Multiple destinations")
     (cond
       (empty? all) (dissoc e :pending)
+      (= ["XX"] (mapv val cmds)) (wait)
+      (= ["XX" "XX"] (mapv val cmds))
+      (let [a (ffirst cmds) b (key (second cmds))]
+        (x/command (x/position (dissoc e :pending) a) "PREFIXX" (str (inc (- b a))) nil))
+      (and (= 1 (count cmds)) (#{"X" "S" "SI" ">" "<"} (val (first cmds))))
+      (let [[k v] (first cmds)]
+        (x/command (x/position (dissoc e :pending) k)
+                   (case v "X" "PREFIXX" "S" "PRFSHOW" "SI" "SI" "PRFSHIFT")
+                   (if (#{"<" ">"} v) v "") nil))
       (empty? src) (wait)
       (and (> (count src) 1) (empty? dest) (every? #(re-matches #"[DIRUL]\d*" (val %)) src))
       (reduce #(prefix %1 [%2]) (dissoc e :pending) (reverse src))
@@ -114,7 +131,7 @@
   "Applies modified fields."
   [e screen]
   (let [lines (t/display screen) modified #(odd? (get (:fields screen) (+ (* 80 %1) %2) 0))
-        start (x/first-row e) idx #(+ start (- % 2)) rows (range 2 21)
+        start (x/first-row e) idx #(record-at e %) rows (range 2 21)
         edits (for [r rows :when (modified r 6)] [(idx r) (s/trimr (subs (lines r) 7))])
         prefixes (for [r rows :when (modified r 0)]
                    [(idx r) (s/replace (subs (lines r) 1 6) #"^[.= ]+|[.= ]+$" "")])
@@ -195,7 +212,7 @@
   (let [e (:buffer screen) start (x/first-row e)
         col (+ (:col e) delta) j (dec col)]
     (reduce (fn [v r]
-              (let [i (+ start (- r 2)) line (get (:draft v) i (get (:lines e) (dec i) ""))]
+              (let [i (record-at e r) line (get (:draft v) i (get (:lines e) (dec i) ""))]
                 (paint-text v (+ 7 (* 80 r)) 73 (subs line (min j (count line))))))
             (-> screen (assoc-in [:buffer :col] col) (update :cursor + (- (compare delta 0) delta)))
             (range 2 21))))
@@ -209,7 +226,7 @@
     (reduce #(stroke %1 k (str %2) shift) v text)
     (let [e (:buffer v) p (:cursor v) r (quot p 80) c (mod p 80)
           data (and e (<= 2 r 20) (>= c 7))
-          i (when data (+ (x/first-row e) (- r 2)))
+          i (when data (record-at e r))
           out (if (and data (or (= k :text) (= k :DELETE) (and (= k :BACKSPACE) (> c 7))))
                 (let [old (get (:draft v) i (get (:lines e) (dec i) ""))
                       j (dec (:col e)) at (+ j (- c 7) (if (= k :BACKSPACE) -1 0))
@@ -229,7 +246,7 @@
                               (let [base (* row 80)]
                                 (if (odd? (get-in view [:fields base])) view
                                   (paint-text view (inc base) 5
-                                              (prefix-label buf (+ (x/first-row buf) (- row 2)))))))
+                                              (prefix-label buf (record-at buf row))))))
                             (assoc v :buffer buf) (range 2 21)))
                   (basic-stroke v k text shift)))
           out (cond

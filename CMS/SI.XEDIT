@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements SI. */
+parse arg operand
+address XEDIT 'SI' operand
+exit rc

@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements RGTLEFT. */
+parse arg operand
+address XEDIT 'RGTLEFT' operand
+exit rc

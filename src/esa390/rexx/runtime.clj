@@ -98,6 +98,8 @@
                                 (and (#{"CMS" "COMMAND"} env) (re-find #"(?i)^VSAMIO\s" line))))
                        ((:vsam-command ctx) (if (and (= env "VSAM") (re-find #"^(READ|WRITE|UPDATE|DELETE)\s" line))
                                               (str "VSAMIO " line) line) vars)
+                       (= env "MARIADB") (if-let [f (:maria-admin ctx)] (f line vars)
+                                           {:rc 12 :error "MariaDB administration unavailable"})
                        (#{"DSNREXX" "SQL" "DB2"} env) (jdbc/rexx! vars line)
                        (= env "RXENV") {:rc (if-let [control (:environment-control ctx)] (control line) 12)}
                        (= env "HOST")
@@ -123,11 +125,15 @@
                        :else (command (if (= env "CP") (str "CP " line) line)))
                  (catch InterruptedException ex (throw ex))
                  (catch Exception ex {:rc (or (:rc (ex-data ex)) 8) :error (.getMessage ex)}))]
-        (let [host? (or (:custom-address result) (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST"} env))
+        (let [host? (or (:custom-address result) (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS" "ISPF" "ISPEXEC" "XEDIT" "TCPIP" "HOST" "MARIADB"} env))
               trap (when (and host? (contains? #{"CP" "CMS" "COMMAND" "TSO" "MVS"} env)) @(:trap ctx))
               named (or explicit stem (when host? @command-return))
               target (or named trap (when host? "CMDRESULT."))
-              data (cond (:error result) (:error result)
+              data (cond
+                         (and (= env "CMS") (re-find #"(?i)^SUBMIT\s" line) (or (:job-id result) (:id result)))
+                         [(str "JOB " (or (:job-id result) (:id result))
+                               (when (:reader-id result) (str " READER " (:reader-id result))))]
+                         (:error result) (:error result)
                          (:query-lines (meta result)) (:query-lines (meta result))
                          (or (nil? result) (= result :ok)) nil
                          (and (map? result) (:rc result)) (or (:output result) (:response result) (:lines result) (:message result) (:text result))

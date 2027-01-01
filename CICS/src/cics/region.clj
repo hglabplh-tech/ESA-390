@@ -147,7 +147,7 @@
          ;; A task keeps its own immutable tree until COMMIT. A nil tree
          ;; means that no file update has occurred in this unit of work.
          _ (check (not (and (get-in image [:symbols :OCCUPY]) (get-in image [:symbols :SCAN])))
-                  "Legacy CICS kernel. Rebuild the transaction phase with 0.84.1 before running it.")
+                  "Legacy CICS kernel. Rebuild the transaction phase with 0.84.5 before running it.")
          pending (atom nil)
          selected (atom nil)
          fetch-key (fn [cpu _]

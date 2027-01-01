@@ -2,7 +2,7 @@
 ;; MAINTENANCE.md
 (ns esa390.vse.batch
   "One synchronous partition per installed service. No CMS or CP SVCs in its guest."
-  (:require [esa390.vse.rexx :as vrx] [esa390.pli :as pli] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
+  (:require [cics.preparation :as prep] [esa390.vse.rexx :as vrx] [esa390.pli :as pli] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.c90 :as c90] [cics.compiler :as compiler] [esa390.vse.supervisor :as sup :refer [check]]
             [esa390.dasd :as d] [esa390.vsam :as vs] [esa390.jcl :as jcl]
             [clojure.string :as s]))
 
@@ -74,8 +74,11 @@
               scripts (atom {})
               env {:system :vse :programs builtin :volumes volumes :default-volume serial
                    :devices (merge {address serial "DISK" serial} (into {} (map (fn [[addr x]] [addr (:serial x)]) (:vsam-mounts spec))))}
+              published (atom nil)
+              pipeline (prep/driver steps (:storage spec) read-phase (get-in spec [:cics :owner]) #(reset! published %))
               perform (fn [{:keys [compile phase pgm cics link] :as step}]
                         (cond
+                          pipeline (pipeline step)
                           (and (#{"REXXC" "RXRUN" "REXX"} pgm) (:member step))
                           (let [id (:member step) storage (:storage spec) uid (:submitter spec)
                                 text (when-not (= pgm "RXRUN") (read-phase id "EXEC"))
@@ -201,5 +204,5 @@
               data (when (and dataset (zero? rc))
                      (check (not-any? #(= dataset (:name %)) (vs/listcat v)) "Use VSLIST for VSAM")
                      (d/lines v dataset))]
-          {:job job :rc rc :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))))
+          {:job job :rc rc :published (when (zero? rc) @published) :c-library (when (zero? rc) @members) :library (when (zero? rc) @library) :target target :lines (or data (conj @log (str "EOJ " job " RC=" rc)))}))))
       (catch Exception e {:rc 16 :lines (conj @log (str "VSE ERROR " (explain e)) "EOJ RC=16")}))))

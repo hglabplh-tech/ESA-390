@@ -1,7 +1,7 @@
 ;; station.clj — MVS guest installation and life cycle of address spaces.
 ;; MVS/README.md
 (ns esa390.mvs.station
-  (:require [esa390.os-phases :as phases] [esa390.cms.module :as modu] [esa390.pli :as pli] [esa390.vm-version :as ver] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
+  (:require [cics.preparation :as prep] [esa390.os-phases :as phases] [esa390.cms.module :as modu] [esa390.pli :as pli] [esa390.vm-version :as ver] [cics.languages :as lang] [esa390.batch-languages :as bl] [cics.cguest :as cg] [esa390.cdevices :as cd] [esa390.c90 :as c90] [esa390.mvs.supervisor :as sup :refer [check]] [esa390.dasd :as d]
             [esa390.assets :as assets] [esa390.jcl :as jcl] [esa390.cms.decode :as decode]
             [esa390.PSW :as psw] [esa390.interpreter :as vm] [esa390.assembly :as asm]
             [esa390.cc :as cc] [clojure.java.io :as io] [clojure.string :as s]))
@@ -88,7 +88,7 @@
 
 (defn- ^{:static true :edit "2026-12-22"} run-job
   "Run disk-free steps independently; preserve exclusive SYSRES access for steps with disk DDs."
-  [{:keys [storage mvs config named-ipc]} type source emit cancelled?]
+  [{:keys [storage mvs config named-ipc publish!]} type source emit cancelled?]
   (let [{:keys [path serial]} mvs
         run #(sup/execute % storage emit cancelled? config)
         on-volume (fn [f]
@@ -102,6 +102,7 @@
             _ (check (seq steps) "Missing EXEC")
             ;; Verify SYSRES under its ordinary gate, not across waiting C code.
             _ (on-volume (constantly true))
+            pipeline (prep/driver steps storage nil true (when publish! (fn [item] (publish! item cancelled?))))
             pending (atom nil)
             compiled (atom nil)
             cobol (bl/cobol-jobs cancelled?)
@@ -146,9 +147,9 @@
                                              (assoc-in job [:programs (:pgm step)] (partial binary-step storage emit pending))
                                              job)))
                                   r (with-open [scope (esa390.sql.Sql/enter (when (esa390.sql.Sql/active) (.user (esa390.sql.Sql/current))))]
-                                      (if disk?
+                                      (if pipeline (pipeline step) (if disk?
                                       (on-volume #(jcl/step! (bind % nil) step))
-                                      (jcl/step! (bind {} named-ipc) step)))]
+                                      (jcl/step! (bind {} named-ipc) step))))]
                               (doseq [line (:spool r)] (emit line))
                               (dissoc r :spool))) steps)]
         {:rc (apply max (map :rc results)) :steps results}))))

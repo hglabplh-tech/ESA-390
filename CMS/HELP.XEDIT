@@ -1,0 +1,4 @@
+/* ESA-390 teaching macro. The editor implements HELP. */
+parse arg operand
+address XEDIT 'HELP' operand
+exit rc

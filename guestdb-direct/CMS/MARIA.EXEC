@@ -1,0 +1,27 @@
+/* REXX - One statement per line. End a line with + to continue. */
+address MARIADB
+'CONNECT'
+if rc <> 0 then exit rc
+parse arg request
+if request <> '' then do
+  request
+  exit rc
+end
+say 'One SQL statement per input. End with + to continue. ;QUIT ends.'
+stmt = ''
+do forever
+  say 'SQL>'
+  parse pull input
+  if translate(strip(input)) = ';QUIT' then leave
+  if strip(input) = '' then leave
+  input = strip(input)
+  if right(input,1) = '+' then do
+    stmt = stmt left(input,length(input)-1)
+    iterate
+  end
+  stmt = strip(stmt input)
+  stmt
+  stmt = ''
+end
+'DISCONNECT'
+exit rc

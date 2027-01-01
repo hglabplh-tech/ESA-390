@@ -4,7 +4,7 @@ set -eu
 [ "$#" = 3 ] || { echo 'Expected compiler ZIP, tape ZIP and fresh output folder'; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-jar="$root/ESA390-0.84.1.jar"
+jar="$root/ESA390-0.84.5.jar"
 tape=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 sh "$here/check.sh" "$jar" "$1" "$3" "$tape"
 cd "$3"

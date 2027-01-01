@@ -231,7 +231,7 @@
         system {"&SYSDATE" (clock "MM/dd/yy") "&SYSDATC" (clock "yyyyMMdd") "&SYSTIME" (clock "HH.mm")
                 "&SYSPARM" (str (:sysparm options "")) "&SYSID" "ESA390"
                 "&SYSASM" "ESA390" "&SYSOPT_RENT" (if (:rent options) "1" "0")
-                "&SYSNEST" "0" "&SYSNDX" "0000" "&SYSMAC" "OPEN CODE" "&SYSVER" "0.84.1"}
+                "&SYSNEST" "0" "&SYSNDX" "0000" "&SYSMAC" "OPEN CODE" "&SYSVER" "0.84.5"}
         ctx {:locals (atom system) :system system :globals (atom {}) :declared (atom #{})
              :section (atom "") :counter (atom 0) :defined (atom #{}) :depth 0 :params #{}
              :copy-hook (:copy-hook options) :functions (:functions options) :listing (atom [])
